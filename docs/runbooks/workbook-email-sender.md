@@ -2,7 +2,9 @@
 
 Status: current
 
-This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends five more volunteer emails from the campaign Gmail, using the words on the Email templates tab. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`.
+This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends five more volunteer emails from the campaign Gmail, using the words on the Email templates tab. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`; the status words and the Emails sent column are in `../superpowers/specs/2026-12-09-shifts-status-build-design.md`.
+
+Before step 4, Shifts must have the new status words and the **Emails sent** column (live steps 4 to 6 of `../superpowers/plans/2026-12-09-shifts-status-build.md`). Without Emails sent the install stops, and a run sends nothing.
 
 Install the Welcome email script first (`welcome-email-script.md`). This script uses two of its helpers, and both must be in the same Apps Script project.
 
@@ -10,17 +12,25 @@ Install the Welcome email script first (`welcome-email-script.md`). This script 
 
 | Email | When |
 |---|---|
-| You're booked | Within five minutes of a volunteer being put on Shifts with Status Tentative or Confirmed, whether typed in the workbook or booked in the app. |
-| Day-before reminder | The evening before the shift, from the reminder time. Tentative gets the "can you still make it?" email, Confirmed gets "see you tomorrow". |
+| You're booked | Within five minutes of a Shifts row with a volunteer reading **Confirmed, sheets scheduled** or **Confirmed with sheets**, before the shift starts, whether typed in the workbook or booked in the app. Tentative gets none. |
+| Day-before reminder | The evening before the shift, from the reminder time, to every held row: Tentative or either confirmed value. One email for all. |
 | How did it go? | From the report time on the morning after the shift, for 5 days, until Status says Went or No-show. |
 | A spot opened up | Only when you ask, from the Volunteer HQ menu. |
 | Your scheduling link | Only when you ask, from the Volunteer HQ menu. |
 
-After each email it adds a chip to the person's **Email Status** cell on People (`4 Booked`, `6 Reminder`, `8 How did it go`, `Spot opened`, `Scheduling link`) and a line with the date to the cell's note, such as `4 Booked drafted 2026-12-10`. It remembers each shift's email by itself, so nobody gets the same shift's email twice.
+**The Emails sent column on Shifts is the record.** Each Shifts email has a chip there: **Confirmation** (You're booked), **Day-before** (the reminder), **After-shift** (How did it go?). The script adds the chip, keeping any others, and a dated line to the cell's note: `Confirmation sent 2026-12-10`, `Day-before drafted 2026-12-11`, `After-shift not sent, Off 2026-12-12`.
+
+- A chip on the row means that email does not go. Adding a chip by hand blocks it.
+- Clearing a chip sends that email again on the next run, if it is still due (for example, the reminder only until midnight before the shift).
+- If you type a different volunteer over a row that already has chips, clear the chips, or the new person gets none of those emails.
+
+After each email it also adds a chip to the person's **Email Status** cell on People (`4 Booked`, `6 Reminder`, `8 How did it go`, `Spot opened`, `Scheduling link`) with a dated note line, such as `4 Booked drafted 2026-12-10`. That is the person's history; Emails sent on Shifts is what decides.
+
+**The confirmation move.** When a Sheet log row has a date in **Drop-off/pickup scheduled**, every Shifts row whose Stack ID is that row's ID, whose Status is Tentative and whose shift has not started is set to **Confirmed, sheets scheduled**. The script does this first on every run, so the confirmation goes in the same run. A row with no Stack ID is never moved. To undo a move, clear the date and set the status back; while the date stays, the next run moves the row again.
 
 Every email starts **Off**. Nothing is drafted or sent until you switch one on.
 
-**Off means skip.** While an email is Off, the script quietly marks each one that comes due as handled. So when you switch it on, it starts from then: it never sends a pile of old emails.
+**Off means skip.** While an email is Off, the script still adds its chip when it comes due, with the note `not sent, Off` and the date. So when you switch it on, it starts from then: it never sends a pile of old emails. To send one anyway, switch the mode on, then clear that chip.
 
 ## Who does what
 
@@ -36,7 +46,6 @@ The emails' subject and email rows are already on the tab. Add these rows below 
 |---|---|
 | `booked mode` | `Off` |
 | `reminder mode` | `Off` |
-| `reminder-confirmed mode` | `Off` |
 | `report mode` | `Off` |
 | `ask mode` | `Off` |
 | `link mode` | `Off` |
@@ -48,6 +57,7 @@ The emails' subject and email rows are already on the tab. Add these rows below 
 About the words, the same as for every email on the tab:
 
 - Fill-ins in curly braces are filled in for each volunteer. The ones each email can use are listed beside it on the tab.
+- There is one Day-before reminder, for Tentative and confirmed alike. It may use `{your link}` or `{yes or no link}`; neither is required.
 - `{your link}`, `{yes or no link}` and `{report link}` all become the volunteer's scheduling link (People, Web app link), which opens their Volunteer Scheduling Page. That page has their yes or no for the next shift and, from the day after a shift, "Tell us how it went".
 - A whole line in [square brackets] is left out of the email.
 - If an email's words have a mistake the app would flag, the script sends none of that email and emails you about it. The other emails go on.
@@ -77,7 +87,7 @@ Reload the workbook. The Volunteer HQ menu now ends with a line and **Email: a s
 1. Sign in as dennis@jainfordc.com, open the workbook, then **Extensions**, then **Apps Script**.
 2. Open `EmailsMain`, pick `installEmailTriggers` in the function list, and select **Run**.
 3. Allow the permissions Google asks for (your spreadsheet, making and sending Gmail, running on a schedule, showing a menu and dialogs, your email address).
-4. **The baseline.** Before it adds any trigger, the script marks every email that is already due as handled, and emails nobody: every booking already on Shifts, tonight's reminders if the reminder time has passed, and How did it go? for the last 5 days of shifts. Reminders and How did it go? for shifts that are still ahead will go when they come due. This happens once; running `installEmailTriggers` again skips it.
+4. **The baseline.** Before it adds any trigger, the script runs the confirmation move, then gives every email that is already due its Emails sent chip, with the note `not sent, baseline`, and emails nobody: every confirmed booking already on Shifts, tonight's reminders if the reminder time has passed, and How did it go? for the last 5 days of shifts. Reminders and How did it go? for shifts that are still ahead will go when they come due. This happens once; running `installEmailTriggers` again skips it. If Shifts has no Emails sent column, it stops with an error and adds no trigger.
 5. Open **Triggers** (the clock). You should see `onEditEmails` on edit and `runEmails` every five minutes, beside the Welcome script's two.
 
 ## Step 5. Switch one email to Draft first
@@ -85,25 +95,25 @@ Reload the workbook. The Volunteer HQ menu now ends with a line and **Email: a s
 Start with one email, for example You're booked.
 
 1. On Email templates, set `booked mode` to `Draft`.
-2. On Shifts, put a made-up volunteer whose People row has your own email address on an open shift, Status Tentative. (Or wait for a real booking.)
-3. Within five minutes the draft is in the campaign Gmail's Drafts, and that person's Email Status shows `4 Booked` with a dated note. Read the draft and check the link opens.
-4. Delete the draft and undo the test booking. Its email is remembered, so putting the same person back on the same shift does not draft it again.
+2. On Shifts, put a made-up volunteer whose People row has your own email address on an open shift, Status Confirmed with sheets. (Or wait for a real booking.)
+3. Within five minutes the draft is in the campaign Gmail's Drafts, the row's Emails sent shows `Confirmation` with a dated note, and that person's Email Status shows `4 Booked`. Read the draft and check the link opens.
+4. Delete the draft and undo the test booking, clearing its Emails sent chip too, so the spot starts blank.
 5. When the drafts look right, set `booked mode` to `Send`.
 
 Then do the same for each of the others, one at a time. For A spot opened up, select an open Shifts row, pick **Email: a spot opened up** from the Volunteer HQ menu, and type one or more names as they are on People, with commas between them. For the scheduling link, select one or more People rows and pick **Email: their scheduling link**. Both ask before they draft or send.
 
 ## How to stop it
 
-Set that email's mode to `Off`. It stops at once. Remember that Off means skip: what comes due while it is Off is not sent later. To take the whole script out, delete `onEditEmails` and `runEmails` under **Triggers**.
+Set that email's mode to `Off`. It stops at once. Remember that Off means skip: what comes due while it is Off gets its chip with `not sent, Off` and is not sent later, unless you clear the chip. To take the whole script out, delete `onEditEmails` and `runEmails` under **Triggers**.
 
 ## When something goes wrong
 
-The script emails the running account, at most once a day, when it cannot do something: a missing tab or column, words the app would flag, a reminder or report time that is not a time, the wrong account, or an address Gmail refused. It names the email and the Shifts row numbers, never a name or address. Fix it in the workbook and the next run, within five minutes, picks up from there.
+The script emails the running account, at most once a day, when it cannot do something: a missing tab or column (without Emails sent on Shifts, no Shifts email goes and none is recorded), words the app would flag, a reminder or report time that is not a time, the wrong account, or an address Gmail refused. It names the email and the Shifts row numbers, never a name or address. Fix it in the workbook and the next run, within five minutes, picks up from there.
 
 Open **Executions** in Apps Script to see each run's log: how many were sent, drafted, marked without an email, and held, with the Shifts row numbers of any held, and why (no People row with that name, two rows with that name, no email, no Web app link yet).
 
 ## Testing on a copy
 
-As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
+As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
 
 The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts`, by `npm test`.
