@@ -24,6 +24,11 @@ const setSending = (orgId: string, key: string, on: boolean) =>
 		.update(schema.place)
 		.set({ send_volunteers: on })
 		.where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
+const tick = (orgId: string, key: string) =>
+	db
+		.update(schema.place)
+		.set({ priority: true })
+		.where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
 
 beforeEach(async () => {
 	db = await testDb();
@@ -85,5 +90,32 @@ describe('Send volunteers is the on/off switch for a place', () => {
 			.where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, PLAZA)));
 		const after = await placesList(db, orgId, THU, ZONE);
 		expect(after.find((c) => c.key === PLAZA)?.spots).toBe(2);
+	});
+});
+
+describe('open spots carry the Places Priority tick (2026-12-09)', () => {
+	test('a spot at a ticked place has placePriority; others do not', async () => {
+		const orgId = await seededGroup(db, makeWorkbook());
+		await tick(orgId, MARKET);
+		const spots = await openSpots(db, await group(orgId), WED_EVENING, 14);
+		expect(spots.length).toBeGreaterThan(0);
+		for (const s of spots) expect(s.placePriority).toBe(false);
+		await tick(orgId, PLAZA);
+		const again = await openSpots(db, await group(orgId), WED_EVENING, 14);
+		for (const s of again) expect(s.placePriority).toBe(s.where === 'Test Plaza');
+		expect(again.some((s) => s.placePriority)).toBe(true);
+	});
+	test('a Priority data star alone is not a volunteer priority', async () => {
+		const orgId = await seededGroup(db, makeWorkbook());
+		const plaza = (await openSpots(db, await group(orgId), WED_EVENING, 14)).find((s) => s.where === 'Test Plaza')!;
+		expect(plaza.priority).toBe('star');
+		expect(plaza.placePriority).toBe(false);
+	});
+	test('a ticked place starred on Priority data still counts', async () => {
+		const orgId = await seededGroup(db, makeWorkbook());
+		await tick(orgId, PLAZA);
+		const plaza = (await openSpots(db, await group(orgId), WED_EVENING, 14)).find((s) => s.where === 'Test Plaza')!;
+		expect(plaza.priority).toBe('star');
+		expect(plaza.placePriority).toBe(true);
 	});
 });
