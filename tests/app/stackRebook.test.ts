@@ -24,6 +24,8 @@ const BY = `volunteer:${CASEY}`;
 const ORGANIZER = 'organizer@example.org';
 /** Friday 4 to 6 pm at Test Plaza: two open rows. */
 const PLAZA_LATE = 'shift:place:test plaza:2025-12-05:16:00-18:00';
+/** Friday 7 to 8 am at Test Plaza: one open row. */
+const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
 const LOG = 'Sheet log';
 const at = (n: number) => new Date(NOW.getTime() + n * 1000);
 
@@ -176,5 +178,51 @@ describe('cancel, then the same shift again needing sheets: the request reaches 
 		await rebook(g, read, drain, 9);
 		await read(12);
 		await oneRowShowing(g, 4);
+	});
+});
+
+describe('"I already have sheets" never takes over a planned stack (2026-12-10)', () => {
+	/** Every Circulator, Sheets and Who delivers cell the Sheet log held before is still there. */
+	function noneBlanked(g: G, before: Workbook[string]) {
+		const h = before[0] as string[];
+		for (const row of before.slice(1)) {
+			const id = row[h.indexOf('ID')];
+			if (!id) continue;
+			for (const header of ['Circulator', 'Sheets', 'Who delivers', 'Drop-off/pickup scheduled']) {
+				const was = row[h.indexOf(header)];
+				if (was === null || was === '') continue;
+				expect(cellOf(g, LOG, String(id), header), `${header} on ${id}`).toBe(was);
+			}
+		}
+	}
+
+	test('after a cancel and rebook, an own-sheets booking gets no Stack ID and blanks no cell', async () => {
+		const { g, read, drain } = await scheduledThenCancelled();
+		const live = await rebook(g, read, drain, 7);
+		const planned = await stackOfBooking(live.source_key);
+		const before = structuredClone(g.wb[LOG]);
+		const own = await takeSpots(db, orgId, ZONE, { personKey: CASEY, shiftKeys: [PLAZA_EARLY], sheets: { have: true }, wantsBuddy: null, by: BY, now: at(10), writer: g.writer });
+		expect(own.booked).toHaveLength(1);
+		expect(own.planError).toBeNull();
+		await drain(11);
+		await read(12);
+		noneBlanked(g, before);
+		const early = await bookingOn(PLAZA_EARLY);
+		expect(cellOf(g, 'Shifts', early.sheet_id!, 'Stack ID') ?? '').toBe('');
+		expect((await stackOfBooking(early.source_key)).id).not.toBe(planned.id);
+		// The planned stack still shows the request.
+		expect(String(cellOf(g, LOG, planned.sheet_log_id!, 'Sheets'))).toBe('4');
+	});
+
+	test('a stack whose booking was cancelled, with a date scheduled on its row, is not claimed by an own-sheets booking', async () => {
+		const { g, read, drain, rowA } = await scheduledThenCancelled();
+		const before = structuredClone(g.wb[LOG]);
+		const own = await takeSpots(db, orgId, ZONE, { personKey: CASEY, shiftKeys: [PLAZA_EARLY], sheets: { have: true }, wantsBuddy: null, by: BY, now: at(7), writer: g.writer });
+		expect(own.booked).toHaveLength(1);
+		await drain(8);
+		await read(9);
+		noneBlanked(g, before);
+		const early = await bookingOn(PLAZA_EARLY);
+		expect(cellOf(g, 'Shifts', early.sheet_id!, 'Stack ID') ?? '').not.toBe(rowA);
 	});
 });
