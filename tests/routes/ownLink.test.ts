@@ -5,6 +5,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook, withSetupForms } from '../fixtures/workbook';
+import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
@@ -190,7 +191,9 @@ describe('the own link: steps', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		expect(body).not.toContain('have=1');
-		expect(body).toMatch(/<button[^>]*formmethod="POST"[^>]*formaction="\?\/book"[^>]*name="have"[^>]*value="1"[^>]*>I already have sheets<\/button>/);
+		const have = controls(body).find((c) => c.text === 'I already have sheets');
+		expect(have?.tag).toBe('button');
+		expect(have?.attrs).toMatchObject({ formmethod: 'POST', formaction: '?/book', name: 'have', value: '1' });
 		// An old Check and book address with have=1 still shows Check and book, and books nothing on its own.
 		const check = await page(token, `?${q(PLAZA_FRI)}&step=check&have=1`);
 		expect(check.data.screen).toBe('check');
