@@ -99,9 +99,9 @@ describe('the own link: the calendar first', () => {
 		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
 		expect(t).toContain('1 shift picked. Nothing is booked yet.');
-		expect(t).toContain('Never mind, remove this shift');
-		expect(body).toContain(`href="/v/${token}"`);
-		expect(t).toContain('Next');
+		const remove = controls(body).find((c) => c.text === 'Never mind, remove this shift');
+		expect(remove?.attrs.href).toBe(`/v/${token}`);
+		expect(controls(body).some((c) => c.text === 'Next')).toBe(true);
 		expect(primaries(body)).toBe(1);
 	});
 
