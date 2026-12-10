@@ -1,4 +1,4 @@
-import { queuePlanCells } from './planCells';
+import { queuePlanCells, repointStackId } from './planCells';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -736,7 +736,14 @@ export async function repairDroppedStacks(db: Db, orgId: string, at: Date): Prom
 				const bookings = keys.length > 0 ? await scoped.select(schema.booking, inArray(schema.booking.source_key, keys)) : [];
 				const live = bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state));
 				const asks = await scoped.select(schema.sheet_ask, and(eq(schema.sheet_ask.stack_id, s.id), isNull(schema.sheet_ask.closed_at)));
-				if (live.length === 0 && asks.length === 0) {
+				// Bookings a report linked to the stack's last row (no plan, `stack_sheet_id`) belong to it too.
+				const oldId = await lastRowOf(t, orgId, s.id);
+				const reported = oldId
+					? (await scoped.select(schema.booking, and(eq(schema.booking.person_key, s.person_key), eq(schema.booking.stack_sheet_id, oldId)))).filter(
+							(b) => !keys.includes(b.source_key) && !schema.CLEARED.includes(b.state)
+						)
+					: [];
+				if (live.length === 0 && asks.length === 0 && reported.length === 0) {
 					await scoped.update(st, { closed_at: at }, eq(st.id, s.id));
 					out.closed++;
 					return;
@@ -744,6 +751,8 @@ export async function repairDroppedStacks(db: Db, orgId: string, at: Date): Prom
 				await scoped.update(st, { unlinked_at: null }, eq(st.id, s.id));
 				await syncStack(t, orgId, s.id);
 				for (const b of live) await queuePlanCells(t, orgId, b.source_key);
+				const [now] = await scoped.select(st, eq(st.id, s.id));
+				if (oldId && now?.sheet_log_id) for (const b of reported) await repointStackId(t, orgId, b.source_key, oldId, now.sheet_log_id);
 				out.linked++;
 			});
 		} catch (error) {
@@ -751,6 +760,13 @@ export async function repairDroppedStacks(db: Db, orgId: string, at: Date): Prom
 		}
 	}
 	return out;
+}
+
+/** The Sheet log row a stack last wrote to, from the write log; null when it never wrote one. */
+async function lastRowOf(t: Db, orgId: string, stackId: string): Promise<string | null> {
+	const sw = schema.sheet_write;
+	const rows = await forOrg(t, orgId).select(sw, and(eq(sw.tab, SHEET_LOG_TAB), eq(sw.record_key, `stack:${stackId}`)));
+	return rows.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0]?.sheet_id ?? null;
 }
 
 // ---- The link check on a synced read (W5, PF3, PF8) ----

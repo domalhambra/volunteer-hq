@@ -96,6 +96,29 @@ export async function linkToOpenStack(t: Db, orgId: string, bookingKey: string):
 	return stack.id;
 }
 
+/**
+ * Moves a report-linked booking (no plan; `stack_sheet_id` set by
+ * `linkToOpenStack`) from its stack's old Sheet log row to the new one, after
+ * a dropped stack is linked again (2026-12-09). Only where the Stack ID cell
+ * still holds the old ID and that is the value the app last wrote there: an ID
+ * someone typed is never written over. Answers whether it moved the booking.
+ */
+export async function repointStackId(t: Db, orgId: string, bookingKey: string, oldId: string, newId: string): Promise<boolean> {
+	if (same(oldId, newId)) return false;
+	if (!(await stackIdColumn(t, orgId))) return false;
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const sheetId = b ? rowIdOf(b) : null;
+	if (!b || !sheetId || !same(b.stack_sheet_id ?? '', oldId)) return false;
+	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (!same(known, oldId)) return false;
+	const last = await lastAppValue(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (last === null || !same(last, oldId)) return false;
+	await scoped.update(schema.booking, { stack_sheet_id: newId }, eq(schema.booking.source_key, bookingKey));
+	await queueStackIdCell(t, orgId, bookingKey, sheetId, newId, known);
+	return true;
+}
+
 /** Whether the latest good read found Stack ID on Shifts. */
 async function stackIdColumn(t: Db, orgId: string): Promise<boolean> {
 	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(

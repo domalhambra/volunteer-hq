@@ -264,6 +264,49 @@ describe('a count on a booking of no stack joins the open stack (2026-12-09)', (
 	});
 });
 
+describe('a dropped stack mended by a read takes its report-linked bookings along (2026-12-09)', () => {
+	/** Casey's Thursday count links the Thursday booking to S0009; then S0009 is deleted from the Sheet log. */
+	async function linkedThenDeleted(edit?: (t: Awaited<ReturnType<typeof synced>>) => void) {
+		const t = await synced();
+		await caseyStep('went', { went: 'yes' }, t.g);
+		await caseyStep('count', { signatures: 3 }, t.g);
+		expect(await t.readAt(secs(1))).toEqual({ ok: true });
+		expect((await bookingOf(CASEY_THU)).stack_sheet_id).toBe('S0009');
+		edit?.(t);
+		const log = t.g.wb['Sheet log'];
+		const h = log[0] as string[];
+		t.g.wb['Sheet log'] = log.filter((r) => r[h.indexOf('ID')] !== 'S0009');
+		// The write log keeps the wall clock, so the read that sees the row gone runs after it.
+		const later = new Date(Date.now() + 1000);
+		expect(await t.readAt(later)).toEqual({ ok: true });
+		await drainWrites(db, orgId, new Date(later.getTime() + 1000), t.g.writer);
+		return t;
+	}
+
+	test("the report-linked booking's Stack ID follows the stack to its new row", async () => {
+		const { cell } = await linkedThenDeleted();
+		const stack = await stackOf();
+		expect(stack).toMatchObject({ unlinked_at: null, closed_at: null });
+		expect(stack.sheet_log_id).not.toBeNull();
+		expect(stack.sheet_log_id).not.toBe('S0009');
+		expect(cell('id8', STACK)).toBe(stack.sheet_log_id);
+		expect(cell('id4', STACK)).toBe(stack.sheet_log_id);
+		expect((await bookingOf(CASEY_THU)).stack_sheet_id).toBe(stack.sheet_log_id);
+	});
+
+	test('a report-linked booking alone keeps the stack wanted', async () => {
+		const { cell } = await linkedThenDeleted((t) => t.setCell('id8', 'Status', 'Cancelled'));
+		const stack = await stackOf();
+		expect(stack).toMatchObject({ unlinked_at: null, closed_at: null });
+		expect(cell('id4', STACK)).toBe(stack.sheet_log_id);
+	});
+
+	test('a Stack ID typed over the app\'s is never written over', async () => {
+		const { cell } = await linkedThenDeleted((t) => t.setCell('id4', STACK, 'S0077'));
+		expect(cell('id4', STACK)).toBe('S0077');
+	});
+});
+
 describe('a report sent before the booking has a row ID links once the ID arrives (2026-12-09)', () => {
 	const CASEY_NO_ID = 'booking:email:casey@example.org|shift:place:sample library:2025-12-04:19:30-20:30';
 
