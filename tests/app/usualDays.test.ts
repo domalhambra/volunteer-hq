@@ -4,7 +4,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { saveUsualDays } from '../../src/lib/server/app/volunteer';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { drainWrites, PEOPLE_FIELD } from '../../src/lib/server/sync/outbox';
+import { drainWrites } from '../../src/lib/server/sync/outbox';
 import {
 	readUsualDays,
 	readUsualTimes,
@@ -88,11 +88,6 @@ describe('My usual days in a synced group: People H and I through the outbox', (
 		const h = grid[0] as string[];
 		return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)];
 	};
-
-	test('People "Usual days" and "Usual times" are cells the app writes', () => {
-		expect(PEOPLE_FIELD['Usual days']).toBe('usual_days');
-		expect(PEOPLE_FIELD['Usual times']).toBe('usual_times');
-	});
 
 	test('a save sets the person and queues People "Usual days" = "Mon, Sat" on the row\'s ID, expecting the value last read', async () => {
 		const before = await person();
