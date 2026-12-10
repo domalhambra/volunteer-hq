@@ -184,6 +184,16 @@ App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the ta
 - Tests: every test that pins Asked, Tentative, Confirmed, Plan to deliver, Deliver to, Due back, Picked up on, Day-before call, the old stage words or reminder-confirmed, in `tests/` and in the script's tests.
 - Docs: `docs/decisions.md` (new entry; it supersedes the 2026-12-09 entry that kept the no-repeat record off Shifts), `docs/handbook.md`, `docs/runbooks/workbook-email-sender.md`, `docs/superpowers/specs/2026-12-09-workbook-email-sender-design.md`.
 
+## 9b. Shifts Buddy becomes Yes or No (L-26, added 2026-12-09)
+
+Shifts P Buddy becomes a strict dropdown: **Yes** or **No**. Blank means not asked.
+
+- The app writes Yes when a volunteer asks for a buddy, in place of "Wants one". It never writes a name. A buddy name the volunteer types is dropped (Dom, 2026-12-09); Lea finds the buddy by phone. Friday's question on a manual Buddy column on People (L-37) may bring names back there.
+- The reader: Yes, legacy "Wants one" and any legacy name all mean "wants a buddy"; No and blank mean not. A name is never read as a pairing any more.
+- `src/lib/workbook/shape.ts` `WANTS_ONE` becomes "Yes"; `src/lib/server/sync/buddyCell.ts`, `src/lib/server/app/buddy.ts`, `src/lib/workbook/match.ts` and `src/lib/server/mirror/store.ts` follow.
+- Live: the live values are migrated (Wants one and names to Yes), then the dropdown changes, then the Home data V2 list that fed the old dropdown goes if nothing else reads it. Formulas that read Shifts P are checked first.
+- The buddy question's wording on the volunteer page belongs to the self-scheduler session.
+
 ## 10. Out of scope
 
 - Volunteer-page wording ("won't be confirmed until …"): the self-scheduler session.
