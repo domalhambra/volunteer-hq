@@ -68,7 +68,7 @@ export type ShiftView = {
 	};
 	/** The people who hold a spot: pencilled in, booked or confirmed. */
 	people: PersonOnShift[];
-	/** Everyone else who was on it: moved, cancelled, declined, lapsed. */
+	/** Everyone else who was on it: moved, cancelled, declined. */
 	gone: PersonOnShift[];
 	open: number;
 };
@@ -81,8 +81,7 @@ const stateOrder: Record<BookingState, number> = {
 	pencilled: 2,
 	moved: 3,
 	cancelled: 4,
-	declined: 5,
-	lapsed: 6
+	declined: 5
 };
 
 /**

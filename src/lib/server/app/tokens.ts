@@ -47,11 +47,11 @@ export async function replacePersonToken(db: Db, orgId: string, personKey: strin
 	return personToken(db, orgId, personKey);
 }
 
-/** A one-use link for an ask or a runner's errand. */
+/** A one-use link for a runner's errand. */
 export async function answerToken(
 	db: Db,
 	orgId: string,
-	kind: 'ask' | 'runner',
+	kind: 'runner',
 	ref: { personKey?: string; bookingKey?: string; runId?: string }
 ): Promise<string> {
 	const [made] = await forOrg(db, orgId).insert(schema.token, {
@@ -75,15 +75,6 @@ export async function findToken(db: Db, token: string) {
 	const [row] = await db.select().from(schema.token).where(eq(schema.token.token, token));
 	if (!row || row.revoked_at) return null;
 	return row;
-}
-
-/** The ask link made when this booking was pencilled in, if it is still unused. */
-export async function askTokenFor(db: Db, orgId: string, bookingKey: string): Promise<string | null> {
-	const [row] = await forOrg(db, orgId).select(
-		schema.token,
-		and(eq(schema.token.booking_key, bookingKey), eq(schema.token.kind, 'ask'), isNull(schema.token.revoked_at))
-	);
-	return row?.token ?? null;
 }
 
 /**

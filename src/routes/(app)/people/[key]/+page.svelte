@@ -32,8 +32,7 @@
 		pencilled: 'Tentative',
 		moved: 'Rescheduled',
 		cancelled: 'Cancelled',
-		declined: 'Said no',
-		lapsed: 'Never answered'
+		declined: 'Said no'
 	};
 	const attendWord: Record<string, string> = { showed: 'Showed up', late: 'Came late', 'no-show': "Didn't show" };
 	/** The answers a shift offers: Coming only where the app edits (a synced check-in confirms). */

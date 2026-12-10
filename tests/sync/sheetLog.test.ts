@@ -1171,14 +1171,13 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		return wb;
 	}
 
-	test('the workbook giver: Who delivers on the open stack, never Shifts Deliverer (Caller since 2026-12-08)', async () => {
+	test('the workbook giver: Who delivers on the open stack, and only there (Shifts Deliverer went 2026-12-08; its column 2026-12-10)', async () => {
 		const { db, orgId, scoped, keyOf } = await logGroup('synced', blakeWorkbook());
 		const bookings = await scoped.select(schema.booking);
 		const blake = await keyOf('Blake Sample');
 		const avery = await keyOf('Avery Example');
 		const averys = bookings.filter((b) => b.person_key === avery);
 		expect(averys.length).toBeGreaterThan(0);
-		await scoped.update(schema.booking, { deliverer: 'Finley Mock' }, eq(schema.booking.source_key, averys[0].source_key));
 		const givers = await workbookGivers(db, orgId);
 		const blakes = bookings.filter((b) => b.person_key === blake);
 		expect(blakes.length).toBeGreaterThan(0);

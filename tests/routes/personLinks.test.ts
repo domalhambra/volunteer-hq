@@ -40,7 +40,6 @@ import { actions as personActions, load as personLoad } from '../../src/routes/(
 import { load as linkMessageLoad } from '../../src/routes/(app)/messages/link/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as free from '../../src/routes/(public)/free/[slug]/+server';
-import * as ask from '../../src/routes/(public)/a/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
@@ -495,7 +494,7 @@ describe('links that are turned off, and the retired When are you free page', ()
 
 	test('an unknown link says We could not find this link and shows no contact', async () => {
 		await contact({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100' });
-		for (const run of [async () => mine.load((await ev(`/v/${NOBODY}`, { token: NOBODY })) as never), async () => ask.load((await ev(`/a/${NOBODY}`, { token: NOBODY })) as never)]) {
+		for (const run of [async () => mine.load((await ev(`/v/${NOBODY}`, { token: NOBODY })) as never)]) {
 			const r = await outcome(async () => run());
 			expect(r.thrown?.status).toBe(404);
 			expect(r.thrown?.body?.message).toContain('We could not find this link');

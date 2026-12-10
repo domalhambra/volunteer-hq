@@ -9,14 +9,14 @@ export function stillNew(p: { isNew: boolean; contacts: number; heldOrPast: numb
 	return p.isNew && p.contacts === 0 && p.heldOrPast === 0;
 }
 
-/** True when this booking ends a person's New: it is booked or confirmed, was attended, or its shift ended without being cancelled, declined or lapsed. */
+/** True when this booking ends a person's New: it is booked or confirmed, was attended, or its shift ended without being cancelled or declined. */
 export function clearsNew(
 	b: { state: string; attendance: string | null },
 	shiftDate: string | undefined,
 	today: string
 ): boolean {
 	if (b.state === 'booked' || b.state === 'confirmed' || b.attendance === 'showed') return true;
-	const gone = b.state === 'cancelled' || b.state === 'declined' || b.state === 'lapsed';
+	const gone = b.state === 'cancelled' || b.state === 'declined';
 	return !gone && !!shiftDate && shiftDate < today;
 }
 

@@ -267,12 +267,16 @@ describe('the page', () => {
 		expect(html).not.toContain('pill');
 	});
 
-	test('the buttons read Ask and Book, and Leave this spot open is in a fold', async () => {
+	test('the button reads Book, with no Ask (A spot opened up went 2026-12-10), and Leave this spot open is in a fold', async () => {
 		const { t } = await draw('moved');
-		expect(t).toContain('Ask Lane');
+		expect(t).not.toContain('Ask Lane');
+		expect(t).not.toContain('/refill/ask');
 		expect(t).toContain('Book Lane');
 		expect(t).not.toContain('Already said yes');
-		expect(t).toContain('Ask writes a message to send. Book puts them on the shift because they already said yes.');
+		expect(t).not.toContain('Ask writes a message');
+		expect(t).toContain('Book puts them on the shift because they already said yes.');
+		const mirror = await draw('mirror');
+		expect(mirror.t).not.toContain('Book puts them');
 		const html = render(refillPage as never, { props: { data: (await draw()).data, form: null } as never }).body;
 		expect(html).toMatch(/<details[^>]*>\s*<summary>Leave this spot open/);
 	});

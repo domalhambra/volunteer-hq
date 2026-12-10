@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-	ask,
 	askSheets,
 	booked,
 	changed,
@@ -48,7 +47,6 @@ const CASES: [TemplateKey, string, Build][] = [
 	['report', 'weeks later', (link, template) => howDidItGo({ ...base, link, today: '2025-12-29', template })],
 	['changed', 'moved', (link, template) => changed({ ...base, from: SHIFT, to: NO_ADDRESS, link, template })],
 	['changed', 'called off', (link, template) => changed({ ...base, from: SHIFT, to: null, link, template })],
-	['ask', 'nobody else on', (link, template) => ask({ ...base, about: 'ask:b1', partners: [], link, template })],
 	['link', 'scheduling link', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
 	[
 		'week',
@@ -111,16 +109,6 @@ describe("a default template writes today's words exactly", () => {
  * the one difference, so nothing else changes when the tab is first read.
  */
 describe('where the default cannot be today\'s words', () => {
-	test('ask with others on the shift: the with-clause has no fill-in', () => {
-		const build = (template?: Template | null, link: string | null = LINK) => ask({ ...base, about: 'ask:b1', partners: ['Blake', 'Casey'], link, template });
-		const today = build();
-		const t = build(D.ask);
-		expect(t.subject).toBe(today.subject);
-		expect(today.body).toContain(', with Blake and Casey.');
-		expect(t.body).toBe(today.body.replace(', with Blake and Casey.', '.'));
-		expect(parts(build(D.ask, null))).toEqual(parts(build(null, null)));
-	});
-
 	test('the Runner and the two other reminder templates are gone (2026-12-09)', () => {
 		for (const key of ['runner', 'reminder-confirmed', 'reminder-place']) {
 			expect(key in D).toBe(false);
@@ -157,16 +145,22 @@ describe('a changed template changes the email', () => {
 			else expect(m.body.split('\n')[0]).toBe('A made-up first line.');
 		});
 	}
-	// The Welcome email has no builder: the workbook's script sends it, and Messages never offers it.
-	test('every email has a case, but the Welcome email', () =>
-		expect([...seen].sort()).toEqual(Object.keys(EMAILS).filter((k) => k !== 'welcome').sort()));
+	// The Welcome and lost-link emails have no builder: the workbook's script sends one and shows the
+	// other to copy, and Messages offers neither.
+	test('every email has a case, but the Welcome and lost-link emails', () =>
+		expect([...seen].sort()).toEqual(Object.keys(EMAILS).filter((k) => k !== 'welcome' && k !== 'lost-link').sort()));
+
+	test('A spot opened up is gone (2026-12-10)', () => {
+		expect('ask' in D).toBe(false);
+		expect('ask' in EMAILS).toBe(false);
+	});
 });
 
 describe('texts', () => {
-	test("a templated ask keeps its text in today's words", () => {
-		const build = (template?: Template | null) => ask({ ...base, about: 'ask:b1', partners: ['Blake'], link: LINK, template });
+	test("a templated reminder keeps its text in today's words", () => {
+		const build = (template?: Template | null) => reminder({ ...base, partners: ['Blake'], link: LINK, template });
 		const today = build();
-		const m = build({ subject: 'Made-up subject', body: 'Made-up words for Dennis. {yes or no link}' });
+		const m = build({ subject: 'Made-up subject', body: 'Made-up words for Dennis. {your link}' });
 		expect(m.body).toBe(`Made-up words for Dennis. ${LINK}`);
 		expect(smsLink('202-555-0101', smsText(m))).toBe(smsLink('202-555-0101', today.body));
 	});
@@ -188,16 +182,6 @@ describe('fill-in values', () => {
 		expect(howDidItGo({ ...base, link: LINK, today: '2025-12-05', template: t }).body).toBe(`on Thursday ${LINK}/report?booking=b1`);
 	});
 
-	test('{long date} is the date as a body writes it', () => {
-		expect(ask({ ...base, about: 'ask:b1', partners: [], link: LINK, template: { subject: 's', body: '{long date} {yes or no link}' } }).body).toBe(
-			`Thursday, December 4 ${LINK}`
-		);
-	});
-
-	test('ask gets no {with line}', () => {
-		const t = { subject: 's', body: 'A\n{with line}\nB {yes or no link}' };
-		expect(ask({ ...base, about: 'ask:b1', partners: ['Blake'], link: LINK, template: t }).body).toBe(`A\nB ${LINK}`);
-	});
 
 	test("the week puts the organizer's note above the template", () => {
 		const t = { subject: '{week}', body: 'Made-up opening.\n{schedule}' };

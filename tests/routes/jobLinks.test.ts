@@ -144,12 +144,9 @@ describe('each marked screen sends its job keys with data-job and from', () => {
 		expectMarked(await draw(sheets, SheetsPage, '/petition/sheets'), '/petition/sheets');
 	});
 
-	test('Refill: Ask X and the week email are not jobs (I9)', async () => {
+	test('Refill has no Ask link (2026-12-10); the week email is not a job (I9)', async () => {
 		const body = await draw(refill, RefillPage, `/refill?shift=${encodeURIComponent(PLAZA_FRI)}`);
-		const asks = anchors(body).filter((a) => a.href.startsWith('/refill/ask'));
-		expect(asks.length).toBeGreaterThan(0);
-		for (const a of asks) expect(a.job || a.href.includes('from='), a.href).toBe(false);
-		expect(isJobPath('/refill/ask?shift=s&person=p')).toBe(false);
+		expect(anchors(body).filter((a) => a.href.startsWith('/refill/ask'))).toEqual([]);
 		expect(isJobPath('/week/email')).toBe(false);
 		const msgs = anchors(await draw(messages, MessagesPage, '/messages')).find((a) => a.href === '/week/email');
 		expect(msgs?.job).toBe(false);

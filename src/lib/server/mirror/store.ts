@@ -293,7 +293,7 @@ type BookingRow = { source_key: string; source_row: number; person_key: string; 
  * read stores, each new `row:` booking takes over the booking this read drops
  * for the same person on the same shift (the same sheet row first), so it keeps
  * its id, the columns only the app writes, and everything the app tied to the
- * old key: messages marked sent or dismissed, "Not now", ask links, history
+ * old key: messages marked sent or dismissed, "Not now", history
  * lines and queued writes. Runs in the read's transaction.
  */
 async function carryOverKeys(t: Db, orgId: string, incoming: BookingRow[]) {
@@ -379,7 +379,6 @@ async function stampFirstSeen(t: Db, orgId: string, table: MirroredTable, keys: 
 async function rekey(t: Db, orgId: string, from: string, to: string) {
 	const scoped = forOrg(t, orgId);
 	await scoped.update(schema.booking, { source_key: to }, eq(schema.booking.source_key, from));
-	await scoped.update(schema.token, { booking_key: to }, eq(schema.token.booking_key, from));
 	await scoped.update(
 		schema.change,
 		{ record_key: to },
@@ -762,7 +761,6 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				with_circulator: b.withCirculator,
 				// Who collects of the stack's Sheet log row.
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
-				deliverer: null,
 				notes: b.notes,
 				wants_buddy: b.wantsBuddy,
 				stack_sheet_id: b.stackId

@@ -4,7 +4,7 @@ import { readEmailTemplates } from '../../src/lib/workbook/tabs/emailTemplates';
 import { KEYS, bodyOf, subjectOf, templatesGrid } from '../fixtures/emailTemplates';
 
 describe('the Email templates tab', () => {
-	test('a full grid reads every email (10 since the Runner and two reminder emails left, 2026-12-09)', () => {
+	test('a full grid reads every email (10: the Runner and two reminder emails left 2026-12-09; lost-link replaced ask 2026-12-10)', () => {
 		const read = readEmailTemplates(templatesGrid());
 		expect(read.map((r) => r.key)).toEqual(KEYS);
 		expect(read[0]).toEqual({ key: 'setup', row: 2, subject: subjectOf('setup'), body: bodyOf('setup') });
@@ -33,11 +33,16 @@ describe('the Email templates tab', () => {
 		expect(readEmailTemplates(grid)[0]).toMatchObject({ subject: 'Hi', body: 'One\nTwo\n{form link}' });
 	});
 
-	test('a grid missing ask email reads 9', () => {
-		const grid = templatesGrid().filter((r) => r[0] !== 'ask email');
+	test('a grid missing lost-link email reads 9', () => {
+		const grid = templatesGrid().filter((r) => r[0] !== 'lost-link email');
 		const read = readEmailTemplates(grid);
 		expect(read).toHaveLength(9);
-		expect(read.some((r) => r.key === 'ask')).toBe(false);
+		expect(read.some((r) => r.key === 'lost-link')).toBe(false);
+	});
+
+	test('a leftover ask row (A spot opened up, gone 2026-12-10) is not read', () => {
+		const grid = [...templatesGrid(), ['ask subject', '', 'Made-up'], ['ask email', '', 'Made-up {yes or no link}']];
+		expect(readEmailTemplates(grid).map((r) => r.key)).toEqual(KEYS);
 	});
 
 	test('no grid reads nothing', () => {

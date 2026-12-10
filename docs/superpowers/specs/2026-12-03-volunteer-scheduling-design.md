@@ -183,16 +183,15 @@ hold counts. The organizer sees why and can pick another time.
 |---|---|---|---|
 | none | Organizer pencils in | Pencilled in | none |
 | none | Organizer books, or volunteer takes a spot | Booked | You're booked |
-| Pencilled in | "Said yes", or the person taps yes on the ask link | Booked | You're booked |
+| Pencilled in | "Said yes" (the ask link went 2026-12-10) | Booked | You're booked |
 | Pencilled in | "Said no", or the person taps no | Declined | none |
-| Pencilled in | The shift starts with no answer | Lapsed | none |
 | Booked | "I'll be there" | Confirmed | none |
 | Booked or Confirmed | "I can't make it", confirmed on the page | Cancelled | none to the volunteer. The organizer gets a "needs you" item. |
 | Booked or Confirmed | Organizer moves or removes the person | Moved or Cancelled | Shift changed |
 | Cancelled | "Put me back", while the spot is still free | Booked (synced: a new booking on an open row; the cancelled row stays) | none |
 
-The full set of states is pencilled in, booked, confirmed, cancelled, moved,
-declined and lapsed. Only the first three hold a spot. A booking row is never
+The full set of states is pencilled in, booked, confirmed, cancelled, moved
+and declined (lapsed went 2026-12-10, migration 0042: a pencil-in never lapses). Only the first three hold a spot. A booking row is never
 deleted.
 
 - **Moving** a person marks the old booking Moved and makes a new booking on the new shift as Booked.
@@ -283,7 +282,7 @@ says.
 | You're booked | One volunteer | They are booked. Never when pencilled in. |
 | Day-before reminder | One volunteer | From 5 pm two days before a shift, on the Messages to send list. |
 | Shift changed | One volunteer | An organizer moves or removes them. |
-| Can you take this spot | One volunteer | The organizer picks "Ask" on screen 34. |
+| Can you take this spot | One volunteer | Gone 2026-12-10 (`../../decisions.md`): Refill has no Ask. The lost-link email, copied from the workbook's menu, took its Email templates place. |
 | Who is free | Many, in Bcc | Screen 35. One message, addresses in Bcc, a shared link. |
 | The week | Named staff | Screen 19. |
 | Delivery or pickup request | One runner | Screen 28. Petition add-on. |
@@ -298,7 +297,7 @@ says.
 **Answer links are safe against mail scanners.** Mail software opens links to
 check them. A link in a message therefore only opens a page. The change happens
 when the person taps a button on that page (screen 31). This applies to "I'll be
-there", "I can't make it", the ask link and the runner's two buttons.
+there", "I can't make it" and the runner's two buttons. (The ask link went 2026-12-10.)
 
 ## 9. Privacy
 

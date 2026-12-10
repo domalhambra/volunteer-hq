@@ -2,6 +2,8 @@
 
 Date: 2026-12-09. Status: proposed. Extends `docs/superpowers/specs/2026-12-07-welcome-email-script-design.md`.
 
+Changed on 2026-12-10 (`../../decisions.md`): Email Status records the Welcome email only. The email script (`apps-script/emails/`) writes no chip or note line here; Shifts **Emails sent** holds every shift email, and A spot opened up is gone. The chips below other than Welcome and the stop tokens are no longer written by any script.
+
 ## Why
 
 People currently has a **Welcome email sent** column (column AD), written by the Welcome Apps Script (`apps-script/welcome/`) with a single text stamp (`Sent YYYY-MM-DD`, `Drafted YYYY-MM-DD`, `Not sent: no email`, or `Already onboarded`), or hand-typed `skip`.
