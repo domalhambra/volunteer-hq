@@ -892,8 +892,14 @@ describe('People "Preferred areas to volunteer" (renamed 2026-12-09)', () => {
 		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
 	});
 
-	test('the old header "Wants to petition near" no longer reads (removed 2026-12-09)', () => {
-		const workbook = withRenamedHeader(makeWorkbook(), 'People', 'Preferred areas to volunteer', 'Wants to petition near');
-		expect(readWorkbook(workbook)).toEqual({ ok: false, missingHeader: { tab: 'People', header: 'Preferred areas to volunteer' } });
+	test('the old header "Wants to petition near" still reads', () => {
+		const wb = makeWorkbook();
+		const grid = wb['People'].map((row) => row.slice());
+		const col = grid[0].indexOf('Preferred areas to volunteer');
+		expect(col).toBeGreaterThanOrEqual(0);
+		grid[0][col] = 'Wants to petition near';
+		const r = read({ ...wb, People: grid });
+		expect(r.problems).toEqual([]);
+		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
 	});
 });
