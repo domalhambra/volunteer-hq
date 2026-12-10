@@ -730,16 +730,17 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect((await outcome(async () => sheets.load((await ev(token, `/v/${token}/sheets`)) as never))).thrown?.status).toBe(404);
 	});
 
-	test('synced: I already have sheets writes nothing to the workbook', async () => {
+	test('synced: I already have sheets writes no Sheet log row and moves Tentative to Confirmed with sheets (V5)', async () => {
 		await setup('synced');
 		const { token, key } = await devon();
-		// The booking itself wrote its Shifts row; the screen adds nothing to that.
-		const before = JSON.stringify(await db.select().from(schema.sheet_write));
 		const r = await post(token, [key], 'has', 'have', {});
 		expect(locationOf(r).pathname).toBe(`/v/${token}`);
 		expect((await plan(key)).has).toBe('have');
-		// Own sheets write no Sheet log row until a report has a count.
-		expect(JSON.stringify(await db.select().from(schema.sheet_write))).toBe(before);
+		const writes = await db.select().from(schema.sheet_write);
+		// Own sheets write no Sheet log row until a report has a count; Shifts Status updates to Confirmed with sheets.
+		expect(writes.filter((w) => w.tab === 'Sheet log')).toEqual([]);
+		expect(writes).toHaveLength(1);
+		expect(writes[0].cells.Status).toBe('Confirmed with sheets');
 	});
 
 	test('mirror: the sheets page is not found', async () => {

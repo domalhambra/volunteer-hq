@@ -132,6 +132,26 @@ describe('the app writes Stack ID on Shifts, not the plan words (P2-18, 2026-12-
 		expect(log.flatMap((w) => Object.keys(w.cells))).not.toContain('Signatures reported');
 		expect(cell(g, c.id, 'Stack ID')).toBe(claimed);
 	});
+
+	test('switching sheets answer updates Shifts Status between Confirmed with sheets and Tentative (V4/V5)', async () => {
+		const c = await caseysBooking();
+		// V4: Confirmed with sheets -> "I actually need sheets" writes Tentative.
+		type(g, c.id, 'Status', 'Confirmed with sheets');
+		await read(g);
+		await saveSheetPlan(db, orgId, BY, [c.key], { has: 'pickup', sheets: 2, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW, writer: g.writer });
+		expect(cell(g, c.id, 'Status')).toBe('Tentative');
+		expect((await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, c.key)))[0].state).toBe('booked');
+		// V5: Tentative -> "I actually don't need sheets" writes Confirmed with sheets.
+		await read(g);
+		await saveSheetPlan(db, orgId, BY, [c.key], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW, writer: g.writer });
+		expect(cell(g, c.id, 'Status')).toBe('Confirmed with sheets');
+		expect((await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, c.key)))[0].state).toBe('confirmed');
+		// Guard: Confirmed, sheets scheduled is not overwritten by a needs-sheets save.
+		type(g, c.id, 'Status', 'Confirmed, sheets scheduled');
+		await read(g);
+		await saveSheetPlan(db, orgId, BY, [c.key], { has: 'pickup', sheets: 3, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW, writer: g.writer });
+		expect(cell(g, c.id, 'Status')).toBe('Confirmed, sheets scheduled');
+	});
 });
 
 describe('a plan typed in the old plan columns (deleted 2026-12-08)', () => {
