@@ -244,11 +244,12 @@ export const load: PageServerLoad = async (event) => {
 			value: (found.person as Record<string, unknown>)[k] as string | null
 		})),
 		editing: event.url.searchParams.get('edit') === '1' && moved,
-		// Requested buddy: organizers see the name and who it matches; a synced group reads Shifts' Buddy column.
+		// Requested buddy: organizers see the name and who it matches; a synced group reads People's Buddy column (2026-12-10).
 		buddy: {
 			...(await buddyLine(getDb(), org.id, key)),
 			workbook: moved ? null : workbookLink(org.workbook_id),
-			// Shifts' Wants a buddy (2026-12-07 call): each coming shift where the answer was Yes.
+			wantsBuddy: found.person.wants_buddy,
+			// Legacy per-shift answers when People's Buddy is unset.
 			wantsOn: found.onShifts
 				.filter((x) => x.shift.date >= today && HOLDS_SPOT.includes(x.booking.state) && x.booking.wantsBuddy === true)
 				.map((x) => ({ key: x.booking.bookingKey, words: `${x.shift.where.name}, ${dateWords(x.shift.date)}` }))

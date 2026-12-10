@@ -4,29 +4,56 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES } from '../../workbook/shape';
-import { columnOf, knownCell, queueWrite, same } from './outbox';
+import { columnOf, knownCell, queueWrite, replaceUntried, same } from './outbox';
 import { rowIdOf } from './shiftCells';
 
-/** Which buddy column the latest good read saw on Shifts: Buddy, else none. */
-export async function buddyColumn(t: Db, orgId: string): Promise<typeof BUDDY_COLUMN | null> {
+async function tabBuddyColumn(t: Db, orgId: string, tab: 'People' | 'Shifts'): Promise<typeof BUDDY_COLUMN | null> {
 	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
 		(a, b) => b.started_at.getTime() - a.started_at.getTime()
 	);
-	const columns = runs[0]?.columns?.['Shifts'];
+	const columns = runs[0]?.columns?.[tab];
 	if (!columns) return null;
 	return columnOf(columns, BUDDY_COLUMN) !== undefined ? BUDDY_COLUMN : null;
 }
 
+/** Which buddy column the latest good read saw on People: Buddy, else none. */
+export const peopleBuddyColumn = (t: Db, orgId: string) => tabBuddyColumn(t, orgId, 'People');
+
+/** Which buddy column the latest good read saw on Shifts: Buddy, else none. */
+export const buddyColumn = (t: Db, orgId: string) => tabBuddyColumn(t, orgId, 'Shifts');
+
 /**
- * Queues the Buddy cell of a booking's own Shifts row (2026-12-07 call, S3-25):
- * the volunteer's own button, Wants Buddy or No Buddy Wanted (Dom, 2026-12-09).
- * It writes over a blank cell or a word the app writes (either button word); a
- * name, an old Yes or No, or anything else someone typed is left alone. Nothing for a group that does not write its workbook, a
- * workbook without Buddy (a missing column is not an error), a booking with no
- * answer, no row ID, or one the app cleared, and nothing when the cell already
- * holds the word. It is its own write, never folded into the booking's, so a
- * formula typed in that column holds only this cell. In the caller's
- * transaction; drain after it commits. Answers whether it queued.
+ * Queues the Buddy cell of the volunteer's People row (moved from Shifts to
+ * People, 2026-12-10): Wants Buddy or No Buddy Wanted. Writes over a blank cell
+ * or either button word; any other word someone typed is left alone. Nothing
+ * when People has no Buddy column, the person has no row ID or no answer, or
+ * the cell already holds the word. In the caller's transaction; drain after it
+ * commits. Answers whether it queued.
+ */
+export async function queuePersonBuddyCell(t: Db, orgId: string, personKey: string): Promise<boolean> {
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode)) return false;
+	const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, personKey));
+	if (!p || !p.sheet_id || p.wants_buddy === null) return false;
+	const column = await peopleBuddyColumn(t, orgId);
+	if (!column) return false;
+	const known = await knownCell(t, orgId, 'People', p.sheet_id, column);
+	const word = p.wants_buddy ? BUDDY_YES : BUDDY_NO;
+	if (same(known, word)) return false;
+	const ours = [BUDDY_YES, BUDDY_NO];
+	if (known.trim() !== '' && !ours.some((w) => same(known, w))) return false;
+	const cells = { [column]: word };
+	const expect = { [column]: known };
+	if (!(await replaceUntried(t, orgId, { tab: 'People', sheetId: p.sheet_id, cells, expect }))) {
+		const first = (p.name ?? '').split(' ')[0] || 'Someone';
+		await queueWrite(t, orgId, { tab: 'People', sheetId: p.sheet_id, kind: 'update', cells, expect, recordKey: personKey, about: `${first}'s buddy preference` });
+	}
+	return true;
+}
+
+/**
+ * Legacy fallback when a workbook still has Buddy on Shifts and not on People:
+ * queues the Buddy cell of a booking's own Shifts row.
  */
 export async function queueWantsBuddyCell(t: Db, orgId: string, bookingKey: string): Promise<boolean> {
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));

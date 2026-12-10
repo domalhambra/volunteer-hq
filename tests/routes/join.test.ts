@@ -772,7 +772,7 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 	test('the form shows the buddy question with no name box (Dom, 2026-12-09), in the sign-up form', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
-		expect(text(body)).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
+		expect(text(body)).toContain('If somebody is available, would you like to be paired with a buddy?');
 		expect(text(body)).not.toContain('Anyone in mind?');
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*form="join-form"/);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="no"[^>]*form="join-form"/);
@@ -789,16 +789,19 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 		await move();
 		const yes = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' });
 		const rowan = await personOf('rowan@example.org');
+		expect(rowan.wants_buddy).toBe(true);
 		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
 		expect(rowan.requested_buddy).toBeNull();
 		expect(yes.buddy).toBe("Thanks. If another volunteer is free for the same shift, we'll try to pair you up.");
 		const no = await signUp({ name: 'Sky Example', email: 'sky@example.org', shift: PLAZA_FRI, buddy: 'no', mate: 'Ignored Name' });
 		const sky = await personOf('sky@example.org');
+		expect(sky.wants_buddy).toBe(false);
 		expect((await bookingOf(sky.source_key)).wants_buddy).toBe(false);
 		expect(sky.requested_buddy).toBeNull();
 		expect(no.buddy).toBeNull();
 		const none = await signUp({ name: 'Quinn Example', email: 'quinn@example.org', shift: PLAZA_FRI });
 		const quinn = await personOf('quinn@example.org');
+		expect(quinn.wants_buddy).toBeNull();
 		expect((await bookingOf(quinn.source_key)).wants_buddy).toBeNull();
 		expect(none.buddy).toBeNull();
 	});
@@ -806,7 +809,9 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 	test('with no spot booked nothing is saved for it', async () => {
 		await move();
 		const data = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', buddy: 'yes', mate: 'Sammy S.' });
-		expect((await personOf('rowan@example.org')).requested_buddy).toBeNull();
+		const rowan = await personOf('rowan@example.org');
+		expect(rowan.wants_buddy).toBeNull();
+		expect(rowan.requested_buddy).toBeNull();
 		expect(data.buddy).toBeNull();
 	});
 

@@ -25,9 +25,9 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 
 | Value | Meaning | Who sets it | What moves a row there | Email |
 |---|---|---|---|---|
-| Tentative | Not confirmed yet. A phone ask, or an online booking that needs sheets. Holds the spot. | Lea by hand; the self-scheduler on "I need sheets"; the app's Pencil in | The booking is made. | None at booking. The day-before reminder and After-shift still go. |
-| Confirmed, sheets scheduled | Confirmed. A drop-off or pickup has a date. Holds the spot. | The script; or Lea by hand | A date goes into Sheet log column E (Drop-off/pickup scheduled) for the shift's stack, on a Tentative shift that has not started. | Confirmation, once |
-| Confirmed with sheets | Confirmed and holding sheets. Holds the spot. | The self-scheduler on "I already have sheets"; or Lea by hand | The volunteer answers "I already have sheets". | Confirmation, once (none if it already went) |
+| Tentative | Not confirmed yet. A phone ask, or an online booking that needs sheets. Holds the spot. | Lea by hand; the self-scheduler on "I need sheets"; the app's Pencil in | The booking is made. | None at booking and no day-before reminder (2026-12-10). After-shift still goes. |
+| Confirmed, sheets scheduled | Confirmed. A drop-off or pickup has a date. Holds the spot. | The script; or Lea by hand | A date goes into Sheet log column E (Drop-off/pickup scheduled) for the shift's stack, on a Tentative shift that has not started. | Confirmation (`booked-scheduled`), once, and Day-before reminder |
+| Confirmed with sheets | Confirmed and holding sheets. Holds the spot. | The self-scheduler on "I already have sheets"; or Lea by hand | The volunteer answers "I already have sheets". | Confirmation (`booked`), once (none if it already went), and Day-before reminder |
 | Went | The volunteer went. Does not hold the spot. | The after-shift report, or Lea | The report says yes, or Lea types it. | None. Stops After-shift. |
 | No-show | The volunteer did not go. Does not hold the spot. | The after-shift report, or Lea | The report says no, or Lea types it. | None. Stops After-shift. |
 | Rescheduled | The shift was moved. Does not hold the spot. | The app, when an organizer moves the booking to another shift; or Lea | The booking moves. The new shift gets its own row. | None |
@@ -62,8 +62,8 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 
 | Chip | Meaning | Who sets it | Due when |
 |---|---|---|---|
-| Confirmation | You're booked is done. | The script, or Lea by hand | A confirmed value, on a shift that has not started |
-| Day-before | The day-before reminder is done. | The script, or Lea by hand | Any held value, the day before, from the reminder time |
+| Confirmation | You're booked (`booked` for Confirmed with sheets, or `booked-scheduled` for Confirmed, sheets scheduled) is done. | The script, or Lea by hand | A confirmed value, on a shift that has not started |
+| Day-before | The day-before reminder is done. | The script, or Lea by hand | A confirmed value (Tentative gets none, 2026-12-10), the day before, from the reminder time |
 | After-shift | How did it go? is done. | The script, or Lea by hand | Any held value, from the report time the day after, through day 5 |
 
 - **To send a Shifts email by hand:** clear its chip in the row's Emails sent cell. The next script run sends it if it is still due. If it is no longer due (for example, the shift has started), nothing goes.
@@ -73,17 +73,17 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - A copied row starts blank. The app clears the cell when it fills an open row with a person.
 - If Lea types a different volunteer over a row with chips, the chips block the new person's emails. Clear them.
 
-## 5. Buddy (Shifts column O)
+## 5. Buddy (People Buddy column, moved from Shifts 2026-12-10)
 
 | Value | Meaning | Who sets it | Email |
 |---|---|---|---|
-| Wants Buddy | The volunteer wants a buddy. | The self-scheduler, from the volunteer's answer; Lea can change it | None |
-| No Buddy Wanted | No buddy wanted. | The self-scheduler, from the volunteer's answer; Lea can change it | None |
+| Wants Buddy | The volunteer wants to be paired with a buddy. | The self-scheduler (from the volunteer's Yes answer); Lea can set or change it on People | None |
+| No Buddy Wanted | No buddy wanted. | The self-scheduler (from the volunteer's No answer); Lea can set or change it on People | None |
 | Blank | Not asked. | Nobody | None |
 
-- The cell uses the same words as the volunteer's buttons (Dom, 2026-12-09).
-- The app never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
-- Since the changeover cleanup (2026-12-10) any other word, such as an old Yes, No, "Wants one" or a name, is listed on Problems as an unknown Buddy word and reads as not asked. The shift itself still counts.
+- The Volunteer Scheduling Page asks "If somebody is available, would you like to be paired with a buddy?" with **Yes** / **No** buttons and pre-fills from People's Buddy cell (2026-12-10). The workbook dropdown keeps Wants Buddy / No Buddy Wanted.
+- The app writes People's Buddy column (falling back to Shifts' Buddy column only on older workbooks without People Buddy). It never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
+- Any other word, such as an old Yes, No, "Wants one" or a name, is listed on Problems as an unknown Buddy word and reads as not asked.
 
 ## 6. Columns that send an email
 

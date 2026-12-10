@@ -268,7 +268,7 @@ export async function describeShifts(
 					source: b.source,
 					sheet: tags.get(b.source_key) ?? null,
 					buddy: buddyOf.get(b.person_key) ?? null,
-					wantsBuddy: b.wants_buddy
+					wantsBuddy: person?.wants_buddy ?? b.wants_buddy
 				};
 			})
 			.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || a.name.localeCompare(b.name));

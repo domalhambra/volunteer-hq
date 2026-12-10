@@ -153,8 +153,8 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		const form = body.match(/<form method="GET"[\s\S]*?<\/form>/)![0];
-		expect(form.indexOf('If somebody is available, would you prefer to go with a buddy or alone?')).toBeGreaterThan(-1);
-		expect(form.indexOf('If somebody is available, would you prefer to go with a buddy or alone?')).toBeLessThan(form.indexOf('I need sheets'));
+		expect(form.indexOf('If somebody is available, would you like to be paired with a buddy?')).toBeGreaterThan(-1);
+		expect(form.indexOf('If somebody is available, would you like to be paired with a buddy?')).toBeLessThan(form.indexOf('I need sheets'));
 		expect(form.indexOf('I need sheets')).toBeLessThan(form.indexOf('I already have sheets'));
 		expect(form).toMatch(/name="buddy" value="yes"/);
 		expect(form).toMatch(/for="buddy-yes">Yes<\/label>/);

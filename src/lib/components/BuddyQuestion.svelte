@@ -1,17 +1,17 @@
 <script lang="ts">
 	// The buddy question (2026-12-07 call, S3-24/25; reworded 2026-12-09 and
-	// 2026-12-10): with a buddy or alone, if somebody is available. Choices Yes /
-	// No for volunteers (Dom, 2026-12-10; Shifts Buddy keeps Wants Buddy / No Buddy
-	// Wanted), with one line of help under the question (Dom, 2026-12-09). No name
-	// is asked (Dom, 2026-12-09). Asked on the Sheets step (S2-9), or on Check and
-	// book when there is no Sheets step; `answer` fills it in again when the
-	// volunteer comes back. Also on the moved group's sign-up form (Dec 8), whose
-	// fields join the form by `form`.
+	// 2026-12-10): whether to be paired with a buddy if somebody is available.
+	// Choices Yes / No for volunteers (Dom, 2026-12-10; People Buddy keeps Wants
+	// Buddy / No Buddy Wanted), with one line of help under the question (Dom,
+	// 2026-12-09). No name is asked (Dom, 2026-12-09). Asked on the Sheets step
+	// (S2-9), or on Check and book when there is no Sheets step; `answer` fills it
+	// in again from People's preference or when the volunteer comes back. Also on
+	// the moved group's sign-up form (Dec 8), whose fields join the form by `form`.
 	let { answer = null, form }: { answer?: 'yes' | 'no' | null; form?: string } = $props();
 </script>
 
 <fieldset class="q" aria-describedby="buddy-help">
-	<legend class="l">If somebody is available, would you prefer to go with a buddy or alone?</legend>
+	<legend class="l">If somebody is available, would you like to be paired with a buddy?</legend>
 	<p class="help" id="buddy-help">If another volunteer is free for the same shift, we'll try to pair you up.</p>
 	<div class="yn">
 		<input type="radio" id="buddy-yes" name="buddy" value="yes" {form} checked={answer === 'yes'} />

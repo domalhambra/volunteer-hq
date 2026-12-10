@@ -1,6 +1,7 @@
 import { parseNumber, parsePhone } from '../cells';
-import { EMAIL_STATUS_HEADER, LINK_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
-import { readTab, type Columns, type RowBase } from './common';
+import { norm } from '../keys';
+import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAIL_STATUS_HEADER, LINK_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
+import { readTab, type Columns, type RowBase, type RowReader } from './common';
 import type { Grid } from '../shape';
 
 export type PersonRow = RowBase & {
@@ -32,8 +33,10 @@ export type PersonRow = RowBase & {
 	 * reads Yes, Staff or "Staff, not needed". A workbook without that column has no one on file.
 	 */
 	setupOnFile: boolean;
-	/** People's Requested buddy left in phase 4 (2026-12-08): always null. Shifts' Buddy carries a request. */
+	/** People's Requested buddy left in phase 4 (2026-12-08): always null. */
 	requestedBuddy: string | null;
+	/** People's Buddy column (2026-12-10): Wants Buddy is true, No Buddy Wanted false; blank, no column or any other word is null (another word also lists as `unknown-buddy-word`). */
+	wantsBuddy: boolean | null;
 	/** People's "Web app link" as it stands: null without that column, '' when blank. The app writes it; it is never stored. */
 	webAppLink: string | null;
 	/** People's "Email Status" (or earlier "Welcome email sent"), as the script wrote it; null when blank or the column is missing. The app never writes it. */
@@ -75,6 +78,7 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			usualTimes: r.text('Usual times'),
 			setupOnFile: setupOnFile(r),
 			requestedBuddy: null,
+			wantsBuddy: buddyOf(r),
 			webAppLink: r.has(LINK_HEADER) ? (r.text(LINK_HEADER) ?? '') : null,
 			welcomeSent: welcomeSent(r)
 		};
@@ -91,6 +95,16 @@ function dcResident(text: string | null, yes: boolean | null): boolean | null {
 function welcomeSent(r: { has(h: string): boolean; text(h: string): string | null }): string | null {
 	const header = r.has(EMAIL_STATUS_HEADER) ? EMAIL_STATUS_HEADER : r.has(WELCOME_HEADER) ? WELCOME_HEADER : null;
 	return header ? r.text(header) : null;
+}
+
+/** People's Buddy cell: Wants Buddy or No Buddy Wanted, case and spaces ignored; blank or absent is null; other words list as `unknown-buddy-word`. */
+function buddyOf(r: RowReader): boolean | null {
+	const cell = r.text(BUDDY_COLUMN);
+	if (!cell) return null;
+	if (norm(cell) === norm(BUDDY_YES)) return true;
+	if (norm(cell) === norm(BUDDY_NO)) return false;
+	r.problem('unknown-buddy-word', BUDDY_COLUMN);
+	return null;
 }
 
 /** Fails closed: a missing column means no one is on file. The new name wins when both are there. */

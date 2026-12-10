@@ -308,9 +308,10 @@ describe('the Excel export uses the workbook headers of today', () => {
 		const book = new ExcelJS.Workbook();
 		await book.xlsx.load(file as unknown as ArrayBuffer);
 		const headers = (name: string) => (book.getWorksheet(name)!.getRow(1).values as unknown[]).slice(1);
+		expect(headers('People')).toContain('Buddy');
 		expect(headers('Shifts')).toEqual([
 			'Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'Notes',
-			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Buddy', 'Stack ID'
+			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Stack ID'
 		]);
 		expect(headers('Sheet log')).toEqual([
 			'ID', 'Status', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivery instructions', 'Delivered on', 'Collection scheduled',

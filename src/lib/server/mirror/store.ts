@@ -169,12 +169,16 @@ async function store(
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
-			// A workbook without Shifts' Buddy leaves the app's answer as it is (2026-12-07 call).
-			const hasBuddy = result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined;
-			const alsoKept: string[] = table === schema.booking && !hasBuddy ? ['wants_buddy'] : [];
+			// A workbook without Buddy on its tab leaves the app's answer as it is (2026-12-07 call; moved to People 2026-12-10).
+			const hasShiftBuddy = result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined;
+			const hasPersonBuddy = result.columns[TABS.people.name]?.[BUDDY_COLUMN] !== undefined;
+			const alsoKept: string[] = table === schema.booking && !hasShiftBuddy ? ['wants_buddy'] : [];
 			// People's Requested buddy left in phase 4 (2026-12-08): a request is the app's, and a read keeps it.
-			// A typed name that matched nobody goes to Updates. Shifts Buddy holds Yes or No, never a name (2026-12-09).
-			if (table === schema.person) alsoKept.push('requested_buddy');
+			// People's Buddy holds Wants Buddy or No Buddy Wanted (2026-12-10).
+			if (table === schema.person) {
+				alsoKept.push('requested_buddy');
+				if (!hasPersonBuddy) alsoKept.push('wants_buddy');
+			}
 			await upsert(t, orgId, table, rows, alsoKept);
 			// Went and No-show on Shifts (2026-12-08) set the after-shift record; any other status leaves the app's.
 			if (table === schema.booking) {
@@ -686,6 +690,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				usual_times: p.usualTimes,
 				setup_on_file: p.setupOnFile,
 				requested_buddy: null,
+				wants_buddy: p.wantsBuddy,
 				welcome_sent: p.welcomeSent,
 				source_tab: p.sourceTab,
 				is_new: p.isNew

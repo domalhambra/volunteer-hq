@@ -260,3 +260,62 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
 	});
 });
+
+describe('Buddy on People (moved from Shifts, 2026-12-10)', () => {
+	function peopleWb(withShiftsBuddy = false): Workbook {
+		const wb = synced();
+		wb['People'] = wb['People'].map((r, i) => (i === 0 ? [...r, 'ID', BUDDY_COLUMN] : [...r, `P-${i}`, null]));
+		if (withShiftsBuddy) wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, BUDDY_COLUMN] : [...r, null]));
+		return wb;
+	}
+
+	async function peopleGroup(withShiftsBuddy = false) {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = peopleWb(withShiftsBuddy);
+		db = await testDb();
+		orgId = await seededGroup(db, shown(wb, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		return sheetsHolding(wb, (tab, f, row, grid) => (f === BLANK_FORMULA ? '' : compute(tab, f, row, grid)));
+	}
+
+	const personCell = (g: ReturnType<typeof sheetsHolding>, name: string, header: string) => {
+		const grid = g.wb['People'];
+		const h = grid[0] as string[];
+		return grid.find((r) => r[h.indexOf('Name')] === name)?.[h.indexOf(header)];
+	};
+	const setPersonCell = (g: ReturnType<typeof sheetsHolding>, name: string, header: string, value: string) => {
+		const grid = g.wb['People'];
+		const h = grid[0] as string[];
+		grid.find((r) => r[h.indexOf('Name')] === name)![h.indexOf(header)] = value;
+	};
+
+	test('booking writes People Buddy (not Shifts Buddy) and persists across shifts and reads', async () => {
+		const g = await peopleGroup(true);
+		const done = await take(g, PLAZA_EARLY, true);
+		expect(done.booked).toEqual([PLAZA_EARLY]);
+		expect(personCell(g, 'Casey Placeholder', BUDDY_COLUMN)).toBe(BUDDY_YES);
+		const b = await bookingOf(CASEY, PLAZA_EARLY);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN) ?? null).toBeNull();
+		expect((await read(g)).ok).toBe(true);
+		const [p] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, CASEY));
+		expect(p.wants_buddy).toBe(true);
+		const view = await describeShiftByKey(db, orgId, PLAZA_EARLY, ZONE);
+		expect(view?.people.find((x) => x.personKey === CASEY)?.wantsBuddy).toBe(true);
+		// Flipping to No updates People Buddy to No Buddy Wanted.
+		await take(g, PLAZA_LATE, false);
+		expect(personCell(g, 'Casey Placeholder', BUDDY_COLUMN)).toBe(BUDDY_NO);
+	});
+
+	test('works with Shifts Buddy deleted, reads organizer edits on People, and flags unknown words', async () => {
+		const g = await peopleGroup(false);
+		setPersonCell(g, 'Casey Placeholder', BUDDY_COLUMN, BUDDY_YES);
+		expect((await read(g)).ok).toBe(true);
+		const [p] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, CASEY));
+		expect(p.wants_buddy).toBe(true);
+		setPersonCell(g, 'Casey Placeholder', BUDDY_COLUMN, 'Maybe');
+		expect((await read(g)).ok).toBe(true);
+		const problems = await forOrg(db, orgId).select(schema.problem);
+		expect(problems.filter((x) => x.tab === 'People' && x.column_name === BUDDY_COLUMN).map((x) => x.kind)).toEqual(['unknown-buddy-word']);
+	});
+});

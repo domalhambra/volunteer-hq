@@ -302,6 +302,13 @@
       "when": 1796887434615,
       "tag": "0042_drop_ask_lapsed_deliverer",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796940699330,
+      "tag": "0043_person_wants_buddy",
+      "breakpoints": true
     }
   ]
 }
