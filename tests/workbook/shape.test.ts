@@ -174,17 +174,13 @@ describe('workbook shape', () => {
 		];
 
 		test('no old name is left in HEADER_ALIASES', () => {
-			expect(HEADER_ALIASES).toEqual({ People: { 'Preferred areas to volunteer': ['Wants to petition near'] } });
+			expect(HEADER_ALIASES).toEqual({});
 			for (const [tab, from, to] of RENAMES) {
 				expect(headerNames(tab, to)).toEqual([to]);
 				expect(headerNames(tab, from)).toEqual([from]);
 			}
 		});
 
-		test('the renamed People area header is found under either name', () => {
-			expect(headerNames('People', 'Preferred areas to volunteer')).toEqual(['Preferred areas to volunteer', 'Wants to petition near']);
-			expect(headerNames('People', 'Wants to petition near')).toEqual(['Wants to petition near', 'Preferred areas to volunteer']);
-		});
 
 		test('an old name no longer stands in for a required header', () => {
 			expect(locate(withRenamedHeader(makeWorkbook(), 'People', 'Phone', 'Best phone'))).toEqual({

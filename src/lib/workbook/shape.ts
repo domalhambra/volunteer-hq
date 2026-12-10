@@ -50,10 +50,7 @@ export const REPORT_NOTE_HEADER = 'Report note';
  * of the pipeline restructure (2026-12-08) dropped the old names; kept for the
  * next rename.
  */
-export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
-	// TODO(2026-12-09): drop once People J is renamed in the live workbook (change list D9-09).
-	People: { 'Preferred areas to volunteer': ['Wants to petition near'] }
-};
+export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {};
 
 /**
  * Every name a header goes by on a tab, the given one first: a new header and
