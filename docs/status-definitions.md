@@ -28,8 +28,8 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 | Confirmed with sheets | Confirmed and holding sheets. Holds the spot. | The self-scheduler on "I already have sheets"; or Lea by hand | The volunteer answers "I already have sheets". | Confirmation, once (none if it already went) |
 | Went | The volunteer went. Does not hold the spot. | The after-shift report, or Lea | The report says yes, or Lea types it. | None. Stops After-shift. |
 | No-show | The volunteer did not go. Does not hold the spot. | The after-shift report, or Lea | The report says no, or Lea types it. | None. Stops After-shift. |
-| Rescheduled | The shift was moved. Does not hold the spot. | Lea | To confirm: the spec lists it as unchanged and gives no rule. | None |
-| Cancelled | The booking was cancelled. Does not hold the spot. | Lea | To confirm: the spec lists it as unchanged and gives no rule. | None |
+| Rescheduled | The shift was moved. Does not hold the spot. | The app, when an organizer moves the booking to another shift; or Lea | The booking moves. The new shift gets its own row. | None |
+| Cancelled | The booking was cancelled. Does not hold the spot. | The app, when the volunteer cancels on their Volunteer Scheduling Page; or Lea | The volunteer cancels, or Lea types it. | None |
 
 - The report writes Went or No-show only over Tentative or either confirmed value. A word Lea typed stays.
 - A shift with no Stack ID is never moved by the script. Lea sets its status by hand.
@@ -78,7 +78,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 
 - The app never writes a name here. Lea finds the buddy by phone.
 - Old values "Wants one" and any name read as Yes until the live cleanup.
-- To confirm: who sets No. The spec names the Yes writer only.
+- The volunteer's answer sets it: Wants Buddy or No Buddy Wanted (Dom, 2026-12-09). Lea can type either by hand.
 
 ## 6. Columns that send an email
 
