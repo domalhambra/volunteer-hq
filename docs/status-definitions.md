@@ -1,0 +1,93 @@
+# Status definitions
+
+One page, by status. For each value: what it means, who or what sets it, what moves a row there, and whether it sends an email. Gathered from the design in `superpowers/specs/2026-12-09-shifts-status-build-design.md` and the restructure plan in `superpowers/plans/2026-12-08-pipeline-restructure.md`. Where those are silent or disagree, the line says "To confirm".
+
+The Shifts and Sheet log words below are the build's words (approved 2026-12-09). The workbook shows them once the live steps in `superpowers/plans/2026-12-09-shifts-status-build.md` are done.
+
+## 1. People Status (People column B)
+
+| Value | Meaning | Who sets it | What moves a row there | Email |
+|---|---|---|---|---|
+| New Onboarding Signup | Came in on the Onboarding Form. Not called yet. | The Onboarding Form copy script | A new person arrives on the form. | None |
+| Left message | Tried to call and left a message. | Lea or Dennis, by hand | To confirm: the specs do not say when to pick it. | None |
+| Onboarding call done | The onboarding call happened. | Lea or Dennis, by hand | To confirm: the specs do not say what else counts. | The Welcome email, once Web app link is filled |
+| Onboarded already, no Welcome email | Already onboarded. Skip the Welcome email. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None. The Welcome script skips every Status except Onboarding call done. |
+| Maybe | Undecided. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None |
+| No | Not volunteering. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None |
+| Blank | No status yet. | Nobody | A row with nothing typed. | None |
+
+- "Not called" and "New Signup" are older words. The plan removes New Signup once no row holds it. To confirm: whether Not called stays.
+- The Welcome script reads only Onboarding call done. Spaces and case do not matter.
+
+## 2. Shifts Status (Shifts column H)
+
+| Value | Meaning | Who sets it | What moves a row there | Email |
+|---|---|---|---|---|
+| Tentative | Not confirmed yet. A phone ask, or an online booking that needs sheets. Holds the spot. | Lea by hand; the self-scheduler on "I need sheets"; the app's Pencil in | The booking is made. | None at booking. The day-before reminder and After-shift still go. |
+| Confirmed, sheets scheduled | Confirmed. A drop-off or pickup has a date. Holds the spot. | The script; or Lea by hand | A date goes into Sheet log column E (Drop-off/pickup scheduled) for the shift's stack, on a Tentative shift that has not started. | Confirmation, once |
+| Confirmed with sheets | Confirmed and holding sheets. Holds the spot. | The self-scheduler on "I already have sheets"; or Lea by hand | The volunteer answers "I already have sheets". | Confirmation, once (none if it already went) |
+| Went | The volunteer went. Does not hold the spot. | The after-shift report, or Lea | The report says yes, or Lea types it. | None. Stops After-shift. |
+| No-show | The volunteer did not go. Does not hold the spot. | The after-shift report, or Lea | The report says no, or Lea types it. | None. Stops After-shift. |
+| Rescheduled | The shift was moved. Does not hold the spot. | Lea | To confirm: the spec lists it as unchanged and gives no rule. | None |
+| Cancelled | The booking was cancelled. Does not hold the spot. | Lea | To confirm: the spec lists it as unchanged and gives no rule. | None |
+
+- The report writes Went or No-show only over Tentative or either confirmed value. A word Lea typed stays.
+- A shift with no Stack ID is never moved by the script. Lea sets its status by hand.
+- To undo a move to Confirmed, sheets scheduled, clear Sheet log E and set the status back.
+- "I need more sheets" on a confirmed shift leaves the status alone.
+- Asked and plain Confirmed are gone from the list. Old rows still read as Tentative and confirmed.
+
+## 3. Sheet log steps (Sheet log column B)
+
+The formula picks the furthest step reached. Listed here from the furthest back.
+
+- **Verified**: Signatures verified (P) is filled.
+- **Counted**: Signatures counted (O) is filled.
+- **Collected**: Collected on (M) is filled.
+- **Collection scheduled**: Collection scheduled (I) is filled, and Delivered on (H) is filled.
+- **Due for pickup**: Delivered on is filled, and Due for pickup (J) is on or before today. Covers what was Pickup due and Pickup overdue.
+- **In use**: Delivered on (H) is filled. Typing it is the only thing that moves a row here.
+- **Drop-off/pickup scheduled**: Drop-off/pickup scheduled (E) is filled.
+- **Need sheets**: none of the above.
+
+Email: none of these steps sends one by itself. Column E sends one indirectly, through the confirmation (section 2).
+
+## 4. Emails sent chips (Shifts column I)
+
+The chips are the script's no-repeat record. A chip on the row means that email will not go. Clear a chip to resend, if it is still due. Adding a chip by hand blocks the email.
+
+| Chip | Meaning | Who sets it | Due when |
+|---|---|---|---|
+| Confirmation | You're booked is done. | The script, or Lea by hand | A confirmed value, on a shift that has not started |
+| Day-before | The day-before reminder is done. | The script, or Lea by hand | Any held value, the day before, from the reminder time |
+| After-shift | How did it go? is done. | The script, or Lea by hand | Any held value, from the report time the day after, through day 5 |
+
+- Each chip the script adds also adds a dated line to the cell's note, such as "Confirmation sent 2026-12-10".
+- A mode that is Off still adds the chip, with the note "not sent, Off". That email never goes later unless Lea clears the chip after switching the mode on.
+- Held means Tentative, Confirmed, sheets scheduled or Confirmed with sheets.
+- A copied row starts blank. The app clears the cell when it fills an open row with a person.
+- If Lea types a different volunteer over a row with chips, the chips block the new person's emails. Clear them.
+
+## 5. Buddy (Shifts column P)
+
+| Value | Meaning | Who sets it | Email |
+|---|---|---|---|
+| Yes | The volunteer wants a buddy. | The self-scheduler, when the volunteer asks; Lea can change it | None |
+| No | No buddy wanted. | Lea | None |
+| Blank | Not asked. | Nobody | None |
+
+- The app never writes a name here. Lea finds the buddy by phone.
+- Old values "Wants one" and any name read as Yes until the live cleanup.
+- To confirm: who sets No. The spec names the Yes writer only.
+
+## 6. Columns that send an email
+
+Editing these can send an email. Their headers get the "sends email" fill. To confirm: the fill's color, which is not picked yet.
+
+- People B Status: Onboarding call done sends the Welcome email.
+- People AG Web app link: filling it for someone at Onboarding call done sends the Welcome email.
+- Shifts H Status: a confirmed value sends Confirmation. Went or No-show stops After-shift.
+- Shifts I Emails sent: clearing a chip resends that email.
+- Sheet log E Drop-off/pickup scheduled: a date confirms the shift, then Confirmation goes.
+
+Every email mode is Off until Dom says to turn one on.
