@@ -482,7 +482,7 @@ describe('the person page', () => {
 			await setMode('synced');
 			const e = await eventFor(db, orgId, { form: { booking: 'b:book', back: `/people/${AVERY}` } });
 			expect((await outcome(async () => bookRoute.actions.confirm(e))).thrown?.status).toBe(303);
-			expect(JSON.parse((e as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toBe('You are booked. The check-in two days before confirms it.');
+			expect(JSON.parse((e as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toBe('You are booked. The shift is confirmed once your sheets are sorted out.');
 			expect(await stateOf('b:book')).toBe('booked');
 		});
 

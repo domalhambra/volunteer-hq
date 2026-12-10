@@ -168,7 +168,6 @@ describe('readWorkbook', () => {
 			inFieldHands: null,
 			validated: null,
 			retriever: null,
-			deliverer: null,
 			campaignContact: null,
 			notes: null,
 			wantsToPetitionNear: null,
@@ -333,7 +332,7 @@ describe('readWorkbook', () => {
 				Time: '10–11am',
 				Location: 'Sample Library',
 				Volunteer: 'Avery Example',
-				Status: 'Asked'
+				Status: 'Tentative'
 			},
 			{
 				Date: THU,
@@ -382,7 +381,7 @@ describe('readWorkbook', () => {
 				Time: '7:30–8:30pm',
 				Location: 'Sample Library',
 				Volunteer: 'Blake Sample',
-				Status: 'Asked'
+				Status: 'Tentative'
 			},
 			{
 				Date: THU,
@@ -407,7 +406,7 @@ describe('readWorkbook', () => {
 		expect(result.counts['Shifts'].problems).toBe(0);
 	});
 
-	test('Asked, Tentative, Confirmed map to pencilled, booked, confirmed', () => {
+	test('a blank Status is pencilled; Tentative, Confirmed with sheets and Confirmed, sheets scheduled map to booked and confirmed', () => {
 		const result = read(makeWorkbook());
 		const state = (row: number) => result.bookings.find((b) => b.sourceRow === row)?.state;
 		expect(state(2)).toBe('confirmed');
@@ -628,7 +627,7 @@ describe('stress test fixes', () => {
 	});
 
 	test('a shift at an event on another day is listed as event-other-day, not unknown-place', () => {
-		const r = read(withAdded('Shifts', [{ Date: THU, Time: '10am–12pm', Location: 'Example Street Fair', Volunteer: 'Avery Example', Status: 'Asked' }]));
+		const r = read(withAdded('Shifts', [{ Date: THU, Time: '10am–12pm', Location: 'Example Street Fair', Volunteer: 'Avery Example', Status: 'Tentative' }]));
 		const row = r.originals.filter((o) => o.tab === 'Shifts').at(-1)!.row;
 		expect(problemsOf(r, 'event-other-day')).toEqual([{ tab: 'Shifts', row, column: 'Location' }]);
 		expect(problemsOf(r, 'unknown-place').filter((p) => p.row === row)).toEqual([]);

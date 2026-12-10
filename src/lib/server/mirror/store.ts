@@ -779,11 +779,12 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				shift_key: b.shiftKey,
 				state: b.state,
 				// Signatures, In field hands, Validated, Campaign contact and Wants to petition near left
-				// Shifts in phase 4 (2026-12-08): their database columns stay, and a read leaves them blank.
+				// Shifts in phase 4 (2026-12-08), and Caller on 2026-12-09: their database columns stay,
+				// and a read leaves them blank.
 				with_circulator: b.withCirculator,
 				// Who picks up of the stack's Sheet log row.
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
-				deliverer: b.deliverer,
+				deliverer: null,
 				notes: b.notes,
 				wants_buddy: b.wantsBuddy,
 				stack_sheet_id: b.stackId

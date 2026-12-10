@@ -518,7 +518,7 @@ describe('reads in a synced group', () => {
 			const res = await original(input, init);
 			if (!edited && String(input).includes('values:batchGet') && !String(input).includes('!')) {
 				edited = true;
-				g.wb['Shifts'][2][9] = 'Changed by hand';
+				g.wb['Shifts'][2][SHIFTS_HEADERS.indexOf('Notes')] = 'Changed by hand';
 			}
 			return res;
 		}) as typeof fetch;
@@ -533,8 +533,8 @@ describe('reads in a synced group', () => {
 		quiet();
 		const g = sheetsHolding(withShiftIds());
 		await read(db, orgId, NOW, g);
-		// Row 3 (id3) reads Status "Asked" and Notes blank.
-		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Asked' }, recordKey: 'row:id3' });
+		// Row 3 (id3) reads Status and Notes blank.
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: '' }, recordKey: 'row:id3' });
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id5', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id5' });
 		// The writer says both landed, but neither changed the sheet.
 		await drainWrites(db, orgId, min(1), scripted().writer, () => min(1));
@@ -671,17 +671,34 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await readAt(secs(1))).toMatchObject({ ok: false });
 	});
 
-	test('the after-shift check-in writes Status Went or No-show over Tentative or Confirmed only', async () => {
+	test('the after-shift report writes Status Went or No-show over a held word only', async () => {
 		const { db, orgId, g, cell, setCell, readAt } = await syncedGroup();
-		// Avery's row reads Confirmed.
+		// Avery's row reads Confirmed with sheets.
 		expect(await queueOwnRow(db, orgId, AVERY_ROW, { Status: 'Went' })).toEqual({ queued: ['Status'], skipped: [] });
 		const [w] = await writes(db, orgId);
 		expect(w.cells).toEqual({ Status: 'Went' });
-		expect(w.expect?.Status).toBe('Confirmed');
+		expect(w.expect?.Status).toBe('Confirmed with sheets');
 		expect(await drainWrites(db, orgId, secs(1), g.writer, () => secs(1))).toEqual({ written: 1, failed: 0 });
 		expect(cell('id2', 'Status')).toBe('Went');
 		// A word typed by hand is left.
 		setCell('id3', 'Status', 'Rescheduled');
+		await readAt(secs(2));
+		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'No-show' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'typed-by-hand' }] });
+	});
+
+	test.each(['Tentative', 'Confirmed, sheets scheduled', 'Confirmed with sheets', 'confirmed,  sheets scheduled', 'Confirmed'])(
+		'Went may be written over %s (2026-12-09; plain Confirmed is legacy)',
+		async (word) => {
+			const { db, orgId, setCell, readAt } = await syncedGroup();
+			setCell('id3', 'Status', word);
+			await readAt(secs(2));
+			expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'Went' })).toEqual({ queued: ['Status'], skipped: [] });
+		}
+	);
+
+	test.each(['Cancelled', 'Rescheduled', 'Went'])('No-show is never written over %s', async (word) => {
+		const { db, orgId, setCell, readAt } = await syncedGroup();
+		setCell('id3', 'Status', word);
 		await readAt(secs(2));
 		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'No-show' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'typed-by-hand' }] });
 	});

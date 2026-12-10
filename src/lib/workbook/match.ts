@@ -37,7 +37,6 @@ export type BookingRecord = {
 	inFieldHands: number | null;
 	validated: number | null;
 	retriever: string | null;
-	deliverer: string | null;
 	campaignContact: string | null;
 	notes: string | null;
 	wantsToPetitionNear: string | null;
@@ -140,7 +139,6 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			inFieldHands: row.inFieldHands,
 			validated: row.validated,
 			retriever: row.retriever,
-			deliverer: row.deliverer,
 			campaignContact: row.campaignContact,
 			notes: row.notes,
 			wantsToPetitionNear: row.wantsToPetitionNear,

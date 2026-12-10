@@ -354,12 +354,12 @@ describe('text stays text', () => {
 
 describe('stampIds', () => {
 	// The one write by row number: it fills a blank ID cell, and only on a row that still holds what was read.
-	const asRead = (vol: string, id = ''): string[] => ['', '', '', '', '', '', id, vol, 'Asked'];
+	const asRead = (vol: string, id = ''): string[] => ['', '', '', '', '', '', id, vol, 'Tentative'];
 
 	test('stampIds fills the blank ID cells of rows that still hold what was read, in one write', async () => {
 		const g = fake({ Shifts: [header, row('a'), asRead('Pat'), asRead('Sam')] });
 		const r = await stampIds(SHEET_ID, 'Shifts', [
-			{ row: 3, id: 'new3', read: ['', '', '', '', '', '', null, 'Pat', 'Asked'] },
+			{ row: 3, id: 'new3', read: ['', '', '', '', '', '', null, 'Pat', 'Tentative'] },
 			{ row: 4, id: 'new4', read: asRead('Sam') }
 		], { token, fetch: g.fetch });
 		expect(r).toEqual([{ ok: true }, { ok: true }]);

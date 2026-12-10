@@ -11,7 +11,6 @@ import { areaWords, askedDayWords, dateAgainstShift, dayChoiceWords } from '../.
 import { personToken } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
-import { groupTemplates } from '../../../../lib/server/app/templates';
 import { count, dateField } from '../../../../lib/server/app/forms';
 import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { forOrg } from '../../../../lib/server/db/scope';
@@ -35,7 +34,6 @@ export const load: PageServerLoad = async (event) => {
 		// G22: the runner message carries the runner's scheduling link, which holds this run.
 		const own = found.run.runner_key ? `${event.url.origin}/v/${await personToken(db, org.id, found.run.runner_key)}` : null;
 		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key, org.time_zone) : null;
-		const { runner: template } = await groupTemplates(db, org.id);
 		const message = runnerRequest({
 			runId,
 			kind: found.run.kind,
@@ -47,8 +45,7 @@ export const load: PageServerLoad = async (event) => {
 			date: found.run.date,
 			sheets: found.run.sheets,
 			group: org.name,
-			link: own,
-			template
+			link: own
 		});
 		const sent = await sentMarks(db, org.id, org.time_zone);
 		// P4: the stop before the save, so I sent it can name the move as Just save does.

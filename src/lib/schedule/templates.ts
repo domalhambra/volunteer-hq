@@ -9,24 +9,24 @@ export type FillIn =
 	| 'first name' | 'shift' | 'place' | 'date' | 'day' | 'time' | 'start time' | 'when'
 	| 'your link' | 'yes or no link' | 'form link' | 'sheets link' | 'report link'
 	| 'sheets line' | 'with line' | 'old shift' | 'new shift' | 'week'
-	| 'volunteer' | 'runner' | 'runs link' | 'schedule' | 'long date' | 'sheets';
+	| 'schedule' | 'long date';
 
 export type TemplateKey =
-	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'reminder-confirmed' | 'reminder-place' | 'report'
-	| 'changed' | 'ask' | 'link' | 'runner' | 'week' | 'welcome';
+	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'report'
+	| 'changed' | 'ask' | 'link' | 'week' | 'welcome';
 
 export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week',
-	'volunteer', 'runner', 'runs link', 'schedule', 'long date', 'sheets'
+	'schedule', 'long date'
 ];
 
 /** Several lines, so not for a subject. */
 export const MANY_LINE: FillIn[] = ['shift', 'new shift', 'schedule'];
 
 /** A link the volunteer taps; with no value the email is written in the app's own words. */
-export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
+export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link'];
 
 /** `optional`: the workbook may leave the email out (the pipeline restructure deleted its rows); the app's own words are used, and no problem is listed. */
 type Email = { name: string; may: FillIn[]; must: FillIn[]; bcc: boolean; optional?: true };
@@ -35,16 +35,13 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	setup: { name: 'Onboarding form', may: ['first name', 'form link'], must: ['form link'], bcc: false },
 	sheets: { name: 'Sheets question', may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'], bcc: false, optional: true },
 	booked: { name: "You're booked", may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [], bcc: false },
+	// One day-before reminder for every held booking (2026-12-09): the two reminders merged, so it
+	// may use either list's fill-ins, and the yes or no link is allowed, not required.
 	reminder: {
-		name: 'Reminder, not confirmed yet',
-		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link'],
-		must: ['yes or no link'], bcc: false
+		name: 'Day-before reminder',
+		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],
+		must: [], bcc: false
 	},
-	'reminder-confirmed': {
-		name: 'Reminder, already confirmed',
-		may: ['first name', 'shift', 'place', 'time', 'sheets line', 'with line', 'your link'], must: [], bcc: false
-	},
-	'reminder-place': { name: 'Reminder to everyone at one place', may: ['shift', 'place', 'time'], must: [], bcc: true },
 	report: { name: 'How did it go?', may: ['first name', 'place', 'when', 'report link'], must: ['report link'], bcc: false },
 	changed: {
 		name: 'Shift changed',
@@ -53,7 +50,6 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	ask: { name: 'A spot opened up', may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'], must: ['yes or no link'], bcc: false },
 	// "Who is free next week" was dropped by the pipeline restructure (2026-12-08): usual days live on the Volunteer Scheduling Page.
 	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
-	runner: { name: 'Runner: take sheets to someone', may: ['runner', 'volunteer', 'date', 'long date', 'sheets', 'place', 'runs link'], must: ['runs link'], bcc: false },
 	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false, optional: true },
 	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
 	welcome: { name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false }
@@ -153,18 +149,8 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			body: `Hi {first name}. You're booked. Thank you.\n\n{shift}\n\nBefore your shift:\n${before}\n\nYour shifts, any time: {your link}\n\nYou'll get a reminder the day before.\n\n${sign}`
 		},
 		reminder: {
-			subject: 'Tomorrow at {start time}: {place}. Can you still make it?',
-			body:
-				"Hi {first name}. You're signed up for tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nCan you still make it?\nTap here to say yes or no: {yes or no link}\n" +
-				`Either answer helps. If you cannot come, saying so now gives someone else time to take the spot.\n\nBringing a friend? Just bring them. No need to sign them up.\n\n${sign}`
-		},
-		'reminder-confirmed': {
 			subject: 'See you tomorrow at {place}',
 			body: `Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}\n\nBringing a friend? Just bring them. No need to sign them up.\n\n${sign}`
-		},
-		'reminder-place': {
-			subject: 'Tomorrow: {place}, {time}',
-			body: `Hi all. You're signed up for tomorrow.\n\n{shift}\n\nCan you still make it? Reply to this email to say yes or no.\n\nBringing a friend? Just bring them.\n\n${sign}`
 		},
 		report: {
 			subject: 'How did it go at {place}?',
@@ -185,10 +171,6 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			body:
 				`Hi {first name}. This is your scheduling link for volunteering with ${group}. It opens your Volunteer Scheduling Page. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\n` +
 				`Keep this link to yourself. No password needed.\n\n${sign}`
-		},
-		runner: {
-			subject: 'Petition sheets to {volunteer}, {date}',
-			body: `Hi {runner}. Could you drop off {sheets} petition sheets with {volunteer} on {long date}?\n\n{place}\n\nYour runs are on your Volunteer Scheduling Page, with Done for when it is done: {runs link}\n\n${sign}`
 		},
 		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` },
 		// A starting draft: the workbook's script sends it, and Lea writes her pieces over the [bracketed] lines.

@@ -36,6 +36,13 @@ export const WANTS_ONE = 'Wants one';
 export const STACK_ID_HEADER = 'Stack ID';
 
 /**
+ * Shifts I, Emails sent (2026-12-09): the script's chips (Confirmation,
+ * Day-before, After-shift). Optional. The app never decides on it; it only
+ * clears it when it fills an open row with a person.
+ */
+export const EMAILS_SENT_HEADER = 'Emails sent';
+
+/**
  * Shifts' Worth going back (dropdown Yes, Maybe, No) and Report note (free
  * text): the place answer and the note of the volunteer's after-shift report,
  * which a synced group writes (2026-12-09). Places' Worth going back? and What
@@ -153,7 +160,8 @@ export const TABS = {
 		// Buddy is "Wants one" or a People name; Stack ID is the Sheet log ID of
 		// the stack the shift's signatures go on (2026-12-08). Worth going back and
 		// Report note carry the after-shift report's place answer (2026-12-09).
-		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, 'Day-before call', 'Caller', WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER]
+		// Emails sent is the script's record of Shifts emails (2026-12-09).
+		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

@@ -81,11 +81,11 @@ const grown = () =>
 		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: 'Tentative' })
 	);
 
-/** A copy whose Asked row for Blake on Thursday now reads Tentative. */
+/** A copy whose blank-Status row for Blake on Thursday (a pencil-in) now reads Tentative. */
 function blakeSaidYes(base: Workbook = makeWorkbook()): Workbook {
 	const grid = base['Shifts'].map((r) => r.slice());
 	const [headers] = grid;
-	const row = grid.findIndex((r) => r[headers.indexOf('Volunteer')] === 'Blake Sample' && r[headers.indexOf('Status')] === 'Asked' && r[headers.indexOf('Location')] === 'Example Market');
+	const row = grid.findIndex((r) => r[headers.indexOf('Volunteer')] === 'Blake Sample' && !r[headers.indexOf('Status')] && r[headers.indexOf('Location')] === 'Example Market');
 	grid[row][headers.indexOf('Status')] = 'Tentative';
 	return { ...base, Shifts: grid };
 }

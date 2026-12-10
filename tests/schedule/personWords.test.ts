@@ -33,12 +33,9 @@ describe('personWords', () => {
 		expect(personWords(person({ state: 'confirmed' }), TODAY, ZONE)).toBe('Confirmed');
 	});
 
-	test('booked for tomorrow and not confirmed: has not answered the reminder', () => {
-		expect(personWords(person({ state: 'booked' }), TODAY, ZONE)).toBe('Booked. Has not answered the reminder yet');
-	});
-
-	test('booked for a later day is just Booked', () => {
-		expect(personWords(person({ state: 'booked', shiftDate: '2026-12-09' }), TODAY, ZONE)).toBe('Booked');
+	test('a Tentative booking is Not confirmed yet, tomorrow or later (2026-12-09)', () => {
+		expect(personWords(person({ state: 'booked' }), TODAY, ZONE)).toBe('Not confirmed yet');
+		expect(personWords(person({ state: 'booked', shiftDate: '2026-12-09' }), TODAY, ZONE)).toBe('Not confirmed yet');
 	});
 
 	test('pencilled in says the weekday it was asked', () => {
@@ -68,7 +65,7 @@ describe('personWords', () => {
 	});
 
 	test('a sign-up from someone already known reads as any booking', () => {
-		expect(personWords(person({ source: 'signup', isNew: false, shiftDate: '2026-12-09' }), TODAY, ZONE)).toBe('Booked');
+		expect(personWords(person({ source: 'signup', isNew: false, shiftDate: '2026-12-09' }), TODAY, ZONE)).toBe('Not confirmed yet');
 	});
 
 	test('confirmed outranks new', () => {
@@ -96,10 +93,9 @@ describe('stillNew', () => {
 describe('statusWord', () => {
 	test.each([
 		['confirmed', { state: 'confirmed' }, 'Confirmed'],
-		['booked for tomorrow, not answered', { state: 'booked' }, 'No reply'],
-		['booked for today, not answered', { state: 'booked', shiftDate: TODAY }, 'No reply'],
-		['booked for two days out, not answered', { state: 'booked', shiftDate: '2026-12-05' }, 'No reply'],
-		['booked for a later day', { state: 'booked', shiftDate: '2026-12-06' }, 'Booked'],
+		['Tentative for tomorrow', { state: 'booked' }, 'Not confirmed yet'],
+		['Tentative for today', { state: 'booked', shiftDate: TODAY }, 'Not confirmed yet'],
+		['Tentative for a later day', { state: 'booked', shiftDate: '2026-12-06' }, 'Not confirmed yet'],
 		['pencilled in', { state: 'pencilled' }, 'Tentative'],
 		['pencilled in, asked', { state: 'pencilled', askedAt: new Date('2026-12-02T15:00:00Z') }, 'Tentative'],
 		['picked online and still new', { state: 'pencilled', source: 'signup', isNew: true }, 'New'],

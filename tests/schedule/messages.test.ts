@@ -8,23 +8,27 @@ const base = { bookingKey: 'b1', personKey: 'p1', name: 'Avery Example', email: 
 
 describe('messages', () => {
 	test('a reminder in mirror mode asks for a reply and carries no link', () => {
-		const m = reminder({ ...base, partners: ['Blake'], confirmed: false });
-		expect(m.subject).toBe('Tomorrow at 9 am: Example Market. Can you still make it?');
-		expect(m.body).toContain("Hi Avery. You're signed up for tomorrow.");
+		const m = reminder({ ...base, partners: ['Blake'] });
+		expect(m.subject).toBe('See you tomorrow at Example Market');
+		expect(m.body).toContain('Hi Avery. See you tomorrow.');
 		expect(m.body).toContain('Thursday, December 4\n9 am to noon\nExample Market\n100 Example St NW');
 		expect(m.body).toContain("You'll be with Blake.");
-		expect(m.body).toContain('Reply to this email to say yes or no.');
+		expect(m.body).toContain('Plans changed? Reply to this email.');
 		expect(m.body).not.toMatch(/https?:/);
 		expect(m).toMatchObject({ to: ['avery@example.org'], bcc: false, about: 'reminder:b1' });
 	});
 
-	test('after the move a reminder carries the person link; a confirmed person gets See you tomorrow', () => {
-		const m = reminder({ ...base, partners: [], confirmed: false, link: 'https://example.org/v/abc' });
-		expect(m.body).toContain('Tap here to say yes or no: https://example.org/v/abc');
-		const c = reminder({ ...base, partners: [], confirmed: true });
-		expect(c.subject).toBe('See you tomorrow at Example Market');
-		expect(c.body).toContain('See you tomorrow.');
-		expect(c.body).not.toContain('Can you still make it?');
+	test('after the move a reminder carries the person link, one wording for every held booking (2026-12-09)', () => {
+		const m = reminder({ ...base, partners: [], link: 'https://example.org/v/abc' });
+		expect(m.subject).toBe('See you tomorrow at Example Market');
+		expect(m.body).toContain('Plans changed? Tap here: https://example.org/v/abc');
+		expect(m.body).not.toContain('Can you still make it?');
+	});
+
+	test('a merged reminder template may use the yes or no link or your link; both are the person link', () => {
+		const t = { subject: 'Tomorrow: {place}', body: 'Hi {first name}. Yes or no: {yes or no link}\nYour shifts: {your link}' };
+		const m = reminder({ ...base, partners: [], link: 'https://example.org/v/abc', template: t });
+		expect(m.body).toBe('Hi Avery. Yes or no: https://example.org/v/abc\nYour shifts: https://example.org/v/abc');
 	});
 
 	test('a message to many puts the addresses in Bcc and carries no personal link', () => {
@@ -59,7 +63,7 @@ describe('messages', () => {
 
 	test('no message has an em dash', () => {
 		const all = [
-			reminder({ ...base, partners: ['A', 'B', 'C'], confirmed: false, link: 'x' }),
+			reminder({ ...base, partners: ['A', 'B', 'C'], link: 'x' }),
 			booked({ ...base, link: 'x' }),
 			changed({ ...base, from: SHIFT, to: SHIFT })
 		];
@@ -88,11 +92,11 @@ describe('messages', () => {
 		});
 
 		test('the reminder puts the line after the shift block, and none when not given', () => {
-			const m = reminder({ ...base, partners: ['Blake'], confirmed: true, sheets: 'Bring the sheets you printed.' });
+			const m = reminder({ ...base, partners: ['Blake'], sheets: 'Bring the sheets you printed.' });
 			const lines = m.body.split('\n');
 			expect(lines.indexOf('Bring the sheets you printed.')).toBe(lines.indexOf('100 Example St NW') + 2);
 			expect(lines[lines.indexOf('100 Example St NW') + 1]).toBe('');
-			expect(reminder({ ...base, partners: [], confirmed: true, sheets: null }).body).not.toContain('sheets');
+			expect(reminder({ ...base, partners: [], sheets: null }).body).not.toContain('sheets');
 		});
 
 		test('the place reminder carries no sheets line', () => {
@@ -198,12 +202,12 @@ describe("Dennis's lines in the emails", () => {
 
 	test('the contact line comes before Bringing a friend?', () => {
 		const contact = dayContactLine('Sam Example, 555-0100');
-		const r = reminder({ ...base, partners: [], confirmed: true, contact });
+		const r = reminder({ ...base, partners: [], contact });
 		expect(r.body.indexOf('Questions on the day: Sam Example, 555-0100')).toBeGreaterThan(-1);
 		expect(r.body.indexOf('Questions on the day')).toBeLessThan(r.body.indexOf('Bringing a friend?'));
 		const p = placeReminder({ shiftKey: 's1', emails: ['a@example.org'], shift: SHIFT, group: 'G', contact });
 		expect(p.body.indexOf('Questions on the day')).toBeLessThan(p.body.indexOf('Bringing a friend?'));
-		const held = reminder({ ...base, partners: [], confirmed: true, contact: dayContactLine('[name]') });
+		const held = reminder({ ...base, partners: [], contact: dayContactLine('[name]') });
 		expect(held.body).not.toContain('Questions on the day');
 		expect(held.lines?.filter((l) => l.held)).toHaveLength(1);
 		expect(held.body).not.toMatch(/\n\n\n/);
