@@ -35,7 +35,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 - A shift with no Stack ID is never moved by the script. Lea sets its status by hand.
 - To undo a move to Confirmed, sheets scheduled, clear Sheet log E and set the status back.
 - "I need more sheets" on a confirmed shift leaves the status alone.
-- Asked and plain Confirmed are gone from the list. Old rows still read as Tentative and confirmed.
+- Asked and plain Confirmed are gone from the list. Since the changeover cleanup (2026-12-10) the app lists a row that still holds one as a status it does not know, and does not place it.
 
 ## 3. Sheet log steps (Sheet log column B)
 
@@ -52,6 +52,8 @@ The formula picks the furthest step reached. Listed here from the furthest back.
 
 Email: none of these steps sends one by itself. Column E sends one indirectly, through the confirmation (section 2).
 
+- **Delivery instructions** (the column after G Handoff location) comes from People: the volunteer's Drop-off instructions. The app copies them in when it writes the row (spec section 4).
+
 ## 4. Emails sent chips (Shifts column I)
 
 The chips are the script's no-repeat record. A chip on the row means that email will not go. Clear a chip to resend, if it is still due. Adding a chip by hand blocks the email.
@@ -62,6 +64,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 | Day-before | The day-before reminder is done. | The script, or Lea by hand | Any held value, the day before, from the reminder time |
 | After-shift | How did it go? is done. | The script, or Lea by hand | Any held value, from the report time the day after, through day 5 |
 
+- **To send a Shifts email by hand:** clear its chip in the row's Emails sent cell. The next script run sends it if it is still due. If it is no longer due (for example, the shift has started), nothing goes.
 - Each chip the script adds also adds a dated line to the cell's note, such as "Confirmation sent 2026-12-10".
 - A mode that is Off still adds the chip, with the note "not sent, Off". That email never goes later unless Lea clears the chip after switching the mode on.
 - Held means Tentative, Confirmed, sheets scheduled or Confirmed with sheets.
@@ -78,7 +81,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 
 - The cell uses the same words as the volunteer's buttons (Dom, 2026-12-09).
 - The app never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
-- Old values Yes, "Wants one" and any name read as Wants Buddy, and No as No Buddy Wanted, until the changeover cleanup.
+- Since the changeover cleanup (2026-12-10) any other word, such as an old Yes, No, "Wants one" or a name, is listed on Problems as an unknown Buddy word and reads as not asked. The shift itself still counts.
 
 ## 6. Columns that send an email
 
@@ -91,3 +94,30 @@ Editing these can send an email. Their headers get the "sends email" fill. The f
 - Sheet log E Drop-off/pickup scheduled: a date confirms the shift, then Confirmation goes.
 
 Every email mode is Off until Dom says to turn one on.
+
+## 7. Email fill-ins
+
+The words in curly brackets that an email template on the Email templates tab may use. The email puts the volunteer's own value in their place. Each email allows only some of them; the list per email is `EMAILS` in `src/lib/schedule/templates.ts`.
+
+- `{first name}`: the volunteer's first name.
+- `{shift}`: the shift on its own lines: place, date and time. Body only.
+- `{place}`: the place or event name.
+- `{date}`: the shift's date, short.
+- `{long date}`: the shift's date, written out.
+- `{day}`: the shift's day of the week.
+- `{time}`: the shift's start and end time.
+- `{start time}`: the shift's start time only.
+- `{when}`: the shift's day, said from today, such as yesterday.
+- `{your link}`: the volunteer's scheduling link (their Volunteer Scheduling Page). It stays in the day-before reminder.
+- `{yes or no link}`: the link to answer yes or no. It is leaving the day-before reminder; A spot opened up still needs it.
+- `{form link}`: the Onboarding form.
+- `{sheets link}`: the petition sheets question.
+- `{report link}`: the after-shift check-in (How did it go?).
+- `{sheets line}`: one line about the volunteer's petition sheets.
+- `{with line}`: who else is on the shift, such as "You'll be with Sam."
+- `{old shift}`: the shift before a change.
+- `{new shift}`: the shift after a change, on its own lines. Body only.
+- `{week}`: the week, in the staff week email.
+- `{schedule}`: the week's schedule, in the staff week email. Body only.
+
+A fill-in an email does not allow, or a misspelled one, makes the app use its own words for that email until it is fixed (Problems: template-unknown, template-unfit).
