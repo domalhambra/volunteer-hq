@@ -112,8 +112,31 @@ The script emails the running account, at most once a day, when it cannot do som
 
 Open **Executions** in Apps Script to see each run's log: how many were sent, drafted, marked without an email, and held, with the Shifts row numbers of any held, and why (no People row with that name, two rows with that name, no email, no Web app link yet).
 
+## Address check
+
+Lea asked for it; Dom approved it as **read and flag only**. On each timed run, after the emails and inside the same lock, the script looks up People's **Home address** (found by its header) with Apps Script's built-in Maps geocoder, held to Washington, DC (`setBounds` south 38.79, west -77.12, north 39.00, east -76.90, and `setRegion('us')`). An address is fine when the first result is in Washington, DC (state `DC`). An address with no result, or a first result outside DC, is flagged. Blank addresses are skipped.
+
+- **It never edits an address.** It writes nothing to People. It writes only its own hidden tab and its own Script Properties.
+- **The helper tab.** `Address check`, hidden, made by the script when it is missing. Row 1 is `Row` and `Problem`. Each run rewrites row 2 and down: one row per flagged People row, with the People row number and "Home address not found in Washington, DC" or "Home address is outside Washington, DC". No address, name or other cell value goes on it. Do not type on it.
+- **The cache.** One Script Property per address, `emailsAddress:` and the SHA-256 of the address (trimmed, lowercased, spaces made one) in hex. Its value is `ok`, `none` or `outside` and the date checked, such as `outside|2026-12-10`. A cached address is not looked up again, so a corrected address on People is looked up on the next run (it hashes differently), and the old key is dropped once no People row has that address.
+- **The cap.** At most 40 new look-ups per run, so one run stays well inside the geocoder's daily quota. The rest wait for the next run, and are not flagged until they are looked up. If the geocoder gives no answer (a quota or a refusal), the run stops looking up and tries again later.
+- **Logs.** Counts only: addresses, looked up, flagged, waiting. An error is logged by its kind. A failure in the address check never stops or fails the email run.
+- **Scopes.** Google's reference for the Maps `Geocoder` lists no authorization scope, so `appsscript.json` is unchanged. Confirm at the live install that the run asks for nothing new.
+
+### Turn it on
+
+1. In Apps Script, open **Project Settings**, then **Script Properties**, and add `addressCheckOn` with the value `yes`. Any other value, or no property, keeps it off. To stop it, set it to `no` or delete it.
+2. Within five minutes the hidden `Address check` tab appears. **Executions** shows a line like "address check, 120 addresses, 40 looked up, 3 flagged, 80 waiting for a later run."
+3. **Problems tab (Dom, on the live workbook):** add a block to the H4 formula that lists `Address check` rows as tab People, the row number, and the Problem sentence. The block, in the style of the others, with who and date blank:
+
+```
+IFERROR(FILTER(HSTACK(IF('Address check'!A2:A<>"","People"),'Address check'!A2:A,IF('Address check'!A2:A<>"",""),IF('Address check'!A2:A<>"",""),'Address check'!B2:B),'Address check'!A2:A<>""))
+```
+
+Join it into H4 the same way the neighboring blocks are joined, and handle an empty result the way they do (an empty list must not add a blank row of the wrong width). Snapshot Problems before and diff after, as for any Problems change.
+
 ## Testing on a copy
 
 As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
 
-The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts`, by `npm test`.
+The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts` and, for the address check, `../../tests/appsScript/addressCheck.test.ts`, by `npm test`.

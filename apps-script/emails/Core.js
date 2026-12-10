@@ -932,3 +932,168 @@ function emailsNoteFor(key, outcome, isoDate) {
 function emailsShiftNoteFor(key, outcome, isoDate) {
 	return EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
 }
+
+/* ---------- The address check: read and flag only ---------- */
+
+/*
+ * Each run can check People's Home address with the Maps geocoder, held to
+ * Washington, DC, and list each People row whose address is not found in DC
+ * or is outside it, on a hidden tab named Address check. It never changes an
+ * address or any People cell. These rules see row numbers, hashes and
+ * verdicts; only Main.js holds an address, to hand it to the geocoder.
+ */
+
+/** The hidden helper tab the script owns, and its header row. */
+var EMAILS_ADDRESS_TAB = 'Address check';
+var EMAILS_ADDRESS_HEADERS = ['Row', 'Problem'];
+
+/** People's column, found by header like every other column. */
+var EMAILS_ADDRESS_HEADER = 'Home address';
+
+/** The Script Property that switches the check on: its value must be `yes`. */
+var EMAILS_ADDRESS_SWITCH = 'addressCheckOn';
+
+/** The Script Properties prefix of the cache, one property per address hash. */
+var EMAILS_ADDRESS_PREFIX = 'emailsAddress:';
+
+/** New geocodes per run at most, so one run stays well inside the daily quota. */
+var EMAILS_ADDRESS_CAP = 40;
+
+/** The box the geocoder is held to: Washington, DC. */
+var EMAILS_ADDRESS_BOUNDS = { south: 38.79, west: -77.12, north: 39.0, east: -76.9 };
+
+/** The sentence for each flagged verdict, written on Address check. */
+var EMAILS_ADDRESS_WORDS = {
+	none: 'Home address not found in Washington, DC',
+	outside: 'Home address is outside Washington, DC'
+};
+
+/** An address as it is hashed: trimmed, lowercased, inner spaces made one. */
+function emailsAddressNorm(text) {
+	return emailsKey_(text);
+}
+
+/** Digest bytes (signed, as Utilities.computeDigest gives them) as lowercase hex. */
+function emailsHex(bytes) {
+	return Array.prototype.map
+		.call(bytes || [], function (b) {
+			var v = (Number(b) + 256) % 256;
+			return (v < 16 ? '0' : '') + v.toString(16);
+		})
+		.join('');
+}
+
+/** The 0-based Home address column on People, or -1 when it is not there. */
+function emailsAddressColumn(headerRow) {
+	return (headerRow || []).map(emailsNorm_).indexOf(emailsNorm_(EMAILS_ADDRESS_HEADER));
+}
+
+/**
+ * The People rows to check, from People's values: { column, rows: [{ row,
+ * index }] }, one for each row with a Home address. `row` is the 1-based sheet
+ * row, `index` the row's place in `grid`. Blank addresses are skipped. `column`
+ * is -1 and `rows` empty when People has no Home address column.
+ */
+function emailsAddressRows(grid) {
+	var values = grid || [];
+	var column = emailsAddressColumn(values[0]);
+	var rows = [];
+	if (column < 0) return { column: column, rows: rows };
+	for (var i = 1; i < values.length; i++) {
+		if (emailsBlank_((values[i] || [])[column])) continue;
+		rows.push({ row: i + 1, index: i });
+	}
+	return { column: column, rows: rows };
+}
+
+/**
+ * The verdict on one geocoder response ({ status, results }, as Maps gives
+ * it): 'ok' when the first result is in Washington, DC (a state component
+ * `DC`, or a formatted address saying Washington, DC), 'outside' when it is
+ * somewhere else, 'none' when nothing was found, and null when the geocoder
+ * gave no answer (a quota or a refusal), so the address waits for a later run.
+ */
+function emailsAddressVerdict(response) {
+	var status = String((response && response.status) || '');
+	var results = (response && response.results) || [];
+	if (status === 'ZERO_RESULTS') return 'none';
+	if (status !== 'OK') return null;
+	if (!results.length) return 'none';
+	var first = results[0] || {};
+	var inDc = (first.address_components || []).some(function (c) {
+		var types = c.types || [];
+		return types.indexOf('administrative_area_level_1') >= 0 && emailsTrim_(c.short_name).toUpperCase() === 'DC';
+	});
+	if (!inDc) inDc = /washington,\s*dc\b/i.test(String(first.formatted_address || ''));
+	return inDc ? 'ok' : 'outside';
+}
+
+/** A cache value: the verdict and the date checked, "outside|2026-12-09". */
+function emailsAddressCacheValue(verdict, isoDate) {
+	return verdict + '|' + isoDate;
+}
+
+/** The verdict in a cache value, or null when it is not one this script wrote. */
+function emailsAddressCached_(value) {
+	var v = String(value == null ? '' : value).split('|')[0];
+	return v === 'ok' || v === 'none' || v === 'outside' ? v : null;
+}
+
+/**
+ * One check, in two steps, because the geocoder answers between them.
+ * Step one, with no `found`: which addresses to geocode now.
+ * Step two, with `found` (the verdicts Main.js got): what to write.
+ *
+ * `input`: { rows: [{ row, key }] (key is the address hash, never the
+ * address), cache: Script Properties (only keys with the cache prefix are
+ * read), cap, today, found?: { <key>: verdict or null } }.
+ *
+ * Returns { geocode: [key] (unique, not cached, at most `cap`; empty in step
+ * two), waiting (rows with no verdict yet, left for a later run), flags: [{
+ * row, problem }], updates: { <property>: value } (new verdicts for the
+ * cache), stale: [property] (cache keys for addresses no longer on People) }.
+ * A row with no verdict yet is not flagged.
+ */
+function emailsAddressPlan(input) {
+	var cache = input.cache || {};
+	var found = input.found || null;
+	var cap = input.cap == null ? EMAILS_ADDRESS_CAP : input.cap;
+	var geocode = [];
+	var asked = {};
+	var updates = {};
+	var live = {};
+	var flags = [];
+	var waiting = 0;
+	(input.rows || []).forEach(function (r) {
+		var prop = EMAILS_ADDRESS_PREFIX + r.key;
+		live[prop] = true;
+		var verdict = emailsAddressCached_(cache[prop]);
+		if (!verdict && found && found[r.key]) {
+			verdict = found[r.key];
+			updates[prop] = emailsAddressCacheValue(verdict, input.today);
+		}
+		if (verdict) {
+			if (EMAILS_ADDRESS_WORDS[verdict]) flags.push({ row: r.row, problem: EMAILS_ADDRESS_WORDS[verdict] });
+			return;
+		}
+		if (!found && (asked[r.key] || geocode.length < cap)) {
+			if (!asked[r.key]) geocode.push(r.key);
+			asked[r.key] = true;
+			return;
+		}
+		waiting++;
+	});
+	var stale = Object.keys(cache).filter(function (k) {
+		return k.indexOf(EMAILS_ADDRESS_PREFIX) === 0 && !live[k];
+	});
+	return { geocode: geocode, waiting: waiting, flags: flags, updates: updates, stale: stale };
+}
+
+/** The Address check tab's rows: the header, then [People row, sentence] for each flag. */
+function emailsAddressSheetRows(flags) {
+	return [EMAILS_ADDRESS_HEADERS.slice()].concat(
+		(flags || []).map(function (f) {
+			return [f.row, f.problem];
+		})
+	);
+}

@@ -214,6 +214,10 @@ A volunteer opens their scheduling link and sees a calendar, not a list of tabs.
 - The "on" dates are never written by the app: Delivered on, Collected on, Signatures counted and Signatures verified are typed in the workbook. The app reads Who collects from the stack's row (by Stack ID) as who has the signed sheets. The screen says which cell to type. A cell the app wrote says "The app wrote this on the Sheet log", with the Circulator and the date, so the row can be found.
 - If a stack's row changes under the app, Updates shows "stopped writing to it" with **Link again**. The next read (every few minutes) mends it without a press: while the volunteer still holds a booked spot or an open ask, the app gives the stack a row again (claims an open one or adds one) and writes its cells and the Stack ID; once nothing wants the stack, it is closed and nothing comes back. **Link again** is only for the minutes in between. A new sheets answer never joins an unlinked stack: it starts a new one. A cancelled booking whose stack is still planned offers **Clear the app's cells** or **Keep it**.
 
+### In a synced group: home addresses to check
+
+- Once the address check is switched on, the workbook's volunteer email script looks up each People Home address and lists any it cannot find in Washington, DC, or finds outside DC, on the **Problems** tab by People row number. Fix the address on People yourself if it needs it: the check only reads addresses and never changes one.
+
 ### In a synced group: the restructured columns (2026-12-08)
 
 - The app reads the new headers only: People **Phone**; Shifts **Signatures reported**, and **Emails sent** when it is there (the email script's chips; the app never decides on it, and clears it when it fills an open row with a person). A workbook still headed with an old name reads as a missing header until the header is renamed. Columns the restructure deleted are not read, and the Availability tab is gone: a workbook that still has any of them reads the same.

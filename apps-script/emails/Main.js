@@ -9,9 +9,11 @@
  * It reads People, Shifts, Places, Sheet log and Email templates. It writes only
  * Shifts' Emails sent cells (the no-repeat record: a chip and a dated note line
  * per email, sent or not), Shifts' Status cells moved by the confirmation move,
- * and People's Email Status column (a chip and a dated note line, after an
- * email). Script Properties hold only the baseline date and the failure email's
- * date. Logs carry row numbers and counts, never a name, an email or a link.
+ * People's Email Status column (a chip and a dated note line, after an email),
+ * and its own hidden Address check tab. Script Properties hold only the
+ * baseline date, the failure email's date and the address check's cache. The
+ * address check reads People's Home address and never writes to People. Logs
+ * carry row numbers and counts, never a name, an email, an address or a link.
  */
 
 var EMAILS_TABS = {
@@ -32,10 +34,13 @@ function runEmails() {
 		return;
 	}
 	try {
-		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-		emailsRun_(false);
-	} catch (err) {
-		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
+		try {
+			emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
+			emailsRun_(false);
+		} catch (err) {
+			emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
+		}
+		emailsAddressRun_();
 	} finally {
 		lock.releaseLock();
 	}
@@ -427,6 +432,95 @@ function emailsMenu_(key) {
 	} finally {
 		lock.releaseLock();
 	}
+}
+
+/* ---------- The address check: read and flag only ---------- */
+
+/**
+ * Checks People's Home addresses with the Maps geocoder, held to Washington,
+ * DC, and lists each People row whose address is not found in DC, or is
+ * outside it, on the hidden Address check tab. It runs only when the Script
+ * Property addressCheckOn is `yes`. It reads People and never writes to it: it
+ * writes only the Address check tab and its own Script Properties (the cache).
+ * Any error is caught and logged by its kind, so it never stops the emails.
+ */
+function emailsAddressRun_() {
+	try {
+		var props = PropertiesService.getScriptProperties();
+		if (props.getProperty(EMAILS_ADDRESS_SWITCH) !== 'yes') return;
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		var peopleSheet = ss.getSheetByName(EMAILS_TABS.people);
+		if (!peopleSheet) {
+			console.log('Volunteer emails: address check skipped, the People tab is missing.');
+			return;
+		}
+		var values = peopleSheet.getDataRange().getValues();
+		var read = emailsAddressRows(values);
+		if (read.column < 0) {
+			console.log('Volunteer emails: address check skipped, People has no ' + EMAILS_ADDRESS_HEADER + ' column.');
+			return;
+		}
+		var addressOf = {};
+		var rows = read.rows.map(function (r) {
+			var address = emailsAddressNorm(values[r.index][read.column]);
+			var key = emailsAddressHash_(address);
+			addressOf[key] = address;
+			return { row: r.row, key: key };
+		});
+		var cache = props.getProperties();
+		var today = emailsNow_().date;
+		var ask = emailsAddressPlan({ rows: rows, cache: cache, cap: EMAILS_ADDRESS_CAP, today: today });
+		var found = {};
+		var looked = 0;
+		if (ask.geocode.length) {
+			var b = EMAILS_ADDRESS_BOUNDS;
+			var geocoder = Maps.newGeocoder().setBounds(b.south, b.west, b.north, b.east).setRegion('us');
+			for (var i = 0; i < ask.geocode.length; i++) {
+				var key = ask.geocode[i];
+				try {
+					found[key] = emailsAddressVerdict(geocoder.geocode(addressOf[key]));
+				} catch (err) {
+					console.log('Volunteer emails: address check, the geocoder failed: ' + emailsErrorKind_(err) + '.');
+					break;
+				}
+				looked++;
+				// No answer (a quota or a refusal): the rest wait for a later run.
+				if (!found[key]) break;
+			}
+		}
+		var plan = emailsAddressPlan({ rows: rows, cache: cache, cap: EMAILS_ADDRESS_CAP, today: today, found: found });
+		Object.keys(plan.updates).forEach(function (k) {
+			props.setProperty(k, plan.updates[k]);
+		});
+		plan.stale.forEach(function (k) {
+			props.deleteProperty(k);
+		});
+		emailsAddressWrite_(ss, plan.flags);
+		console.log(
+			'Volunteer emails: address check, ' + rows.length + ' addresses, ' + looked + ' looked up, ' +
+			plan.flags.length + ' flagged, ' + plan.waiting + ' waiting for a later run.'
+		);
+	} catch (err) {
+		console.log('Volunteer emails: the address check stopped: ' + emailsErrorKind_(err) + '.');
+	}
+}
+
+/** The cache key of an address: its SHA-256 as hex, so no address is stored. */
+function emailsAddressHash_(address) {
+	return emailsHex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, address, Utilities.Charset.UTF_8));
+}
+
+/** Rewrites the hidden Address check tab (made, hidden, when missing): the header, then one row per flag. */
+function emailsAddressWrite_(ss, flags) {
+	var sheet = ss.getSheetByName(EMAILS_ADDRESS_TAB);
+	if (!sheet) {
+		sheet = ss.insertSheet(EMAILS_ADDRESS_TAB);
+		sheet.hideSheet();
+	}
+	var rows = emailsAddressSheetRows(flags);
+	var last = sheet.getLastRow();
+	if (last > rows.length) sheet.getRange(rows.length + 1, 1, last - rows.length, 2).clearContent();
+	sheet.getRange(1, 1, rows.length, 2).setValues(rows);
 }
 
 /** The kind of an error, never its message: a message can quote a cell. */
