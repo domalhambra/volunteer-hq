@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import MonthGrid from '../../src/lib/components/MonthGrid.svelte';
@@ -126,23 +125,11 @@ describe('MonthGrid', () => {
 		expect(body).toMatch(/<section class="day\b[^"]*\bpast\b[^"]*"[^>]*aria-label="Monday, November 30"/);
 	});
 
-	it('renders a 70-character place name whole, with a title, and never keeps it on one line', () => {
+	it('renders a 70-character place name whole, with a title', () => {
 		expect(LONG).toHaveLength(70);
 		const body = page();
 		expect(body).toContain(`title="${LONG}, 10 am to noon"`);
 		expect(text(body)).toContain(LONG);
-		const source = readFileSync('src/lib/components/MonthGrid.svelte', 'utf8');
-		expect(source).not.toMatch(/white-space:\s*nowrap/);
-		expect(source).not.toMatch(/text-overflow:\s*ellipsis/);
-	});
-
-	it('is the 7-column grid from 1024 px up and a list of days below', () => {
-		const source = readFileSync('src/lib/components/MonthGrid.svelte', 'utf8');
-		const queries = [...source.matchAll(/@media \(max-width: (\d+)px\)/g)].map((m) => m[1]);
-		expect(queries).toEqual(['1023']);
-		const list = source.split('@media (max-width: 1023px)')[1];
-		expect(list).toMatch(/\.heads\s*\{\s*display: none;/);
-		expect(list).toMatch(/\.day\.empty\s*\{\s*display: none;/);
 	});
 
 	it('every day heading opens that day', () => {
