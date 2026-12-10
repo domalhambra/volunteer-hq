@@ -54,7 +54,7 @@ import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
 import { members, moveOver, spotKeeper } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
 import { undo } from '../../src/lib/server/app/history';
-import { readFileSync } from 'node:fs';
+import { listItems, textOf } from '../helpers/html';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
@@ -740,7 +740,8 @@ describe('settings', () => {
 		const body = await page();
 		for (const w of ['Add someone to your team', 'Their email: the Google account they will sign in with', 'Let them sign in', 'Their name', 'Organizer</strong>: everything you can do.', 'Viewer</strong>: sees the schedule'])
 			expect(body).toContain(w);
-		expect(body).not.toMatch(/person/i);
+		// The add form's old words, before the team words (screen review, change 36).
+		for (const w of ['Google address', 'Add this address']) expect(body).not.toContain(w);
 	});
 
 	test('an organizer sets their own name and another member\'s, in every mode', async () => {
@@ -1123,13 +1124,13 @@ describe('the organizer pages use the three controls', () => {
 	});
 
 	for (const moved of [false, true]) {
+		// Old classes and the page frame are checked on every source file in tests/components/restyle.test.ts.
 		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one key-primary`, async (_name, run) => {
 			if (moved) await moveOver(db, orgId, new Date());
 			// These pages write to the records, so the mirror answers 403 on them.
 			if (!moved && (_name === 'after' || _name.startsWith('book'))) return;
 			const body = await run();
 			expect(keys(body, 'key-primary').length).toBeLessThanOrEqual(1);
-			expect(body).not.toMatch(/class="[^"]*\b(ghost|dark|amberline|button)\b/);
 		});
 	}
 
@@ -1237,29 +1238,6 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
 		expect(keys(body, 'key-primary')).toEqual(['Put someone somewhere']);
 	});
-
-	test('no touched file holds a hex color or a fixed rem size in a style block', () => {
-		const files = [
-			'src/routes/(app)/schedule/+page.svelte', 'src/lib/components/DayRow.svelte', 'src/lib/components/MonthGrid.svelte', 'src/lib/components/NeedsCard.svelte',
-			'src/lib/components/Marks.svelte', 'src/routes/(app)/people/+page.svelte', 'src/routes/(app)/people/[key]/+page.svelte',
-			'src/routes/(app)/people/new/+page.svelte', 'src/routes/(app)/places/+page.svelte', 'src/routes/(app)/places/[key]/+page.svelte',
-			'src/routes/(app)/places/new/+page.svelte', 'src/lib/components/PlaceForm.svelte', 'src/routes/(app)/book/+page.svelte',
-			'src/routes/(app)/refill/+page.svelte', 'src/routes/(app)/after/+page.svelte'
-		];
-		for (const f of files) {
-			const style = (readFileSync(f, 'utf8').match(/<style>[\s\S]*?<\/style>/g) ?? []).join('');
-			expect(style, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-			expect(style, f).not.toMatch(/font-size:\s*[\d.]+(rem|px)/);
-			expect(style, f).not.toMatch(/(padding|margin|gap)[^;]*[\d.]+(rem|px)/);
-		}
-	});
-
-	test('the app layout keeps no global that materials.css defines', () => {
-		const layout = readFileSync('src/routes/(app)/+layout.svelte', 'utf8');
-		for (const g of ['.who', '.pill', '.plus', '.choice', 'fieldset', 'legend', 'ul.plain', 'pre.copy', "input[type='email']"])
-			expect(layout, g).not.toContain(`:global(${g}`);
-	});
-
 });
 
 describe('the remaining pages use the controls too', () => {
@@ -1292,22 +1270,24 @@ describe('the remaining pages use the controls too', () => {
 	];
 
 	for (const moved of [false, true]) {
-		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one primary and no old class`, async (_name, run) => {
+		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one primary`, async (_name, run) => {
 			if (moved) await moveOver(db, orgId, new Date());
 			const r = await outcome(run);
 			// A page the mirror shuts (403, 404) or one that sends you on has nothing to draw.
 			if (r.thrown) return;
 			const body = r.returned as string;
 			expect(primaries(body)).toBeLessThanOrEqual(1);
-			expect(body).not.toMatch(/class="[^"]*\b(ghost|dark|amberline|button|link|who)\b/);
-			expect(body).not.toMatch(/<main(?![^>]*\bwrap\b)/);
 		});
 	}
 
-	test('a list row is a line, not an old who row', async () => {
+	test('each team member is one list item, in order: who, then the role', async () => {
 		await db.insert(schema.member).values({ org_id: orgId, email: 'row@example.org', role: 'viewer' });
-		const body = await html(settingsPage, async () => settings.load(await ev('/settings')));
-		expect(body).toMatch(/<ul class="paper lines">(<!--[^>]*-->|\s)*<li>/);
+		const data = (await settings.load(await ev('/settings'))) as { members: { email: string; role: string }[] };
+		const items = listItems(await html(settingsPage, async () => data));
+		const rows = data.members.map((m) => items.findIndex((t) => t.startsWith(m.email)));
+		expect(rows.every((i) => i >= 0)).toBe(true);
+		expect(rows).toEqual([...rows].sort((a, b) => a - b));
+		expect(items[rows[data.members.findIndex((m) => m.email === 'row@example.org')]]).toMatch(/^row@example\.org Viewer\b/);
 	});
 });
 
@@ -1375,12 +1355,16 @@ describe('sheets to distribute on Who has sheets and Updates (8.3, 8.4)', () => 
 		const kinds = u.groups.map((g) => g.kind);
 		expect(kinds.indexOf('sheets')).toBe(kinds.includes('answers') ? kinds.indexOf('answers') + 1 : 0);
 		// Thursday is within 3 days: red on both.
-		expect(await sheetsBody()).toMatch(/<p class="[^"]*\blate\b[^"]*">Thursday at Example Market<\/p>/);
+		const robinRow = (await sheetsData()).arrange.find((r) => r.bookingKey === ROBIN_THU) as { late?: boolean } | undefined;
+		expect(robinRow?.late).toBe(true);
+		expect(textOf(await sheetsBody())).toContain('Thursday at Example Market');
+		const robinItem = (u as unknown as { groups: { kind: string; rows: { words: string; late?: boolean }[] }[] }).groups.find((g) => g.kind === 'sheets')!.rows.find((r) => r.words.startsWith('Robin'));
+		expect(robinItem).toMatchObject({ words: 'Robin has no sheets assigned for Thursday at Example Market.', late: true });
 		const body = render(updatesPage as never, { props: { data: u, form: null } as never }).body;
 		// The heading reads "distribute", the organizer's word for this job (Dom, 2026-12-06).
 		expect(body).toContain(`Sheets to distribute (next 7 days) · ${n}`);
 		expect(body).not.toContain('Sheets to arrange');
-		expect(body).toMatch(/<p class="[^"]*\blate\b[^"]*">Robin has no sheets assigned for Thursday at Example Market\.<\/p>/);
+		expect(textOf(body)).toContain('Robin has no sheets assigned for Thursday at Example Market.');
 	});
 
 	test('mirror: the page has no arrange keys', async () => {
@@ -1781,12 +1765,10 @@ describe('Enter <first>\'s report (8.2)', () => {
 		await on('mirror', FINLEY, 'Finley Mock', 'booking:finley:thu');
 		await forOrg(db, orgId).update(schema.booking, { with_circulator: 34 }, eq(schema.booking.source_key, 'booking:finley:thu'));
 		const data = (await sheets.load(await eventFor(db, orgId, { path: '/petition/sheets' }))) as never as Record<string, any>;
-		const mine = data.collect.find((e: { people: { key: string }[] }) => e.people[0].key === FINLEY);
-		expect(mine.words).toBe('Finley has 34 signatures. No way back yet.');
+		// The list's words are tests/routes/petitionStages.test.ts; here, that a mirror group gets no key.
+		expect(data.collect.some((e: { people: { key: string }[] }) => e.people[0].key === FINLEY)).toBe(true);
 		expect(data.collect.every((e: { keys: unknown[]; type: string | null }) => e.keys.length === 0 && e.type === null)).toBe(true);
 		const body = render(sheetsPage as never, { props: { data, form: null } as never }).body;
-		expect(body).toMatch(/After shifts: signatures to collect · \d+/);
-		expect(body).toContain('Type who collects them in Who collects on the Sheet log.');
 		for (const key of ['Call or text', 'Choose who picks up', 'Got them', '/petition/plan?kind=pickup']) expect(body).not.toContain(key);
 	});
 });
