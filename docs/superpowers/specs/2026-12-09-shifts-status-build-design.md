@@ -186,6 +186,8 @@ App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the ta
 
 ## 9b. Shifts Buddy becomes Yes or No (L-26, added 2026-12-09)
 
+**Update (Dom, 2026-12-09, later the same night):** the cell holds the volunteer's button words, **Wants Buddy** and **No Buddy Wanted**, in place of Yes and No. The app writes either answer, over a blank cell or its own words, never over a name. Old Yes, "Wants one" and names read as wanting one, and No as not, until D9-36. Where this section says Yes or No below, read Wants Buddy or No Buddy Wanted; the runbook values are STATUS-RUNBOOK-VALUES §10.
+
 Shifts P Buddy becomes a strict dropdown: **Yes** or **No**. Blank means not asked.
 
 - The app writes Yes when a volunteer asks for a buddy, in place of "Wants one". It never writes a name. A buddy name the volunteer types is dropped (Dom, 2026-12-09); Lea finds the buddy by phone. Friday's question on a manual Buddy column on People (L-37) may bring names back there.
