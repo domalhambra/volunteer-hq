@@ -295,7 +295,7 @@ describe('the sheets screens, from the Sheet log', () => {
 		{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up' },
 		{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': 45995, 'Who delivers': 'Blake Sample', 'Reported on shifts': 20 },
 		{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': 45981, 'Who delivers': 'Avery Example' },
-		{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Picked up on': 45997, 'Who picks up': 'Blake Sample', 'Reported on shifts': 30, 'Signatures counted': 28 },
+		{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Collected on': 45997, 'Who collects': 'Blake Sample', 'Reported on shifts': 30, 'Signatures counted': 28 },
 		{ Circulator: 'Devon Testwell', Sheets: 2, 'Delivered on': 45995 }
 	]);
 

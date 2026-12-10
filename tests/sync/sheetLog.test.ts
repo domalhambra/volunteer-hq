@@ -38,6 +38,7 @@ import { seededGroup } from '../helpers/seed';
 import { testDb } from '../helpers/db';
 import { sheetsHolding, shown, type Compute } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
+import { withExtraColumn, withRenamedHeader } from '../fixtures/workbook';
 import { token } from '../mirror/google';
 
 afterEach(() => vi.restoreAllMocks());
@@ -60,7 +61,7 @@ function sheetLogWorkbook(): Workbook {
 	const row = (r: Record<string, Cell>) => sh.map((h) => r[h] ?? null);
 	wb[LOG] = [
 		sh,
-		row({ ID: 'S0001', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45995, 'Picked up on': 45996, 'Who picks up': 'Blake Sample' }),
+		row({ ID: 'S0001', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45995, 'Collected on': 45996, 'Who collects': 'Blake Sample' }),
 		row({ ID: 'S0002', Circulator: 'Morgan Fixture', Sheets: 30, 'Who delivers': 'Casey Mock' }),
 		row({ ID: 'S0003' }),
 		row({ ID: 'S0004' })
@@ -110,7 +111,7 @@ async function logGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced', wb = she
 }
 
 const CLAIM = { Circulator: 'Rowan Example', Sheets: '40' };
-const ON_BLANK = { 'Delivered on': '', 'Picked up on': '' };
+const ON_BLANK = { 'Delivered on': '', 'Collected on': '' };
 
 /** A plan that names a giver for the stack, so the stack waits for a row. */
 async function assigned(db: Db, orgId: string, stackId: string, personKey: string, giverKind: 'runner' | 'own' = 'runner') {
@@ -136,12 +137,12 @@ describe('the Sheet log headers', () => {
 		// Since the restructure (2026-12-08) the workbook sums the count; the app writes Notes only as Own sheets.
 		for (const h of ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']) expect(SHEET_LOG_WRITES).not.toContain(h);
 		expect(SHEET_LOG_WRITES).toContain('Notes');
-		expect([...SHEET_LOG_ON]).toEqual(['Delivered on', 'Picked up on']);
+		expect([...SHEET_LOG_ON]).toEqual(['Delivered on', 'Collected on']);
 		expect(FREEZES['Who delivers']).toBe('Delivered on');
-		expect(FREEZES['Due back']).toBe('Picked up on');
+		expect(FREEZES['Collection scheduled']).toBe('Collected on');
 		expect(FREEZES.Notes).toBeNull();
 		expect(FREEZES.Circulator).toBeNull();
-		expect(FREEZES['Picked up on']).toBeNull();
+		expect(FREEZES['Collected on']).toBeNull();
 	});
 });
 
@@ -149,11 +150,11 @@ describe('linking and claiming a Sheet log row', () => {
 	test('a new stack links the person\'s open Sheet log row before claiming one', async () => {
 		const { stack, stackRow, queue, all } = await logGroup();
 		const morgan = await stack('Morgan Fixture', 30);
-		const r = await queue(morgan, { 'Deliver to': '12 Sample St NE' });
-		expect(r).toEqual({ sheetId: 'S0002', queued: ['Deliver to'], skipped: [] });
+		const r = await queue(morgan, { 'Handoff location': '12 Sample St NE' });
+		expect(r).toEqual({ sheetId: 'S0002', queued: ['Handoff location'], skipped: [] });
 		expect((await stackRow(morgan)).sheet_log_id).toBe('S0002');
 		const [w] = await all();
-		expect(w).toMatchObject({ tab: LOG, sheet_id: 'S0002', kind: 'update', record_key: `stack:${morgan}`, cells: { 'Deliver to': '12 Sample St NE' } });
+		expect(w).toMatchObject({ tab: LOG, sheet_id: 'S0002', kind: 'update', record_key: `stack:${morgan}`, cells: { 'Handoff location': '12 Sample St NE' } });
 		expect(w.about).toBe("Morgan's stack, 30 sheets");
 	});
 
@@ -218,14 +219,14 @@ describe('linking and claiming a Sheet log row', () => {
 		const [w] = (await all()).filter((x) => x.sheet_id === id);
 		expect(w).toMatchObject({ tab: LOG, kind: 'append', record_key: `stack:${adding}`, cells: { ...CLAIM, 'Who delivers': 'Alex Sample' }, about: "Rowan's stack, 40 sheets" });
 		// A change before the row lands joins the add, so the row goes out once, whole.
-		await queue(adding, { 'Deliver to': '12 Sample St NE' });
+		await queue(adding, { 'Handoff location': '12 Sample St NE' });
 		expect((await all()).filter((x) => x.sheet_id === id)).toHaveLength(1);
 		await drain(secs(1));
 		expect(g.wb[LOG].length).toBe(6);
 		expect(cell(id, 'Circulator')).toBe('Rowan Example');
 		expect(String(cell(id, 'Sheets'))).toBe('40');
 		expect(cell(id, 'Who delivers')).toBe('Alex Sample');
-		expect(cell(id, 'Deliver to')).toBe('12 Sample St NE');
+		expect(cell(id, 'Handoff location')).toBe('12 Sample St NE');
 		// The next read finds the row as the stack's own: the link holds, and Problems asks for nothing.
 		expect(await readAt(secs(2))).toEqual({ ok: true });
 		expect((await stackRow(adding)).sheet_log_id).toBe(id);
@@ -292,12 +293,12 @@ describe('guarded Sheet log writes', () => {
 	test('each write expects the person\'s Circulator and the three on columns as last read', async () => {
 		const { stack, queue, all, drain, cell } = await logGroup();
 		const morgan = await stack('Morgan Fixture', 30);
-		await queue(morgan, { 'Plan to deliver': '2025-12-10', 'Deliver to': '12 Sample St NE' });
+		await queue(morgan, { 'Collection scheduled': '2025-12-10', 'Handoff location': '12 Sample St NE' });
 		const [w] = await all();
-		expect(w.expect).toEqual({ Circulator: 'Morgan Fixture', ...ON_BLANK, 'Plan to deliver': '', 'Deliver to': '' });
+		expect(w.expect).toEqual({ Circulator: 'Morgan Fixture', ...ON_BLANK, 'Collection scheduled': '', 'Handoff location': '' });
 		expect(await drain(secs(1))).toEqual({ written: 1, failed: 0 });
-		expect(cell('S0002', 'Deliver to')).toBe('12 Sample St NE');
-		expect(cell('S0002', 'Plan to deliver')).toBe(46001);
+		expect(cell('S0002', 'Handoff location')).toBe('12 Sample St NE');
+		expect(cell('S0002', 'Collection scheduled')).toBe(46001);
 	});
 
 	test('a cell Dennis typed is never written over', async () => {
@@ -324,53 +325,53 @@ describe('guarded Sheet log writes', () => {
 		await queue(morgan, {});
 		setCell('S0002', 'Delivered on', 46000);
 		await readAt(secs(1));
-		expect(await queue(morgan, { 'Who delivers': 'Alex Sample', 'Who picks up': 'Alex Sample' })).toEqual({
+		expect(await queue(morgan, { 'Who delivers': 'Alex Sample', 'Who collects': 'Alex Sample' })).toEqual({
 			sheetId: 'S0002',
-			queued: ['Who picks up'],
+			queued: ['Who collects'],
 			skipped: [{ header: 'Who delivers', why: 'frozen' }]
 		});
-		setCell('S0002', 'Picked up on', 46002);
+		setCell('S0002', 'Collected on', 46002);
 		await readAt(secs(2));
-		const r = await queue(morgan, { 'Pick up at': 'Example Library', 'Due back': '2025-12-20' });
+		const r = await queue(morgan, { 'Collect at': 'Example Library', 'Collection scheduled': '2025-12-20' });
 		expect(r.queued).toEqual([]);
 		expect(r.skipped).toEqual([
-			{ header: 'Pick up at', why: 'frozen' },
-			{ header: 'Due back', why: 'frozen' }
+			{ header: 'Collect at', why: 'frozen' },
+			{ header: 'Collection scheduled', why: 'frozen' }
 		]);
-		expect((await all()).map((w) => w.cells)).toEqual([{ 'Who picks up': 'Alex Sample' }]);
+		expect((await all()).map((w) => w.cells)).toEqual([{ 'Who collects': 'Alex Sample' }]);
 	});
 
 	test('a clear blanks only the app\'s values and never Circulator or Sheets once delivered', async () => {
 		const { stack, stackRow, queue, drain, readAt, setCell, pending, cell } = await logGroup();
 		const rowan = await stack('Rowan Example');
-		await queue(rowan, { ...CLAIM, 'Due back': '2025-12-20', 'Who picks up': 'Alex Sample' });
+		await queue(rowan, { ...CLAIM, 'Collection scheduled': '2025-12-20', 'Who collects': 'Alex Sample' });
 		await drain(secs(1));
 		setCell('S0003', 'Delivered on', 46000);
-		setCell('S0003', 'Who picks up', 'Dana Organizer');
+		setCell('S0003', 'Who collects', 'Dana Organizer');
 		await readAt(secs(2));
-		const r = await queue(rowan, { Circulator: '', Sheets: '', 'Due back': '', 'Who picks up': '' }, { clear: true });
-		expect(r.queued).toEqual(['Due back']);
+		const r = await queue(rowan, { Circulator: '', Sheets: '', 'Collection scheduled': '', 'Who collects': '' }, { clear: true });
+		expect(r.queued).toEqual(['Collection scheduled']);
 		expect(r.skipped).toEqual([
 			{ header: 'Circulator', why: 'on-filled' },
 			{ header: 'Sheets', why: 'on-filled' },
-			{ header: 'Who picks up', why: 'typed-by-hand' }
+			{ header: 'Who collects', why: 'typed-by-hand' }
 		]);
 		const [w] = await pending();
-		expect(w.cells).toEqual({ 'Due back': '' });
+		expect(w.cells).toEqual({ 'Collection scheduled': '' });
 		// The row still holds Dennis's words: the link stays.
 		expect((await stackRow(rowan)).sheet_log_id).toBe('S0003');
 		await drain(secs(3));
-		expect(cell('S0003', 'Due back')).toBe('');
+		expect(cell('S0003', 'Collection scheduled')).toBe('');
 		expect(cell('S0003', 'Circulator')).toBe('Rowan Example');
 	});
 
 	test('a plain call never blanks a cell', async () => {
 		const { stack, queue, drain, readAt, all } = await logGroup();
 		const rowan = await stack('Rowan Example');
-		await queue(rowan, { ...CLAIM, 'Due back': '2025-12-20' });
+		await queue(rowan, { ...CLAIM, 'Collection scheduled': '2025-12-20' });
 		await drain(secs(1));
 		await readAt(secs(2));
-		expect(await queue(rowan, { 'Due back': '' })).toEqual({ sheetId: 'S0003', queued: [], skipped: [] });
+		expect(await queue(rowan, { 'Collection scheduled': '' })).toEqual({ sheetId: 'S0003', queued: [], skipped: [] });
 		expect(await all()).toHaveLength(1);
 	});
 
@@ -415,19 +416,19 @@ describe('guarded Sheet log writes', () => {
 		const { scoped, stack, queue, pending } = await logGroup();
 		const rowan = await stack('Rowan Example');
 		await queue(rowan, { ...CLAIM, 'Who delivers': 'Alex Sample' });
-		await queue(rowan, { 'Who delivers': 'Dana Organizer', 'Deliver to': '12 Sample St NE' });
+		await queue(rowan, { 'Who delivers': 'Dana Organizer', 'Handoff location': '12 Sample St NE' });
 		let ws = await pending();
 		expect(ws).toHaveLength(1);
-		expect(ws[0].cells).toEqual({ ...CLAIM, 'Who delivers': 'Dana Organizer', 'Deliver to': '12 Sample St NE' });
+		expect(ws[0].cells).toEqual({ ...CLAIM, 'Who delivers': 'Dana Organizer', 'Handoff location': '12 Sample St NE' });
 		// Still a claim: it expects Circulator blank.
 		expect(ws[0].expect?.Circulator).toBe('');
 		// A drain takes it: the next change is a new write, expecting the claim's values.
 		await scoped.update(schema.sheet_write, { next_try_at: secs(60) }, eq(schema.sheet_write.id, ws[0].id));
-		await queue(rowan, { 'Deliver to': '14 Sample St NE' });
+		await queue(rowan, { 'Handoff location': '14 Sample St NE' });
 		ws = await pending();
 		expect(ws).toHaveLength(2);
-		expect(ws[1].cells).toEqual({ 'Deliver to': '14 Sample St NE' });
-		expect(ws[1].expect).toEqual({ Circulator: 'Rowan Example', ...ON_BLANK, 'Deliver to': '12 Sample St NE' });
+		expect(ws[1].cells).toEqual({ 'Handoff location': '14 Sample St NE' });
+		expect(ws[1].expect).toEqual({ Circulator: 'Rowan Example', ...ON_BLANK, 'Handoff location': '12 Sample St NE' });
 	});
 
 	test('ID, Status, Signatures counted, Signatures verified and the workbook-summed columns are refused', async () => {
@@ -447,7 +448,7 @@ describe('the drain and a Sheet log link', () => {
 		for (const why of ['no-row', 'duplicate'] as const) {
 			const { stack, stackRow, queue, drain, all } = await logGroup();
 			const morgan = await stack('Morgan Fixture', 30);
-			await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+			await queue(morgan, { 'Handoff location': '12 Sample St NE' });
 			expect(await drain(secs(1), scripted([{ ok: false, why }]))).toEqual({ written: 0, failed: 1 });
 			const [w] = await all();
 			expect(w.held_at).not.toBeNull();
@@ -491,13 +492,13 @@ describe('the drain and a Sheet log link', () => {
 	test('a changed answer on a linked row is held and keeps the link', async () => {
 		const { stack, stackRow, queue, drain, setCell, all, cell } = await logGroup();
 		const morgan = await stack('Morgan Fixture', 30);
-		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await queue(morgan, { 'Handoff location': '12 Sample St NE' });
 		// Dennis types Delivered on, as the words to type ask, before the write goes.
 		setCell('S0002', 'Delivered on', 46000);
 		expect(await drain(secs(1))).toEqual({ written: 0, failed: 1 });
 		const [w] = await all();
 		expect(w.held_at).not.toBeNull();
-		expect(cell('S0002', 'Deliver to')).toBeNull();
+		expect(cell('S0002', 'Handoff location')).toBeNull();
 		const s = await stackRow(morgan);
 		expect(s.sheet_log_id).toBe('S0002');
 		expect(s.unlinked_at).toBeNull();
@@ -522,7 +523,7 @@ describe('parity on the Sheet log', () => {
 		const morgan = await stack('Morgan Fixture', 30);
 		await readAt(secs(1));
 		await queue(rowan, { ...CLAIM, 'Who delivers': 'Alex Sample' });
-		await queue(morgan, { 'Deliver to': '12 Sample St NE', 'Plan to deliver': '2025-12-10' });
+		await queue(morgan, { 'Handoff location': '12 Sample St NE', 'Collection scheduled': '2025-12-10' });
 		await drain(secs(2));
 		// The claim landed after the last read: the app knows its cells, and clears them.
 		await queue(rowan, { Circulator: '', Sheets: '', 'Who delivers': '' }, { clear: true });
@@ -530,10 +531,10 @@ describe('parity on the Sheet log', () => {
 		// Dennis deletes the freed row, retypes one of Morgan's cells and blanks the other.
 		const h = g.wb[LOG][0] as string[];
 		g.wb[LOG] = g.wb[LOG].filter((r) => r[h.indexOf('ID')] !== 'S0003');
-		setCell('S0002', 'Deliver to', 'The office');
-		setCell('S0002', 'Plan to deliver', null);
+		setCell('S0002', 'Handoff location', 'The office');
+		setCell('S0002', 'Collection scheduled', null);
 		await readAt(secs(5));
-		expect(await parityProblems(db, orgId)).toEqual([{ recordKey: `stack:${morgan}`, column: 'Plan to deliver' }]);
+		expect(await parityProblems(db, orgId)).toEqual([{ recordKey: `stack:${morgan}`, column: 'Collection scheduled' }]);
 	});
 });
 
@@ -546,7 +547,7 @@ describe('logs', () => {
 		const rowan = await stack('Rowan Example');
 		const morgan = await stack('Morgan Fixture', 30);
 		await queue(rowan, { ...CLAIM, 'Who delivers': 'Alex Sample' });
-		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await queue(morgan, { 'Handoff location': '12 Sample St NE' });
 		await drain(secs(1), scripted([{ ok: false, why: 'changed' }, { ok: false, why: 'no-row' }]));
 		expect(said.length).toBeGreaterThan(0);
 		for (const value of ['Rowan', 'Morgan', 'Alex Sample', '12 Sample St NE', "'s stack"]) {
@@ -564,8 +565,8 @@ const plan = (p: Partial<StackPlan> = {}): StackPlan => ({
 	giverKind: 'runner',
 	giverName: 'Alex Sample',
 	assignedAt: AT,
-	giverDay: '2025-12-10',
 	deliverTo: '12 Sample St NE',
+	deliveryNote: null,
 	pickupAt: null,
 	collectorName: null,
 	collectorSetAt: null,
@@ -574,8 +575,6 @@ const plan = (p: Partial<StackPlan> = {}): StackPlan => ({
 	returnWhere: null,
 	keeperName: null,
 	answeredAt: AT,
-	wantBy: null,
-	shiftDate: null,
 	...p
 });
 const report = (r: Partial<StackReport> = {}): StackReport => ({
@@ -590,34 +589,33 @@ const report = (r: Partial<StackReport> = {}): StackReport => ({
 	handoverName: null,
 	...r
 });
-const facts = (f: Partial<StackFacts> = {}): StackFacts => ({ name: 'Rowan Example', sheets: 40, plans: [plan()], reports: [], deliveredOn: null, ...f });
+const facts = (f: Partial<StackFacts> = {}): StackFacts => ({ name: 'Rowan Example', sheets: 40, plans: [plan()], reports: [], deliveredOn: null, instructionsColumn: false, ...f });
 
 describe('a stack\'s cells (W3, W8)', () => {
 	test('stack cells are written in the workbook\'s own words', () => {
 		expect(stackCells(facts())).toEqual({
 			Circulator: 'Rowan Example',
 			Sheets: '40',
-			'Plan to deliver': '2025-12-10',
 			'Who delivers': 'Alex Sample',
-			'Deliver to': '12 Sample St NE'
+			'Handoff location': '12 Sample St NE'
 		});
 		const pickup = stackCells(facts({ plans: [plan({ has: 'pickup', giverKind: 'spot', giverName: 'Office front desk', deliverTo: null, pickupAt: 'Office front desk' })] }));
-		expect(pickup).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'Office front desk' });
+		expect(pickup).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Handoff location': 'Office front desk' });
 		const dropoff = stackCells(facts({ plans: [plan({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })] }));
-		expect(dropoff).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk' });
+		expect(dropoff).toMatchObject({ 'Who collects': 'Volunteer drops off', 'Collect at': 'Office front desk' });
 	});
 
-	test('a pickup given to a runner or a member names them in Deliver to (2026-12-07)', () => {
+	test('a pickup given to a runner or a member names them in Handoff location (2026-12-07)', () => {
 		const cells = stackCells(facts({ plans: [plan({ has: 'pickup', giverKind: 'runner', giverName: 'Lea Barcus', deliverTo: null, pickupAt: null })] }));
-		expect(cells).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'From Lea Barcus' });
+		expect(cells).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Handoff location': 'From Lea Barcus' });
 	});
 
-	test('"At the shift" (a member on a pickup) says so in Deliver to, with who hands them over (eight-volunteer run)', () => {
+	test('"At the shift" (a member on a pickup) says so in Handoff location, with who hands them over (eight-volunteer run)', () => {
 		const cells = stackCells(facts({ plans: [plan({ has: 'pickup', giverKind: 'member', giverName: 'Dana Organizer', deliverTo: null, pickupAt: null })] }));
-		expect(cells).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'At the shift, from Dana Organizer' });
+		expect(cells).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Handoff location': 'At the shift, from Dana Organizer' });
 	});
 
-	test('a drop-off with no address given takes the address and drop-off note on People (2026-12-07)', async () => {
+	test('a drop-off with no address given takes the address on People, with the drop-off note after it while the Sheet log has no Delivery instructions (2026-12-07)', async () => {
 		const { db, orgId, scoped, stack, keyOf, all } = await logGroup();
 		const rowan = await keyOf('Rowan Example');
 		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
@@ -626,7 +624,60 @@ describe('a stack\'s cells (W3, W8)', () => {
 		await memberPlan(db, orgId, s, rowan, { deliver_to: null });
 		await syncStack(db, orgId, s);
 		const [w] = (await all()).filter((x) => x.record_key === `stack:${s}`);
-		expect(w.cells['Deliver to']).toBe('202 Sample St NW, Washington, DC, 3. Leave with the front desk.');
+		expect(w.cells['Handoff location']).toBe('202 Sample St NW, Washington, DC, 3. Leave with the front desk.');
+	});
+
+	test('with a Delivery instructions column on the Sheet log, the drop-off note goes there and the address alone to Handoff location (2026-12-09)', async () => {
+		const base = sheetLogWorkbook();
+		const at = (base[LOG][0] as string[]).indexOf('Handoff location') + 1;
+		const { db, orgId, scoped, stack, keyOf, all, drain, cell } = await logGroup('synced', withExtraColumn(base, LOG, 'Delivery instructions', at));
+		const rowan = await keyOf('Rowan Example');
+		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
+		await scoped.update(schema.person, { home_address: '202 Sample St NW, Washington, DC', unit: '3', drop_off_instructions: 'Leave with the front desk.' }, eq(schema.person.source_key, rowan));
+		const s = await stack('Rowan Example');
+		await memberPlan(db, orgId, s, rowan, { deliver_to: null });
+		await syncStack(db, orgId, s);
+		const [w] = (await all()).filter((x) => x.record_key === `stack:${s}`);
+		expect(w.cells['Handoff location']).toBe('202 Sample St NW, Washington, DC, 3');
+		expect(w.cells['Delivery instructions']).toBe('Leave with the front desk.');
+		await drain(secs(1));
+		expect(cell(w.sheet_id, 'Delivery instructions')).toBe('Leave with the front desk.');
+		expect(cell(w.sheet_id, 'Handoff location')).toBe('202 Sample St NW, Washington, DC, 3');
+	});
+
+	test('a Sheet log still under its old header names is read and written under them (2026-12-09)', async () => {
+		const OLD: Record<string, string> = {
+			'Drop-off/pickup scheduled': 'Plan to deliver',
+			'Handoff location': 'Deliver to',
+			'Collection scheduled': 'Due back',
+			'Collected on': 'Picked up on',
+			'Who collects': 'Who picks up',
+			'Collect at': 'Pick up at'
+		};
+		const wb = Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, LOG, now, old), sheetLogWorkbook());
+		const { stack, queue, drain, g, readAt } = await logGroup('synced', wb);
+		const at = (id: string, header: string) => {
+			const grid = g.wb[LOG];
+			const h = grid[0] as string[];
+			return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)];
+		};
+		const morgan = await stack('Morgan Fixture', 30);
+		expect(await queue(morgan, { 'Handoff location': '12 Sample St NE', 'Collection scheduled': '2025-12-10' })).toMatchObject({ sheetId: 'S0002', skipped: [] });
+		expect(await drain(secs(1))).toEqual({ written: 1, failed: 0 });
+		expect(at('S0002', 'Deliver to')).toBe('12 Sample St NE');
+		expect(at('S0002', 'Due back')).toBe(46001);
+		// Read back, the app's cells are its own under either name: a later change is not "typed by hand".
+		expect(await readAt(secs(2))).toEqual({ ok: true });
+		expect(await queue(morgan, { 'Handoff location': '14 Sample St NE' })).toMatchObject({ queued: ['Handoff location'], skipped: [] });
+		await drain(secs(3));
+		expect(at('S0002', 'Deliver to')).toBe('14 Sample St NE');
+	});
+
+	test('a write queued under an old header name still counts as the app\'s last value under the new one', async () => {
+		const { db, orgId, scoped } = await logGroup();
+		await scoped.insert(schema.sheet_write, { tab: LOG, sheet_id: 'S0002', kind: 'update', cells: { 'Deliver to': '12 Sample St NE' }, record_key: 'stack:made-up', created_at: new Date() } as never);
+		expect(await lastAppValue(db, orgId, LOG, 'S0002', 'Handoff location')).toBe('12 Sample St NE');
+		expect((await lastAppValues(db, orgId, LOG, 'Handoff location')).get('S0002')).toBe('12 Sample St NE');
 	});
 
 	test('a drop-off with no address on People says to ask for one (eight-volunteer run)', async () => {
@@ -638,15 +689,15 @@ describe('a stack\'s cells (W3, W8)', () => {
 		await memberPlan(db, orgId, s, rowan, { deliver_to: null });
 		await syncStack(db, orgId, s);
 		const [w] = (await all()).filter((x) => x.record_key === `stack:${s}`);
-		expect(w.cells['Deliver to']).toBe('No address yet. Ask the volunteer.');
+		expect(w.cells['Handoff location']).toBe('No address yet. Ask the volunteer.');
 	});
 
-	test('Due back is written only from a pickup day the organizer chose', () => {
+	test('Collection scheduled is written only from a collection day the organizer chose', () => {
 		const named = { returnHow: 'pickup' as const, returnWhere: '12 Sample St NE', collectorName: 'Alex Sample', collectorSetAt: AT };
 		const none = stackCells(facts({ plans: [plan(named)] }))!;
-		expect('Due back' in none).toBe(false);
-		expect(none).toMatchObject({ 'Who picks up': 'Alex Sample', 'Pick up at': '12 Sample St NE' });
-		expect(stackCells(facts({ plans: [plan({ ...named, collectOn: '2025-12-20' })] }))).toMatchObject({ 'Due back': '2025-12-20' });
+		expect('Collection scheduled' in none).toBe(false);
+		expect(none).toMatchObject({ 'Who collects': 'Alex Sample', 'Collect at': '12 Sample St NE' });
+		expect(stackCells(facts({ plans: [plan({ ...named, collectOn: '2025-12-20' })] }))).toMatchObject({ 'Collection scheduled': '2025-12-20' });
 	});
 
 	test('a stack of own sheets writes nothing until a report has a count above 0, then claims a row with Notes "Own sheets"', () => {
@@ -681,18 +732,18 @@ describe('a stack\'s cells (W3, W8)', () => {
 	test('a report naming a keeper or a member sets the collector cells over the sign-up plan', () => {
 		const signup = plan({ returnHow: 'pickup', returnWhere: '12 Sample St NE', collectorName: 'Alex Sample', collectorSetAt: AT });
 		const handover = stackCells(facts({ plans: [signup], reports: [report({ returnHow: 'handover', handoverName: 'Dana Organizer' })] }))!;
-		expect(handover['Who picks up']).toBe('Dana Organizer');
-		expect('Pick up at' in handover).toBe(false);
+		expect(handover['Who collects']).toBe('Dana Organizer');
+		expect('Collect at' in handover).toBe(false);
 		const spot = stackCells(
 			facts({ plans: [signup], reports: [report({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })] })
 		)!;
-		expect(spot).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk' });
+		expect(spot).toMatchObject({ 'Who collects': 'Volunteer drops off', 'Collect at': 'Office front desk' });
 		// A report that names nobody leaves the sign-up plan's collector.
 		const nobody = stackCells(facts({ plans: [signup], reports: [report({ returnHow: 'pickup', returnWhere: '14 Sample St NE' })] }))!;
-		expect(nobody).toMatchObject({ 'Who picks up': 'Alex Sample', 'Pick up at': '12 Sample St NE' });
+		expect(nobody).toMatchObject({ 'Who collects': 'Alex Sample', 'Collect at': '12 Sample St NE' });
 	});
 
-	test('the newest plan\'s collector is Who picks up', () => {
+	test('the newest plan\'s collector is Who collects', () => {
 		const cells = stackCells(
 			facts({
 				plans: [
@@ -701,74 +752,88 @@ describe('a stack\'s cells (W3, W8)', () => {
 				]
 			})
 		)!;
-		expect(cells['Who picks up']).toBe('Casey Placeholder');
+		expect(cells['Who collects']).toBe('Casey Placeholder');
 	});
 });
 
 describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () => {
-	const unnamed = { giverKind: null, giverName: null, assignedAt: null, giverDay: null };
+	const unnamed = { giverKind: null, giverName: null, assignedAt: null };
 
-	test('a pickup writes Circulator, Sheets, Plan to deliver, Volunteer picks up and the place', () => {
-		const pickup = plan({ ...unnamed, has: 'pickup', deliverTo: null, pickupAt: 'Campaign office', wantBy: '2025-12-05', shiftDate: '2025-12-06' });
+	test('a pickup writes Circulator, Sheets, Volunteer picks up and the place, and never Drop-off/pickup scheduled', () => {
+		const pickup = plan({ ...unnamed, has: 'pickup', deliverTo: null, pickupAt: 'Campaign office' });
 		expect(stackCells(facts({ plans: [pickup] }))).toEqual({
 			Circulator: 'Rowan Example',
 			Sheets: '40',
-			'Plan to deliver': '2025-12-05',
 			'Who delivers': 'Volunteer picks up',
-			'Deliver to': 'Campaign office'
+			'Handoff location': 'Campaign office'
 		});
-		// No day wanted: the day of the shift the answer is for. No place typed: Deliver to stays blank.
-		const bare = plan({ ...unnamed, has: 'pickup', deliverTo: null, pickupAt: null, wantBy: null, shiftDate: '2025-12-06' });
+		// No place typed: Handoff location stays blank.
+		const bare = plan({ ...unnamed, has: 'pickup', deliverTo: null, pickupAt: null });
 		expect(stackCells(facts({ plans: [bare] }))).toEqual({
 			Circulator: 'Rowan Example',
 			Sheets: '40',
-			'Plan to deliver': '2025-12-06',
 			'Who delivers': 'Volunteer picks up'
 		});
 	});
 
-	test('a drop-off writes Circulator, Sheets, Plan to deliver and Deliver to, and never Who delivers', () => {
-		const drop = plan({ ...unnamed, has: 'dropoff', deliverTo: '12 Sample St NE', wantBy: '2025-12-04', shiftDate: '2025-12-06' });
+	test('a drop-off writes Circulator, Sheets and Handoff location, and never Who delivers or Drop-off/pickup scheduled', () => {
+		const drop = plan({ ...unnamed, has: 'dropoff', deliverTo: '12 Sample St NE' });
 		expect(stackCells(facts({ plans: [drop] }))).toEqual({
 			Circulator: 'Rowan Example',
 			Sheets: '40',
-			'Plan to deliver': '2025-12-04',
-			'Deliver to': '12 Sample St NE'
+			'Handoff location': '12 Sample St NE'
 		});
-		const noDay = stackCells(facts({ plans: [plan({ ...unnamed, wantBy: null, shiftDate: '2025-12-06' })] }))!;
-		expect(noDay['Plan to deliver']).toBe('2025-12-06');
-		expect('Who delivers' in noDay).toBe(false);
-		// An ask with no day and no booked shift leaves Plan to deliver blank.
-		expect('Plan to deliver' in stackCells(facts({ plans: [plan({ ...unnamed, wantBy: null, shiftDate: null })] }))!).toBe(false);
+	});
+
+	test('Handoff location gets the place only; the drop-off note goes to Delivery instructions when the Sheet log has it (2026-12-09)', () => {
+		const home = plan({ ...unnamed, has: 'dropoff', deliverTo: '202 Sample St NW, 3', deliveryNote: 'Leave with the front desk.' });
+		expect(stackCells(facts({ plans: [home], instructionsColumn: true }))).toEqual({
+			Circulator: 'Rowan Example',
+			Sheets: '40',
+			'Handoff location': '202 Sample St NW, 3',
+			'Delivery instructions': 'Leave with the front desk.'
+		});
+		// Without the column, the note stays after the place, as before.
+		expect(stackCells(facts({ plans: [home] }))).toMatchObject({ 'Handoff location': '202 Sample St NW, 3. Leave with the front desk.' });
+		const noAddress = plan({ ...unnamed, has: 'dropoff', deliverTo: 'No address yet. Ask the volunteer.', deliveryNote: 'Ring twice.' });
+		expect(stackCells(facts({ plans: [noAddress], instructionsColumn: true }))).toMatchObject({
+			'Handoff location': 'No address yet. Ask the volunteer.',
+			'Delivery instructions': 'Ring twice.'
+		});
+		expect(stackCells(facts({ plans: [noAddress] }))).toMatchObject({ 'Handoff location': 'No address yet. Ask the volunteer. Ring twice.' });
+		// A named giver's drop-off works the same way.
+		expect(stackCells(facts({ plans: [plan({ deliverTo: '202 Sample St NW, 3', deliveryNote: 'Leave with the front desk.' })], instructionsColumn: true }))).toMatchObject({
+			'Who delivers': 'Alex Sample',
+			'Handoff location': '202 Sample St NW, 3',
+			'Delivery instructions': 'Leave with the front desk.'
+		});
 	});
 
 	test('the count is the stack\'s, else the answer\'s, and the newest answer decides', () => {
 		const older = plan({ ...unnamed, has: 'pickup', sheets: 10, pickupAt: 'Campaign office', answeredAt: new Date('2025-12-01T10:00:00Z') });
 		const newer = plan({ ...unnamed, has: 'dropoff', sheets: 25, answeredAt: new Date('2025-12-02T10:00:00Z') });
 		const cells = stackCells(facts({ sheets: null, plans: [older, newer] }))!;
-		expect(cells).toMatchObject({ Sheets: '25', 'Deliver to': '12 Sample St NE' });
+		expect(cells).toMatchObject({ Sheets: '25', 'Handoff location': '12 Sample St NE' });
 		expect('Who delivers' in cells).toBe(false);
 		// A newer answer of own sheets waits for a report, as before.
 		const have = plan({ ...unnamed, has: 'have', answeredAt: new Date('2025-12-03T10:00:00Z') });
 		expect(stackCells(facts({ plans: [older, have] }))).toBeNull();
 	});
 
-	test('the collector cells and Due back still come with the request', () => {
+	test('the collector cells and Collection scheduled still come with the request', () => {
 		const p = plan({ ...unnamed, returnHow: 'pickup', returnWhere: '12 Sample St NE', collectorName: 'Alex Sample', collectorSetAt: AT, collectOn: '2025-12-20' });
-		expect(stackCells(facts({ plans: [p] }))).toMatchObject({ 'Who picks up': 'Alex Sample', 'Pick up at': '12 Sample St NE', 'Due back': '2025-12-20' });
+		expect(stackCells(facts({ plans: [p] }))).toMatchObject({ 'Who collects': 'Alex Sample', 'Collect at': '12 Sample St NE', 'Collection scheduled': '2025-12-20' });
 	});
 
-	test('naming a giver still gives today\'s cells: the giver\'s day and name', () => {
-		const given = plan({ wantBy: '2025-12-04', shiftDate: '2025-12-06' });
-		expect(stackCells(facts({ plans: [given] }))).toEqual({
+	test('naming a giver gives the giver\'s name and the place, and never a day (2026-12-09)', () => {
+		expect(stackCells(facts({ plans: [plan()] }))).toEqual({
 			Circulator: 'Rowan Example',
 			Sheets: '40',
-			'Plan to deliver': '2025-12-10',
 			'Who delivers': 'Alex Sample',
-			'Deliver to': '12 Sample St NE'
+			'Handoff location': '12 Sample St NE'
 		});
-		const pickup = plan({ has: 'pickup', giverKind: 'runner', giverName: 'Lea Barcus', deliverTo: null, pickupAt: null, wantBy: null, shiftDate: '2025-12-06' });
-		expect(stackCells(facts({ plans: [pickup] }))).toMatchObject({ 'Plan to deliver': '2025-12-10', 'Who delivers': 'Volunteer picks up', 'Deliver to': 'From Lea Barcus' });
+		const pickup = plan({ has: 'pickup', giverKind: 'runner', giverName: 'Lea Barcus', deliverTo: null, pickupAt: null });
+		expect(stackCells(facts({ plans: [pickup] }))).toEqual({ Circulator: 'Rowan Example', Sheets: '40', 'Who delivers': 'Volunteer picks up', 'Handoff location': 'From Lea Barcus' });
 	});
 
 	/** Blake's booking that holds a spot, its shift's day, and a save of the sheets answer as the volunteer gives it. */
@@ -794,12 +859,12 @@ describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () 
 		return { ...t, blake, booking, shiftDate: shift.date, save, logWrites };
 	}
 
-	test('a pickup answer writes its row at once, with the shift\'s day when no day was wanted', async () => {
-		const { save, logWrites, shiftDate, cell } = await blakeAnswers();
+	test('a pickup answer writes its row at once, with no Drop-off/pickup scheduled', async () => {
+		const { save, logWrites, cell } = await blakeAnswers();
 		await save({ has: 'pickup', sheets: 25, pickupAt: 'Campaign office' });
 		const [w] = await logWrites();
 		expect(w).toMatchObject({ sheet_id: 'S0003' });
-		expect(w.cells).toEqual({ Circulator: 'Blake Sample', Sheets: '25', 'Plan to deliver': shiftDate, 'Who delivers': 'Volunteer picks up', 'Deliver to': 'Campaign office' });
+		expect(w.cells).toEqual({ Circulator: 'Blake Sample', Sheets: '25', 'Who delivers': 'Volunteer picks up', 'Handoff location': 'Campaign office' });
 		expect(w.written_at).not.toBeNull();
 		expect(cell('S0003', 'Who delivers')).toBe('Volunteer picks up');
 	});
@@ -838,11 +903,12 @@ describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () 
 		expect(g.wb[LOG].length).toBe(rows);
 	});
 
-	test('a drop-off answer writes the day wanted and the address, and no Who delivers', async () => {
+	test('a drop-off answer writes the address, and no Who delivers and no day, even with a day wanted', async () => {
 		const { save, logWrites, cell } = await blakeAnswers();
 		await save({ has: 'dropoff', sheets: 30, deliverTo: '12 Sample St NE', wantBy: '2025-12-03' });
 		const [w] = await logWrites();
-		expect(w.cells).toEqual({ Circulator: 'Blake Sample', Sheets: '30', 'Plan to deliver': '2025-12-03', 'Deliver to': '12 Sample St NE' });
+		expect(w.cells).toEqual({ Circulator: 'Blake Sample', Sheets: '30', 'Handoff location': '12 Sample St NE' });
+		expect(cell('S0003', 'Drop-off/pickup scheduled') ?? '').toBe('');
 		expect(cell('S0003', 'Who delivers') ?? '').toBe('');
 	});
 
@@ -862,7 +928,7 @@ describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () 
 		await readAt(secs(200));
 		await save({ has: 'pickup', sheets: 35, pickupAt: 'Campaign office' });
 		expect(cell('S0003', 'Who delivers')).toBe('Casey Mock');
-		expect(cell('S0003', 'Deliver to')).toBe('Campaign office');
+		expect(cell('S0003', 'Handoff location')).toBe('Campaign office');
 		for (const w of await logWrites()) expect(w.cells['Who delivers'] ?? 'not sent').toBe('not sent');
 	});
 
@@ -873,9 +939,9 @@ describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () 
 		await readAt(secs(100));
 		await save({ has: 'dropoff', sheets: 25, deliverTo: '12 Sample St NE', wantBy: '2025-12-03' });
 		const last = (await logWrites()).at(-1)!;
-		expect(last.cells).toEqual({ 'Plan to deliver': '2025-12-03', 'Who delivers': '', 'Deliver to': '12 Sample St NE' });
+		expect(last.cells).toEqual({ 'Who delivers': '', 'Handoff location': '12 Sample St NE' });
 		expect(cell('S0003', 'Who delivers')).toBe('');
-		expect(cell('S0003', 'Deliver to')).toBe('12 Sample St NE');
+		expect(cell('S0003', 'Handoff location')).toBe('12 Sample St NE');
 		expect(cell('S0003', 'Circulator')).toBe('Blake Sample');
 	});
 
@@ -921,20 +987,20 @@ describe('syncStack', () => {
 		const rowan = await stack('Rowan Example');
 		const planId = await memberPlan(db, orgId, rowan, await keyOf('Rowan Example'));
 		const first = await syncStack(db, orgId, rowan);
-		expect(first).toMatchObject({ sheetId: 'S0003', queued: ['Circulator', 'Sheets', 'Who delivers', 'Deliver to'] });
+		expect(first).toMatchObject({ sheetId: 'S0003', queued: ['Circulator', 'Sheets', 'Who delivers', 'Handoff location'] });
 		await drain(secs(1));
 		await readAt(secs(2));
 		expect(cell('S0003', 'Who delivers')).toBe('Alex Sample');
 
 		await scoped.update(schema.sheet_plan, { deliver_to: '14 Sample St NE', giver_day: '2025-12-11' }, eq(schema.sheet_plan.id, planId));
-		expect((await syncStack(db, orgId, rowan))?.queued).toEqual(['Plan to deliver', 'Deliver to']);
+		expect((await syncStack(db, orgId, rowan))?.queued).toEqual(['Handoff location']);
 		await drain(secs(3));
 		await readAt(secs(4));
-		expect(cell('S0003', 'Deliver to')).toBe('14 Sample St NE');
+		expect(cell('S0003', 'Handoff location')).toBe('14 Sample St NE');
 
-		// The giver is dropped (an Undo): the row goes back to the request's own cells (2026-12-09), so the giver's day and name go blank.
+		// The giver is dropped (an Undo): the row goes back to the request's own cells (2026-12-09), so the giver's name goes blank.
 		await scoped.update(schema.sheet_plan, { assigned_at: null, giver_kind: null, giver: null }, eq(schema.sheet_plan.id, planId));
-		expect((await syncStack(db, orgId, rowan))?.queued.sort()).toEqual(['Plan to deliver', 'Who delivers']);
+		expect((await syncStack(db, orgId, rowan))?.queued.sort()).toEqual(['Who delivers']);
 		expect(Object.values((await pending())[0].cells).every((v) => v === '')).toBe(true);
 		await drain(secs(5));
 		await readAt(secs(6));
@@ -944,12 +1010,12 @@ describe('syncStack', () => {
 		// The plan leaves the stack: every cell the app wrote goes back to blank, and the row is let go.
 		await scoped.update(schema.sheet_plan, { stack_id: null }, eq(schema.sheet_plan.id, planId));
 		const r = await syncStack(db, orgId, rowan);
-		expect(r?.queued.sort()).toEqual(['Circulator', 'Deliver to', 'Sheets']);
+		expect(r?.queued.sort()).toEqual(['Circulator', 'Handoff location', 'Sheets']);
 		expect(Object.values((await pending())[0].cells).every((v) => v === '')).toBe(true);
 		expect((await stackRow(rowan)).sheet_log_id).toBeNull();
 		await drain(secs(7));
 		expect(cell('S0003', 'Circulator')).toBe('');
-		expect(cell('S0003', 'Deliver to')).toBe('');
+		expect(cell('S0003', 'Handoff location')).toBe('');
 	});
 
 	test('a drop spot\'s keeper is written by display name, never an email', async () => {
@@ -961,7 +1027,7 @@ describe('syncStack', () => {
 		await memberPlan(db, orgId, rowan, await keyOf('Rowan Example'), { return_how: 'dropoff', return_where: 'office front desk' });
 		await syncStack(db, orgId, rowan);
 		const [w] = await pending();
-		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample', 'Who picks up': 'Volunteer drops off', 'Pick up at': 'office front desk' });
+		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample', 'Who collects': 'Volunteer drops off', 'Collect at': 'office front desk' });
 		expect(JSON.stringify(w.cells)).not.toContain('@');
 	});
 
@@ -1027,9 +1093,9 @@ describe('the link check on a synced read (W5)', () => {
 	test('a read that shows Picked up on closes the stack', async () => {
 		const { stack, stackRow, queue, drain, readAt, setCell } = await logGroup();
 		const morgan = await stack('Morgan Fixture', 30);
-		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await queue(morgan, { 'Handoff location': '12 Sample St NE' });
 		await drain(secs(1));
-		setCell('S0002', 'Picked up on', 46002);
+		setCell('S0002', 'Collected on', 46002);
 		await readAt(secs(2));
 		const s = await stackRow(morgan);
 		expect(s.closed_at).not.toBeNull();
@@ -1059,11 +1125,11 @@ describe('the link check on a synced read (W5)', () => {
 		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'rowan example' : x === 'Sheets' ? 40 : null)));
 		const { stack, stackRow, queue, drain, readAt, all, cell } = await logGroup('synced', wb);
 		const rowan = await stack('Rowan Example');
-		const r = await queue(rowan, { ...CLAIM, 'Deliver to': '12 Sample St NE' });
-		expect(r).toEqual({ sheetId: 'S0005', queued: ['Deliver to'], skipped: [] });
+		const r = await queue(rowan, { ...CLAIM, 'Handoff location': '12 Sample St NE' });
+		expect(r).toEqual({ sheetId: 'S0005', queued: ['Handoff location'], skipped: [] });
 		expect((await all())[0].expect?.Circulator).toBe('rowan example');
 		expect(await drain(secs(1))).toEqual({ written: 1, failed: 0 });
-		expect(cell('S0005', 'Deliver to')).toBe('12 Sample St NE');
+		expect(cell('S0005', 'Handoff location')).toBe('12 Sample St NE');
 		await readAt(secs(2));
 		expect((await stackRow(rowan)).sheet_log_id).toBe('S0005');
 		expect((await stackRow(rowan)).unlinked_at).toBeNull();
@@ -1074,7 +1140,7 @@ describe('the link rules from the review of the writer', () => {
 	test('a row picked up is not an open stack', async () => {
 		const wb = sheetLogWorkbook();
 		const sh = wb[LOG][0] as string[];
-		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'Rowan Example' : x === 'Picked up on' ? 46003 : null)));
+		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'Rowan Example' : x === 'Collected on' ? 46003 : null)));
 		const { stack, queue } = await logGroup('synced', wb);
 		expect((await queue(await stack('Rowan Example'), CLAIM)).sheetId).toBe('S0003');
 	});
@@ -1102,7 +1168,7 @@ describe('the link rules from the review of the writer', () => {
 	test('a Sheet log write held for a gone row has its own words', async () => {
 		const { db, orgId, stack, queue, drain } = await logGroup();
 		const morgan = await stack('Morgan Fixture', 30);
-		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await queue(morgan, { 'Handoff location': '12 Sample St NE' });
 		await drain(secs(1), scripted([{ ok: false, why: 'no-row' }]));
 		const held = (await writeProblems(db, orgId)).filter((p) => p.kind === 'held');
 		expect(held.map((p) => p.words)).toEqual([HELD_NO_ROW_WORDS]);
@@ -1144,7 +1210,7 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		await queue(rowan, { 'Who delivers': 'Dana Organizer' });
 		await drain(secs(1));
 		const morgan = await stack('Morgan Fixture', 30);
-		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await queue(morgan, { 'Handoff location': '12 Sample St NE' });
 		const all = await lastAppValues(db, orgId, LOG, 'Who delivers');
 		const ids = new Set((await scoped.select(schema.sheet_write)).map((w) => w.sheet_id));
 		expect(ids.size).toBeGreaterThan(1);
@@ -1186,7 +1252,7 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		// The person page asks about one person and two columns only.
 		expect(await sheetLogDiffers(db, orgId, { personKey: blake, headers: ['Who delivers'] })).toHaveLength(1);
 		expect(await sheetLogDiffers(db, orgId, { personKey: await keyOf('Avery Example') })).toEqual([]);
-		expect(await sheetLogDiffers(db, orgId, { personKey: blake, headers: ['Who picks up'] })).toEqual([]);
+		expect(await sheetLogDiffers(db, orgId, { personKey: blake, headers: ['Who collects'] })).toEqual([]);
 	});
 });
 
@@ -1326,17 +1392,17 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		await drain(secs(4));
 		expect((await items(db, orgId)).some((i) => i.id === `stack-cancelled:${booking.source_key}`)).toBe(true);
 		// Dennis typed a Due back of his own.
-		setCell('S0003', 'Due back', '2025-12-20');
+		setCell('S0003', 'Collection scheduled', '2025-12-20');
 		await readAt(secs(5));
 		const r = await clearStackCells(db, orgId, BY, booking.source_key);
 		expect(r).toMatchObject({ ok: true, queued: true });
 		const [w] = await pending();
 		expect(w.sheet_id).toBe('S0003');
-		expect(Object.keys(w.cells).sort()).toEqual(['Circulator', 'Deliver to', 'Sheets', 'Who delivers']);
+		expect(Object.keys(w.cells).sort()).toEqual(['Circulator', 'Handoff location', 'Sheets', 'Who delivers']);
 		expect(Object.values(w.cells).every((v) => v === '')).toBe(true);
 		await drain(secs(6));
 		expect(cell('S0003', 'Who delivers')).toBe('');
-		expect(cell('S0003', 'Due back')).toBe('2025-12-20');
+		expect(cell('S0003', 'Collection scheduled')).toBe('2025-12-20');
 		const [p] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.id, planId));
 		expect(p.stack_id).toBeNull();
 		expect((await items(db, orgId)).some((i) => i.id.startsWith('stack-cancelled:'))).toBe(false);
@@ -1400,7 +1466,7 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		await drain(secs(7));
 		expect(cell('S0003', 'Who delivers')).toBe('');
 		expect(cell('S0003', 'Circulator')).toBe('Blake Sample');
-		expect(cell('S0003', 'Deliver to')).toBe('12 Sample St NE');
+		expect(cell('S0003', 'Handoff location')).toBe('12 Sample St NE');
 		expect((await stackRow(s)).sheet_log_id).toBe('S0003');
 		expect((await scoped.select(schema.change)).some((l) => l.sheet_log_kept)).toBe(false);
 	});
@@ -1422,7 +1488,7 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		await drain(secs(3));
 		expect(cell('S0003', 'Who delivers')).toBe('Morgan Fixture');
 		// The drop-off answer is still the request, so its address stays (2026-12-09).
-		expect(cell('S0003', 'Deliver to')).toBe('12 Sample St NE');
+		expect(cell('S0003', 'Handoff location')).toBe('12 Sample St NE');
 		const [undoLine] = await scoped.select(schema.change, eq(schema.change.undoes, change));
 		expect(undoLine.sheet_log_kept).toBe(true);
 		const item = (await items(db, orgId)).find((i) => i.id === `sheetlog-kept:${undoLine.id}`);
@@ -1575,7 +1641,7 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 		const writes = (await all()).slice(before);
 		expect(writes).toHaveLength(1);
 		expect(writes[0]).toMatchObject({ tab: LOG, sheet_id: 'S0004', record_key: `stack:${ask.stack_id}` });
-		expect(writes[0].cells).toEqual({ 'Who delivers': 'Morgan Fixture', 'Plan to deliver': '2025-12-04' });
+		expect(writes[0].cells).toEqual({ 'Who delivers': 'Morgan Fixture' });
 		expect(writes[0].written_at).not.toBeNull();
 		expect(cell('S0004', 'Circulator')).toBe('Rowan Example');
 		expect(String(cell('S0004', 'Sheets'))).toBe('7');

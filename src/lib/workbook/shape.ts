@@ -51,15 +51,39 @@ export const EMAILS_SENT_HEADER = 'Emails sent';
 export const WORTH_GOING_BACK_HEADER = 'Worth going back';
 export const REPORT_NOTE_HEADER = 'Report note';
 
+/** Sheet log's step columns, renamed to match Lea's step words (2026-12-09, spec section 4). */
+export const SCHEDULED_HEADER = 'Drop-off/pickup scheduled';
+export const HANDOFF_HEADER = 'Handoff location';
+export const COLLECTION_HEADER = 'Collection scheduled';
+export const COLLECTED_HEADER = 'Collected on';
+export const WHO_COLLECTS_HEADER = 'Who collects';
+export const COLLECT_AT_HEADER = 'Collect at';
+/** Sheet log's optional Delivery instructions (2026-12-09): People's Drop-off instructions, after Handoff location. */
+export const DELIVERY_INSTRUCTIONS_HEADER = 'Delivery instructions';
+
 /**
  * Renamed headers, per tab: the new header to its old names. A read or a write
- * accepts either, and the column is known by the new name. Empty since phase 4
- * of the pipeline restructure (2026-12-08) dropped the old names; kept for the
- * next rename.
+ * accepts either, and the column is known by the new name. Holds the Sheet log
+ * renames of 2026-12-09, so the app reads the tab before and after the live
+ * rename.
  */
 export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
 	// TODO D9-36 (2026-12-09): remove after the live People J rename.
-	People: { 'Preferred areas to volunteer': ['Wants to petition near'] }
+	People: { 'Preferred areas to volunteer': ['Wants to petition near'] },
+	'Sheet log': {
+		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
+		[SCHEDULED_HEADER]: ['Plan to deliver'],
+		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
+		[HANDOFF_HEADER]: ['Deliver to'],
+		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
+		[COLLECTION_HEADER]: ['Due back'],
+		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
+		[COLLECTED_HEADER]: ['Picked up on'],
+		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
+		[WHO_COLLECTS_HEADER]: ['Who picks up'],
+		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
+		[COLLECT_AT_HEADER]: ['Pick up at']
+	}
 };
 
 /**
@@ -94,6 +118,10 @@ export const SEND_HEADER = 'Send volunteers';
  * back to Active offers it again. Optional; Active and blank change nothing.
  */
 export const STATUS_HEADER = 'Status';
+
+/** Places' Start time and End time (2026-12-09, L-46): half-hour dropdowns; Hours joins them. Optional. */
+export const START_TIME_HEADER = 'Start time';
+export const END_TIME_HEADER = 'End time';
 
 /** Places' column for priority sites: TRUE makes every open shift at that place a priority on every day (◆). */
 export const PRIORITY_HEADER = 'Priority';
@@ -183,7 +211,9 @@ export const TABS = {
 			'Notes',
 			SEND_HEADER
 		],
-		optional: [PRIORITY_HEADER, STATUS_HEADER]
+		// Start time and End time (2026-12-09, L-46): an event's times when both are
+		// filled; Hours, now their joined formula, is read otherwise.
+		optional: [PRIORITY_HEADER, STATUS_HEADER, START_TIME_HEADER, END_TIME_HEADER]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
@@ -241,21 +271,22 @@ export const TABS = {
 			'ID',
 			'Circulator',
 			'Sheets',
-			'Plan to deliver',
+			SCHEDULED_HEADER,
 			'Delivered on',
 			'Who delivers',
-			'Deliver to',
-			'Due back',
-			'Picked up on',
-			'Who picks up',
-			'Pick up at',
+			HANDOFF_HEADER,
+			COLLECTION_HEADER,
+			COLLECTED_HEADER,
+			WHO_COLLECTS_HEADER,
+			COLLECT_AT_HEADER,
 			'Signatures counted',
 			'Signatures verified',
 			'Notes'
 		],
 		// Status: the workbook fills it; the app works the stage out itself.
-		// Reported on shifts is a formula over Shifts (2026-12-08).
-		optional: ['Status', 'Reported on shifts']
+		// Reported on shifts is a formula over Shifts (2026-12-08). Delivery
+		// instructions is new (2026-12-09): a workbook without it still reads.
+		optional: ['Status', 'Reported on shifts', DELIVERY_INSTRUCTIONS_HEADER]
 	}
 } as const;
 

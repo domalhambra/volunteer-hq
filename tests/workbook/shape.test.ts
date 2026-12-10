@@ -171,8 +171,17 @@ describe('workbook shape', () => {
 			['Shifts', 'With circulator', 'Signatures reported']
 		];
 
-		test('no old name is left in HEADER_ALIASES', () => {
-			expect(HEADER_ALIASES).toEqual({ People: { 'Preferred areas to volunteer': ['Wants to petition near'] } });
+		test('only the 2026-12-09 changeover aliases remain in HEADER_ALIASES until D9-36', () => {
+			expect(Object.keys(HEADER_ALIASES).sort()).toEqual(['People', 'Sheet log']);
+			expect(HEADER_ALIASES.People).toEqual({ 'Preferred areas to volunteer': ['Wants to petition near'] });
+			expect(HEADER_ALIASES['Sheet log']).toEqual({
+				'Drop-off/pickup scheduled': ['Plan to deliver'],
+				'Handoff location': ['Deliver to'],
+				'Collection scheduled': ['Due back'],
+				'Collected on': ['Picked up on'],
+				'Who collects': ['Who picks up'],
+				'Collect at': ['Pick up at']
+			});
 			for (const [tab, from, to] of RENAMES) {
 				expect(headerNames(tab, to)).toEqual([to]);
 				expect(headerNames(tab, from)).toEqual([from]);

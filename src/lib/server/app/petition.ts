@@ -1,4 +1,5 @@
 import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { SCHEDULED_HEADER } from '../../workbook/shape';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -421,10 +422,10 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			return !!plan && plan.has !== null && plan.has !== 'unsure' && plan.return_how === null;
 		})
 		.map((run) => run.id);
-	// Synced: a waiting Sheet log request whose Who delivers or Plan to deliver is filled is planned (G20).
+	// Synced: a waiting Sheet log request whose Who delivers or Drop-off/pickup scheduled is filled is planned (G20).
 	const synced = writesWorkbook(group.mode);
 	const plannedOnSheet = async (r: (typeof requests)[number]) =>
-		synced && (filledText(r.who_delivers) || (!!r.sheet_id && filledText(await knownCell(db, group.id, SHEET_LOG_TAB, r.sheet_id, 'Plan to deliver'))));
+		synced && (filledText(r.who_delivers) || (!!r.sheet_id && filledText(await knownCell(db, group.id, SHEET_LOG_TAB, r.sheet_id, SCHEDULED_HEADER))));
 	const waitingPlanned = new Map<string, boolean>();
 	for (const r of requests.filter((r) => !r.delivered)) waitingPlanned.set(r.source_key, await plannedOnSheet(r));
 

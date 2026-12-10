@@ -17,7 +17,8 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		today,
 		overdueDays,
-		columns: STAGES.map((stage) => ({ stage, cards: cards.filter((c) => c.stage === stage) })),
+		// The board runs from the request to verified: the stage list read backward (it is furthest first, as B1).
+		columns: [...STAGES].reverse().map((stage) => ({ stage, cards: cards.filter((c) => c.stage === stage) })),
 		runs: runsAhead(cards, today),
 		notAssigned: cards.filter((c) => c.notAssigned).length,
 		moved: appEdits(group.mode)

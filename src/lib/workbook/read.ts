@@ -55,7 +55,7 @@ export type SheetRequestRecord = Keyed & {
 	/** Always null since People's Onboarded left (2026-12-08). */
 	dateAsked: string | null;
 	volunteer: string | null;
-	/** Deliver to; blank means the home address on People. */
+	/** Handoff location; blank means the home address on People. */
 	homeAddress: string | null;
 	homeQuadrant: null;
 	zip: null;
@@ -65,7 +65,7 @@ export type SheetRequestRecord = Keyed & {
 	delivered: boolean;
 	notes: string | null;
 	whoPicksUp: string | null;
-	/** Due back, until the stack is picked up; then null. */
+	/** Collection scheduled (else the overdue day), until the stack is picked up; then null. */
 	nextPickup: string | null;
 	/** Signatures reported, until the stack is picked up; then null. */
 	signaturesOnHand: number | null;
@@ -320,7 +320,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	}
 
 	// Sheet log: one row per stack, keyed by its ID. Each row is one sheet request,
-	// plus a handoff for each step it has reached. Who delivers and Who picks up stay as text.
+	// plus a handoff for each step it has reached. Who delivers and Who collects stay as text.
 	const sheetRequests: SheetRequestRecord[] = [];
 	const handoffs: HandoffRecord[] = [];
 	const stackKeys = keyring();
@@ -375,7 +375,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 			step('back', row.pickedUpOn, droppedOff ? 'Filled sheets dropped off' : 'Filled sheets picked up', row.whoPicksUp, row.signaturesCounted, row.pickUpAt);
 		}
 		// A record only: the counts never change on it. Made once Signatures
-		// verified is filled, dated Picked up on (2026-12-08).
+		// verified is filled, dated Collected on (2026-12-08).
 		const keeperDate = row.signaturesVerified !== null ? row.pickedUpOn : null;
 		if (keeperDate) step('keeper', keeperDate, 'Turned in to campaign', null, row.signaturesVerified, null);
 		place(sheetLogTab, row.sourceRow, 'sheetRequests', key);

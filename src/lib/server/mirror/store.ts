@@ -620,7 +620,7 @@ function nextBuddyNames(r: ReadOk, now: Date): Map<string, string> {
 
 /** Each mirrored table with its rows from the read: one column per record field. */
 function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
-	// Who picks up, from the Sheet log row a booking's Stack ID names (2026-12-08).
+	// Who collects, from the Sheet log row a booking's Stack ID names (2026-12-08).
 	const pickerOf = new Map(r.sheetRequests.filter((s) => s.sheetId).map((s) => [s.sheetId!, s.whoPicksUp]));
 	const buddyNames = nextBuddyNames(r, now);
 	const home = r.homeData;
@@ -782,7 +782,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				// Shifts in phase 4 (2026-12-08), and Caller on 2026-12-09: their database columns stay,
 				// and a read leaves them blank.
 				with_circulator: b.withCirculator,
-				// Who picks up of the stack's Sheet log row.
+				// Who collects of the stack's Sheet log row.
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				deliverer: null,
 				notes: b.notes,

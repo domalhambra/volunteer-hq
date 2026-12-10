@@ -685,8 +685,8 @@ describe('the way back (synced)', () => {
 		const log = g.wb['Sheet log'];
 		const h = log[0] as string[];
 		const row = log.find((r) => r[h.indexOf('ID')] === 'S0009')!;
-		expect(row[h.indexOf('Who picks up')]).toBe('Volunteer drops off');
-		expect(row[h.indexOf('Pick up at')]).toBe(SPOT);
+		expect(row[h.indexOf('Who collects')]).toBe('Volunteer drops off');
+		expect(row[h.indexOf('Collect at')]).toBe(SPOT);
 		// Petition Keeper is the workbook's now (2026-12-08): the app leaves it.
 		expect(row[h.indexOf('Petition Keeper')] ?? null).toBeNull();
 		// No run in a synced group: the workbook holds the plan.
@@ -754,18 +754,18 @@ describe('naming the collector', () => {
 		expect(await planOf()).toMatchObject({ collector: DANA, collect_on: '2025-12-08', return_how: 'pickup', return_where: CASEY_ADDRESS });
 		expect(await stop6()).toEqual({ planned: true, gap: null });
 		const cell = logRow(g);
-		expect(cell('Who picks up')).toBe(DANA_ORGANIZER);
-		expect(cell('Pick up at')).toBe(CASEY_ADDRESS);
-		expect((await writesTo('S0009')).some((w) => w.cells['Due back'] === '2025-12-08')).toBe(true);
+		expect(cell('Who collects')).toBe(DANA_ORGANIZER);
+		expect(cell('Collect at')).toBe(CASEY_ADDRESS);
+		expect((await writesTo('S0009')).some((w) => w.cells['Collection scheduled'] === '2025-12-08')).toBe(true);
 		// Never a receipt: no Retriever, no handoff (P1).
 		expect((await bookingOf(CASEY_THU)).retriever).toBeFalsy();
 		expect((await scoped().select(schema.handoff, eq(schema.handoff.person_key, CASEY))).some((h) => h.date >= '2025-12-05')).toBe(false);
 		// A typed name and a runner are collectors too; a stranger is refused.
 		await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
 		expect(await collect({ who: ALEX, whoKind: 'runner', day: '2025-12-09' }, CASEY_THU, g)).toMatchObject({ ok: true });
-		expect(logRow(g)('Who picks up')).toBe('Alex Sample');
+		expect(logRow(g)('Who collects')).toBe('Alex Sample');
 		expect(await collect({ who: 'Morgan Fixture', whoKind: 'name' }, CASEY_THU, g)).toMatchObject({ ok: true });
-		expect(logRow(g)('Who picks up')).toBe('Morgan Fixture');
+		expect(logRow(g)('Who collects')).toBe('Morgan Fixture');
 		expect(await collect({ who: 'nobody@example.org', whoKind: 'member' }, CASEY_THU, g)).toEqual({ ok: false, why: 'That member is not on your team.' });
 		expect(await collect({ who: CASEY, whoKind: 'runner' }, CASEY_THU, g)).toEqual({ ok: false, why: 'That person is not marked "Can deliver and pick up petition sheets".' });
 		expect(await collect({}, CASEY_THU, g)).toEqual({ ok: false, why: "Choose who collects Casey's sheets." });
@@ -780,7 +780,7 @@ describe('naming the collector', () => {
 		expect((await reportOf(CASEY_THU)).return_when).toBe('Saturday after 5 pm');
 		expect((await planOf()).collect_on).toBeNull();
 		expect(await stop6()).toEqual({ planned: true, gap: null });
-		expect((await writesTo('S0009')).some((w) => filledCell(w.cells['Due back']))).toBe(false);
+		expect((await writesTo('S0009')).some((w) => filledCell(w.cells['Collection scheduled']))).toBe(false);
 		// Undo takes the time back off.
 		expect(await undo(db, orgId, (done as { change: string }).change, DANA)).toMatchObject({ ok: true });
 		expect((await reportOf(CASEY_THU)).return_when).toBeNull();
@@ -822,7 +822,7 @@ describe('naming the collector', () => {
 		await collect({ when: 'after 5 pm' }, CASEY_THU, g);
 		const all = await scoped().select(schema.sheet_write);
 		expect(all.length).toBeGreaterThan(0);
-		for (const h of ['Delivered on', 'Picked up on', 'Keeper received on', 'Signatures counted', 'Status', 'ID']) {
+		for (const h of ['Delivered on', 'Collected on', 'Keeper received on', 'Signatures counted', 'Status', 'ID']) {
 			expect(all.some((w) => h in w.cells)).toBe(false);
 		}
 		// The Shifts row gets only With circulator: no Retriever, no stage.

@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { COLLECTED_HEADER } from '../../workbook/shape';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn, type ReturnHow } from '../db/schema';
@@ -105,7 +106,7 @@ export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift 
 		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
 		const [stack] = plan?.stack_id ? await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id)) : [];
 		if (stack?.sheet_log_id) {
-			pickedUpOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Picked up on'));
+			pickedUpOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, COLLECTED_HEADER));
 			keeperReceivedOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Keeper received on'));
 		}
 	}
@@ -906,14 +907,14 @@ const WHO_KINDS: readonly Collector['whoKind'][] = ['member', 'runner', 'name'];
  * team, a person marked "Can deliver and pick up petition sheets", or a typed
  * name) and set as `collector` and `collect_on` (the day) on every plan of the
  * booking's stack, as `markAssigned` sets a giver, because the stack's one
- * Sheet log row has one Who picks up (PF30). The plans' way back follows the
- * report's, with `where` as its place (Pick up at). In a moved group a runner
+ * Sheet log row has one Who collects (PF30). The plans' way back follows the
+ * report's, with `where` as its place (Collect at). In a moved group a runner
  * fills the person's open pickup run instead (a new one when none is open).
- * `when` is the report's `return_when` ("Add the time"), never Due back; a
+ * `when` is the report's `return_when` ("Add the time"), never Collection scheduled; a
  * blank `who` with a `when` adds the time alone. Every tracked write shares one
  * batch, so one Undo reverses the whole save (PF9). In a synced group the
- * stack's Sheet log row is written (`syncStack`): Who picks up, Pick up at and
- * Due back (only from `day`). Refused in mirror and once custody moved (R6).
+ * stack's Sheet log row is written (`syncStack`): Who collects, Collect at and
+ * Collection scheduled (only from `day`). Refused in mirror and once custody moved (R6).
  * Never a handoff, a Retriever or a receipt (P1).
  */
 export async function nameCollector(db: Db, orgId: string, by: string, bookingKey: string, c: Collector, opts: Options = {}): Promise<CollectorResult> {
@@ -1002,7 +1003,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 			}
 		} else if (who) {
 			// The named booking's plan last: lines of one batch get increasing times, so its collector is the
-			// stack's newest and its way back names Who picks up (PF30).
+			// stack's newest and its way back names Who collects (PF30).
 			const ordered = [...plans.filter((p) => p.booking_key !== bookingKey), ...plans.filter((p) => p.booking_key === bookingKey)];
 			for (const p of ordered) {
 				const set: Partial<typeof schema.sheet_plan.$inferInsert> = { collector: who, collect_on: day };
