@@ -35,6 +35,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Work on a `claude/*` branch. Never commit to `main`.
 - Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
 - Quote only paths that exist. The docs check fails on a dead path.
+- When the app drops something Dennis and Lea don't want, its code, tests, fixtures, types and doc mentions go too. Ask Dom before keeping any of it for a changeover; anything he keeps gets a dated TODO naming the step that removes it.
 
 ## Working here
 
