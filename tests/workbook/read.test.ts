@@ -892,6 +892,24 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null });
 	});
 
+	test('Buddy reads the button words: Wants Buddy wants one, No Buddy Wanted does not (Dom, 2026-12-09)', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
+		wb = withCell('Shifts', 2, 'Buddy', 'Wants Buddy', wb);
+		wb = withCell('Shifts', 3, 'Buddy', 'No Buddy Wanted', wb);
+		const result = read(wb);
+		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true });
+		expect(result.bookings[1]).toMatchObject({ wantsBuddy: false });
+	});
+
+	test('Buddy still reads the old words until D9-36: Yes and "Wants one" want one, No does not', () => {
+		// TODO D9-36 (2026-12-09): remove with LEGACY_BUDDY_YES and LEGACY_BUDDY_NO.
+		for (const [word, wants] of [['Yes', true], ['Wants one', true], ['No', false], ['no', false]] as const) {
+			let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
+			wb = withCell('Shifts', 2, 'Buddy', word, wb);
+			expect(read(wb).bookings[0]).toMatchObject({ wantsBuddy: wants });
+		}
+	});
+
 	test('a Sheet log without Reported on shifts reads, with no signatures on hand', () => {
 		const result = read(withoutColumns(makeWorkbook(), 'Sheet log', ['Reported on shifts']));
 		expect(result.sheetRequests.map((r) => r.key)).toEqual(['sheetlog:S0001', 'sheetlog:S0002', 'sheetlog:S0003', 'sheetlog:S0004']);

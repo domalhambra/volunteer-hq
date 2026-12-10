@@ -5,7 +5,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { answer, takeSpots } from '../../src/lib/server/app/book';
 import { describeShiftByKey } from '../../src/lib/server/app/schedule';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { BUDDY_COLUMN, TABS, BUDDY_YES, type Workbook } from '../../src/lib/workbook/shape';
+import { BUDDY_COLUMN, TABS, BUDDY_NO, BUDDY_YES, type Workbook } from '../../src/lib/workbook/shape';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -116,12 +116,12 @@ describe('booking with Want a buddy? in a synced group', () => {
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
 	});
 
-	test('No and no answer write nothing over a blank cell', async () => {
+	test('No writes No Buddy Wanted; no answer writes nothing over a blank cell (Dom, 2026-12-09)', async () => {
 		const g = await group(true);
 		await take(g, PLAZA_EARLY, false);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(b.wants_buddy).toBe(false);
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN) ?? null).toBeNull();
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_NO);
 		await take(g, PLAZA_LATE, null);
 		const late = await bookingOf(CASEY, PLAZA_LATE);
 		expect(late.wants_buddy).toBeNull();
@@ -193,7 +193,7 @@ describe('booking with Want a buddy? in a synced group', () => {
 describe('one Buddy column on Shifts (2026-12-08)', () => {
 	const setBuddy = (name: string | null) => forOrg(db, orgId).update(schema.person, { requested_buddy: name }, eq(schema.person.source_key, CASEY));
 
-	test('Yes writes "Wants one" to Buddy, as its own write; No writes nothing over a blank cell', async () => {
+	test('Yes writes Wants Buddy to Buddy, as its own write; No writes No Buddy Wanted (Dom, 2026-12-09)', async () => {
 		const g = await group(true);
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
@@ -201,12 +201,14 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
 		expect(buddy.map((w) => w.cells)).toEqual([{ [BUDDY_COLUMN]: BUDDY_YES }]);
-		// The next read takes "Wants one" back as wanting a buddy, with no name.
+		// The next read takes Wants Buddy back as wanting a buddy, with no name.
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
 		await take(g, PLAZA_LATE, false);
 		const late = await bookingOf(CASEY, PLAZA_LATE);
-		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN) ?? null).toBeNull();
+		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_NO);
+		expect((await read(g)).ok).toBe(true);
+		expect((await bookingOf(CASEY, PLAZA_LATE)).wants_buddy).toBe(false);
 	});
 
 	test('a typed buddy name, matched or not, writes Yes and never the name; the name stays in the app', async () => {
@@ -224,18 +226,29 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		expect((await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, CASEY)))[0].requested_buddy).toBe('Sammy S.');
 	});
 
-	test('a value already in Buddy (a name, legacy "Wants one", No) is left alone; the read takes names and legacy words as wanting one', async () => {
-		for (const [word, wants] of [['Avery Example', true], ['Wants one', true], ['No', false]] as const) {
+	test('a name already in Buddy is left alone and reads as wanting one', async () => {
+		const g = await group(true);
+		const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
+		setCell(g, open, BUDDY_COLUMN, 'Avery Example');
+		expect((await read(g)).ok).toBe(true);
+		await take(g, PLAZA_EARLY, false);
+		const b = await bookingOf(CASEY, PLAZA_EARLY);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('Avery Example');
+		// The next read takes the cell's word over the app's.
+		expect((await read(g)).ok).toBe(true);
+		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
+	});
+
+	test('an old word in Buddy (Yes, "Wants one", No) belongs to the app, so a new answer writes over it until D9-36', async () => {
+		// TODO D9-36 (2026-12-09): remove with LEGACY_BUDDY_YES and LEGACY_BUDDY_NO.
+		for (const [word, wants] of [['Yes', true], ['Wants one', true], ['No', false]] as const) {
 			const g = await group(true);
 			const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
 			setCell(g, open, BUDDY_COLUMN, word);
 			expect((await read(g)).ok).toBe(true);
-			await take(g, PLAZA_EARLY, true);
+			await take(g, PLAZA_EARLY, !wants);
 			const b = await bookingOf(CASEY, PLAZA_EARLY);
-			expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(word);
-			// The next read takes the cell's word over the app's.
-			expect((await read(g)).ok).toBe(true);
-			expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(wants);
+			expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(wants ? BUDDY_NO : BUDDY_YES);
 		}
 	});
 

@@ -26,14 +26,22 @@ export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed']
 /**
  * Shifts' one buddy column (2026-12-09): a strict Yes or No dropdown, blank
  * for not asked. Optional; without it the app reads and writes no buddy cell.
- * Old cells may still hold "Wants one" or a name; both read as Yes.
+ * Old cells may still hold Yes, No, "Wants one" or a name until D9-36.
  */
 export const BUDDY_COLUMN = 'Buddy';
 
-/** The Buddy cell's word for "wants a buddy", the only word the app writes. */
-export const BUDDY_YES = 'Yes';
-/** The Buddy cell's word for "does not want one". The app never writes it. */
-export const BUDDY_NO = 'No';
+/** The Buddy cell's word for "wants a buddy": the volunteer's button (Dom, 2026-12-09). */
+export const BUDDY_YES = 'Wants Buddy';
+/** The Buddy cell's word for "does not want one": the volunteer's button (Dom, 2026-12-09). */
+export const BUDDY_NO = 'No Buddy Wanted';
+/**
+ * Buddy words the cell held before 2026-12-09, read but never written: Yes,
+ * "Wants one" and a name read as wanting a buddy, No as not.
+ * TODO D9-36 (2026-12-09): remove after the live Buddy migration.
+ */
+export const LEGACY_BUDDY_YES = ['Yes', 'Wants one'] as const;
+/** TODO D9-36 (2026-12-09): remove after the live Buddy migration. */
+export const LEGACY_BUDDY_NO = 'No';
 
 /** Shifts' hidden Stack ID: the Sheet log ID (column A) of the stack this shift's signatures go on. Optional. */
 export const STACK_ID_HEADER = 'Stack ID';

@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, BUDDY_NO, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
+import { BUDDY_COLUMN, BUDDY_NO, EMAILS_SENT_HEADER, LEGACY_BUDDY_NO, STACK_ID_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type ShiftRow = RowBase & {
@@ -26,7 +26,7 @@ export type ShiftRow = RowBase & {
 	withCirculator: number | null;
 	inFieldHands: number | null;
 	validated: number | null;
-	/** Buddy (2026-12-09): Yes, legacy "Wants one" or a legacy name is true; No is false; blank or no column is null. */
+	/** Buddy (2026-12-09): Wants Buddy (and, until D9-36, Yes, "Wants one" or a name) is true; No Buddy Wanted (and legacy No) is false; blank or no column is null. */
 	wantsBuddy: boolean | null;
 	/** Stack ID: the Sheet log ID of the stack this shift's signatures go on; null when blank or no column. */
 	stackId: string | null;
@@ -38,7 +38,8 @@ export type ShiftRow = RowBase & {
 function buddyOf(r: { text(h: string): string | null }) {
 	const cell = r.text(BUDDY_COLUMN);
 	if (!cell) return { wantsBuddy: null };
-	return { wantsBuddy: norm(cell) !== norm(BUDDY_NO) };
+	// TODO D9-36 (2026-12-09): drop LEGACY_BUDDY_NO after the live Buddy migration.
+	return { wantsBuddy: norm(cell) !== norm(BUDDY_NO) && norm(cell) !== norm(LEGACY_BUDDY_NO) };
 }
 
 /**
