@@ -146,7 +146,7 @@ export const load: PageServerLoad = async (event) => {
 						sig !== null && sig > 0 ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
 						sig !== null && sig > 0 ? "You'll hear from us soon to schedule getting the signed sheets back." : null,
 						ask
-							? `We get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone calls you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
+							? `We'll get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone calls you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
 							: null,
 						report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];

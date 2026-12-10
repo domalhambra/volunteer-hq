@@ -13,5 +13,5 @@ export function moreThanks(n: number, how: 'pickup' | 'dropoff', coming: number)
 		coming === 0
 			? `You'll hear from us soon to schedule ${what}.`
 			: `${coming === 1 ? "Your shift won't" : "Your shifts won't"} be confirmed until someone calls you to schedule the sheet ${what}.`;
-	return `Thanks. We get ${n} ${n === 1 ? 'sheet' : 'sheets'} to you. ${way}. ${tail}`;
+	return `Thanks. We'll get ${n} ${n === 1 ? 'sheet' : 'sheets'} to you. ${way}. ${tail}`;
 }
