@@ -12,6 +12,8 @@ Two rules agents break most easily:
 - Real volunteer data never enters this repo. Fixtures use made-up rows only.
 - The app writes to the workbook only for a synced group, only through `src/lib/server/sync/`, to rows found by their hidden ID, and never to a cell that holds a formula. A booking fills an open Shifts row; it never adds one. A cancel adds one open row for the same shift, as the workbook's script does, only once the cancelled row reads Cancelled.
 
-## Workers
+## Subagents and workers
 
-If a Claude Code session started you as a worker, the rules you were given apply: stay in your worktree, commit to your branch, never push `main` or merge, and use `ask-parent` for anything you cannot do. Before you start, read `CLAUDE.md` and follow it. How the setup fits this repo is in `docs/runbooks/pi-workers.md`.
+- Work on a feature branch (not `main`), commit to your branch, and never push `main` or merge without Dom's approval.
+- Antigravity subagents handle isolated code and test work; live workbook, Chrome, secrets, and connector work stays in the main session.
+- If started as a background worker via `~/.agent-workers`, stay in your worktree, use `ask-parent` for anything you cannot do, and follow `docs/runbooks/pi-workers.md`.
