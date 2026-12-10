@@ -22,6 +22,7 @@ You keep working in your Google workbook. The app reads it through the day and s
 - **Open spots** (from the schedule) shows the next 14 days as a grid of places by day, ★ then ◆ priority spots first. Light green: it is someone's usual day (dark green, from a workbook that still has the old Availability tab: someone ticked that day free). Red: nobody. Tap a spot to see who fits.
 - **Every stack, by stage** (Petition) shows each stack of sheets from Need sheets to Verified, with the next 7 days' deliveries and pickups. The stages, in order: Need sheets, Drop-off/pickup scheduled, In use, Due for pickup, Collection scheduled, Collected, Counted, Verified. A delivered stack is due for pickup on Collection scheduled if you typed one, else the day after its last booked shift, else the overdue days after Delivered on. Not assigned is in red.
 - While the workbook is read, the petition total, the weekly goal and the overdue days come from the workbook's Home tab, so the app and Home show the same numbers.
+- You can retype any heading on Home and Highlights, and any label in Home's Settings, in your own words. The script and the app find them by hidden keys, not by their words: the named range VHQ_Section4 on the open spots header row, small notes on that row's ★, Place and Date cells, the key column (B) on Highlights, and the key column beside Home's Settings. Do not delete those notes, key cells or key columns, or clear the named range. If one goes missing, a ★ tick says what is missing instead of saving.
 
 ## Sending messages
 
