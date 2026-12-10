@@ -164,7 +164,7 @@ describe('the own link: steps', () => {
 		expect(t).not.toContain('Each sheet has 10 signature rows');
 	});
 
-	test('I need sheets asks the count and how, with no number filled in', async () => {
+	test('I need sheets asks the count and how, with 5 filled in', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		const t = text(body);
@@ -172,8 +172,8 @@ describe('the own link: steps', () => {
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
-		expect(t).toContain("You'll hear from us to schedule pickup or drop-off.");
-		expect(body).toMatch(/<input[^>]*name="n"[^>]*value=""/);
+		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*value="5"/);
 		expect(body).toContain('method="GET"');
 		expect(primaries(body)).toBe(1);
 	});
@@ -458,17 +458,18 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		const token = await personToken(db, orgId, DEVON);
 		const sheets = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		expect(text(sheets.body)).toContain('Not sure? Most people take 5.');
-		expect(sheets.body).toMatch(/placeholder="5"/);
+		expect(sheets.body).toMatch(/value="5"/);
+		expect(sheets.body).not.toContain('placeholder');
 		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
-		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. You'll hear from us to schedule drop-off.");
+		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(none.body)).not.toContain("We don't have your address yet.");
 		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: 'Ring twice' }).where(eq(schema.person.source_key, DEVON));
 		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
-		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. You'll hear from us to schedule drop-off.");
+		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(withAddress.body)).not.toContain('We drop them at');
 		const pickup = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=pickup`);
-		expect(text(pickup.body)).toContain("3 sheets, you can pick them up. You'll hear from us to schedule pickup.");
+		expect(text(pickup.body)).toContain("3 sheets, you can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
 	});
 
 	test('a swap for a person with no sheets on record goes to the Sheets step and books with the plan', async () => {
@@ -575,7 +576,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
 		const t = text((await page(token, `?done=${enc(PLAZA_FRI)}`)).body);
 		expect(t).toContain('Petition sheets');
-		expect(t).toContain("3 sheets, you can pick them up. You'll hear from us to schedule pickup.");
+		expect(t).toContain("3 sheets, you can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
 		expect(t.indexOf('Petition sheets')).toBeGreaterThan(t.indexOf('Test Plaza'));
 		const other = await personToken(db, orgId, BLAKE);
 		await book(other, { pick: [MARKET_NEXT], have: '1' });

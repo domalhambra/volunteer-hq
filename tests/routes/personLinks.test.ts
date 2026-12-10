@@ -314,6 +314,16 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(body)).toContain("I changed my mind, don't cancel gives you the spot again. See open spots shows other times you could take.");
 		expect(text(body)).not.toContain('Could another time work?');
 	});
+
+	test('a second cancel on an already cancelled booking goes to the done page with no error', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
+		const url = `/v/${token}/cant?booking=${encodeURIComponent(key)}`;
+		await outcome(async () => cant.actions.cancel((await ev(token, url)) as never));
+		const again = await outcome(async () => cant.actions.cancel((await ev(token, url)) as never));
+		expect(JSON.stringify(again)).not.toContain('already said they cannot make it');
+		expect(JSON.stringify(again)).toContain('done=1');
+	});
 });
 
 describe('a volunteer own link in a synced group', () => {
@@ -864,7 +874,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&step=went&go=next`);
 			expect(p.data.step).toBe('sheets');
 			t = text(p.body);
-			for (const w of ['How many signatures did you get?', 'A guess is fine.', 'Signed sheets are precious. How should they get back to us?', 'Please pick them up from me', "I'll bring them to you", "You'll hear from us to schedule pickup or drop-off. Only an organizer collects signed sheets."]) expect(t).toContain(w);
+			for (const w of ['How many signatures did you get?', 'A guess is fine.', 'Signed sheets are precious. How should they get back to us?', 'Please pick them up from me', "I'll bring them to you", "You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets."]) expect(t).toContain(w);
 			// No other shift ahead: no blank-sheets question.
 			expect(t).not.toContain('Do you have blank sheets left');
 			// Next with nothing typed says what is missing, on the same step.
@@ -888,7 +898,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			p = await go(token, rbase(token, key));
 			expect(p.data.step).toBe('thanks');
 			t = text(p.body);
-			for (const w of ['Thanks, Devon', 'We have your 34 signatures from Test Plaza.', "You'll hear from us to schedule getting the signed sheets back.", 'Your answer about Test Plaza helps us time the next shift there.', 'Book another shift', 'I need more sheets', 'Know a good place to petition? (you can skip this)']) expect(t).toContain(w);
+			for (const w of ['Thanks, Devon', 'We have your 34 signatures from Test Plaza.', "You'll hear from us soon to schedule getting the signed sheets back.", 'Your answer about Test Plaza helps us time the next shift there.', 'Book another shift', 'I need more sheets', 'Know a good place to petition? (you can skip this)']) expect(t).toContain(w);
 			expect(primaries(p.body)).toBe(1);
 			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, return_how: 'handover', go_back: 'yes', note: 'What was different: Came at noon · Better time: Evenings · Shady' });
 		});
@@ -1065,7 +1075,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await sendAt(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&place=no&step=check`);
 			const t = text((await go(token, rbase(token, key))).body);
 			expect(t).not.toContain('0 signatures');
-			expect(t).not.toContain("You'll hear from us to schedule getting the signed sheets back.");
+			expect(t).not.toContain("You'll hear from us soon to schedule getting the signed sheets back.");
 			expect(t).toContain('Your answer about Test Plaza helps us time the next shift there.');
 		});
 

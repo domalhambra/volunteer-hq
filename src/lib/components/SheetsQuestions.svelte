@@ -8,13 +8,13 @@
 <div class="q">
 	<label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
 	<p class="quiet" id="need-hint">Not sure? Most people take 5.</p>
-	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" placeholder="5" aria-describedby="need-hint" value={typed.n} />
+	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" aria-describedby="need-hint" value={typed.n || '5'} />
 </div>
 <fieldset class="q">
 	<legend class="l">How do you want to get them?</legend>
 	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll figure out who you can get them from.</small></span></label>
 	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off</span></label>
-	<p class="quiet">You'll hear from us to schedule pickup or drop-off.</p>
+	<p class="quiet">You'll hear from us soon to schedule pickup or drop-off.</p>
 </fieldset>
 
 <style>

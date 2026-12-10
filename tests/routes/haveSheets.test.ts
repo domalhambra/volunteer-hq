@@ -153,8 +153,8 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		const form = body.match(/<form method="GET"[\s\S]*?<\/form>/)![0];
-		expect(form.indexOf('Want a buddy?')).toBeGreaterThan(-1);
-		expect(form.indexOf('Want a buddy?')).toBeLessThan(form.indexOf('I need sheets'));
+		expect(form.indexOf('If somebody is available, would you prefer to go with a buddy or alone?')).toBeGreaterThan(-1);
+		expect(form.indexOf('If somebody is available, would you prefer to go with a buddy or alone?')).toBeLessThan(form.indexOf('I need sheets'));
 		expect(form.indexOf('I need sheets')).toBeLessThan(form.indexOf('I already have sheets'));
 		expect(form).toMatch(/name="buddy" value="yes"/);
 		// The Sheets step is a GET form: a typed name must never ride in the address.
@@ -188,8 +188,8 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=no&n=3&how=pickup&step=check`);
 		expect(check.data.screen).toBe('check');
 		const t = text(check.body);
-		expect(t).toContain('Want a buddy? No.');
-		expect(t.split('Want a buddy?').length).toBe(2);
+		expect(t).toContain('Alone.');
+		expect(t).not.toContain('With a buddy');
 		expect(check.body).not.toContain('id="buddy-yes"');
 		expect(check.body).toContain('<input type="hidden" name="buddy" value="no"/>');
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup', buddy: 'no' });
@@ -202,7 +202,7 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=yes&mate=Sammy+S.&n=3&how=pickup&step=check`);
 		const t = text(check.body);
-		expect(t).toContain('Want a buddy? Yes.');
+		expect(t).toContain('With a buddy, if somebody is available.');
 		expect(t).not.toContain('Sammy');
 		expect(check.body).not.toContain('Sammy');
 		const post = check.body.match(/<form method="POST" action="\?\/book"[\s\S]*?<\/form>/)![0];
