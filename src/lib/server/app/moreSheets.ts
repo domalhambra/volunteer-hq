@@ -3,7 +3,9 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
-import { isDrop, ownRows } from '../../schedule/handoffs';
+import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { sheetsInHand } from '../../schedule/sheetsTag';
+import { plansFor } from './sheetPlan';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
 import type { Writer } from '../sync/outbox';
@@ -48,12 +50,12 @@ export async function askMore(
 	a: { count: number; how: 'pickup' | 'dropoff' },
 	now: Date,
 	writer?: Writer
-): Promise<{ id: string; comingShifts: number }> {
+): Promise<{ id: string; comingShifts: number; needSheets: number }> {
 	const sent = { queued: false };
 	const result = await inGroup(db, group.id, async (t) => {
 		const done = await askMoreIn(t, group, personKey, a, now, { by: `volunteer:${personKey}`, batch: newBatch() });
 		sent.queued = done.queued;
-		return { id: done.id, comingShifts: done.comingShifts };
+		return { id: done.id, comingShifts: done.comingShifts, needSheets: done.needSheets };
 	});
 	if (sent.queued) await flush(db, group.id, now, writer);
 	return result;
@@ -74,7 +76,7 @@ export async function askMoreIn(
 	a: { count: number; how: 'pickup' | 'dropoff' },
 	now: Date,
 	who: { by: string; batch: string }
-): Promise<{ id: string; comingShifts: number; queued: boolean }> {
+): Promise<{ id: string; comingShifts: number; needSheets: number; queued: boolean }> {
 	if (!canChange(group.mode) || !group.petition_on) throw new Error('more sheets is not on for this group');
 	if (!Number.isInteger(a.count) || a.count < 1 || a.count > MAX_ASK) throw new Error('more sheets needs a count from 1 to 500');
 	if (a.how !== 'pickup' && a.how !== 'dropoff') throw new Error('more sheets needs pickup or dropoff');
@@ -149,7 +151,17 @@ export async function askMoreIn(
 		const r = await syncStack(t, orgId, stackId);
 		if (r && r.queued.length > 0) queued = true;
 	}
-	return { id, comingShifts: coming.length, queued };
+	// The coming shifts with no sheets in hand: the ones the thanks says are not confirmed. Read as the tag reads, without this ask.
+	const { runs, handoffs } = await rowsOf(t, orgId, personKey);
+	const plans = await plansFor(t, orgId, personKey);
+	const delivered = runs.some((r) => r.kind === 'delivery' && !!r.done_at);
+	const dropped = handoffs.filter((h) => h.date <= today);
+	const needSheets = coming.filter((m) => {
+		const plan = plans.find((p) => p.booking_key === m.bookingKey) ?? null;
+		const gotBlank = !!plan && sheetsOutFrom(handoffs) > 0 && droppedSince(dropped, todayIn(group.time_zone, plan.answered_at));
+		return !sheetsInHand({ petitionOn: true, has: plan?.has ?? null, delivered, gotBlank });
+	}).length;
+	return { id, comingShifts: coming.length, needSheets, queued };
 }
 
 /** The person's runs and handoffs, for the two ask rules. */

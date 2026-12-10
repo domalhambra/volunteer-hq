@@ -21,11 +21,11 @@ import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
 import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { DAY_WORDS, floating, narrowsNothing, overlapsHeld, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
+import { DAY_WORDS, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
-import { askersOf, BUDDY_PAIR, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
+import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 
@@ -148,21 +148,6 @@ export const load: PageServerLoad = async (event) => {
 	// On Sheet runs, Done on the next run due (M2) is the filled key there; the volunteer's keys are on the other view.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
 	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false });
-	// Requested buddy: whoever asked for this person, on a shift with a spot this person can take.
-	// The asker is named by first name only (spec section 9); nothing else about anyone.
-	const people = await buddyPeople(getDb(), group.id);
-	const holding = held.map((s) => floating(s.date, s.start, s.end));
-	const buddyAsks: { first: string; shiftKey: string; words: string; open: number; href: string }[] = [];
-	for (const asker of askersOf(person.source_key, people)) {
-		const first = (people.find((p) => p.key === asker)?.name ?? '').split(' ')[0];
-		if (!first) continue;
-		for (const m of await myShifts(getDb(), group, asker, now)) {
-			const spot = openByKey.get(m.shift.key);
-			if (m.state === 'cancelled' || !spot || overlapsHeld(spot, holding)) continue;
-			// "Take that spot" puts it in the tray: nothing is booked until Book (4.1).
-			buddyAsks.push({ first, shiftKey: spot.key, words: `${spot.where}, ${dateWords(spot.date)}, ${timeWords(spot.start, spot.end)}`, open: spot.open, href: linkTo(token, { ...addPick(base, spot.key), day: spot.date }) });
-		}
-	}
 	// A5: the status tag, worked out from the plan, the done deliveries, the ledger and the newest open ask (4.4).
 	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
 	// Blank sheets that reached the person are theirs for every coming booking (4.4).
@@ -194,8 +179,6 @@ export const load: PageServerLoad = async (event) => {
 	const droppedNotices = synced ? await volunteerNotices(getDb(), group.id, person.source_key) : [];
 	return {
 		droppedNotices,
-		buddyAsks,
-		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
 		// My usual days (2026-12-08): the chips People H and I hold, read from what is on file.
 		usual: usualView(person.usual_days, person.usual_times),
 		runner,
@@ -648,17 +631,6 @@ export const actions: Actions = {
 		const done = await saveUsualDays(getDb(), group, person.source_key, { days, times }, `volunteer:${person.source_key}`);
 		if (!done) error(404, 'Not found');
 		redirect(303, `${back(event.params.token, done.changed ? 'Saved your usual days.' : 'Your usual days are as they were.')}#usual-days`);
-	},
-	/** Requested buddy: the name as typed. The same thanks whether it matches or not (Dom, 2026-12-06). */
-	buddy: async (event) => {
-		const { group, person } = await who(event.params.token);
-		if (!canChange(group.mode)) error(404, 'Not found');
-		const form = await event.request.formData();
-		const typed = form.get('clear') === '1' ? null : String(form.get('buddy') ?? '');
-		if (form.get('clear') !== '1' && !cleanBuddy(typed)) return fail(400, { error: 'Type a name first.' });
-		const done = await saveBuddyRequest(getDb(), group, person.source_key, typed, `volunteer:${person.source_key}`);
-		if (!done) error(404, 'Not found');
-		redirect(303, back(event.params.token, done.words));
 	},
 	/**
 	 * Marks a dropped-booking notice as seen by the volunteer.

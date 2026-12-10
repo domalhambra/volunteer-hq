@@ -13,7 +13,7 @@ import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import { render } from 'svelte/server';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
-import { BUDDY_PAIR, BUDDY_THANKS } from '../../src/lib/server/app/buddy';
+import { BUDDY_PAIR, saveBuddyRequest } from '../../src/lib/server/app/buddy';
 import { placePerson } from '../../src/lib/server/app/book';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -39,79 +39,31 @@ afterEach(() => {
 });
 
 const nameOf = async (key: string) => (await db.select().from(schema.person).where(eq(schema.person.source_key, key)))[0];
-const save = async (key: string, form: Record<string, string>) => {
-	const token = await personToken(db, orgId, key);
-	return outcome(async () => mine.actions.buddy(await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, form })));
+/** Sets a Requested buddy the way an organizer does on the person page. */
+const save = async (key: string, form: { buddy: string }) => {
+	const group = (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+	return saveBuddyRequest(db, group, key, form.buddy, 'organizer@example.org');
 };
 const page = async (key: string) => {
 	const token = await personToken(db, orgId, key);
-	return (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as {
-		buddyAsks: { first: string; shiftKey: string; words: string; open: number }[];
-		hasBuddyRequest: boolean;
-	};
+	return mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }));
 };
-const doneWords = (r: Awaited<ReturnType<typeof save>>) =>
-	decodeURIComponent(new URL(`http://x${(r.thrown as { location: string }).location}`).searchParams.get('done') ?? '');
 
-describe('Requested buddy on the own link', () => {
-	test('a matching name and a name that matches no one get the same thanks', async () => {
-		const devon = (await nameOf(DEVON)).name!;
-		const a = await save(BLAKE, { buddy: `  ${devon.toLowerCase()} ` });
-		expect(doneWords(a)).toBe(BUDDY_THANKS);
-		expect((await nameOf(BLAKE)).requested_buddy).toBe(devon.toLowerCase());
-		const b = await save(BLAKE, { buddy: 'Sammy S.' });
-		expect(doneWords(b)).toBe(BUDDY_THANKS);
-		expect((await nameOf(BLAKE)).requested_buddy).toBe('Sammy S.');
-	});
-
-	test('blank is refused; Remove my request clears it', async () => {
-		expect((await save(BLAKE, { buddy: '   ' })).returned).toMatchObject({ status: 400 });
-		await save(BLAKE, { buddy: 'Sammy S.' });
-		expect((await page(BLAKE)).hasBuddyRequest).toBe(true);
-		const token = await personToken(db, orgId, BLAKE);
-		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }));
-		const body = render(minePage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('We have your buddy request. To change it, type a different name and tap Save.');
-		expect(body).toContain('Remove my request');
-		expect(body).not.toContain('Sammy');
-		await save(BLAKE, { clear: '1' });
-		expect((await nameOf(BLAKE)).requested_buddy).toBeNull();
-		expect((await page(BLAKE)).hasBuddyRequest).toBe(false);
-	});
-
-	test("the asker's own page never shows the name typed or any other name", async () => {
+describe('Going with a friend? is gone from the Volunteer Scheduling Page (D6, 2026-12-09)', () => {
+	test('the page shows no friend box and no "asked to go out with you", and the action is gone', async () => {
 		const devon = (await nameOf(DEVON)).name!;
 		await save(BLAKE, { buddy: devon });
-		const data = JSON.stringify(await page(BLAKE));
-		expect(data).not.toContain(devon);
-		expect(data).not.toContain(devon.split(' ')[0]);
-	});
-
-	test("the buddy's page names the asker by first name, on a shift with a spot to take", async () => {
-		const devon = (await nameOf(DEVON)).name!;
-		const blake = (await nameOf(BLAKE)).name!;
-		expect((await page(DEVON)).buddyAsks).toEqual([]);
-		await save(BLAKE, { buddy: devon });
-		// Blake's seeded shifts are full: nothing to take, so nothing shows.
-		expect((await page(DEVON)).buddyAsks).toEqual([]);
-		const placed = await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
-		expect(placed.ok).toBe(true);
-		const asks = (await page(DEVON)).buddyAsks;
-		expect(asks.map((a) => a.shiftKey)).toEqual([PLAZA_FRI]);
-		for (const a of asks) {
-			expect(a.first).toBe(blake.split(' ')[0]);
-			expect(a.words).toMatch(/^Test Plaza, /);
-			expect(JSON.stringify(a)).not.toContain(blake);
-			expect(a.open).toBeGreaterThan(0);
-		}
-	});
-
-	test('a name that matches no one shows on no one\'s page', async () => {
 		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
-		await save(BLAKE, { buddy: 'Sammy S.' });
-		for (const key of [DEVON, 'email:avery@example.org', 'email:casey@example.org']) {
-			expect((await page(key)).buddyAsks).toEqual([]);
+		for (const key of [BLAKE, DEVON]) {
+			const data = await page(key);
+			expect(data).not.toHaveProperty('buddyAsks');
+			expect(data).not.toHaveProperty('hasBuddyRequest');
+			const body = render(minePage as never, { props: { data, form: null } as never }).body;
+			expect(body).not.toContain('Going with a friend?');
+			expect(body).not.toContain('asked to go out with you');
+			expect(body).not.toContain('action="?/buddy"');
 		}
+		expect(Object.keys(mine.actions)).not.toContain('buddy');
 	});
 });
 
@@ -189,9 +141,8 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		expect(r.thrown).toMatchObject({ status: 303 });
 		expect(noteOf(r)).toBe(BUDDY_PAIR);
 		expect((await bookingOf(BLAKE))?.wants_buddy).toBe(true);
-		// The request typed under Your shifts ("Going with a friend?") stays; a name posted at booking never replaces it.
+		// An organizer's Requested buddy stays; a name posted at booking never replaces it.
 		expect((await nameOf(BLAKE)).requested_buddy).toBe('Sammy S.');
-		expect((await page(DEVON)).buddyAsks).toEqual([]);
 	});
 
 	test('No saves No and leaves any name alone', async () => {

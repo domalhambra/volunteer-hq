@@ -285,7 +285,7 @@ describe('the own link: Book', () => {
 		const plans = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
 		expect(plans.filter((p) => p.has === 'have')).toHaveLength(0);
 		const t = text((await page(token)).body);
-		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t.match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		expect(t).not.toContain('sheets in hand');
 	});
 
@@ -320,7 +320,7 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(t).toContain('Change to another shift');
 		expect(t).toContain("I can't make it");
 		expect(t).toContain('Book more shifts');
-		expect(body).toContain('Going with a friend?');
+		expect(body).not.toContain('Going with a friend?');
 		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
 	});
@@ -349,16 +349,6 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(devon.body).toContain('id="open-spots"');
 		expect(devon.body).toMatch(/class="cal[ "-]/);
 	});
-
-	test('a buddy invitation adds the shift to the tray instead of booking it', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		await db.update(schema.person).set({ requested_buddy: 'devon testwell' }).where(eq(schema.person.source_key, BLAKE));
-		await placePerson(db, orgId, ZONE, { personKey: BLAKE, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
-		const { body } = await page(token);
-		expect(text(body)).toContain('Blake asked to go out with you');
-		expect(body).toContain(`href="/v/${token}?pick=${enc(MARKET_NEXT)}&amp;day=2025-12-11"`);
-		expect(body).not.toContain('action="?/take"');
-	});
 });
 
 describe('the status tag (A5)', () => {
@@ -375,7 +365,7 @@ describe('the status tag (A5)', () => {
 		// Person-level (4.4): the pickup booking reads in hand beside the "have" one.
 		expect(text(plaza)).toContain('Booked, sheets in hand');
 		expect(text(market)).toContain('Booked, sheets in hand');
-		expect(text(body)).not.toContain('sheets on the way');
+		expect(text(body)).not.toContain("we'll call about sheets");
 		// A label only: no button of its own.
 		expect(body).not.toMatch(/<(a|button)[^>]*>\s*Booked, sheets/);
 		const done = await page(token, `?done=${enc(MARKET_NEXT)}`);
@@ -389,7 +379,7 @@ describe('the status tag (A5)', () => {
 		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		const t = text((await page(token)).body);
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 	});
 
 	test('a "have" answer followed by an open ask reads on the way for every booking', async () => {
@@ -399,7 +389,7 @@ describe('the status tag (A5)', () => {
 		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'dropoff', asked_at: new Date(Date.now() + 60_000) });
 		const t = text((await page(token)).body);
-		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t.match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		expect(t).not.toContain('sheets in hand');
 	});
 
@@ -411,7 +401,7 @@ describe('the status tag (A5)', () => {
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-04', sheets: 3, done_at: new Date() });
 		const t = text((await page(token)).body);
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 	});
 
 	test('a done delivery turns the tag to in hand; the petition off reads Booked', async () => {
@@ -423,7 +413,7 @@ describe('the status tag (A5)', () => {
 		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
 		const off = text((await page(token)).body);
 		expect(off).not.toContain('sheets in hand');
-		expect(off).not.toContain('sheets on the way');
+		expect(off).not.toContain("we'll call about sheets");
 		expect(off).toContain('Booked');
 	});
 });

@@ -113,12 +113,20 @@ describe('I need more sheets: the page (4.5)', () => {
 		const r = await send(token, { n: '5', how: 'dropoff' });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}`);
-		expect(to.searchParams.get('done')).toBe('Thanks. We\'ll get 5 sheets to you. You will need them dropped off. Your shifts won\'t be confirmed until someone calls you to schedule the sheet drop-off.');
+		expect(to.searchParams.get('done')).toBe('Thanks. We\'ll get 5 sheets to you. You will need them dropped off. You\'ll hear from us soon to schedule drop-off.');
 		const [row] = await db.select().from(schema.sheet_ask);
 		expect(row).toMatchObject({ person_key: DEVON, count: 5, how: 'dropoff' });
 		const t = text(await ownBody(token));
-		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t.match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		expect(t).not.toContain('sheets in hand');
+	});
+
+	test('the thanks names only the shifts without sheets in hand', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
+		const r = await send(token, { n: '5', how: 'pickup' });
+		expect(locationOf(r).searchParams.get('done')).toBe("Thanks. We'll get 5 sheets to you. You can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
 	});
 
 	test('a delivery done after the ask turns them back to in hand; one done before it does not', async () => {
@@ -129,13 +137,13 @@ describe('I need more sheets: the page (4.5)', () => {
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-01', sheets: 3, done_at: new Date('2025-12-01T18:00:00Z') });
 		expect(text(await ownBody(token)).match(/Booked, sheets in hand/g)).toHaveLength(2);
 		await send(token, { n: '2', how: 'pickup' });
-		expect(text(await ownBody(token)).match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(text(await ownBody(token)).match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		// The next day the new sheets come.
 		vi.setSystemTime(new Date('2025-12-03T15:00:00Z'));
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-03', sheets: 2, done_at: new Date() });
 		const t = text(await ownBody(token));
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 	});
 
 	test('a "Blank sheets delivered" handoff dated the day of the ask answers it, later the same day or earlier (final review I3)', async () => {
@@ -143,11 +151,11 @@ describe('I need more sheets: the page (4.5)', () => {
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
 		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
 		await send(token, { n: '2', how: 'pickup' });
-		expect(text(await ownBody(token)).match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(text(await ownBody(token)).match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		// The same day (2 Dec), logged after the ask: answered, the tag is in hand.
 		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-same-day', source_row: 2, person_key: DEVON, date: '2025-12-02', what_happened: 'Blank sheets delivered', sheets: 2 });
 		const t = text(await ownBody(token));
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
 		expect((await db.select().from(schema.sheet_ask))[0].closed_at).toBeNull();
 	});
@@ -162,7 +170,7 @@ describe('I need more sheets: the page (4.5)', () => {
 		await send(token, { n: '2', how: 'pickup' });
 		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-ahead', source_row: 3, person_key: DEVON, date: '2025-12-04', what_happened: 'Blank sheets delivered', sheets: 2 });
 		const t = text(await ownBody(token));
-		expect(t).toContain('Booked, sheets on the way');
+		expect(t).toContain("Tentative: we'll call about sheets");
 		expect(t).not.toContain('in hand');
 		// The handoff dated ahead counts once its day comes.
 		vi.setSystemTime(new Date('2025-12-04T15:00:00Z'));
@@ -178,13 +186,13 @@ describe('I need more sheets: the page (4.5)', () => {
 		expect(ask.run_id).not.toBeNull();
 		await db.update(schema.sheet_run).set({ runner: 'Rowan Sample', runner_key: 'email:rowan@example.org' }).where(eq(schema.sheet_run.id, ask.run_id!));
 		let t = text(await ownBody(token));
-		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t.match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		expect(t).not.toContain('in hand');
 		vi.setSystemTime(new Date('2025-12-03T15:00:00Z'));
 		await db.update(schema.sheet_run).set({ done_at: new Date() }).where(eq(schema.sheet_run.id, ask.run_id!));
 		t = text(await ownBody(token));
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 	});
 
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {

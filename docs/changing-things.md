@@ -123,7 +123,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 ## Change a buddy request
 
-The matching rule is `src/lib/schedule/buddy.ts`; the save, the person page line and the booking offer are `src/lib/server/app/buddy.ts`; the Updates item is `buddyNeeds` in `src/lib/server/app/needs.ts`. A volunteer never sees a name from People (spec section 9). Tests: `tests/schedule/buddy.test.ts`, `tests/routes/buddy.test.ts`, `tests/app/buddy-synced.test.ts`.
+The matching rule is `src/lib/schedule/buddy.ts`; the save, the person page line and the booking offer are `src/lib/server/app/buddy.ts`; the Updates item is `buddyNeeds` in `src/lib/server/app/needs.ts`. A volunteer never sees a name from People (spec section 9), and the Volunteer Scheduling Page has no friend box of its own (2026-12-09, D6): a volunteer names a buddy only through Want a buddy? at booking. Tests: `tests/schedule/buddy.test.ts`, `tests/routes/buddy.test.ts`, `tests/app/buddy-synced.test.ts`.
 
 Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svelte`, read by the `book` action in `src/routes/(public)/v/[token]/+page.server.ts`; Shifts' Buddy column is `BUDDY_COLUMN` in `src/lib/workbook/shape.ts`, written by `queueWantsBuddyCell` in `src/lib/server/sync/buddyCell.ts`; without it nothing is written and the app keeps the answer. Tests: `tests/app/wantsBuddy.test.ts`.
 

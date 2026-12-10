@@ -2,7 +2,7 @@ import { eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { askersOf, buddyPairs, cleanBuddy, matchBuddy, unmatchedBuddies } from '../../schedule/buddy';
+import { askersOf, cleanBuddy, matchBuddy } from '../../schedule/buddy';
 import { inGroup, updateTracked } from './history';
 import { appEdits, type Mode } from './mode';
 import { HOLDS_SPOT } from '../db/schema';
@@ -10,11 +10,8 @@ import { describeShiftByKey } from './schedule';
 import { dateWords, timeWords } from '../../schedule/dates';
 import type { BuddyOffer } from './guard';
 
-/** What a volunteer reads after saving, matched or not (Dom, 2026-12-06). */
-export const BUDDY_THANKS = "Thanks. We'll try to put you on the same shift.";
-export const BUDDY_CLEARED = 'Your buddy request is removed.';
 /** What a volunteer reads after booking with Want a buddy? Yes and no name (2026-12-07 call). */
-export const BUDDY_PAIR = "Thanks. We'll try to pair you with a buddy.";
+export const BUDDY_PAIR = "Thanks. If another volunteer is free for the same shift, we'll try to pair you up.";
 
 type Group = { id: string; mode: Mode };
 
@@ -25,30 +22,23 @@ export async function buddyPeople(db: Db, orgId: string) {
 }
 
 /**
- * Saves the name a person typed, or clears it (blank). The name stays in the
- * app, where Updates lists one that matches nobody. It never writes Shifts
- * "Buddy": going with a friend is not asking for a buddy, and that column holds
- * only the booking question's Yes or No (Dom, 2026-12-09). The answer never
- * says whether it matched.
+ * Saves the name an organizer typed on the person page's Requested buddy
+ * panel, or clears it (blank). The name stays in the app, where Updates lists
+ * one that matches nobody. It never writes Shifts "Buddy", which holds only the
+ * booking question's Wants Buddy or No Buddy Wanted (Dom, 2026-12-09).
+ * Volunteers no longer type a name ("Going with a friend?" left their page, D6).
  */
-export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, _now: Date = new Date()) {
+export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string) {
 	const text = cleanBuddy(typed);
 	return await inGroup(db, group.id, async (t) => {
 		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
 		if (!p) return null;
 		const first = (p.name ?? '').split(' ')[0] || 'Someone';
-		const words = organizer
-			? text
-				? `${first}'s requested buddy is ${text}.`
-				: `${first} has no requested buddy.`
-			: text
-				? `${first} asked to go out with a friend.`
-				: `${first} removed their buddy request.`;
+		const words = text ? `${first}'s requested buddy is ${text}.` : `${first} has no requested buddy.`;
 		if ((p.requested_buddy ?? null) !== text) {
 			await updateTracked(t, group.id, { by, words }, 'person', personKey, { requested_buddy: text });
 		}
-		if (organizer) return { words: `Saved. ${words}` };
-		return { words: text ? BUDDY_THANKS : BUDDY_CLEARED };
+		return { words: `Saved. ${words}` };
 	});
 }
 
@@ -65,12 +55,6 @@ export async function keepPendingBuddies(t: Db, orgId: string, _now: Date = new 
 		await scoped.update(schema.person, { requested_buddy: cleanBuddy(p.buddy_pending), buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
 	}
 	return false;
-}
-
-/** Whether this person has a buddy request on file. Their Volunteer Scheduling Page says only that, never the name. */
-export async function hasBuddyRequest(db: Db, orgId: string, personKey: string) {
-	const [p] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, personKey));
-	return !!cleanBuddy(p?.requested_buddy);
 }
 
 /** The person page's Requested buddy line, for organizers: the text, and who it matches. */
@@ -125,5 +109,3 @@ export async function buddyOffer(db: Db, group: Group & { time_zone: string }, p
 		book: { label: `Book ${bFirst} too`, person: buddy, shift: shiftKey, back }
 	};
 }
-
-export { askersOf, buddyPairs, unmatchedBuddies };

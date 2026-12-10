@@ -44,7 +44,7 @@ const peopleCell = (g: ReturnType<typeof sheetsHolding>, id: string, header: str
 describe('a synced workbook without Shifts Buddy (People Requested buddy deleted 2026-12-08)', () => {
 	test('a request is kept in the app, writes nothing, and survives a read', async () => {
 		const g = sheetsHolding(wb, compute);
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`);
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', 'organizer@example.org');
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
 		// Someone edits Blake's Notes in the workbook meanwhile.
 		const id = (await person()).sheet_id!;
@@ -66,7 +66,7 @@ describe('a synced workbook without Shifts Buddy (People Requested buddy deleted
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		expect((await person()).requested_buddy).toBeNull();
 		const g = sheetsHolding(book, compute);
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`);
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', 'organizer@example.org');
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
 		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
 		expect((await person()).requested_buddy).toBe('Sammy S.');
@@ -75,7 +75,6 @@ describe('a synced workbook without Shifts Buddy (People Requested buddy deleted
 });
 
 describe('a buddy request with Shifts Buddy (2026-12-08)', () => {
-	const NOW = new Date('2025-12-02T12:00:00Z');
 	async function withBuddyColumn() {
 		db = await testDb();
 		const book = withPeopleIds(synced());
@@ -84,25 +83,11 @@ describe('a buddy request with Shifts Buddy (2026-12-08)', () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 	}
 
-	test('going with a friend writes nothing to the workbook; the name stays in the app (Dom, 2026-12-09)', async () => {
-		await withBuddyColumn();
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Avery Example', `volunteer:${BLAKE}`, false, NOW);
-		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
-		expect((await person()).requested_buddy).toBe('Avery Example');
-	});
-
-	test('a friend name that matches nobody writes nothing either, and stays in the app', async () => {
-		await withBuddyColumn();
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Nobody Known', `volunteer:${BLAKE}`, false, NOW);
-		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
-		expect((await person()).requested_buddy).toBe('Nobody Known');
-	});
-
 	test('clearing a request writes nothing to Buddy', async () => {
 		await withBuddyColumn();
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`, false, NOW);
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', 'organizer@example.org');
 		const before = (await forOrg(db, orgId).select(schema.sheet_write)).length;
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, null, `volunteer:${BLAKE}`, false, NOW);
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, null, 'organizer@example.org');
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(before);
 		expect((await person()).requested_buddy).toBeNull();
 	});

@@ -110,7 +110,7 @@ async function seedRunner(db: Db, orgId: string) {
  * all made up: Avery (`...-000000`) has two shifts ahead with blank sheets in
  * hand, so Your shifts reads "Booked, sheets in hand" and offers I need more
  * sheets; Devon (`...-000003`) has a shift ahead with a drop-off still to
- * come, so it reads "Booked, sheets on the way"; Blake has had the run to
+ * come, so it reads "Tentative: we'll call about sheets"; Blake has had the run to
  * Devon for 3 days with no when and where (a stuck run); and Casey dropped a
  * shift ahead and still holds 6 blank sheets (a dropped shift with sheets).
  */

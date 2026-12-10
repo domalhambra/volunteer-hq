@@ -780,7 +780,7 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 		const rowan = await personOf('rowan@example.org');
 		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
 		expect(rowan.requested_buddy).toBeNull();
-		expect(yes.buddy).toBe("Thanks. We'll try to pair you with a buddy.");
+		expect(yes.buddy).toBe("Thanks. If another volunteer is free for the same shift, we'll try to pair you up.");
 		const no = await signUp({ name: 'Sky Example', email: 'sky@example.org', shift: PLAZA_FRI, buddy: 'no', mate: 'Ignored Name' });
 		const sky = await personOf('sky@example.org');
 		expect((await bookingOf(sky.source_key)).wants_buddy).toBe(false);
