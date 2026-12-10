@@ -9,6 +9,8 @@ import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
+import { dayRows } from '../../src/lib/schedule/ownLink';
+import type { PublicShift } from '../../src/lib/server/app/volunteer';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -617,5 +619,26 @@ describe('My usual days (2026-12-08)', () => {
 	test('a link that is off saves nothing', async () => {
 		const r = await outcome(async () => own.actions.usualdays((await ev('x'.repeat(43), '/v/x', { day: 'Mon' })) as never));
 		expect(r.thrown?.status).toBe(404);
+	});
+});
+
+describe('day rows: priority first (2026-12-09)', () => {
+	const shift = (key: string, start: string, end: string, where: string, extra: Partial<PublicShift> = {}): PublicShift => ({
+		key, date: '2025-12-05', start, end, where, address: null, part: null, filled: 0, spots: 2, open: 2, toConfirm: false, ...extra
+	});
+	const o1 = shift('o1', '09:00', '10:00', 'Example Market');
+	const o2 = shift('o2', '14:00', '15:00', 'Test Plaza', { placePriority: true });
+	const f1 = shift('f1', '08:00', '09:00', 'Sample Library', { placePriority: true, open: 0 });
+	const m1 = shift('m1', '07:00', '08:00', 'Another Place', { placePriority: true });
+
+	test('only open-spot rows are priority rows', () => {
+		const rows = dayRows('2025-12-05', [o1, o2], [f1], [m1], [m1], []);
+		expect(Object.fromEntries(rows.map((r) => [r.key, r.priority]))).toEqual({ o1: false, o2: true, f1: false, m1: false });
+	});
+	test('a priority row leads the day; the rest keep start, then place', () => {
+		expect(dayRows('2025-12-05', [o1, o2], [f1], [m1], [m1], []).map((r) => r.key)).toEqual(['o2', 'm1', 'f1', 'o1']);
+	});
+	test('a picked priority spot keeps its star and place', () => {
+		expect(dayRows('2025-12-05', [o1, o2], [], [], [], [o2]).find((r) => r.key === 'o2')).toMatchObject({ kind: 'picked', priority: true });
 	});
 });

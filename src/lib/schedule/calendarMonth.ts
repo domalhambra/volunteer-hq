@@ -14,6 +14,8 @@ export type CalDay = {
 	/** Open shifts that day, not counting ones the person holds. On a runner's calendar: their runs that day. */
 	open: number;
 	today: boolean;
+	/** An open spot that day is at a Priority-ticked place (Places.Priority). Never on a past day. */
+	priority: boolean;
 	/** A runner's calendar only (spec 7): runs that day asked of every runner, with the pool on. */
 	asked?: number;
 };
@@ -24,6 +26,7 @@ export function monthDays(month: string, today: string, open: OpenSpot[], booked
 	const days: CalDay[] = [];
 	const openOn = new Map<string, number>();
 	for (const s of open) openOn.set(s.date, (openOn.get(s.date) ?? 0) + 1);
+	const priorityOn = new Set(open.filter((s) => s.placePriority).map((s) => s.date));
 	const hasBooked = new Set(booked);
 	const hasPicked = new Set(picked);
 	for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) {
@@ -34,7 +37,8 @@ export function monthDays(month: string, today: string, open: OpenSpot[], booked
 			booked: hasBooked.has(date),
 			picked: hasPicked.has(date),
 			open: openOn.get(date) ?? 0,
-			today: date === today
+			today: date === today,
+			priority: date >= today && priorityOn.has(date)
 		});
 	}
 	return days;
@@ -58,7 +62,7 @@ export function runDays(month: string, today: string, mine: string[], asked: str
 	for (let date = `${month}-01`; date.slice(0, 7) === month; date = addDays(date, 1)) {
 		const n = mineOn.get(date) ?? 0;
 		const a = askedOn.get(date) ?? 0;
-		days.push({ date, state: n + a > 0 ? 'open' : date < today ? 'past' : 'none', booked: false, picked: false, open: n, today: date === today, asked: a });
+		days.push({ date, state: n + a > 0 ? 'open' : date < today ? 'past' : 'none', booked: false, picked: false, open: n, today: date === today, priority: false, asked: a });
 	}
 	return days;
 }
