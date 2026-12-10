@@ -19,7 +19,7 @@ import { inGroup } from '../app/history';
 import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
 import { newSheetId, stampIds } from '../sync/sheets';
-import { syncWaitingStacks } from '../sync/sheetLog';
+import { repairDroppedStacks, syncWaitingStacks } from '../sync/sheetLog';
 import { syncPersonLinks } from '../sync/personLinks';
 
 /** Failed runs are kept this long. A good run prunes every older run; a failed one prunes only failed ones. */
@@ -285,6 +285,12 @@ async function afterSyncedRead(
 			console.error(`ids not stamped: group ${orgId}, ${error instanceof ServiceAccountConfigError ? 'not-configured' : 'failed'}`);
 			break;
 		}
+	}
+	try {
+		const mended = await repairDroppedStacks(db, orgId, new Date());
+		if (mended.linked + mended.closed > 0) console.log(`sheet log links repaired: group ${orgId}, ${mended.linked} linked again, ${mended.closed} closed`);
+	} catch {
+		console.error(`sheet log links not repaired: group ${orgId}`);
 	}
 	try {
 		const took = await syncWaitingStacks(db, orgId);

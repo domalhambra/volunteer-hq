@@ -7,7 +7,7 @@ import { undo } from '../../src/lib/server/app/history';
 import { askMore, newestOpenAsk, openAsks } from '../../src/lib/server/app/moreSheets';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { shown } from '../helpers/fakeSheets';
+import { sheetsHolding, shown } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -250,24 +250,51 @@ describe('I need more sheets (4.5), moved', () => {
 });
 
 describe('I need more sheets (4.5), synced', () => {
-	test('opens no run, starts a new lot of paper with the count, and writes nothing before a giver is named (13.5, PF5)', async () => {
+	test('opens no run, starts a new lot of paper with the count, and writes its request to the Sheet log at once (13.5, 2026-12-09)', async () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const wb = syncedWorkbook();
 		await group('synced', shown(wb, syncedCompute));
+		const g = sheetsHolding(wb, syncedCompute);
+		const log = () => {
+			const grid = g.wb['Sheet log'];
+			const h = grid[0] as string[];
+			return (id: string, header: string) => grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)] ?? null;
+		};
 		const before = await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
-		await ask(CASEY, 7, 'dropoff');
+		await askMore(db, await theGroup(), CASEY, { count: 7, how: 'dropoff' }, NOW, g.writer);
 		expect(await runsOf(CASEY)).toEqual([]);
 		const [row] = await asks();
 		expect(row.run_id).toBeNull();
 		const stacks = await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
 		expect(stacks).toHaveLength(before.length + 1);
 		const made = stacks.find((s) => s.id === row.stack_id)!;
-		expect(made).toMatchObject({ sheets: 7, closed_at: null, sheet_log_id: null });
-		expect(await scoped().select(schema.sheet_write)).toEqual([]);
-		// The same day again: the same stack, the new count.
-		await ask(CASEY, 9, 'dropoff', new Date('2025-12-02T19:00:00Z'));
+		expect(made).toMatchObject({ sheets: 7, closed_at: null });
+		// A new lot gets its own row: never Casey's older row, which is delivered already.
+		expect(made.sheet_log_id).not.toBeNull();
+		expect(made.sheet_log_id).not.toBe('S0003');
+		const writes = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
+		expect(writes).toHaveLength(1);
+		// The count, the next booked shift's day, the address on People; Who delivers is the organizer's to type.
+		expect(writes[0].cells).toEqual({ Circulator: 'Casey Placeholder', Sheets: '7', 'Plan to deliver': '2025-12-04', 'Deliver to': '300 Example St NE' });
+		expect(writes[0].written_at).not.toBeNull();
+		const id = made.sheet_log_id!;
+		expect(String(log()(id, 'Sheets'))).toBe('7');
+		const planned = log()(id, 'Plan to deliver');
+		expect(planned).not.toBeNull();
+
+		// The same day again, as a pickup: the same stack, the new count, Volunteer picks up, and the app's address cleared.
+		await askMore(db, await theGroup(), CASEY, { count: 9, how: 'pickup' }, new Date('2025-12-02T19:00:00Z'), g.writer);
 		const again = await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
 		expect(again).toHaveLength(before.length + 1);
 		expect(again.find((s) => s.id === row.stack_id)!.sheets).toBe(9);
+		expect(String(log()(id, 'Sheets'))).toBe('9');
+		expect(log()(id, 'Who delivers')).toBe('Volunteer picks up');
+		expect(log()(id, 'Deliver to') ?? '').toBe('');
+		expect(log()(id, 'Plan to deliver')).toBe(planned);
+
+		// Back to a drop-off: the Volunteer picks up the app wrote is cleared, and the address comes back.
+		await askMore(db, await theGroup(), CASEY, { count: 9, how: 'dropoff' }, new Date('2025-12-02T20:00:00Z'), g.writer);
+		expect(log()(id, 'Who delivers') ?? '').toBe('');
+		expect(log()(id, 'Deliver to')).toBe('300 Example St NE');
 	});
 });

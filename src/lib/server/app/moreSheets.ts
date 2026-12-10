@@ -6,6 +6,7 @@ import { shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule
 import { isDrop, ownRows } from '../../schedule/handoffs';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
+import type { Writer } from '../sync/outbox';
 import { flush } from './book';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, canChange, writesWorkbook } from './mode';
@@ -34,8 +35,9 @@ const waiting = (r: Run | undefined): r is Run => !!r && !r.done_at && !r.runner
  * run for the next shift's day (today with none) to the address on People; a
  * pickup opens none. In a synced group the ask starts a new lot of paper
  * (`sheet_stack`) with the count and writes it through `syncStack`, as a
- * booking's sheets answer does (13.5): nothing reaches the Sheet log until a
- * giver is named on the ask (`giveAsk`, PF5, final review C1). One batch, under the group lock. Throws for mirror,
+ * booking's sheets answer does (13.5): the request reaches the Sheet log at
+ * once, with its count, and the giver follows when named on the ask
+ * (`giveAsk`, final review C1, 2026-12-09). One batch, under the group lock. Throws for mirror,
  * the petition off, an unknown person or a count outside 1 to 500: the page
  * checks those first.
  */
@@ -44,7 +46,8 @@ export async function askMore(
 	group: Group,
 	personKey: string,
 	a: { count: number; how: 'pickup' | 'dropoff' },
-	now: Date
+	now: Date,
+	writer?: Writer
 ): Promise<{ id: string; comingShifts: number }> {
 	const sent = { queued: false };
 	const result = await inGroup(db, group.id, async (t) => {
@@ -52,7 +55,7 @@ export async function askMore(
 		sent.queued = done.queued;
 		return { id: done.id, comingShifts: done.comingShifts };
 	});
-	if (sent.queued) await flush(db, group.id, now);
+	if (sent.queued) await flush(db, group.id, now, writer);
 	return result;
 }
 
@@ -129,8 +132,6 @@ export async function askMoreIn(
 			const made = await insertTracked(t, orgId, { ...who, words: stackWords }, 'sheet_stack', { person_key: personKey, sheets: a.count, opened_at: now });
 			stackId = String(made.row.id);
 		}
-		const r = await syncStack(t, orgId, stackId);
-		if (r && r.queued.length > 0) queued = true;
 	}
 
 	const fields = { count: a.count, how: a.how, asked_at: now, booking_key: next?.bookingKey ?? null, run_id: runId, stack_id: stackId };
@@ -142,6 +143,11 @@ export async function askMoreIn(
 	} else {
 		const made = await insertTracked(t, orgId, { ...who, words }, 'sheet_ask', { ...fields, person_key: personKey });
 		id = String(made.row.id);
+	}
+	// Written once the ask is saved: the ask is the stack's answer, so its request reaches the Sheet log at once (2026-12-09).
+	if (stackId && writesWorkbook(group.mode)) {
+		const r = await syncStack(t, orgId, stackId);
+		if (r && r.queued.length > 0) queued = true;
 	}
 	return { id, comingShifts: coming.length, queued };
 }

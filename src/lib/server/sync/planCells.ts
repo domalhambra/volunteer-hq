@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -42,12 +42,81 @@ export async function queuePlanCells(t: Db, orgId: string, bookingKey: string): 
 		const last = await lastAppValue(t, orgId, 'Shifts', sheetId, STACK_ID);
 		if (last === null || !same(known, last)) return [];
 	}
+	await queueStackIdCell(t, orgId, bookingKey, sheetId, id, known);
+	return [STACK_ID];
+}
+
+/** Queues one Stack ID cell, expecting it as the app last knew it, folded into an untried write for the row when there is one. */
+async function queueStackIdCell(t: Db, orgId: string, bookingKey: string, sheetId: string, id: string, known: string): Promise<void> {
 	const send: Cells = { [STACK_ID]: id };
 	const expect: Cells = { [STACK_ID]: known };
 	if (!(await replaceUntried(t, orgId, { tab: 'Shifts', sheetId, cells: send, expect }))) {
 		await queueWrite(t, orgId, { tab: 'Shifts', sheetId, kind: 'update', cells: send, expect, recordKey: bookingKey });
 	}
-	return [STACK_ID];
+}
+
+/**
+ * Links a reported booking that belongs to no stack to the person's open stack
+ * (2026-12-09), so the workbook counts its signatures once: Home adds a Shifts
+ * row's Signatures reported unless its Stack ID names a Sheet log row with
+ * Signatures counted. Only for a synced group whose latest read found Stack ID,
+ * a booking with a row ID that the app has not cleared, with no Stack ID of its
+ * own and no sheets plan on a stack. The person's open stacks (not closed, not
+ * unlinked) with a Sheet log row are looked up: with exactly one, its ID is
+ * queued into the booking's Stack ID cell and set on the app's copy
+ * (`stack_sheet_id`) before the write is queued, so a read before it lands
+ * keeps it; with none or more than one, nothing (never a guess). A Stack ID
+ * cell that holds anything is left as it is. Answers the stack's id when the
+ * booking is linked (queued, or the cell already held that ID), else null. The
+ * caller decides the report qualifies (a count above 0, not "No"), writes the
+ * stack's Sheet log row (`syncStack`) and drains after it commits.
+ */
+export async function linkToOpenStack(t: Db, orgId: string, bookingKey: string): Promise<string | null> {
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode)) return null;
+	if (!(await stackIdColumn(t, orgId))) return null;
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const sheetId = b ? rowIdOf(b) : null;
+	if (!b || !sheetId || schema.CLEARED.includes(b.state)) return null;
+	if ((b.stack_sheet_id ?? '').trim() !== '') return null;
+	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+	if (plan?.stack_id) return null;
+	const st = schema.sheet_stack;
+	const open = (
+		await scoped.select(st, and(eq(st.person_key, b.person_key), isNull(st.closed_at), isNull(st.unlinked_at), isNotNull(st.sheet_log_id)))
+	).filter((s) => (s.sheet_log_id ?? '').trim() !== '');
+	if (open.length !== 1) return null;
+	const stack = open[0];
+	const id = stack.sheet_log_id!.trim();
+	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (known.trim() !== '' && !same(known, id)) return null;
+	await scoped.update(schema.booking, { stack_sheet_id: id }, eq(schema.booking.source_key, bookingKey));
+	if (!same(known, id)) await queueStackIdCell(t, orgId, bookingKey, sheetId, id, known);
+	return stack.id;
+}
+
+/**
+ * Moves a report-linked booking (no plan; `stack_sheet_id` set by
+ * `linkToOpenStack`) from its stack's old Sheet log row to the new one, after
+ * a dropped stack is linked again (2026-12-09). Only where the Stack ID cell
+ * still holds the old ID and that is the value the app last wrote there: an ID
+ * someone typed is never written over. Answers whether it moved the booking.
+ */
+export async function repointStackId(t: Db, orgId: string, bookingKey: string, oldId: string, newId: string): Promise<boolean> {
+	if (same(oldId, newId)) return false;
+	if (!(await stackIdColumn(t, orgId))) return false;
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const sheetId = b ? rowIdOf(b) : null;
+	if (!b || !sheetId || !same(b.stack_sheet_id ?? '', oldId)) return false;
+	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (!same(known, oldId)) return false;
+	const last = await lastAppValue(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (last === null || !same(last, oldId)) return false;
+	await scoped.update(schema.booking, { stack_sheet_id: newId }, eq(schema.booking.source_key, bookingKey));
+	await queueStackIdCell(t, orgId, bookingKey, sheetId, newId, known);
+	return true;
 }
 
 /** Whether the latest good read found Stack ID on Shifts. */

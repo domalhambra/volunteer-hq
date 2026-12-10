@@ -328,7 +328,10 @@ const NO_PLAN: StackPlan = {
 	collectOn: null,
 	returnHow: null,
 	returnWhere: null,
-	keeperName: null
+	keeperName: null,
+	answeredAt: null,
+	wantBy: null,
+	shiftDate: null
 };
 
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';

@@ -1,5 +1,5 @@
 import { parseNumber, parsePhone } from '../cells';
-import { LINK_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
+import { EMAIL_STATUS_HEADER, LINK_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -38,7 +38,7 @@ export type PersonRow = RowBase & {
 	runner: boolean;
 	/** People's "Web app link" as it stands: null without that column, '' when blank. The app writes it; it is never stored. */
 	webAppLink: string | null;
-	/** People's "Welcome email sent", as the script stamped it; null when blank or the column is missing. The app never writes it. */
+	/** People's "Email Status" (or earlier "Welcome email sent"), as the script wrote it; null when blank or the column is missing. The app never writes it. */
 	welcomeSent: string | null;
 };
 
@@ -79,7 +79,7 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			requestedBuddy: null,
 			runner: r.has(RUNNER_HEADER) && r.yes(RUNNER_HEADER) === true,
 			webAppLink: r.has(LINK_HEADER) ? (r.text(LINK_HEADER) ?? '') : null,
-			welcomeSent: r.has(WELCOME_HEADER) ? r.text(WELCOME_HEADER) : null
+			welcomeSent: welcomeSent(r)
 		};
 	});
 }
@@ -88,6 +88,12 @@ export function parsePeople(grid: Grid, columns: Columns) {
 function dcResident(text: string | null, yes: boolean | null): boolean | null {
 	if (text && /^n\s*,\s*registered$/i.test(text.trim())) return false;
 	return yes;
+}
+
+/** Reads Email Status when present, else Welcome email sent. The new name wins if both are there. */
+function welcomeSent(r: { has(h: string): boolean; text(h: string): string | null }): string | null {
+	const header = r.has(EMAIL_STATUS_HEADER) ? EMAIL_STATUS_HEADER : r.has(WELCOME_HEADER) ? WELCOME_HEADER : null;
+	return header ? r.text(header) : null;
 }
 
 /** Fails closed: a missing column means no one is on file. The new name wins when both are there. */
