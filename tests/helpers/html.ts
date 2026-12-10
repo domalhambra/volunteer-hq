@@ -66,3 +66,31 @@ export function controls(html: string): El[] {
 
 /** The words of each list item, in page order. */
 export const listItems = (html: string): string[] => elements(html, 'li').map((e) => e.text);
+
+/** The top-level elements of a piece of HTML, in order (a grid's cells, a list's rows). */
+export function children(html: string): El[] {
+	const out: El[] = [];
+	const clean = html.replace(/<!--[\s\S]*?-->/g, '');
+	const re = /<(\/?)([a-zA-Z][\w-]*)\b[^>]*?(\/?)>/g;
+	let depth = 0;
+	let open: { tag: string; text: string; inner: number } | null = null;
+	for (const m of clean.matchAll(re)) {
+		const [whole, close, tag, self] = m;
+		const isVoid = self === '/' || /^(input|img|meta|link|br|hr)$/i.test(tag);
+		if (!close) {
+			if (depth === 0) {
+				if (isVoid) out.push({ tag, attrs: attrsOf(whole), html: '', text: '' });
+				else open = { tag, text: whole, inner: m.index! + whole.length };
+			}
+			if (!isVoid) depth++;
+		} else {
+			depth--;
+			if (depth === 0 && open) {
+				const inner = clean.slice(open.inner, m.index!);
+				out.push({ tag: open.tag, attrs: attrsOf(open.text), html: inner, text: textOf(inner) });
+				open = null;
+			}
+		}
+	}
+	return out;
+}
