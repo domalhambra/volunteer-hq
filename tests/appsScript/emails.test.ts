@@ -558,7 +558,7 @@ describe('the menu emails', () => {
 	});
 
 	test('the lost-link email is filled for the selected People row, brackets left out, whatever its mode', () => {
-		for (const modes of [{}, { 'lost-link': 'Send' }, { 'lost-link': 'Draft' }]) {
+		for (const modes of [{}, { 'lost-link': 'Send' }, { 'lost-link': 'Draft' }] as Record<string, string>[]) {
 			const p = core.emailsLostLinkPlan(input({ templates: core.emailsReadTemplates(templateGrid(modes)), row: 3 }));
 			expect(p).toEqual({ mail: { to: 'alex@example.com', subject: 'Your scheduling link', body: `Hi Alex. Here is your link again: ${LINK}-2` } });
 		}
@@ -988,7 +988,7 @@ describe('Main.js', () => {
 	});
 
 	test('the menu: Copy lost-link email shows it to copy, and sends, drafts and writes nothing, whatever its mode', () => {
-		for (const modes of [{}, { 'lost-link': 'Send' }]) {
+		for (const modes of [{}, { 'lost-link': 'Send' }] as Record<string, string>[]) {
 			const f = fakes({ templates: templateGrid(modes), shifts: [], active: { tab: 'People', row: 3 } });
 			f.ctx.emailsLostLinkSelected();
 			expect([f.gmail, f.mailed, f.writes, f.noteWrites]).toEqual([[], [], [], []]);
