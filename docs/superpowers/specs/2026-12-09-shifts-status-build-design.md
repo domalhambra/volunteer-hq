@@ -21,7 +21,7 @@ The workbook, its Apps Script and the web app all match status words exactly. So
 Asked and plain Confirmed leave the dropdown.
 
 - Old rows: the readers still accept "Asked" (as Tentative) and "Confirmed" (as a confirmed value), so a row typed before the change is not dropped. The live migration (plan, step L4) rewrites the old words anyway.
-- Pencil in writes Tentative. The lapse at shift start (`book.ts` `lapsePencils`, which finds rows by the word Asked) goes. Lea calls Tentative people instead. **Dom to confirm.**
+- Pencil in writes Tentative. The lapse at shift start (`book.ts` `lapsePencils`, which finds rows by the word Asked) goes. Lea calls Tentative people instead. Dom confirmed (2026-12-09).
 - A rebook after a cancel is like any self-scheduler booking: the sheets answer decides the status.
 - "I need more sheets" on a confirmed shift leaves the status alone. The new Sheet log row tracks the sheets.
 - No sheets column on Shifts. The two confirmed values carry it.
@@ -35,7 +35,7 @@ Shifts I "Day-before call" (Reached, Left message) becomes **Emails sent**. Day-
 - The chips are the script's no-repeat record for Shifts emails. They replace the Script Properties record (`emailsDone:` buckets) and `emailsToken`.
 - A chip on the row means that email will not go. Clearing a chip resends it on the next run, if it is still due. Adding a chip by hand blocks it.
 - A mode that is Off writes no chip. The email simply does not go, and a later switch to Draft or Send sends what is due at that moment. Before switching Confirmation on, Lea adds the Confirmation chip to any row that should not get one.
-- The install baseline (`installEmailTriggers`) writes no Shifts chips. Every Shifts email has been Off since the start, so nothing has gone, and nothing should be marked as gone. **Dom to confirm.**
+- The install baseline (`installEmailTriggers`) writes no Shifts chips. Every Shifts email has been Off since the start, so nothing has gone, and nothing should be marked as gone. Dom confirmed, with "Off writes nothing" (2026-12-09).
 - A copied row starts blank. `reopenCancelledSpot_` and Repeat last week leave Emails sent empty, and the app clears it when it fills an open row with a person.
 - One edge stays. If Lea types a different volunteer over a row that already has chips, the chips block the new person's emails. The fix is to clear the chips; the I1 note says so.
 - The header gets the "sends email" fill (section 7).
@@ -167,7 +167,7 @@ App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the ta
 ## 9. The web app, by file
 
 - `src/lib/workbook/cells.ts`: STATUSES map tentative to `booked`; "confirmed, sheets scheduled", "confirmed with sheets" and legacy confirmed to `confirmed`; legacy asked to `booked`.
-- `src/lib/server/app/book.ts`: `placeIn` writes Tentative, or "Confirmed with sheets" when the volunteer has sheets in hand. Pencil in writes Tentative. The ask-link yes and put-back write Tentative. `askedByApp` and `lapsePencils` go (Dom to confirm). `CONFIRM_LATER` words lose the check-in.
+- `src/lib/server/app/book.ts`: `placeIn` writes Tentative, or "Confirmed with sheets" when the volunteer has sheets in hand. Pencil in writes Tentative. The ask-link yes and put-back write Tentative. `askedByApp` and `lapsePencils` go. `CONFIRM_LATER` words lose the check-in.
 - `src/lib/server/sync/outbox.ts`: `STATUS_OVER` takes the three held words plus legacy Confirmed, so Went and No-show still write over them.
 - `src/lib/server/app/report.ts`, `src/lib/server/app/after.ts`: unchanged words (Went, No-show), checked against the new `STATUS_OVER`.
 - `src/lib/schedule/personWords.ts`: "No reply" and the day-before check-in words go; Tentative reads "Not confirmed yet", the confirmed values read "Confirmed".
