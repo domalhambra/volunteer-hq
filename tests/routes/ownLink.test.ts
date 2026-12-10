@@ -51,7 +51,7 @@ type Data = {
 	picks: { shifts: string[]; step: string; sheets: unknown; swap: string | null; day: string | null };
 	steps: string[];
 	tray: { key: string }[];
-	rows: { key: string; kind: string }[];
+	rows: { key: string; kind: string; priority: boolean }[];
 	booked: { key: string }[];
 };
 const load = async (token: string, query = '') => (await own.load((await ev(token, `/v/${token}${query}`)) as never)) as unknown as Data;
@@ -640,5 +640,41 @@ describe('day rows: priority first (2026-12-09)', () => {
 	});
 	test('a picked priority spot keeps its star and place', () => {
 		expect(dayRows('2025-12-05', [o1, o2], [], [], [], [o2]).find((r) => r.key === 'o2')).toMatchObject({ kind: 'picked', priority: true });
+	});
+});
+
+describe('the priority star on the own link (2026-12-09)', () => {
+	const LEGEND = '★ Priority shift: please consider these first.';
+	const legends = (body: string) => text(body).split(LEGEND).length - 1;
+	const tick = (key: string) =>
+		db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
+
+	test('a ticked place: first in its day, starred, legend above the calendar and the day', async () => {
+		await tick('place:test plaza');
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, '?day=2025-12-05');
+		expect(data.rows[0].key).toBe(PLAZA_FRI);
+		expect(body).toMatch(/role="img" aria-label="Priority"[^>]*>★/);
+		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
+		// Above the calendar, above the day beside it, and above the day in the phone sheet.
+		expect(legends(body)).toBe(3);
+	});
+	test('a day with no priority spot has the calendar legend only', async () => {
+		await tick('place:test plaza');
+		const token = await personToken(db, orgId, DEVON);
+		expect(legends((await page(token, '?day=2025-12-04')).body)).toBe(1);
+	});
+	test('a Priority data star alone shows nothing to the volunteer', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, '?day=2025-12-05');
+		expect(text(body)).not.toContain('Priority shift');
+		expect(body).not.toContain('aria-label="Priority"');
+		expect(body).not.toContain('◆');
+	});
+	test('a place to be confirmed at a ticked place is starred before its tag', async () => {
+		await tick('place:test plaza');
+		await db.update(schema.place).set({ to_confirm: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		const token = await personToken(db, orgId, DEVON);
+		expect(text((await page(token, '?day=2025-12-05')).body)).toMatch(/★ Place to be confirmed/);
 	});
 });

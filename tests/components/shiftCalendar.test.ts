@@ -64,4 +64,12 @@ describe('ShiftCalendar', () => {
 		expect(body).toContain('Asked');
 		expect(render(ShiftCalendar, { props: props({ days: runDays('2026-12', '2026-12-07', [], []), kind: 'runs', none: true }) }).body).toContain('No runs for you right now.');
 	});
+	it('a priority day gets a star and Priority in its label', () => {
+		const days = monthDays('2026-12', '2026-12-07', [{ ...spot('2026-12-10'), placePriority: true }, spot('2026-12-14')], [], []);
+		const { body } = render(ShiftCalendar, { props: props({ days }) });
+		expect(body).toContain('aria-label="Thu 10 December, 1 shift open, Priority"');
+		expect(body).toContain('aria-label="Mon 14 December, 1 shift open"');
+		const cell = body.match(/<a[^>]*aria-label="Thu 10 December[^"]*"[^>]*>[\s\S]*?<\/a>/)![0];
+		expect(cell).toContain('★');
+	});
 });
