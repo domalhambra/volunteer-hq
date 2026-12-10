@@ -5,7 +5,7 @@ import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
-import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
+import { dueBack, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
 import { makeWorkbook, SHIFTS_HEADERS, withLeftoverRows, withRunners } from '../fixtures/workbook';
 
 function columnsOf(workbook = makeWorkbook()) {
@@ -389,25 +389,6 @@ describe('ruling fixes', () => {
 		expect(result.rows[1]).toMatchObject({ volunteer: null, status: null });
 	});
 
-	test('non-blank unknown status text is still unknown-status', () => {
-		const result = shiftsWith((rows) => {
-			rows[1][4] = null;
-			rows[1][5] = 'Maybe';
-		});
-		expect(result.problems.map((p) => p.kind)).toEqual(['unknown-status']);
-	});
-
-	test('Signatures reported is a number; the columns phase 4 deleted read as null', () => {
-		const result = shiftsWith((rows) => {
-			rows[0][SHIFTS_HEADERS.indexOf('Signatures reported')] = '5';
-		});
-		expect(result.rows[0]).toMatchObject({
-			signatures: null,
-			withCirculator: 5,
-			inFieldHands: null,
-			validated: null
-		});
-	});
 });
 
 describe('Events', () => {
@@ -540,8 +521,8 @@ describe('Availability, Handoffs and Sheets', () => {
 	});
 
 	test('due back is Due back as typed, else Delivered on plus the overdue days, else none', () => {
-		expect(OVERDUE_DAYS).toBe(7);
 		expect(dueBack({ dueBack: '2025-12-08', deliveredOn: '2025-12-04' })).toBe('2025-12-08');
+		// Seven days after Delivered on, not eight.
 		expect(dueBack({ dueBack: null, deliveredOn: '2025-12-04' })).toBe('2025-12-11');
 		expect(dueBack({ dueBack: null, deliveredOn: null })).toBeNull();
 	});

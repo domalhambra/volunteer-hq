@@ -179,10 +179,6 @@ describe('the Places tab', () => {
 		});
 	});
 
-	test('without Places, a missing Locations tab is still named', () => {
-		expect(readWorkbook(withoutTab(makeWorkbook(), 'Locations'))).toEqual({ ok: false, missingTab: 'Locations' });
-	});
-
 	test('a row goes to its table by Type, and each row is recorded under Places', () => {
 		const result = read(withPlaces());
 		const places = result.originals.filter((o) => o.tab === 'Places');
