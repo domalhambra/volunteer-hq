@@ -24,13 +24,16 @@ export const WELCOME_HEADER = 'Welcome email sent';
 export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
 /**
- * Shifts' one buddy column (2026-12-08): "Wants one", or the People name of the
- * buddy asked for. Optional; without it the app reads and writes no buddy cell.
+ * Shifts' one buddy column (2026-12-09): a strict Yes or No dropdown, blank
+ * for not asked. Optional; without it the app reads and writes no buddy cell.
+ * Old cells may still hold "Wants one" or a name; both read as Yes.
  */
 export const BUDDY_COLUMN = 'Buddy';
 
-/** The Buddy cell's words for "wants a buddy, nobody named yet". */
-export const WANTS_ONE = 'Wants one';
+/** The Buddy cell's word for "wants a buddy", the only word the app writes. */
+export const BUDDY_YES = 'Yes';
+/** The Buddy cell's word for "does not want one". The app never writes it. */
+export const BUDDY_NO = 'No';
 
 /** Shifts' hidden Stack ID: the Sheet log ID (column A) of the stack this shift's signatures go on. Optional. */
 export const STACK_ID_HEADER = 'Stack ID';
@@ -147,7 +150,7 @@ export const TABS = {
 		],
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
-		// Buddy is "Wants one" or a People name; Stack ID is the Sheet log ID of
+		// Buddy is Yes or No; Stack ID is the Sheet log ID of
 		// the stack the shift's signatures go on (2026-12-08). Worth going back and
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, 'Day-before call', 'Caller', WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER]

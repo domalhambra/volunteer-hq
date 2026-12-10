@@ -672,17 +672,22 @@ describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
 		expect((await bookingOn(db, a, 4)).attendance).toBe('late');
 	});
 
-	test("the person's requested buddy is the Buddy name on their next booking", async () => {
+	test('a Buddy name in the workbook is no pairing: the app keeps the typed request, and the booking wants a buddy', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
-		// Row 2: Avery on Thursday, asking for Casey; row 3: Blake on Thursday, Wants one.
+		// Row 2: Avery, a legacy name; row 3: Blake, Yes; row 4 (if any) stays blank.
 		let book = withCell('Shifts', 2, 'Buddy', 'Casey Placeholder', wb());
-		book = withCell('Shifts', 3, 'Buddy', 'Wants one', book);
+		book = withCell('Shifts', 3, 'Buddy', 'Yes', book);
 		await applyRead(db, a, read(book), EARLY);
 		const people = await forOrg(db, a).select(schema.person);
-		expect(people.find((p) => p.source_key === AVERY)!.requested_buddy).toBe('Casey Placeholder');
+		expect(people.find((p) => p.source_key === AVERY)!.requested_buddy).toBeNull();
 		expect(people.find((p) => p.source_key === 'email:blake@example.org')!.requested_buddy).toBeNull();
+		expect(await bookingOn(db, a, 2)).toMatchObject({ wants_buddy: true });
 		expect(await bookingOn(db, a, 3)).toMatchObject({ wants_buddy: true });
+		// The app's own typed request survives a read.
+		await forOrg(db, a).update(schema.person, { requested_buddy: 'Sammy S.' }, eq(schema.person.source_key, AVERY));
+		await applyRead(db, a, read(book), EARLY);
+		expect((await forOrg(db, a).select(schema.person)).find((p) => p.source_key === AVERY)!.requested_buddy).toBe('Sammy S.');
 	});
 });
 

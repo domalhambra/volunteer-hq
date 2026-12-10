@@ -84,22 +84,32 @@ describe('a buddy request with Shifts Buddy (2026-12-08)', () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 	}
 
-	test('a request queues a Shifts Buddy write on the next booking, and no People write', async () => {
+	test('a request queues Yes on the next booking, never the name, and no People write', async () => {
 		await withBuddyColumn();
 		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Avery Example', `volunteer:${BLAKE}`, false, NOW);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		expect(writes.filter((w) => w.tab === 'People')).toEqual([]);
-		expect(writes.map((w) => [w.tab, w.cells])).toEqual([['Shifts', { Buddy: 'Avery Example' }]]);
+		expect(writes.map((w) => [w.tab, w.cells])).toEqual([['Shifts', { Buddy: 'Yes' }]]);
 		const [next] = writes;
 		const blakes = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, BLAKE))).filter((b) => b.sheet_id === next.sheet_id);
 		expect(blakes).toHaveLength(1);
+		expect((await person()).requested_buddy).toBe('Avery Example');
 	});
 
-	test('a name that matches nobody writes "Wants one" and stays in the app', async () => {
+	test('a name that matches nobody writes Yes too and stays in the app', async () => {
 		await withBuddyColumn();
 		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`, false, NOW);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		expect(writes.map((w) => w.cells)).toEqual([{ Buddy: 'Wants one' }]);
+		expect(writes.map((w) => w.cells)).toEqual([{ Buddy: 'Yes' }]);
 		expect((await person()).requested_buddy).toBe('Sammy S.');
+	});
+
+	test('clearing a request writes nothing to Buddy', async () => {
+		await withBuddyColumn();
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`, false, NOW);
+		const before = (await forOrg(db, orgId).select(schema.sheet_write)).length;
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, null, `volunteer:${BLAKE}`, false, NOW);
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(before);
+		expect((await person()).requested_buddy).toBeNull();
 	});
 });

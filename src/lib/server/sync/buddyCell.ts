@@ -3,12 +3,15 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
-import { BUDDY_COLUMN, WANTS_ONE } from '../../workbook/shape';
-import { cleanBuddy, matchBuddy } from '../../schedule/buddy';
+import { BUDDY_COLUMN, BUDDY_YES } from '../../workbook/shape';
+import { cleanBuddy } from '../../schedule/buddy';
 import { columnOf, knownCell, queueWrite, same } from './outbox';
 import { rowIdOf } from './shiftCells';
 
-/** Which buddy column the latest good read saw on Shifts: Buddy (2026-12-08), else none. */
+/** The word the Buddy cell held before 2026-12-09; read as Yes, never written. */
+const LEGACY_WANTS_ONE = 'Wants one';
+
+/** Which buddy column the latest good read saw on Shifts: Buddy, else none. */
 export async function buddyColumn(t: Db, orgId: string): Promise<typeof BUDDY_COLUMN | null> {
 	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
 		(a, b) => b.started_at.getTime() - a.started_at.getTime()
@@ -19,31 +22,17 @@ export async function buddyColumn(t: Db, orgId: string): Promise<typeof BUDDY_CO
 }
 
 /**
- * The Buddy cell for a typed name (2026-12-08): the People name when it equals
- * exactly one person on People (not the asker), else "Wants one". The typed
- * words stay in the app, where Updates lists a name that matches nobody.
- */
-export async function buddyWord(t: Db, orgId: string, personKey: string, typed: string | null): Promise<string> {
-	const text = cleanBuddy(typed);
-	if (!text) return WANTS_ONE;
-	const people = (await forOrg(t, orgId).select(schema.person)).map((p) => ({ key: p.source_key, name: p.name, archived: p.archived }));
-	const match = matchBuddy(text, personKey, people);
-	return match ? (people.find((p) => p.key === match)!.name ?? WANTS_ONE).trim() : WANTS_ONE;
-}
-
-/**
  * Queues the Buddy cell of a booking's own Shifts row (2026-12-07 call, S3-25;
- * one Buddy column since 2026-12-08): "Wants one", or the person's typed buddy
- * name when it equals exactly one People name, for a booking that wants a
- * buddy; blank for one that answered No. `typed` (a buddy request just saved)
- * writes that name, or blanks a name the cell holds when the request is
- * cleared. A name already in the cell is never replaced by "Wants one".
+ * Yes or No since 2026-12-09): "Yes" for a booking that wants a buddy, never a
+ * name. `typed` (a buddy request just saved) counts as wanting one; clearing a
+ * request writes nothing. A booking that answered No clears a cell holding
+ * only what the app wrote (Yes or legacy "Wants one"). A cell holding any other
+ * value, a Yes, a No or a name someone typed, is left alone.
  * Nothing for a group that does not write its workbook, a workbook without
  * Buddy (a missing column is not an error), a booking with no answer, no row
- * ID, or one the app cleared, or a cell that already says the same. It is its
- * own write, never folded into the booking's, so a formula typed in that column
- * holds only this cell. In the caller's transaction; drain after it commits.
- * Answers whether it queued.
+ * ID, or one the app cleared. It is its own write, never folded into the
+ * booking's, so a formula typed in that column holds only this cell. In the
+ * caller's transaction; drain after it commits. Answers whether it queued.
  */
 export async function queueWantsBuddyCell(t: Db, orgId: string, bookingKey: string, typed?: string | null): Promise<boolean> {
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
@@ -54,23 +43,18 @@ export async function queueWantsBuddyCell(t: Db, orgId: string, bookingKey: stri
 	const column = await buddyColumn(t, orgId);
 	if (!column) return false;
 	const known = await knownCell(t, orgId, 'Shifts', sheetId, column);
-	const named = known.trim() !== '' && !same(known, WANTS_ONE);
 	let word: string;
 	if (typed !== undefined) {
-		if (cleanBuddy(typed) === null) {
-			if (!named) return false;
-			word = '';
-		} else word = await buddyWord(t, orgId, b.person_key, typed);
+		if (cleanBuddy(typed) === null) return false;
+		word = BUDDY_YES;
 	} else {
 		if (b.wants_buddy === null) return false;
-		if (!b.wants_buddy) word = '';
-		else {
-			const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, b.person_key));
-			word = await buddyWord(t, orgId, b.person_key, p?.requested_buddy ?? null);
-		}
+		word = b.wants_buddy ? BUDDY_YES : '';
 	}
-	if (same(word, WANTS_ONE) && named) return false;
-	if (same(known, word)) return false;
+	if (word === BUDDY_YES) {
+		// Never over a value already there: Yes says the same, anything else is someone's.
+		if (known.trim() !== '') return false;
+	} else if (!same(known, BUDDY_YES) && !same(known, LEGACY_WANTS_ONE)) return false;
 	await queueWrite(t, orgId, { tab: 'Shifts', sheetId, kind: 'update', cells: { [column]: word }, expect: { [column]: known }, recordKey: bookingKey });
 	return true;
 }

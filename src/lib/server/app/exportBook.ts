@@ -7,7 +7,7 @@ import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 import { isLiveRun, isSignedPickup } from '../../schedule/custody';
 import { clockCell, rowIdOf } from '../sync/shiftCells';
-import { WANTS_ONE } from '../../workbook/shape';
+import { BUDDY_YES } from '../../workbook/shape';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
 import { appEdits, writesWorkbook } from './mode';
 
@@ -102,7 +102,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('ID', (b) => rowIdOf(b)),
 		col<B>('Worth going back', (b) => GO_BACK[reportOf.get(b.source_key)?.go_back ?? ''] ?? null),
 		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
-		col<B>('Buddy', (b) => (b.wants_buddy ? WANTS_ONE : null)),
+		col<B>('Buddy', (b) => (b.wants_buddy ? BUDDY_YES : null)),
 		col<B>('Stack ID', (b) => b.stack_sheet_id)
 	], bookings);
 	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the

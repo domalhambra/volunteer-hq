@@ -173,7 +173,6 @@ describe('readWorkbook', () => {
 			notes: null,
 			wantsToPetitionNear: null,
 			wantsBuddy: null,
-			buddyName: null,
 			stackId: null,
 			attendance: null
 		});
@@ -857,13 +856,14 @@ describe('the pipeline restructure (2026-12-08)', () => {
 	test('Buddy and Stack ID are read onto the booking', () => {
 		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
 		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', 17);
-		wb = withCell('Shifts', 2, 'Buddy', 'Wants one', wb);
+		wb = withCell('Shifts', 2, 'Buddy', 'Yes', wb);
 		wb = withCell('Shifts', 3, 'Buddy', 'Casey Placeholder', wb);
 		wb = withCell('Shifts', 2, 'Stack ID', 'S0002', wb);
 		const result = read(wb);
-		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true, buddyName: null, stackId: 'S0002' });
-		expect(result.bookings[1]).toMatchObject({ wantsBuddy: true, buddyName: 'Casey Placeholder', stackId: null });
-		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null, buddyName: null });
+		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true, stackId: 'S0002' });
+		expect(result.bookings[1]).toMatchObject({ wantsBuddy: true, stackId: null });
+		expect(result.bookings[1]).not.toHaveProperty('buddyName');
+		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null });
 	});
 
 	test('a Sheet log without Reported on shifts reads, with no signatures on hand', () => {
