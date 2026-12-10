@@ -155,17 +155,22 @@ describe('mirror mode (Review Focus 3)', () => {
 	});
 
 	test('the schedule offers no change: every POST it offers answers 403 or changes no record', async () => {
+		// A tentative person waiting a day for an answer: in a synced group this need carries Said yes and Said no.
+		await db.update(schema.booking).set({ asked_at: new Date('2025-11-30T15:00:00Z') }).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.state, 'pencilled')));
 		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as {
 			moved: boolean;
-			needs: { actions: ({ post: string; fields?: Record<string, string> } | { href: string })[] }[];
+			needs: { kind?: string; actions: ({ post: string; fields?: Record<string, string> } | { href: string })[] }[];
 		};
 		expect(data.moved).toBe(false);
 		const posts = data.needs.flatMap((n) => n.actions).filter((a): a is { post: string; fields?: Record<string, string> } => 'post' in a);
 		// The seeded group has needs with keys, so the check below runs on something.
 		expect(data.needs.length).toBeGreaterThan(0);
 		expect(posts.length).toBeGreaterThan(0);
+		expect((data.needs as { kind?: string }[]).some((n) => n.kind === 'answers')).toBe(true);
 		// The schedule's own snooze keys only hide an item in the app: every mode may use them.
 		const SNOOZE = new Set(['/schedule?/leave', '/schedule?/notnow', '/schedule?/bringback']);
+		// Mirror offers nothing but the snooze keys: no booking, answer or refill button at all.
+		expect(posts.filter((a) => !SNOOZE.has(a.post)).map((a) => a.post)).toEqual([]);
 		const ROUTES: Record<string, Record<string, (e: never) => unknown>> = { '/schedule': schedule.actions, '/book': book.actions, '/refill': refill.actions, '/updates': updates.actions };
 		for (const a of posts) {
 			const [path, name] = a.post.split('?/');

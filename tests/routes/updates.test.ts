@@ -116,9 +116,12 @@ describe('Updates: grouped lists, answers by mode, set aside', () => {
 	test('one list per kind with counts, one total, and no "1 of N"', async () => {
 		const body = await html();
 		const data = (await load('/updates')) as { total: number; groups: { kind: string; rows: unknown[]; more: number }[] };
-		expect(elements(body, 'h2').map((h) => h.text)).toContain(`Needs you · ${data.total}`);
 		const h3 = elements(body, 'h3').map((h) => h.text);
 		const count = (kind: string) => { const g = data.groups.find((x) => x.kind === kind)!; return g.rows.length + g.more; };
+		// The total is every item in every group, not a number the page is trusted to have right.
+		const sum = data.groups.reduce((n, g) => n + g.rows.length + g.more, 0);
+		expect(sum).toBeGreaterThan(0);
+		expect(elements(body, 'h2').map((h) => h.text)).toContain(`Needs you · ${sum}`);
 		expect(h3).toContain(`Answers to record · ${count('answers')}`);
 		expect(h3).toContain(`Open spots after a cancel · ${count('opened')}`);
 		expect(textOf(body)).not.toMatch(/\d+ of \d+/);

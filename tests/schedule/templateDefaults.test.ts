@@ -99,9 +99,11 @@ describe('no email has an em dash', () => {
 		const built: Message[] = [];
 		for (const [key, , build] of CASES) for (const link of [LINK, null]) built.push(build(link), build(link, D[key]));
 		built.push(placeReminder({ shiftKey: 's1', emails: ['a@example.org'], shift: SHIFT, group: GROUP }));
-		for (const kind of ['delivery', 'pickup'] as const) {
-			built.push(runnerRequest({ runId: 'r1', kind, runner: 'Alex Sample', email: null, volunteer: 'Avery Example', address: '12 Sample St NE', where: 'Front desk', date: '2025-12-04', sheets: 40, group: GROUP, link: LINK }));
-		}
+		for (const kind of ['delivery', 'pickup'] as const)
+			for (const link of [LINK, null])
+				for (const address of ['12 Sample St NE', null])
+					for (const sheets of [40, null])
+						built.push(runnerRequest({ runId: 'r1', kind, runner: 'Alex Sample', email: null, volunteer: 'Avery Example', address, where: address ? 'Front desk' : null, date: '2025-12-04', sheets, group: GROUP, link }));
 		for (const m of built) expect(`${m.subject}\n${m.body}\n${m.text ?? ''}`, m.about).not.toContain('\u2014');
 	});
 });

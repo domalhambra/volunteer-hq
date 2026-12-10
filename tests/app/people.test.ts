@@ -330,6 +330,14 @@ describe('the People screen after the review', () => {
 		const menus = elements(body, 'details').map((d) => [elements(d.html, 'summary')[0]?.text, controls(d.html).map((c) => c.text)]);
 		expect(menus.length).toBeGreaterThan(0);
 		for (const m of menus) expect(m).toEqual(['After a call', ['Left a message', 'No answer', "Can't help now"]]);
+		// Each button posts the outcome its words name.
+		const KIND: Record<string, string> = { 'Left a message': 'left-message', 'No answer': 'no-answer', "Can't help now": 'cant-help' };
+		for (const d of elements(body, 'details'))
+			for (const f of elements(d.html, 'form')) {
+				const label = controls(f.html)[0]?.text ?? '';
+				const kind = elements(f.html, 'input').find((i) => i.attrs.name === 'kind')?.attrs.value;
+				expect(kind, label).toBe(KIND[label]);
+			}
 	});
 
 	test('the New group explains when New ends', async () => {
