@@ -387,7 +387,7 @@ describe('readWorkbook', () => {
 				Time: '7:30–8:30pm',
 				Location: 'Sample Library',
 				Volunteer: 'Avery Example',
-				Status: 'Confirmed'
+				Status: 'Confirmed with sheets'
 			},
 			{
 				Date: THU,
@@ -657,7 +657,7 @@ describe('the Sheet log', () => {
 		expect(Object.keys(result.counts)).not.toContain('Sheet Handoffs');
 	});
 
-	test('a Sheet log under its old header names reads the same as under the new ones (2026-12-09)', () => {
+	test('since the changeover cleanup (D9-36), each old Sheet log header no longer reads: the new header is missing', () => {
 		const OLD: Record<string, string> = {
 			'Drop-off/pickup scheduled': 'Plan to deliver',
 			'Handoff location': 'Deliver to',
@@ -666,14 +666,10 @@ describe('the Sheet log', () => {
 			'Who collects': 'Who picks up',
 			'Collect at': 'Pick up at'
 		};
-		const old = Object.entries(OLD).reduce((w, [now, was]) => withRenamedHeader(w, 'Sheet log', now, was), makeWorkbook());
-		for (const was of Object.values(OLD)) expect(old['Sheet log'][0]).toContain(was);
-		const a = read(old);
-		const b = read(makeWorkbook());
-		expect(a.problems).toEqual([]);
-		expect(a.sheetRequests).toEqual(b.sheetRequests);
-		expect(a.handoffs).toEqual(b.handoffs);
-		expect(a.counts['Sheet log']).toEqual(b.counts['Sheet log']);
+		for (const [now, was] of Object.entries(OLD)) {
+			const result = readWorkbook(withRenamedHeader(makeWorkbook(), 'Sheet log', now, was));
+			expect(result).toMatchObject({ ok: false, missingHeader: { tab: 'Sheet log', header: now } });
+		}
 	});
 
 	test('Delivery instructions is optional on the Sheet log (2026-12-09)', () => {
@@ -882,8 +878,8 @@ describe('the pipeline restructure (2026-12-08)', () => {
 	test('Buddy and Stack ID are read onto the booking', () => {
 		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
 		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', 17);
-		wb = withCell('Shifts', 2, 'Buddy', 'Yes', wb);
-		wb = withCell('Shifts', 3, 'Buddy', 'Casey Placeholder', wb);
+		wb = withCell('Shifts', 2, 'Buddy', 'Wants Buddy', wb);
+		wb = withCell('Shifts', 3, 'Buddy', 'Wants Buddy', wb);
 		wb = withCell('Shifts', 2, 'Stack ID', 'S0002', wb);
 		const result = read(wb);
 		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true, stackId: 'S0002' });
@@ -901,12 +897,13 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		expect(result.bookings[1]).toMatchObject({ wantsBuddy: false });
 	});
 
-	test('Buddy still reads the old words until D9-36: Yes and "Wants one" want one, No does not', () => {
-		// TODO D9-36 (2026-12-09): remove with LEGACY_BUDDY_YES and LEGACY_BUDDY_NO.
-		for (const [word, wants] of [['Yes', true], ['Wants one', true], ['No', false], ['no', false]] as const) {
+	test('since the changeover cleanup (D9-36), an old Buddy word (Yes, "Wants one", No, a name) reads as not asked and is listed as unknown-buddy-word', () => {
+		for (const word of ['Yes', 'Wants one', 'No', 'no', 'Casey Placeholder']) {
 			let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
 			wb = withCell('Shifts', 2, 'Buddy', word, wb);
-			expect(read(wb).bookings[0]).toMatchObject({ wantsBuddy: wants });
+			const result = read(wb);
+			expect(result.bookings[0]).toMatchObject({ wantsBuddy: null });
+			expect(result.problems).toEqual([{ tab: 'Shifts', row: 2, kind: 'unknown-buddy-word', column: 'Buddy' }]);
 		}
 	});
 
@@ -936,14 +933,12 @@ describe('People "Preferred areas to volunteer" (renamed 2026-12-09)', () => {
 		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
 	});
 
-	test('the old header "Wants to petition near" still reads', () => {
+	test('since the changeover cleanup (D9-36), the old header "Wants to petition near" no longer reads: the header is missing', () => {
 		const wb = makeWorkbook();
 		const grid = wb['People'].map((row) => row.slice());
 		const col = grid[0].indexOf('Preferred areas to volunteer');
 		expect(col).toBeGreaterThanOrEqual(0);
 		grid[0][col] = 'Wants to petition near';
-		const r = read({ ...wb, People: grid });
-		expect(r.problems).toEqual([]);
-		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
+		expect(readWorkbook({ ...wb, People: grid })).toMatchObject({ ok: false, missingHeader: { tab: 'People', header: 'Preferred areas to volunteer' } });
 	});
 });

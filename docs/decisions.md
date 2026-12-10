@@ -985,6 +985,16 @@ Spec: `superpowers/specs/2026-12-09-workbook-email-sender-design.md`. Install gu
 |---|---|---|
 | When the app drops something Dennis and Lea don't want (a status word, a column reader, a template, a job), the whole of it goes: entry point, code paths, tests, fixtures, types and doc mentions. Keeping any part for a changeover (for example reading old values until a live migration runs) needs Dom's yes first; what he keeps carries a dated TODO naming the change-list step that removes it, and that step is listed in the change list. | Dom, 2026-12-09: "if we're cleaning out the web app of things Dennis and Lea don't ultimate want, we should make sure the code is cleaned up too to reduce loose ends." Loose readers and half-removed paths are what made the status words hard to change. | A removal takes longer, and an old value typed in the workbook after its reader is gone shows as a problem until it is fixed by hand. |
 
+## 2026-12-10, the changeover cleanup (D9-36)
+
+Change list row D9-36 in `superpowers/plans/2026-12-08-pipeline-restructure.md`. The live workbook was renamed, so what the app kept "for one deploy" goes.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `HEADER_ALIASES` is empty: the six old Sheet log names (Plan to deliver, Deliver to, Due back, Picked up on, Who picks up, Pick up at) and People's Wants to petition near no longer read. A workbook with only an old header reports the new header missing. | The live Sheet log and People J carry the new names. | A workbook copy made before the renames stops reading until its headers are renamed. |
+| Shifts Status no longer reads Asked or plain Confirmed. A row that holds one lists as `unknown-status` and is not placed, as any unknown word is. `STATUS_OVER` drops plain Confirmed, so the report never writes Went or No-show over it. | D9-21 converted every live row; the dropdown no longer offers them. | A row typed Confirmed by hand drops off the schedule until it is set to a listed word. |
+| Shifts Buddy reads only Wants Buddy and No Buddy Wanted (case and spaces ignored); blank is not asked. Any other word (an old Yes, No, "Wants one" or a name) is a new problem kind, `unknown-buddy-word`, on the Buddy column, and reads as not asked. Unlike an unknown Status, the shift is still placed: a buddy word never decides a booking. The app never writes over such a word. `LEGACY_BUDDY_YES` and `LEGACY_BUDDY_NO` are gone. Tests: `tests/app/wantsBuddy.test.ts`, `tests/workbook/read.test.ts`. | D9-34 converted the live cells; a leftover word should be seen and fixed, not read silently as a guess. | A stray word hides one volunteer's buddy answer until Lea fixes the cell; Problems names the row. |
+
 ## 2026-12-09, the app reads and writes the new Shifts Status list
 
 The design is `docs/superpowers/specs/2026-12-09-shifts-status-build-design.md`, sections 1, 2, 5 and 9. This entry supersedes A3 (Day-before call) in the pipeline restructure table, and the 2026-12-04 line on upkeep lapsing the pencil-ins the app wrote as Asked.

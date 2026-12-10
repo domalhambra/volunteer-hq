@@ -15,6 +15,7 @@ import {
 	lastAppValue,
 	parityProblems,
 	queueOwnRow,
+	STATUS_OVER,
 	queueWrite,
 	reapplyPending,
 	replaceUntried,
@@ -686,8 +687,8 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'No-show' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'typed-by-hand' }] });
 	});
 
-	test.each(['Tentative', 'Confirmed, sheets scheduled', 'Confirmed with sheets', 'confirmed,  sheets scheduled', 'Confirmed'])(
-		'Went may be written over %s (2026-12-09; plain Confirmed is legacy)',
+	test.each(['Tentative', 'Confirmed, sheets scheduled', 'Confirmed with sheets', 'confirmed,  sheets scheduled'])(
+		'Went may be written over %s (2026-12-09)',
 		async (word) => {
 			const { db, orgId, setCell, readAt } = await syncedGroup();
 			setCell('id3', 'Status', word);
@@ -695,6 +696,15 @@ describe('With circulator on the booking\'s own row', () => {
 			expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'Went' })).toEqual({ queued: ['Status'], skipped: [] });
 		}
 	);
+
+	test('since the changeover cleanup (D9-36), Went is never written over a plain Confirmed: it is no longer a held word', async () => {
+		expect(STATUS_OVER).not.toContain('confirmed');
+		const { db, orgId, setCell, readAt } = await syncedGroup();
+		setCell('id3', 'Status', 'Confirmed');
+		await readAt(secs(2));
+		// The row is an unknown status, so the read places no booking on it and nothing is queued.
+		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'Went' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'no-row-id' }] });
+	});
 
 	test.each(['Cancelled', 'Rescheduled', 'Went'])('No-show is never written over %s', async (word) => {
 		const { db, orgId, setCell, readAt } = await syncedGroup();

@@ -20,6 +20,7 @@ const PROBLEM_WORDS: Record<ProblemKind, string> = {
 	'event-other-day': 'This event is on a different day. Change the date, or the event on the Places tab.',
 	'unknown-type': 'The Type is not Location or Event. Pick one in that cell.',
 	'unknown-buddy': 'The requested buddy is not a name on the People tab, or two people have it. Type the full name as People has it.',
+	'unknown-buddy-word': 'The app does not know this Buddy word. Pick Wants Buddy or No Buddy Wanted, or clear the cell.',
 	'template-blank': 'The subject or the words of this email are blank. The app uses its own words for it until both are filled in.',
 	'template-unknown': 'This email uses a fill-in the app does not know, or a stray curly bracket. The app uses its own words for it until that is fixed.',
 	'template-unfit': 'This email uses a fill-in that does not belong in it. The app uses its own words for it until the fill-in is taken out.',

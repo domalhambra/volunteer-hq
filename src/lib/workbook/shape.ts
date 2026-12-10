@@ -24,9 +24,10 @@ export const WELCOME_HEADER = 'Welcome email sent';
 export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
 /**
- * Shifts' one buddy column (2026-12-09): a strict Yes or No dropdown, blank
- * for not asked. Optional; without it the app reads and writes no buddy cell.
- * Old cells may still hold Yes, No, "Wants one" or a name until D9-36.
+ * Shifts' one buddy column (2026-12-09): a strict dropdown of Wants Buddy or
+ * No Buddy Wanted, blank for not asked. Optional; without it the app reads and
+ * writes no buddy cell. Any other word lists as an `unknown-buddy-word`
+ * problem and reads as not asked.
  */
 export const BUDDY_COLUMN = 'Buddy';
 
@@ -34,15 +35,6 @@ export const BUDDY_COLUMN = 'Buddy';
 export const BUDDY_YES = 'Wants Buddy';
 /** The Buddy cell's word for "does not want one": the volunteer's button (Dom, 2026-12-09). */
 export const BUDDY_NO = 'No Buddy Wanted';
-/**
- * Buddy words the cell held before 2026-12-09, read but never written: Yes,
- * "Wants one" and a name read as wanting a buddy, No as not.
- * TODO D9-36 (2026-12-09): remove after the live Buddy migration.
- */
-export const LEGACY_BUDDY_YES = ['Yes', 'Wants one'] as const;
-/** TODO D9-36 (2026-12-09): remove after the live Buddy migration. */
-export const LEGACY_BUDDY_NO = 'No';
-
 /** Shifts' hidden Stack ID: the Sheet log ID (column A) of the stack this shift's signatures go on. Optional. */
 export const STACK_ID_HEADER = 'Stack ID';
 
@@ -74,28 +66,11 @@ export const DELIVERY_INSTRUCTIONS_HEADER = 'Delivery instructions';
 
 /**
  * Renamed headers, per tab: the new header to its old names. A read or a write
- * accepts either, and the column is known by the new name. Holds the Sheet log
- * renames of 2026-12-09, so the app reads the tab before and after the live
- * rename.
+ * accepts either, and the column is known by the new name. Empty since the
+ * changeover cleanup (D9-36, 2026-12-10); a rename that must read both names
+ * for one deploy adds its alias here with a dated TODO.
  */
-export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
-	// TODO D9-36 (2026-12-09): remove after the live People J rename.
-	People: { 'Preferred areas to volunteer': ['Wants to petition near'] },
-	'Sheet log': {
-		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
-		[SCHEDULED_HEADER]: ['Plan to deliver'],
-		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
-		[HANDOFF_HEADER]: ['Deliver to'],
-		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
-		[COLLECTION_HEADER]: ['Due back'],
-		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
-		[COLLECTED_HEADER]: ['Picked up on'],
-		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
-		[WHO_COLLECTS_HEADER]: ['Who picks up'],
-		// TODO D9-36 (2026-12-09): remove after the live Sheet log renames.
-		[COLLECT_AT_HEADER]: ['Pick up at']
-	}
-};
+export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {};
 
 /**
  * Every name a header goes by on a tab, the given one first: a new header and

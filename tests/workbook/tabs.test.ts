@@ -278,15 +278,27 @@ describe('Shifts', () => {
 		expect(sent.rows[2].emailsSent).toBe('Confirmation, Day-before');
 	});
 
-	test('the new Status list reads; legacy Asked reads as Tentative and is not dropped (2026-12-09)', () => {
+	test('the new Status list reads (2026-12-09)', () => {
 		const result = edited((rows) => {
 			rows[0][5] = 'Confirmed, sheets scheduled';
-			rows[1][5] = 'Asked';
+			rows[1][5] = 'Tentative';
 			rows[5][5] = 'Confirmed with sheets';
-			rows[6][5] = 'Confirmed';
+			rows[6][5] = 'Confirmed with sheets';
 		});
 		expect(result.problems).toEqual([]);
 		expect(result.rows.map((r) => r.status)).toEqual(['confirmed', 'booked', 'booked', 'moved', 'cancelled', 'confirmed', 'confirmed']);
+	});
+
+	test('since the changeover cleanup (D9-36), Asked and plain Confirmed are unknown-status and the shift is not placed', () => {
+		const result = edited((rows) => {
+			rows[1][5] = 'Asked';
+			rows[6][5] = 'Confirmed';
+		});
+		expect(result.problems.map((p) => [p.kind, p.column])).toEqual([
+			['unknown-status', 'Status'],
+			['unknown-status', 'Status']
+		]);
+		expect(result.rows).toHaveLength(5);
 	});
 
 	test('a Shifts Caller column is not read (2026-12-09)', () => {

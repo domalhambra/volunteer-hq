@@ -15,8 +15,8 @@ import { readTab, type Columns, type RowBase } from './common';
  * One Sheet log row: one stack of petition sheets, from the request to the
  * count and the check. A row with no Delivered on is a request waiting to go out.
  * Blank Handoff location and Collect at mean the circulator's home address.
- * The headers took Lea's step words on 2026-12-09; the old names still read
- * (`HEADER_ALIASES`).
+ * The headers took Lea's step words on 2026-12-09; since the changeover cleanup
+ * (D9-36, 2026-12-10) the old names are not read.
  */
 export type SheetLogRow = RowBase & {
 	/** The stamped ID (S0001 and on), trimmed; null when the cell is blank. */

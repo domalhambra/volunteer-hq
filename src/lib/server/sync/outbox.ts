@@ -317,9 +317,7 @@ const filled = (v: string | null) => (v ?? '').trim() !== '';
 export const STATUS_OVER = [
 	'tentative',
 	'confirmed, sheets scheduled',
-	'confirmed with sheets',
-	// TODO D9-36 (2026-12-09): remove after the live status migration.
-	'confirmed'
+	'confirmed with sheets'
 ];
 
 /** The Sheet log ID of a booking's stack: its Stack ID, else the stack its sheets plan names. */

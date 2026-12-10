@@ -9,7 +9,6 @@ import { saveWayBack, sendReport } from '../../src/lib/server/app/report';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { headerNames, SCHEDULED_HEADER, type Cell, type Workbook } from '../../src/lib/workbook/shape';
 import type { FollowUp } from '../../src/lib/schedule/followUp';
-import { withRenamedHeader } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -69,10 +68,8 @@ async function group(wb: Workbook) {
 	return { db, orgId, g, scoped, theGroup, logWrites, scheduledColumn, drain };
 }
 
-const WORKBOOKS: [string, () => Workbook][] = [
-	['the new header', () => syncedWorkbook()],
-	['the old header (Plan to deliver)', () => withRenamedHeader(syncedWorkbook(), LOG, SCHEDULED_HEADER, 'Plan to deliver')]
-];
+// The old header (Plan to deliver) left with the changeover cleanup (D9-36): a workbook under it does not read.
+const WORKBOOKS: [string, () => Workbook][] = [['the new header', () => syncedWorkbook()]];
 
 describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, under %s', (_name, workbook) => {
 	test('booking with a sheets answer, I need more sheets, Change and the report', async () => {

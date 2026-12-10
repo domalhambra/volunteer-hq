@@ -298,7 +298,7 @@ describe('the Sheet log stages', () => {
 	});
 
 	/** The fixture read, with Shifts Stack ID naming Casey's stack (S0003) on Casey's Thursday and Saturday shifts. */
-	const readWithStackIds = async (satStatus = 'Asked', sheetLog?: (wb: ReturnType<typeof makeWorkbook>) => ReturnType<typeof makeWorkbook>) => {
+	const readWithStackIds = async (satStatus = 'Tentative', sheetLog?: (wb: ReturnType<typeof makeWorkbook>) => ReturnType<typeof makeWorkbook>) => {
 		let wb = makeWorkbook();
 		const shifts = wb.Shifts;
 		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', shifts[0].length);
@@ -332,7 +332,7 @@ describe('the Sheet log stages', () => {
 		expect(cards.find((c) => c.key === 'S0003')).toMatchObject({ stage: 'Due for pickup', due: '2025-12-05' });
 	});
 
-	test('a Sheet log under its old header names gives the same stages', async () => {
+	test('since the changeover cleanup (D9-36), a Sheet log under its old header names does not read', async () => {
 		const OLD: Record<string, string> = {
 			'Drop-off/pickup scheduled': 'Plan to deliver',
 			'Handoff location': 'Deliver to',
@@ -341,9 +341,6 @@ describe('the Sheet log stages', () => {
 			'Who collects': 'Who picks up',
 			'Collect at': 'Pick up at'
 		};
-		await readWithStackIds('Asked', (wb) => Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, 'Sheet log', now, old), wb));
-		const cards = await stackCards(db, orgId, MON, 7);
-		const stages = Object.fromEntries(cards.map((c) => [c.key, c.stage]));
-		expect(stages).toMatchObject({ S0001: 'Counted', S0002: 'Collection scheduled', S0003: 'Due for pickup', S0004: 'Drop-off/pickup scheduled' });
+		await expect(readWithStackIds('Tentative', (wb) => Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, 'Sheet log', now, old), wb))).rejects.toThrow('no read');
 	});
 });
