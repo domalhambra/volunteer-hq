@@ -118,7 +118,8 @@ describe('booking with Want a buddy? in a synced group', () => {
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(b.wants_buddy).toBe(true);
 		expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('Wants Buddy');
+		expect(BUDDY_YES).toBe('Wants Buddy');
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
 		expect(buddy).toHaveLength(1);
@@ -134,7 +135,8 @@ describe('booking with Want a buddy? in a synced group', () => {
 		await take(g, PLAZA_EARLY, false);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(b.wants_buddy).toBe(false);
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_NO);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('No Buddy Wanted');
+		expect(BUDDY_NO).toBe('No Buddy Wanted');
 		await take(g, PLAZA_LATE, null);
 		const late = await bookingOf(CASEY, PLAZA_LATE);
 		expect(late.wants_buddy).toBeNull();

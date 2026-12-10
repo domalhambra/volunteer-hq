@@ -157,6 +157,10 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		expect(form.indexOf('If somebody is available, would you prefer to go with a buddy or alone?')).toBeLessThan(form.indexOf('I need sheets'));
 		expect(form.indexOf('I need sheets')).toBeLessThan(form.indexOf('I already have sheets'));
 		expect(form).toMatch(/name="buddy" value="yes"/);
+		expect(form).toMatch(/for="buddy-yes">Yes<\/label>/);
+		expect(form).toMatch(/for="buddy-no">No<\/label>/);
+		expect(form).not.toContain('Wants Buddy');
+		expect(form).not.toContain('No Buddy Wanted');
 		// The Sheets step is a GET form: a typed name must never ride in the address.
 		expect(form).not.toMatch(/name="mate"/);
 	});
@@ -188,8 +192,9 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=no&n=3&how=pickup&step=check`);
 		expect(check.data.screen).toBe('check');
 		const t = text(check.body);
-		expect(t).toContain('No Buddy Wanted.');
+		expect(t).toContain('Buddy No.');
 		expect(t).not.toContain('Wants Buddy');
+		expect(t).not.toContain('No Buddy Wanted');
 		expect(check.body).not.toContain('id="buddy-yes"');
 		expect(check.body).toContain('<input type="hidden" name="buddy" value="no"/>');
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup', buddy: 'no' });
@@ -202,7 +207,8 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=yes&mate=Sammy+S.&n=3&how=pickup&step=check`);
 		const t = text(check.body);
-		expect(t).toContain('Wants Buddy, if another volunteer is free.');
+		expect(t).toContain('Yes, if another volunteer is free.');
+		expect(t).not.toContain('Wants Buddy');
 		expect(t).not.toContain('Anyone in mind?');
 		expect(check.body).not.toContain('Sammy');
 		expect(check.body).not.toMatch(/name="mate"/);

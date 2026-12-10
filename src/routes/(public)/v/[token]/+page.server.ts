@@ -321,8 +321,8 @@ function buddyQuery(b: BuddyAnswer): string {
 
 /** The answer in words, on Check and book. Never the name typed (spec section 9). */
 function buddyWords(b: BuddyAnswer): string | null {
-	if (b.answer === 'no') return 'No Buddy Wanted.';
-	if (b.answer === 'yes') return 'Wants Buddy, if another volunteer is free.';
+	if (b.answer === 'no') return 'No.';
+	if (b.answer === 'yes') return 'Yes, if another volunteer is free.';
 	return null;
 }
 
