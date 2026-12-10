@@ -192,6 +192,7 @@ Shifts P Buddy becomes a strict dropdown: **Yes** or **No**. Blank means not ask
 - The reader: Yes, legacy "Wants one" and any legacy name all mean "wants a buddy"; No and blank mean not. A name is never read as a pairing any more.
 - `src/lib/workbook/shape.ts` `WANTS_ONE` becomes "Yes"; `src/lib/server/sync/buddyCell.ts`, `src/lib/server/app/buddy.ts`, `src/lib/workbook/match.ts` and `src/lib/server/mirror/store.ts` follow.
 - Live: the live values are migrated (Wants one and names to Yes), then the dropdown changes, then the Home data V2 list that fed the old dropdown goes if nothing else reads it. Formulas that read Shifts P are checked first.
+- Scope of the decision: only the name typed after Yes on the booking buddy question ("Anyone in mind?"), which was written to Shifts Buddy. That box has nowhere to write and goes. The "Going with a friend?" box under Your shifts saves the person's requested buddy in the app and feeds Updates; it is not Shifts Buddy and stays.
 - The buddy question's wording on the volunteer page belongs to the self-scheduler session.
 
 ## 10. Out of scope
