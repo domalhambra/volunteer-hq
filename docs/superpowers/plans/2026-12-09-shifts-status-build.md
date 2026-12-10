@@ -32,12 +32,12 @@ Rule: a renamed or removed header goes into the sheet only after the app that re
 1. **Check the mail paths.** All Shifts email modes are Off, and the triggers are not installed (they go in Dec 10). Confirm both before any edit.
 2. **Snapshot** the workbook (`vhq-snapshot save`), and again before any multi-range step.
 3. **App ships.** Push this branch into PR #85 (after messaging the other three sessions and rebasing on what they pushed); Dom merges; Netlify `ready`.
-4. **Migrate the old status words** in Shifts H. Asked becomes Tentative. Confirmed becomes "Confirmed with sheets" when its stack has In use since filled or it has no stack, and "Confirmed, sheets scheduled" when the stack has only a scheduled date. Lea checks the list before it is written.
+4. **Migrate the old status words** in Shifts H. Asked becomes Tentative. Confirmed becomes "Confirmed with sheets" when its stack has Delivered on filled or it has no stack, and "Confirmed, sheets scheduled" when the stack has only a scheduled date. Lea checks the list before it is written.
 5. **Shifts H**: the new dropdown, the colour rules, the H1 note.
 6. **Shifts I**: clear Reached and Left message, rename to Emails sent, chip validation, the I1 note.
 7. **Script ships**: `clasp pull`, commit, `clasp version`, `clasp push`. One push at a time across sessions; the ward session's push goes first if it is ready.
 8. **Formulas**: Home A36, Calendar data A2, Problems H4.
-9. **Sheet log**: the header renames (E, G, H, I, M, and K and L if Dom agrees), the new Delivery instructions column after G, the notes, then B1, the B colour rules, Home A156, Home 2 D10 and E10, Home B156:B185 colour rules. Then a check that J, N, Home A125 and A148 still compute (an insert moves letters).
+9. **Sheet log**: the header renames (E, G, I, M, K, L; H stays Delivered on), the new Delivery instructions column after G, the notes, then B1, the B colour rules, Home A156, Home 2 D10 and E10, Home B156:B185 colour rules. Then a check that J, N, Home A125 and A148 still compute (an insert moves letters).
 10. **Places**: insert Start time and End time, copy each place's Hours into them, then turn Hours into the joining formula. Check the app reads every event's time afterwards.
 11. **Email templates**: merge the two reminder rows into one (reminder-confirmed's text under the reminder key); the rest of the template audit is work plan step 9.
 12. **The "sends email" fill** on the five header cells, and its colour key entry.

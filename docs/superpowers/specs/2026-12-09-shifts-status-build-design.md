@@ -98,7 +98,7 @@ Dom asked for column names that match the step words one for one. Lea's steps: N
 - G Handoff location gets the place: the People address, "At the shift, from …" or "From …". The People Drop-off instructions go into Delivery instructions when that column exists, and stay in G when it does not.
 - I is written as today (the organizer's chosen collection day), under its new name.
 - Renames go through `HEADER_ALIASES` in `src/lib/workbook/shape.ts`. The new name is canonical and the old one still reads. So the app can deploy before the sheet is renamed.
-- `src/lib/server/app/stages.ts` `STAGES` and `stageOf` take the same eight words and the same order as B1. Its due day becomes: I if typed, otherwise the day after the stack's last held shift, otherwise In use since plus the overdue days. That matches J.
+- `src/lib/server/app/stages.ts` `STAGES` and `stageOf` take the same eight words and the same order as B1. Its due day becomes: I if typed, otherwise the day after the stack's last held shift, otherwise Delivered on plus the overdue days. That matches J.
 
 ## 5. Emails
 
