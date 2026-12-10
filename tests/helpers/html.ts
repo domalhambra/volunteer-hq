@@ -7,7 +7,7 @@
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' };
 const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, e: string) => ENTITIES[e]);
 
-/** The words of a piece of HTML: no style, script, comments or tags; spaces collapsed. */
+/** The words of a piece of HTML: no style, script, comments or tags; spaces collapsed, none before a stop. */
 export function textOf(html: string): string {
 	return decode(
 		html
@@ -17,6 +17,8 @@ export function textOf(html: string): string {
 			.replace(/<[^>]*>/g, ' ')
 	)
 		.replace(/\s+/g, ' ')
+		// A tag ending just before a stop leaves no space in the words: "write to a@example.org."
+		.replace(/ ([.,;:!?])(?=\s|$)/g, '$1')
 		.trim();
 }
 
