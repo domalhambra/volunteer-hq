@@ -156,10 +156,6 @@ describe('the Pipeline rows', () => {
 		await db.insert(schema.run_suggestion).values({ org_id: orgId, run_id: run.id, by: 'alex', person_key: 'morgan', created_at: new Date('2026-12-09T15:00:00Z') });
 		const pl = await pipeline(db, await group(), NOW, 'week');
 		expect(pl.people.get(2)![0].recommends).toBe('Alex recommends Morgan');
-		// B2: once a runner is named, the recommendation is spent and the row no longer shows it.
-		await db.update(schema.sheet_run).set({ runner: 'Morgan Fixture', runner_key: 'morgan' }).where(eq(schema.sheet_run.id, run.id));
-		const after = await pipeline(db, await group(), NOW, 'week');
-		expect([...after.people.values()].flat().find((r) => r.name === 'Rowan Example')!.recommends).toBeNull();
 	});
 
 	test('the recommendation note clears once a runner is named on the run (B2)', async () => {
@@ -311,7 +307,7 @@ describe('the Pipeline after review', () => {
 		expect(row('Avery Sample').told).toBe('Avery chose “Please drop some off” when signing up, Mon Dec 7');
 		expect(row('Finley Mock').told).toBe('Finley chose “I\'ll pick some up” on their own link, Wed Dec 9');
 		expect(row('Dana Organizer').stop).toBe(7);
-		// No sheets counted back: the summary leaves the sheets out rather than say 0.
+		// Dana's 40 planned sheets are not counted as back: the summary counts signatures in, and none are.
 		expect(pl.stops.find((s) => s.n === 7)!.sheets).toBe('0 signatures in.');
 	});
 });
@@ -337,7 +333,7 @@ describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16
 		expect(row.key!.fields).toMatchObject({ personKey: 'pm', what: 'dropped-off', other: 'Dana Organizer', sheets: '25' });
 	});
 
-	test('own sheets: the green tag, the badge, nobody needs to bring them, no chip', async () => {
+	test('own sheets: the green tag, the badge with the green edge, the check-in day, nobody needs to bring them, no chip (M8)', async () => {
 		await shift('s16', 'pl-fix', '2026-12-16');
 		await person('po', 'Avery Sample');
 		await booking('bo', 'po', 's16');
@@ -349,6 +345,7 @@ describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16
 		expect(row.need).toEqual({ n: 20, unit: 'blank sheets', what: 'on the record', tone: 'own' });
 		expect(row.giver).toBeNull();
 		expect(row.steps).toBeNull();
+		expect(row.checkIn).toBe('Check in Mon Dec 14.');
 	});
 
 	test('stop 5: Not asked yet with Write the report ask; Ask sent <day> with Enter the report', async () => {
@@ -405,15 +402,6 @@ describe('the stop rows as the mockup draws them (M7 to M11)', () => {
 			shiftAt: 'Wed Dec 16, 10 am · Sample Library'
 		});
 		expect(three[1]).toMatchObject({ need: { n: 40, unit: 'sheets', what: 'drop Sat Dec 12', tone: 'need' }, lateLine: null });
-	});
-
-	test('stop 3, own sheets: the badge with the green edge and the check-in day (M8)', async () => {
-		await shift('s16', 'pl-fix', '2026-12-16');
-		await person('po', 'Avery Sample');
-		await booking('bo', 'po', 's16');
-		await plan('bo', 'po', 's16', { has: 'have', sheets: 20, giver_kind: 'own', giver: 'own', assigned_at: new Date('2026-12-08T15:00:00Z') });
-		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(3)![0];
-		expect(row).toMatchObject({ own: true, need: { n: 20, unit: 'blank sheets', what: 'on the record', tone: 'own' }, checkIn: 'Check in Mon Dec 14.' });
 	});
 
 	test('stop 1 sorts the longest wait first, and the notes say how each stop sorts (M9, M10)', async () => {
