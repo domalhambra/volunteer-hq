@@ -80,7 +80,7 @@ The numbers are the change numbers in the mockups and in the review thread notes
     - **Could work:** free that weekday at another time of day, or usually does that weekday.
     - **Everyone else (folded, with its count):** only the part of town or only New matches, and everyone who said "Can't help now" in the last 14 days, last.
 
-    Times fit by the shift's start: before noon is Mornings; noon to before 5 pm is Afternoons; 5 pm on is Evenings. Times text that names none of those fits any start. Within a group, the existing score orders people (free that day +5, usual day +3, part of town +2, New +1), then name. Could work shows 4 and "Show <n> more who could work". A person already pencilled in stays on top.
+    Times fit by the shift's start: before noon is Mornings; noon to before 5 pm is Afternoons; 5 pm on is Evenings. Times text that names none of those fits any start. Within a group, the existing score orders people (free that day +5, usual day +3, part of town +2, New +1; since 2026-12-09 part of town is the place's ward among the person's preferred wards when both name a ward, else Home quadrant: `docs/decisions.md`, "2026-12-09, wards replace neighborhoods"), then name. Could work shows 4 and "Show <n> more who could work". A person already pencilled in stays on top.
 12. **Density.** One row per person: name and reasons on one line ("Free Sat mornings · Usually does Sat · SE"), labels after a dot in quiet type, a quiet line with Last helped and phone, Ask and Book to the right. A hint under the heading: "Ask writes a message to send. Book puts them on the shift because they already said yes." "Already said yes: book Kai" becomes "Book Kai". "Leave this spot open" moves into a fold at the bottom.
 
 ### Updates

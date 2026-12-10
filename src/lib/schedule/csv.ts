@@ -61,7 +61,7 @@ export function guessField(header: string): Field {
 	if (/phone|mobile|cell/.test(h)) return 'phone';
 	if (/zip|postal/.test(h)) return 'zip';
 	if (/address|street/.test(h)) return 'home_address';
-	if (/quadrant|area|part of town|neighbo/.test(h)) return 'home_quadrant';
+	if (/quadrant|area|part of town/.test(h)) return 'home_quadrant';
 	if (/^notes?$/.test(h)) return 'notes';
 	return 'note';
 }

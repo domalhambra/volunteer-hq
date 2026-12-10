@@ -3,23 +3,25 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import SpotPicker, { type PickerSpot } from '../../src/lib/components/SpotPicker.svelte';
 import { partOfTown } from '../../src/lib/server/app/volunteer';
+import type { Ward } from '../../src/lib/schedule/wards';
 
 // Made-up spots. Thursday and Saturday have spots; Friday has none.
-const spot = (key: string, date: string, where: string, part: string | null, over: Partial<PickerSpot> = {}): PickerSpot => ({
+const spot = (key: string, date: string, where: string, ward: Ward | null, over: Partial<PickerSpot> = {}): PickerSpot => ({
 	key,
 	date,
 	start: '10:00',
 	end: '12:00',
 	where,
 	address: null,
-	part,
+	part: null,
+	ward,
 	open: 1,
 	...over
 });
 const SPOTS = [
-	spot('s3', '2026-12-05', 'Sample Library', 'Southeast', { start: '09:00', end: '11:00' }),
-	spot('s1', '2026-12-03', 'Example Market', 'Northwest', { open: 2 }),
-	spot('s2', '2026-12-03', 'Test Plaza', 'Northeast', { start: '16:00', end: '18:00' }),
+	spot('s3', '2026-12-05', 'Sample Library', 'Ward 8', { start: '09:00', end: '11:00' }),
+	spot('s1', '2026-12-03', 'Example Market', 'Ward 1', { open: 2 }),
+	spot('s2', '2026-12-03', 'Test Plaza', 'Ward 5', { start: '16:00', end: '18:00' }),
 	spot('s4', '2026-12-05', 'Example Street Fair', null)
 ];
 const take = createRawSnippet((s: () => PickerSpot) => ({ render: () => `<button data-take="${s().key}">Take</button>` }));
@@ -44,15 +46,17 @@ describe('the open-spot picker', () => {
 		expect(body.indexOf('Example Market')).toBeLessThan(body.indexOf('Test Plaza'));
 	});
 
-	it('the part-of-town filter lists the parts present, in a fixed order; a spot with no part shows under All only', () => {
+	it('the ward filter lists the wards present, in Ward 1 to 8 order; a spot with no ward shows under All only', () => {
 		const body = html(SPOTS);
-		const parts = [...body.matchAll(/name="t-part" value="([^"]*)"/g)].map((m) => m[1]);
-		expect(parts).toEqual(['', 'Northwest', 'Northeast', 'Southeast']);
-		expect(body).toMatch(/class="slot paper part-none/);
+		const wards = [...body.matchAll(/name="t-ward" value="([^"]*)"/g)].map((m) => m[1]);
+		expect(wards).toEqual(['', '1', '5', '8']);
+		expect(body).toMatch(/class="slot paper ward-none/);
+		expect(body).toMatch(/class="slot paper ward-8/);
+		expect(body).not.toContain('Part of town');
 	});
 
-	it('one part of town only: no filter', () => {
-		expect(html([SPOTS[1], SPOTS[2]].map((s) => ({ ...s, part: 'Northwest' })))).not.toContain('Part of town');
+	it('one ward only: no filter', () => {
+		expect(html([SPOTS[1], SPOTS[2]].map((s) => ({ ...s, ward: 'Ward 1' as Ward })))).not.toContain('aria-label="Ward"');
 	});
 
 	it('no spots: one plain line, no switches', () => {

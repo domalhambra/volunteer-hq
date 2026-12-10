@@ -1,4 +1,5 @@
 import type { NewPlace } from './places';
+import { wardOf } from '../../schedule/wards';
 
 /** "17:00" from a time field, or null. */
 export const timeField = (v: FormDataEntryValue | null) => {
@@ -36,7 +37,8 @@ export function placeFrom(form: FormData): NewPlace {
 	return {
 		name: String(form.get('name') ?? ''),
 		address: String(form.get('address') ?? '').trim() || null,
-		area: String(form.get('area') ?? '').trim() || null,
+		quadrant: String(form.get('quadrant') ?? '').trim() || null,
+		ward: wardOf(String(form.get('ward') ?? '')),
 		once: form.get('often') === 'once',
 		days: form.getAll('day').map(Number).filter((d) => d >= 1 && d <= 7),
 		date: dateField(form.get('date')),

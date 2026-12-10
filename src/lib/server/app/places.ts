@@ -8,6 +8,7 @@ import { eventKey, placeKey, shiftKey } from '../../workbook/keys';
 import { addDays, shortDateWords, shortName, timeWords, weekday } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
+import { wardOf, type Ward } from '../../schedule/wards';
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 /** How far ahead a place's repeating shifts exist. */
@@ -207,7 +208,10 @@ export async function extendAll(db: Db, orgId: string, today: string) {
 export type NewPlace = {
 	name: string;
 	address: string | null;
-	area: string | null;
+	/** Part of town: the place's Quadrant (Northwest, ...). */
+	quadrant: string | null;
+	/** The place's Area: one of the eight wards (2026-12-09), or none. */
+	ward: Ward | null;
 	once: boolean;
 	/** For a regular place: weekdays 1 to 7. */
 	days: number[];
@@ -270,7 +274,8 @@ export async function addPlace(db: Db, orgId: string, by: string, p: NewPlace, t
 			source_row: 0,
 			name,
 			address: p.address,
-			quadrant: p.area,
+			area: p.ward,
+			quadrant: p.quadrant,
 			days: p.days.map((d) => WEEKDAYS[d - 1]).join(', '),
 			people_wanted: p.spots
 		});
@@ -300,7 +305,7 @@ export async function changePlaceRules(
 	orgId: string,
 	by: string,
 	key: string,
-	change: { days: number[]; times: { start: string; end: string }[]; spots: number; name?: string; address?: string | null; area?: string | null },
+	change: { days: number[]; times: { start: string; end: string }[]; spots: number; name?: string; address?: string | null; quadrant?: string | null; ward?: Ward | null },
 	today: string
 ) {
 	return inGroup(db, orgId, async (t) => {
@@ -310,7 +315,9 @@ export async function changePlaceRules(
 		const done = await updateTracked(t, orgId, { by, words: `Changed ${place.name}.` }, 'place', key, {
 			name: change.name?.trim() || place.name,
 			address: change.address ?? place.address,
-			quadrant: change.area ?? place.quadrant,
+			quadrant: change.quadrant ?? place.quadrant,
+			// A ward chosen is the Area. No ward chosen clears a ward, but keeps an older Area that names none.
+			area: change.ward === undefined ? place.area : (change.ward ?? (wardOf(place.area) ? null : place.area)),
 			days: change.days.map((d) => WEEKDAYS[d - 1]).join(', '),
 			people_wanted: change.spots
 		});

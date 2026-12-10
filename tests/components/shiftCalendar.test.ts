@@ -4,7 +4,7 @@ import ShiftCalendar from '../../src/lib/components/ShiftCalendar.svelte';
 import { monthDays, runDays } from '../../src/lib/schedule/calendarMonth';
 import { picksQuery } from '../../src/lib/schedule/picks';
 
-const spot = (date: string) => ({ key: `s:${date}`, date, start: '10:00', end: '12:00', where: 'X', address: null, part: null, filled: 0, spots: 2, open: 2, toConfirm: false });
+const spot = (date: string) => ({ key: `s:${date}`, date, start: '10:00', end: '12:00', where: 'X', address: null, part: null, ward: null, filled: 0, spots: 2, open: 2, toConfirm: false });
 const props = (over = {}) => ({
 	days: monthDays('2026-12', '2026-12-07', [spot('2026-12-10'), spot('2026-12-14')], ['2026-12-12'], ['2026-12-14']),
 	month: '2026-12',

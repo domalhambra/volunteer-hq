@@ -83,8 +83,8 @@ describe('the own link: the calendar first', () => {
 		expect(t).toContain('Pick shifts');
 		expect(t).not.toContain('Nothing is booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
-		// The filters and Tell us when you are free are gone (4.1).
-		for (const gone of ['Tell us when you are free', 'Mornings', 'Showing ', 'Sign me up for the spots I checked']) expect(t).not.toContain(gone);
+		// Tell us when you are free and the checkbox list are gone (4.1); the day, time and ward filters came back at the top (2026-12-09).
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked']) expect(t).not.toContain(gone);
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
@@ -617,5 +617,76 @@ describe('My usual days (2026-12-08)', () => {
 	test('a link that is off saves nothing', async () => {
 		const r = await outcome(async () => own.actions.usualdays((await ev('x'.repeat(43), '/v/x', { day: 'Mon' })) as never));
 		expect(r.thrown?.status).toBe(404);
+	});
+});
+
+describe('the own link: day, time and ward filters at the top (2026-12-09)', () => {
+	type Key = { label: string; href: string; current: boolean };
+	type FilterData = Data & { filters: { days: Key[]; tod: Key[]; ward: Key[] }; selected: string | null; days: { date: string; state: string; open: number }[]; filteredOut: boolean };
+	const loadF = async (token: string, query = '') => (await load(token, query)) as unknown as FilterData;
+	// Made-up wards: Test Plaza in Ward 6, Example Market in Ward 1; Sample Library's Area names none.
+	const wards = async () => {
+		for (const [name, area] of [['Test Plaza', 'Ward 6'], ['Example Market', 'Ward 1']])
+			await db.update(schema.place).set({ area }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, name)));
+	};
+
+	test('the filters sit at the top of the booking area in the order day, time, ward, as plain links', async () => {
+		await wards();
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token);
+		const f = (data as unknown as FilterData).filters;
+		expect(f.days.map((k) => k.label)).toEqual(['All days', 'Weekdays', 'Weekends']);
+		expect(f.tod.map((k) => k.label)).toEqual(['Any', 'Mornings', 'Afternoons', 'Evenings']);
+		expect(f.ward.map((k) => k.label)).toEqual(['All', 'Ward 1', 'Ward 6']);
+		expect(f.ward[0].current).toBe(true);
+		const at = (s: string) => body.indexOf(s);
+		expect(at('aria-label="Day"')).toBeGreaterThan(at('Book a shift'));
+		expect(at('aria-label="Day"')).toBeLessThan(at('aria-label="Time of day"'));
+		expect(at('aria-label="Time of day"')).toBeLessThan(at('aria-label="Ward"'));
+		expect(at('aria-label="Ward"')).toBeLessThan(at("Pick a day you're available"));
+		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?ward=6[^"]*"[^>]*>Ward 6`));
+	});
+
+	test('a ward narrows the calendar and the day, and works from the address alone', async () => {
+		await wards();
+		const token = await personToken(db, orgId, DEVON);
+		const six = await loadF(token, '?ward=6');
+		expect(six.filters.ward.find((k) => k.label === 'Ward 6')!.current).toBe(true);
+		const openDays = six.days.filter((d) => d.state === 'open' && d.open > 0).map((d) => d.date);
+		expect(openDays).toContain('2025-12-05');
+		// Example Market's Thursdays are Ward 1: not open under Ward 6.
+		expect(openDays).not.toContain('2025-12-04');
+		expect(openDays).not.toContain('2025-12-11');
+		expect(six.selected).toBe('2025-12-05');
+		expect(six.rows.map((r) => r.key)).toEqual([PLAZA_FRI]);
+		const one = await loadF(token, '?ward=1&day=2025-12-11');
+		expect(one.rows.map((r) => r.key)).toEqual([MARKET_NEXT]);
+		const all = await loadF(token, '?day=2025-12-11');
+		expect(all.rows.map((r) => r.key).sort()).toEqual([LIBRARY_NEXT, MARKET_NEXT].sort());
+	});
+
+	test('the ward combines with day and time, and every link keeps the filters on', async () => {
+		await wards();
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, '?ward=1&tod=eve&day=2025-12-11');
+		const d = data as unknown as FilterData;
+		expect(d.rows).toEqual([]);
+		expect(text(body)).toContain('No shifts this day match the filters. Pick another day or change a filter.');
+		// Time of day keys keep the ward; the ward keys keep the time; both keep the day.
+		const mornings = new URL(d.filters.tod.find((k) => k.label === 'Mornings')!.href, 'http://x').searchParams;
+		expect([mornings.get('ward'), mornings.get('tod'), mornings.get('day')]).toEqual(['1', 'am', '2025-12-11']);
+		const allWards = new URL(d.filters.ward[0].href, 'http://x').searchParams;
+		expect([allWards.get('ward'), allWards.get('tod')]).toEqual([null, 'eve']);
+		const am = await loadF(token, '?ward=1&tod=am&day=2025-12-11');
+		expect(am.rows.map((r) => r.key)).toEqual([MARKET_NEXT]);
+		// A pick and a calendar day carry the filters along.
+		const pickHref = (am.rows[0] as unknown as { pickHref: string }).pickHref;
+		expect(new URL(pickHref, 'http://x').searchParams.get('ward')).toBe('1');
+		expect((am as unknown as { calQuery: string }).calQuery).toContain('ward=1');
+		expect((am as unknown as { calQuery: string }).calQuery).toContain('tod=am');
+		// Weekends: no spot in either month, said plainly.
+		const we = await page(token, '?days=we');
+		expect((we.data as unknown as FilterData).filteredOut).toBe(true);
+		expect(text(we.body)).toContain('No open shifts match these filters.');
 	});
 });
