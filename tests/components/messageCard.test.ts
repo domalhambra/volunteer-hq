@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, test } from 'vitest';
+import { controls, elements } from '../helpers/html';
 import MessageCard from '../../src/lib/components/MessageCard.svelte';
 import type { Message } from '../../src/lib/schedule/messages';
 
@@ -20,7 +21,7 @@ describe('a message card', () => {
 		const b = html({});
 		const fold = b.match(/<details[^>]*>([\s\S]*?)<\/details>/)![1];
 		expect(fold).toContain('Show full message');
-		expect(fold).toMatch(/<summary class="key key-row\b/);
+		expect(elements(b, 'summary').map((e) => e.text)).toEqual(['Show full message']);
 		expect(fold).toContain('10 am to 1 pm');
 		const outside = b.replace(/<details[\s\S]*?<\/details>/, '');
 		expect(outside).toContain('Hi Blake. See you tomorrow.');
@@ -30,11 +31,12 @@ describe('a message card', () => {
 
 	test('Open in Gmail and I sent it share the To line', () => {
 		const b = html({});
-		const head = b.match(/<div class="[^"]*\bto-line\b[^"]*">([\s\S]*?)<\/div>/)![1];
-		expect(head).toContain('To Blake');
-		expect(head).toContain('Open in Gmail');
-		expect(head).toContain('I sent it');
-		expect(head).toContain('href="https://mail.google.com');
+		// The smallest block that holds the To line and both keys holds nothing of the message.
+		const head = elements(b, 'div')
+			.filter((d) => ['To Blake', 'Open in Gmail', 'I sent it'].every((w) => d.text.includes(w)))
+			.sort((x, y) => x.html.length - y.html.length)[0];
+		expect(head.text).not.toContain('Hi Blake');
+		expect(controls(head.html).find((c) => c.text.startsWith('Open in Gmail'))?.attrs.href).toMatch(/^https:\/\/mail\.google\.com\//);
 	});
 
 	test('a quiet line names the address and subject, and three copy keys follow', () => {

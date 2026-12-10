@@ -4,6 +4,7 @@ import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { isJobPath, jobAction, withFrom } from '../../src/lib/components/jobLink';
 
@@ -228,7 +229,7 @@ describe('without script, every job save returns to from (I8)', () => {
 	test('Log a handoff: the review and the save keep from; the back link is from', async () => {
 		const body = await draw(handoff, HandoffPage, `/petition/handoff?from=${Q}`);
 		expect(actionsOf(body)).toContain(`?/review&from=${Q}`);
-		expect(body).toMatch(new RegExp(`<a class="back" href="${FROM.replace(/[?]/g, '\\?')}"`));
+		expect(controls(body).some((c) => c.tag === 'a' && c.attrs.href === FROM && /^Back\b/.test(c.text))).toBe(true);
 	});
 });
 
