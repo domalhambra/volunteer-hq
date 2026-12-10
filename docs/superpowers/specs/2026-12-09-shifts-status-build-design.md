@@ -66,7 +66,7 @@ Dom asked for column names that match the step words one for one. Lea's steps: N
 |---|---|---|---|
 | E | Plan to deliver | **Drop-off/pickup scheduled** | Drop-off/pickup scheduled |
 | G | Deliver to | **Handoff location** (decided) | none |
-| H | Delivered on | **In use since** | In use |
+| H | Delivered on | unchanged (Lea asked for no change, L-17); typing it is the only thing that moves a row to In use (Dom, 2026-12-09) | In use |
 | I | Due back | **Collection scheduled** | Collection scheduled |
 | J | Due for pickup (formula) | unchanged | Due for pickup |
 | M | Picked up on | **Collected on** | Collected |
@@ -82,7 +82,7 @@ Dom asked for column names that match the step words one for one. Lea's steps: N
 3. M Collected on filled: **Collected**
 4. I Collection scheduled filled, and H filled: **Collection scheduled**
 5. H filled and J on or before today: **Due for pickup**
-6. H filled: **In use**
+6. H Delivered on filled: **In use**
 7. E filled: **Drop-off/pickup scheduled**
 8. otherwise: **Need sheets**
 
