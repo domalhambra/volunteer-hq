@@ -168,6 +168,7 @@ Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svel
 ## Verify before a commit
 
 - Run `npm test && npm run check && npm run build`. All three must pass with clean output.
+- A full `npm test` waits for the machine-wide lock first (`tests/setup/suiteLock.ts`), so only one full suite runs on the Mac at a time, and each run uses at most 4 cores (`VHQ_TEST_WORKERS` changes that). A run that names files, such as `npx vitest run tests/schedule/wards.test.ts`, skips the lock: use one while you work and the full suite once before a commit. Do not make the lock folder by hand; `npm test` takes and gives it back. A lock whose process is gone, or older than 30 minutes, is cleared. `VHQ_SUITE_LOCK=off` skips the lock. The test is `tests/setup/suiteLock.test.ts`.
 - Read the spec section that governs the change: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
 
 ## Deploy
