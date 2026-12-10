@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from './Button.svelte';
+	import { WARDS } from '../schedule/wards';
 	let {
 		values = {},
 		changing = false,
@@ -8,7 +9,10 @@
 		values?: {
 			name?: string;
 			address?: string | null;
-			area?: string | null;
+			/** Part of town, saved to the place's Quadrant. */
+			quadrant?: string | null;
+			/** Ward, saved to the place's Area. */
+			ward?: string | null;
 			days?: number[];
 			times?: { start: string; end: string }[];
 			spots?: number;
@@ -27,8 +31,15 @@
 	<fieldset>
 		<legend>Part of town</legend>
 		{#each areas as a (a)}
-			<label class="choice"><input type="radio" name="area" value={a} checked={values.area === a} />{a}</label>
+			<label class="choice"><input type="radio" name="quadrant" value={a} checked={values.quadrant === a} />{a}</label>
 		{/each}
+	</fieldset>
+	<fieldset>
+		<legend>Ward</legend>
+		{#each WARDS as w (w)}
+			<label class="choice"><input type="radio" name="ward" value={w} checked={values.ward === w} />{w}</label>
+		{/each}
+		<label class="choice"><input type="radio" name="ward" value="" checked={!values.ward} />Not set yet</label>
 	</fieldset>
 	{#if !changing}
 		<fieldset>
