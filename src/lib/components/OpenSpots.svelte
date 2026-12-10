@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { OpenSpot } from '../server/app/volunteer';
 	import { overlapsHeld, widerWhen, type SpotQuery } from '../schedule/spotFilter';
-	import { priorityRank } from '../schedule/priorities';
+	import { compareVolunteerSpots } from '../schedule/priorities';
 	import { dateWords, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
+	import PriorityStar from './PriorityStar.svelte';
+	import PriorityLegend from './PriorityLegend.svelte';
 	import SwitchBank from './SwitchBank.svelte';
 
 	// The open spots as a volunteer sees them: filters as links, a count, and one
@@ -68,7 +70,7 @@
 	const days = $derived(
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
 			date,
-			list: spots.filter((s) => s.date === date).sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.start.localeCompare(b.start) || a.where.localeCompare(b.where))
+			list: spots.filter((s) => s.date === date).sort((a, b) => compareVolunteerSpots({ priority: !!a.placePriority, start: a.start, place: a.where }, { priority: !!b.placePriority, start: b.start, place: b.where }))
 		}))
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));
@@ -85,7 +87,7 @@
 	{@const clash = clashes(s)}
 	<li class:clash>
 		<label for={`spot-${index(s)}`} class="what">
-			<strong>{s.where}</strong>
+			<strong>{#if s.placePriority}<PriorityStar />{/if}{s.where}</strong>
 			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
 			{#if clash}<span class="why">A spot at the same time as one of yours can't be checked.</span>{/if}
@@ -144,6 +146,7 @@
 			{#if spots.length === 0}
 				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>
 			{:else}
+				{#if spots.some((s) => s.placePriority)}<PriorityLegend />{/if}
 				<ul class="spots">
 					{#each first as d (d.date)}
 						<li class="dayhead">{dateWords(d.date)}</li>
