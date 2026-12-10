@@ -154,10 +154,30 @@ describe('mirror mode (Review Focus 3)', () => {
 		expect(await db.select().from(schema.booking)).toEqual(bookings);
 	});
 
-	test('the schedule offers no change: no booking forms and no "Put someone" link', async () => {
-		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as { moved: boolean; needs: { actions: object[] }[] };
+	test('the schedule offers no change: every POST it offers answers 403 or changes no record', async () => {
+		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as {
+			moved: boolean;
+			needs: { actions: ({ post: string; fields?: Record<string, string> } | { href: string })[] }[];
+		};
 		expect(data.moved).toBe(false);
-		for (const item of data.needs) for (const a of item.actions) expect('post' in a && !(a as { post: string }).post.startsWith('/schedule')).toBe(false);
+		const posts = data.needs.flatMap((n) => n.actions).filter((a): a is { post: string; fields?: Record<string, string> } => 'post' in a);
+		// The seeded group has needs with keys, so the check below runs on something.
+		expect(data.needs.length).toBeGreaterThan(0);
+		expect(posts.length).toBeGreaterThan(0);
+		// The schedule's own snooze keys only hide an item in the app: every mode may use them.
+		const SNOOZE = new Set(['/schedule?/leave', '/schedule?/notnow', '/schedule?/bringback']);
+		const ROUTES: Record<string, Record<string, (e: never) => unknown>> = { '/schedule': schedule.actions, '/book': book.actions, '/refill': refill.actions, '/updates': updates.actions };
+		for (const a of posts) {
+			const [path, name] = a.post.split('?/');
+			const action = ROUTES[path]?.[name || 'default'];
+			expect(action, a.post).toBeDefined();
+			const before = await db.select().from(schema.change);
+			const bookings = await db.select().from(schema.booking);
+			const r = await outcome(async () => action!((await eventFor(db, orgId, { path: a.post, form: a.fields ?? {} })) as never));
+			if (!SNOOZE.has(a.post)) expect(r.thrown?.status, a.post).toBe(403);
+			expect(await db.select().from(schema.change)).toEqual(before);
+			expect(await db.select().from(schema.booking)).toEqual(bookings);
+		}
 	});
 });
 
