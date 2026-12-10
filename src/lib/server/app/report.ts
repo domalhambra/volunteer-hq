@@ -88,7 +88,10 @@ export async function holdsSheets(db: Db, orgId: string, personKey: string): Pro
 	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
 	if (open.length === 0) return false;
 	const plans = await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, open.map((s) => s.id)));
-	return plans.some((p) => p.has === 'have' || p.has === 'print' || (p.assigned_at !== null && p.giver_kind !== null));
+	if (plans.length === 0) return false;
+	const bookings = await scoped.select(schema.booking, inArray(schema.booking.source_key, plans.map((p) => p.booking_key)));
+	const live = new Set(bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state)).map((b) => b.source_key));
+	return plans.some((p) => live.has(p.booking_key) && (p.has === 'have' || p.has === 'print' || (p.assigned_at !== null && p.giver_kind !== null)));
 }
 
 /**

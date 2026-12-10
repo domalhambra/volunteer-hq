@@ -216,6 +216,14 @@ describe('saving a report (moved)', () => {
 		expect(stack.closed_at).toBeNull();
 	});
 
+	test('holdsSheets ignores a cancelled booking even when its stack is still open', async () => {
+		await moved();
+		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		expect(await holdsSheets(db, orgId, FINLEY)).toBe(true);
+		await scoped().update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, BOOKING));
+		expect(await holdsSheets(db, orgId, FINLEY)).toBe(false);
+	});
+
 	test('reaching the end marks the after-record done', async () => {
 		await moved();
 		await step('went', { went: 'yes' });

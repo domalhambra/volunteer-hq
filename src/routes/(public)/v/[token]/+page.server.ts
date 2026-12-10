@@ -157,9 +157,17 @@ export const load: PageServerLoad = async (event) => {
 	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
 	// So while `moreAsk` is set, nothing has reached the person since it: the tag reads on the way, and no later
 	// delivery is passed in. Once something reaches them, `moreAsk` is null and the plan's own rule reads the tag.
-	// "I already have sheets" is the person's answer, not one booking's (4.4): any plan that says have counts for every coming booking.
+	// "I already have sheets" counts only from active (non-cancelled) bookings; a shift whose own plan asks for sheets stays
+	// Tentative until sheets reach the person, while a shift with no plan yet inherits an active "have" answer (R-e, 2026-12-10).
 	// An ask made at or after that answer, with nothing delivered since, turns them to on the way; an older ask was answered by it.
-	const haveAt = latest(plans.filter((p) => p.has === 'have').map((p) => p.answered_at));
+	const activeKeys = group.petition_on
+		? new Set(
+				(await forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key)))
+					.filter((b) => HOLDS_SPOT.includes(b.state))
+					.map((b) => b.source_key)
+			)
+		: new Set<string>();
+	const haveAt = latest(plans.filter((p) => activeKeys.has(p.booking_key) && p.has === 'have').map((p) => p.answered_at));
 	const askedAt = moreAsk && (!haveAt || moreAsk.asked_at.getTime() >= haveAt.getTime()) ? moreAsk.asked_at : null;
 	/** B15: the shift card's sheets words, by the B2 rule: a named runner, then in hand. Never "in hand" under an "on the way" tag (final review M2). */
 	const cardLine = (bookingKey: string) => {
@@ -172,7 +180,8 @@ export const load: PageServerLoad = async (event) => {
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
-		const tag = sheetsTag({ petitionOn: group.petition_on, has: haveAt ? 'have' : (plan?.has ?? null), delivered, gotBlank: gotIt, moreAskedAt: askedAt, reachedAt: null });
+		const has = plan ? plan.has : haveAt ? 'have' : null;
+		const tag = sheetsTag({ petitionOn: group.petition_on, has, delivered, gotBlank: gotIt, moreAskedAt: askedAt, reachedAt: null });
 		return { tag, tagWords: tagWords(tag) };
 	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';
