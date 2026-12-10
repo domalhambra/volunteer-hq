@@ -12,7 +12,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `runbooks/pi-workers.md` | You are a Claude Code session starting workers (Gemini through the shared kit in `~/.agent-workers`), answering their requests, or reviewing what they made. |
 | `runbooks/rehearse-a-workbook.md` | You are checking a private copy of a workbook against the app's counts before the real one is connected. |
 | `runbooks/welcome-email-script.md` | You are installing, testing or stopping the workbook script that drafts or sends the Welcome email after the onboarding call. Written for Dennis, with a section for testing on a copy. |
-| `runbooks/workbook-email-sender.md` | You are installing, testing or stopping the workbook script that drafts or sends You're booked, the day-before reminders, How did it go?, A spot opened up and Your scheduling link: the mode rows, the baseline, the menu line, and switching one email to Draft first. |
+| `runbooks/workbook-email-sender.md` | You are installing, testing or stopping the workbook script that drafts or sends You're booked, the day-before reminder, How did it go? and Your scheduling link, and shows the lost-link email to copy: the mode rows, the baseline, the menu line, and switching one email to Draft first. |
 | `status-definitions.md` | You need to know what a status value means: People Status, Shifts Status, Sheet log steps, Emails sent chips, Buddy, and which columns send an email. One page, by status. |
 | `handbook.md` | You are the organizer, or helping one: how to use the app, from the first day to the move over. |
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
