@@ -249,3 +249,19 @@ Each has the default this list assumes. **Settled by the parent session, Dec 8 (
 12. **The /free page and the "Who is free next week" sender in the app** (`src/routes/(app)/people/ask-free/`). Default: /free redirects for a synced group (P2-09); the ask-free page stays, as part of the Messages family that is out of scope.
 13. **No-show color on Shifts H.** The key has no entry. Default: "Soon / follow up" #fef3c7, since a no-show is someone to call.
 14. **Home 4 sheets mark column letter.** Section 4 uses A to G today; default H, checked against the live layout before P3-14.
+
+## 11. Dec 9 walkthrough
+
+Wards replace neighborhoods (Dom, after the Dec 9 walkthrough with Lea; ledger items L-29, L-39, L-53, L-55, L-59). Same phase order as above: the app reads both J headers before J is renamed, and the old name goes last. Decision: `docs/decisions.md`, "2026-12-09, wards replace neighborhoods".
+
+| ID | Ledger | Layer | Change | Depends on | Check | Status |
+|---|---|---|---|---|---|---|
+| D9-01 | rule | workbook | `vhq-snapshot save "before wards"`, and the Drive copy "Volunteer HQ BACKUP before wards, Dec 9 2026" in the original's folder. | none | The snapshot folder lists the new snapshot; the Drive API files.get on the copy's ID answers. | waiting for Dom's yes |
+| D9-02 | L-39 | app | Places Area is read as a ward (`wardOf`, `src/lib/schedule/wards.ts`). A person fits a place by ward when both name one; otherwise Home quadrant decides (`areaMatch` in `src/lib/schedule/fit.ts`). | none | `npm test` (`tests/schedule/wards.test.ts`, `tests/schedule/fit.test.ts`) | built on a `claude/*` branch, not deployed |
+| D9-03 | L-39, L-53 | workbook | Places D **Area**: dropdown of exactly Ward 1 to Ward 8 (reject other input). D1 note: "Pick the ward the place is in. The Onboarding form offers the same words." Each place's ward is set by Dom; no neighborhood names stay. | D9-01 | Sheets API read of D2's data validation lists exactly those 8 values; no D cell holds another value. | waiting for Dom's yes |
+| D9-04 | L-29 | app | People J is read and written as **Preferred areas to volunteer** or its old name **Wants to petition near** (`HEADER_ALIASES` in `src/lib/workbook/shape.ts`). | none | `npm test` (`tests/workbook/read.test.ts`, `tests/workbook/shape.test.ts`) | built on a `claude/*` branch, not deployed |
+| D9-05 | L-29, L-55 | script | Onboarding Form copy (`SetupCopy.js`): the area answer is found under its old titles or one starting Preferred areas, Preferred wards or Wards, and written under whichever J header People has. | none | `node --test tests/` in the script folder (`tests/wardHeader.test.mjs`) | committed in the script folder, not pushed (clasp waits for Dom) |
+| D9-06 | L-29 | workbook | Rename People J1 to **Preferred areas to volunteer**. J1 note: "The wards the volunteer picked on the Onboarding form: where they want to petition. Ward (Y) is where they live." Section 9's People row then reads J Preferred areas to volunteer. | D9-02 and D9-04 deployed; D9-05 pushed | Sheets read of J1; the app's next sync shows no problem for People. | waiting for the deploy |
+| D9-07 | L-53, L-55 | workbook | Onboarding Form responses: nothing to change while the area question keeps its title (Lea changed only its answers). If the title changes, it must start with one of the titles in D9-05. | none | Sheets read of the responses tab's row 1. | check when the form is final |
+| D9-08 | L-59 | app | Volunteer Scheduling Page: Day, Time and Ward filters at the top, above the calendar. Join page: Ward replaces Part of town. Place form: a Ward choice saves Area; Part of town still saves Quadrant. | D9-02 | `npm test`, `npm run check`, `npm run build` | in progress |
+| D9-09 | L-29 | app | Delete the Wants to petition near alias from `HEADER_ALIASES`. | D9-06 live | `tests/workbook/shape.test.ts` expects `HEADER_ALIASES` to be `{}` | later |
