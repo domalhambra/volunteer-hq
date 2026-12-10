@@ -68,17 +68,17 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - A copied row starts blank. The app clears the cell when it fills an open row with a person.
 - If Lea types a different volunteer over a row with chips, the chips block the new person's emails. Clear them.
 
-## 5. Buddy (Shifts column P)
+## 5. Buddy (Shifts column O, after Caller was deleted)
 
 | Value | Meaning | Who sets it | Email |
 |---|---|---|---|
-| Yes | The volunteer wants a buddy. | The self-scheduler, when the volunteer asks; Lea can change it | None |
-| No | No buddy wanted. | Lea | None |
+| Wants Buddy | The volunteer wants a buddy. | The self-scheduler, from the volunteer's answer; Lea can change it | None |
+| No Buddy Wanted | No buddy wanted. | The self-scheduler, from the volunteer's answer; Lea can change it | None |
 | Blank | Not asked. | Nobody | None |
 
-- The app never writes a name here. Lea finds the buddy by phone.
-- Old values "Wants one" and any name read as Yes until the live cleanup.
-- The volunteer's answer sets it: Wants Buddy or No Buddy Wanted (Dom, 2026-12-09). Lea can type either by hand.
+- The cell uses the same words as the volunteer's buttons (Dom, 2026-12-09).
+- The app never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
+- Old values Yes, "Wants one" and any name read as Wants Buddy, and No as No Buddy Wanted, until the changeover cleanup.
 
 ## 6. Columns that send an email
 
