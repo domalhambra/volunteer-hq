@@ -1,5 +1,6 @@
+import { parseStartOnly } from '../cells';
 import { norm } from '../keys';
-import { PRIORITY_HEADER, SEND_HEADER, STATUS_HEADER, TABS, type Grid } from '../shape';
+import { END_TIME_HEADER, PRIORITY_HEADER, SEND_HEADER, START_TIME_HEADER, STATUS_HEADER, TABS, type Cell, type Grid } from '../shape';
 import { readTab, type Columns } from './common';
 import type { EventRow } from './events';
 import type { LocationRow } from './locations';
@@ -18,6 +19,18 @@ export type PlaceRow = { type: 'location'; row: LocationRow } | { type: 'event';
  * People wanted per shift is not read either: spots come from Shifts.
  * A Status of Suggested or Done turns the switch off: the place is not offered.
  */
+/**
+ * One Start time or End time cell as HH:MM: a dropdown word ("10:00 AM") or a
+ * time of day as Sheets sends it (a fraction of a day). Null otherwise.
+ */
+export function clockOf(cell: Cell | undefined): string | null {
+	if (typeof cell === 'number' && cell >= 0 && cell < 1) {
+		const total = Math.round(cell * 24 * 60);
+		return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+	}
+	return parseStartOnly(cell);
+}
+
 /** Statuses that take a place off booking. Active and blank leave it on. */
 const STATUS_OFF = ['suggested', 'done'];
 
@@ -51,7 +64,10 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 		}
 		if (type === 'event') {
 			const date = r.requiredDate('Date (events)');
-			const hours = r.time('Hours');
+			// Start time and End time when the tab has both and both read (2026-12-09, L-46); else Hours, as typed before.
+			const start = r.has(START_TIME_HEADER) ? clockOf(r.cell(START_TIME_HEADER)) : null;
+			const end = r.has(END_TIME_HEADER) ? clockOf(r.cell(END_TIME_HEADER)) : null;
+			const hours = start && end && end > start ? { start, end } : r.time('Hours');
 			if (!date) return null;
 			return {
 				type: 'event',

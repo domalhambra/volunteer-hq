@@ -33,7 +33,7 @@ describe('every stack, by stage', () => {
 	test("a column per Sheet log stage in the workbook's words; read-only before the move", async () => {
 		const data = await stages.load(await eventFor(db, orgId, { path: '/petition/stages' }));
 		const body = text(render(stagesPage as never, { props: { data, form: null } as never }).body);
-		for (const s of ['Needs a sheet count', 'Waiting to go out', 'Out', 'Pickup due today', 'Pickup overdue', 'Back', 'With the Petition Keeper', 'Verified']) expect(body).toContain(s);
+		for (const s of ['Need sheets', 'Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Collection scheduled', 'Collected', 'Counted', 'Verified']) expect(body).toContain(s);
 		expect(body).toContain('This page shows it; it changes nothing.');
 		expect(body).not.toContain('Plan a pickup');
 		expect(body).toContain('Deliveries and pickups, the next 7 days');
@@ -51,6 +51,6 @@ describe('signatures still with shift volunteers', () => {
 		expect(body).toContain('After shifts: signatures to collect · 1');
 		expect(body).toContain('12 signatures from 1 shift are still with shift volunteers.');
 		expect(body).toMatch(/Avery Example .*Example Market.* Avery has 12 signatures\. No way back yet\./);
-		expect(body).toContain('Type who picks them up in Who picks up on the Sheet log.');
+		expect(body).toContain('Type who collects them in Who collects on the Sheet log.');
 	});
 });

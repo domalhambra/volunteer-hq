@@ -137,10 +137,10 @@ describe('a count on a booking of no stack joins the open stack (2026-12-09)', (
 		await caseyStep('went', { went: 'yes' }, g);
 		await caseyStep('count', { signatures: 3 }, g);
 		await caseyStep('place', {}, g);
-		expect(logCell('S0009', 'Who picks up')).toBeNull();
+		expect(logCell('S0009', 'Who collects')).toBeNull();
 		const back = await saveWayBack(db, orgId, BY, CASEY_THU, { how: 'handover', where: null, when: null, whoKey: m.id, laterBooking: null }, { now: FRI, writer: g.writer });
 		expect(back).toMatchObject({ ok: true });
-		expect(logCell('S0009', 'Who picks up')).toBe('Dana Organizer');
+		expect(logCell('S0009', 'Who collects')).toBe('Dana Organizer');
 	});
 
 	test('Home counts the signatures once after the organizer counts the stack', async () => {

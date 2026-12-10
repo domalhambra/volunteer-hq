@@ -18,19 +18,20 @@
 	];
 	/** The color each stage carries; the stage's own words always say it too. */
 	const STATE: Record<Stage, string> = {
-		'Needs a sheet count': 'state-ask',
-		'Waiting to go out': 'state-ready',
-		Out: 'state-ready',
-		'Pickup due today': 'state-ask',
-		'Pickup overdue': 'state-act',
-		Back: 'state-done',
-		'With the Petition Keeper': 'state-done',
+		'Need sheets': 'state-ask',
+		'Drop-off/pickup scheduled': 'state-ready',
+		'In use': 'state-ready',
+		'Due for pickup': 'state-act',
+		'Collection scheduled': 'state-ready',
+		Collected: 'state-done',
+		Counted: 'state-done',
 		Verified: 'state-sure'
 	};
 	const id = (s: Stage) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 	const total = $derived(data.columns.reduce((n, c) => n + c.cards.length, 0) || 1);
-	const deliver = (s: Stage) => s === 'Needs a sheet count' || s === 'Waiting to go out';
-	const pickup = (s: Stage) => s === 'Out' || s === 'Pickup due today' || s === 'Pickup overdue';
+	// As DELIVER_STAGES and COLLECT_STAGES in stages.ts (a server module, so not imported here).
+	const deliver = (s: Stage) => s === 'Need sheets' || s === 'Drop-off/pickup scheduled';
+	const pickup = (s: Stage) => s === 'In use' || s === 'Due for pickup' || s === 'Collection scheduled';
 	const next = (c: StackCard) =>
 		deliver(c.stage)
 			? { label: 'Plan a delivery', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(c.personKey)}` }
@@ -53,7 +54,7 @@
 	</div>
 
 	<p class="lead">
-		One card per stack of sheets, from the request to verified. A pickup is overdue {data.overdueDays} days after delivery unless Due back says otherwise.
+		One card per stack of sheets, from the request to verified. A stack is due for pickup the day after its last shift, or {data.overdueDays} days after delivery, unless Collection scheduled says otherwise.
 		{#if data.notAssigned}<strong class="danger">{data.notAssigned} {data.notAssigned === 1 ? 'next step has' : 'next steps have'} nobody set to go.</strong>{/if}
 	</p>
 	{#if !data.moved}<p class="quiet">To change a stack, use the Sheet log tab in the workbook. This page shows it; it changes nothing.</p>{/if}
@@ -70,8 +71,8 @@
 			<ul class="paper list">
 				{#each data.runs as c (c.key)}
 					<li class="run">
-						<p class="when" class:danger={c.stage === 'Pickup overdue'}>
-							{c.stage === 'Pickup overdue' ? `Overdue, was due ${shortDateWords(c.due!)}` : deliver(c.stage) ? 'To deliver' : `Pick up ${whenWords(c.due!, data.today)}`}
+						<p class="when" class:danger={c.overdue}>
+							{c.overdue ? `Overdue, was due ${shortDateWords(c.due!)}` : deliver(c.stage) ? 'To deliver' : `Pick up ${whenWords(c.due!, data.today)}`}
 						</p>
 						<div>
 							{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(c.personKey)}`}><strong>{c.name}</strong></a>{:else}<strong>{c.name}</strong>{/if}
@@ -96,7 +97,7 @@
 						<li class="card-s">
 							{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(c.personKey)}`}><strong>{c.name}</strong></a>{:else}<strong>{c.name}</strong>{/if}
 							<p class="label">{sheets(c.sheets)}{c.signatures !== null ? `, ${c.signatures} signatures` : ''}</p>
-							{#if pickup(col.stage) && c.due}<p class="label" class:danger={col.stage === 'Pickup overdue'}>Due back {shortDateWords(c.due)}</p>{/if}
+							{#if pickup(col.stage) && c.due}<p class="label" class:danger={c.overdue}>Due for pickup {shortDateWords(c.due)}</p>{/if}
 							{#if c.notAssigned}<span class="pill act">Not assigned</span>{:else if c.runner}<p class="label">{deliver(col.stage) ? 'Delivers' : 'Picks up'}: {c.runner}</p>{/if}
 							{#if c.flags.phoneMissing}<span class="pill act">Phone missing</span>{/if}
 							{#if data.moved}<Button variant="row" href={withFrom(next(c).href, '/petition/stages')} job>{next(c).label}</Button>{/if}

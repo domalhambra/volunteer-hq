@@ -274,13 +274,12 @@ describe('I need more sheets (4.5), synced', () => {
 		expect(made.sheet_log_id).not.toBe('S0003');
 		const writes = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
 		expect(writes).toHaveLength(1);
-		// The count, the next booked shift's day, the address on People; Who delivers is the organizer's to type.
-		expect(writes[0].cells).toEqual({ Circulator: 'Casey Placeholder', Sheets: '7', 'Plan to deliver': '2025-12-04', 'Deliver to': '300 Example St NE' });
+		// The count and the address on People; Who delivers and Drop-off/pickup scheduled are the organizer's to type (2026-12-09).
+		expect(writes[0].cells).toEqual({ Circulator: 'Casey Placeholder', Sheets: '7', 'Handoff location': '300 Example St NE' });
 		expect(writes[0].written_at).not.toBeNull();
 		const id = made.sheet_log_id!;
 		expect(String(log()(id, 'Sheets'))).toBe('7');
-		const planned = log()(id, 'Plan to deliver');
-		expect(planned).not.toBeNull();
+		expect(log()(id, 'Drop-off/pickup scheduled') ?? '').toBe('');
 
 		// The same day again, as a pickup: the same stack, the new count, Volunteer picks up, and the app's address cleared.
 		await askMore(db, await theGroup(), CASEY, { count: 9, how: 'pickup' }, new Date('2025-12-02T19:00:00Z'), g.writer);
@@ -289,12 +288,12 @@ describe('I need more sheets (4.5), synced', () => {
 		expect(again.find((s) => s.id === row.stack_id)!.sheets).toBe(9);
 		expect(String(log()(id, 'Sheets'))).toBe('9');
 		expect(log()(id, 'Who delivers')).toBe('Volunteer picks up');
-		expect(log()(id, 'Deliver to') ?? '').toBe('');
-		expect(log()(id, 'Plan to deliver')).toBe(planned);
+		expect(log()(id, 'Handoff location') ?? '').toBe('');
+		expect(log()(id, 'Drop-off/pickup scheduled') ?? '').toBe('');
 
 		// Back to a drop-off: the Volunteer picks up the app wrote is cleared, and the address comes back.
 		await askMore(db, await theGroup(), CASEY, { count: 9, how: 'dropoff' }, new Date('2025-12-02T20:00:00Z'), g.writer);
 		expect(log()(id, 'Who delivers') ?? '').toBe('');
-		expect(log()(id, 'Deliver to')).toBe('300 Example St NE');
+		expect(log()(id, 'Handoff location')).toBe('300 Example St NE');
 	});
 });

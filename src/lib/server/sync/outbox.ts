@@ -80,6 +80,15 @@ const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v)
  * landed or pending, oldest first. Held and given-up writes never landed, so
  * they are left out. A cell known from neither is left out too.
  */
+/**
+ * The key a write's cells hold a header under: the header, else one of its
+ * other names on the tab (`headerNames`), so a write queued before a rename
+ * still counts as the app's (2026-12-09). Undefined when the write has none.
+ */
+function keyIn(cells: Cells, tab: string, header: string): string | undefined {
+	return headerNames(tab, header).find((h) => h in cells);
+}
+
 export async function knownCells(t: Db, orgId: string, tab: string, sheetId: string, headers: readonly string[]): Promise<Cells> {
 	const scoped = forOrg(t, orgId);
 	const out: Cells = {};
@@ -111,7 +120,11 @@ export async function knownCells(t: Db, orgId: string, tab: string, sheetId: str
 		)
 	);
 	later.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
-	for (const w of later) for (const h of headers) if (h in w.cells) out[h] = w.cells[h];
+	for (const w of later)
+		for (const h of headers) {
+			const k = keyIn(w.cells, tab, h);
+			if (k !== undefined) out[h] = w.cells[k];
+		}
 	return out;
 }
 
@@ -149,8 +162,8 @@ export async function lastAppValue(t: Db, orgId: string, tab: string, sheetId: s
 			group?.syncSince ? gte(sw.created_at, group.syncSince) : undefined
 		)
 	);
-	const newest = mine.filter((w) => header in w.cells).sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
-	return newest ? newest.cells[header] : null;
+	const newest = mine.filter((w) => keyIn(w.cells, tab, header) !== undefined).sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
+	return newest ? newest.cells[keyIn(newest.cells, tab, header)!] : null;
 }
 
 /**
@@ -167,10 +180,11 @@ export async function lastAppValues(t: Db, orgId: string, tab: string, header: s
 	);
 	const newest = new Map<string, { at: number; value: string }>();
 	for (const w of mine) {
-		if (!(header in w.cells)) continue;
+		const k = keyIn(w.cells, tab, header);
+		if (k === undefined) continue;
 		const at = w.created_at.getTime();
 		const had = newest.get(w.sheet_id);
-		if (!had || at > had.at) newest.set(w.sheet_id, { at, value: w.cells[header] });
+		if (!had || at > had.at) newest.set(w.sheet_id, { at, value: w.cells[k] });
 	}
 	return new Map([...newest].map(([id, v]) => [id, v.value]));
 }

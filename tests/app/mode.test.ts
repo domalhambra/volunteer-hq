@@ -245,7 +245,7 @@ describe('mode changes keep every record (5.7, W13)', () => {
 		// Read only: every change is refused, and nothing new is queued.
 		expect(await saveSheetPlan(db, orgId, 'o', [booking], { ...pickup, sheets: 20 }, { writer: landed })).toEqual({ ok: false, why: 'Change it in the workbook.' });
 		expect((await markAssigned(db, orgId, 'o', booking, { kind: 'spot', who: SPOT, day: '2025-12-11' }, { writer: landed })).ok).toBe(false);
-		expect(await queueSheetLog(db, orgId, stack.id, { 'Plan to deliver': '2025-12-11' })).toMatchObject({ queued: [], skipped: [{ why: 'not-synced' }] });
+		expect(await queueSheetLog(db, orgId, stack.id, { 'Collection scheduled': '2025-12-11' })).toMatchObject({ queued: [], skipped: [{ why: 'not-synced' }] });
 		expect(await writes()).toHaveLength(before);
 		expect(await plansFor(db, orgId, BLAKE)).toEqual(plans);
 	});

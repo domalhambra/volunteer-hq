@@ -255,6 +255,28 @@ describe('the Places tab', () => {
 		]);
 	});
 
+	test('an event takes its time from Start time and End time when both are filled, else from Hours (2026-12-09)', () => {
+		const headers = [...PLACES_HEADERS, 'Start time', 'End time'];
+		const base = withPlaces(undefined, headers);
+		const row = (r: Record<string, Cell>) => headers.map((h) => r[h] ?? null);
+		const wb = {
+			...base,
+			Places: [
+				...base['Places'],
+				row({ Name: 'Clock Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Start time': 10 / 24, 'End time': 13.5 / 24, 'Send volunteers': true }),
+				row({ Name: 'Typed Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Start time': '9am', 'End time': '11am', 'Send volunteers': true }),
+				row({ Name: 'Half Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Start time': '9am', 'Send volunteers': true })
+			]
+		};
+		const result = read(wb);
+		const at = (name: string) => result.events.find((e) => e.event === name)!;
+		expect(at('Clock Fair')).toMatchObject({ start: '10:00', end: '13:30' });
+		expect(at('Typed Fair')).toMatchObject({ start: '09:00', end: '11:00' });
+		// Only one of the two: Hours.
+		expect(at('Half Fair')).toMatchObject({ start: '13:00', end: '14:00' });
+		expect(result.problems.filter((p) => p.tab === 'Places')).toEqual([]);
+	});
+
 	test('an event shift with no Spots on Shifts means 2 spots', () => {
 		let workbook = withPlacesAdded([
 			{ Name: 'Quiet Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Send volunteers': true }

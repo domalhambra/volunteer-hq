@@ -313,8 +313,8 @@ describe('the Excel export uses the workbook headers of today', () => {
 			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Buddy', 'Stack ID'
 		]);
 		expect(headers('Sheet log')).toEqual([
-			'ID', 'Status', 'Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Delivered on', 'Due back',
-			'Due for pickup', 'Who picks up', 'Pick up at', 'Picked up on', 'Reported on shifts', 'Signatures counted',
+			'ID', 'Status', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivery instructions', 'Delivered on', 'Collection scheduled',
+			'Due for pickup', 'Who collects', 'Collect at', 'Collected on', 'Reported on shifts', 'Signatures counted',
 			'Signatures verified', 'Notes'
 		]);
 	});

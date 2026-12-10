@@ -3,10 +3,10 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { blankSheets, blankWords, collectList, groupSettings, homeNumbers, stillOut, DEFAULT_OVERDUE_DAYS } from '../../src/lib/server/app/homeNumbers';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { runsAhead, stackCards, stageOf } from '../../src/lib/server/app/stages';
+import { runsAhead, stackCards, stageOf, STAGES } from '../../src/lib/server/app/stages';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU } from '../helpers/seed';
-import { makeWorkbook } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn, withRenamedHeader } from '../fixtures/workbook';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { moveOver } from '../../src/lib/server/app/settings';
@@ -245,7 +245,7 @@ describe('the collect list (9, C2, C5)', () => {
 		expect((await list()).dropoffs[0]).toMatchObject({ keys: [got], late: null });
 		const synced = (await list('synced')).dropoffs[0];
 		expect(synced.keys).toEqual([]);
-		expect(synced.type).toBe("When they arrive, type Picked up on on Finley's Sheet log row.");
+		expect(synced.type).toBe("When they arrive, type Collected on on Finley's Sheet log row.");
 
 		// Rowan got none and gives 40 blank sheets back.
 		await scoped().update(schema.booking, { with_circulator: 0 }, eq(schema.booking.source_key, `b:${ROWAN}`));
@@ -260,27 +260,90 @@ describe('the collect list (9, C2, C5)', () => {
 });
 
 describe('the Sheet log stages', () => {
-	const line = { sheets: 5, deliveredOn: null, dueBack: null, pickedUpOn: null, keeperReceivedOn: null, signaturesVerified: null };
-	test("the workbook's Status words, in its order", () => {
-		expect(stageOf({ ...line, sheets: null }, THU, 7).stage).toBe('Needs a sheet count');
-		expect(stageOf(line, THU, 7).stage).toBe('Waiting to go out');
-		expect(stageOf({ ...line, deliveredOn: '2025-12-01' }, THU, 7)).toEqual({ stage: 'Out', due: '2025-12-08' });
-		expect(stageOf({ ...line, deliveredOn: '2025-11-27' }, THU, 7).stage).toBe('Pickup due today');
-		expect(stageOf({ ...line, deliveredOn: '2025-11-20' }, THU, 7).stage).toBe('Pickup overdue');
-		expect(stageOf({ ...line, deliveredOn: '2025-11-20', dueBack: '2025-12-10' }, THU, 7).stage).toBe('Out');
-		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01' }, THU, 7).stage).toBe('Back');
-		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01', keeperReceivedOn: '2025-12-02' }, THU, 7).stage).toBe('With the Petition Keeper');
-		expect(stageOf({ ...line, keeperReceivedOn: '2025-12-02', signaturesVerified: 40 }, THU, 7).stage).toBe('Verified');
+	const line = { planToDeliver: null, deliveredOn: null, dueBack: null, pickedUpOn: null, signaturesCounted: null, signaturesVerified: null };
+	test("the workbook's Status words (2026-12-09), furthest first", () => {
+		expect(STAGES).toEqual(['Verified', 'Counted', 'Collected', 'Collection scheduled', 'Due for pickup', 'In use', 'Drop-off/pickup scheduled', 'Need sheets']);
+		expect(stageOf(line, THU, 7).stage).toBe('Need sheets');
+		expect(stageOf({ ...line, planToDeliver: '2025-12-08' }, THU, 7).stage).toBe('Drop-off/pickup scheduled');
+		expect(stageOf({ ...line, deliveredOn: '2025-12-01' }, THU, 7)).toEqual({ stage: 'In use', due: '2025-12-08' });
+		// Due for pickup from the due day on: today, and after it.
+		expect(stageOf({ ...line, deliveredOn: '2025-11-27' }, THU, 7)).toEqual({ stage: 'Due for pickup', due: THU });
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20' }, THU, 7).stage).toBe('Due for pickup');
+		// A typed Collection scheduled, with Delivered on, is its own step, past due or not.
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', dueBack: '2025-12-10' }, THU, 7)).toEqual({ stage: 'Collection scheduled', due: '2025-12-10' });
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', dueBack: '2025-12-01' }, THU, 7).stage).toBe('Collection scheduled');
+		expect(stageOf({ ...line, dueBack: '2025-12-10' }, THU, 7).stage).toBe('Need sheets');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01' }, THU, 7).stage).toBe('Collected');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01', signaturesCounted: 30 }, THU, 7).stage).toBe('Counted');
+		expect(stageOf({ ...line, pickedUpOn: '2025-12-01', signaturesCounted: 30, signaturesVerified: 28 }, THU, 7).stage).toBe('Verified');
+	});
+
+	test('the due day: Collection scheduled, else the day after the last held shift, else Delivered on plus the overdue days', () => {
+		const out = { ...line, deliveredOn: '2025-11-27' };
+		expect(stageOf(out, THU, 7, '2025-12-05')).toEqual({ stage: 'In use', due: '2025-12-06' });
+		expect(stageOf(out, THU, 7, '2025-12-02')).toEqual({ stage: 'Due for pickup', due: '2025-12-03' });
+		expect(stageOf({ ...out, dueBack: '2025-12-12' }, THU, 7, '2025-12-02').due).toBe('2025-12-12');
+		expect(stageOf(out, THU, 7, null).due).toBe(THU);
 	});
 
 	test('every stack is a card; a next step with nobody set to go is Not assigned', async () => {
 		const cards = await stackCards(db, orgId, THU, 7);
 		expect(cards.length).toBeGreaterThan(0);
 		for (const c of cards) {
-			const step = ['Needs a sheet count', 'Waiting to go out', 'Out', 'Pickup due today', 'Pickup overdue'].includes(c.stage);
+			const step = ['Need sheets', 'Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Collection scheduled'].includes(c.stage);
 			expect(c.notAssigned).toBe(step && !c.runner);
 		}
 		const runs = runsAhead(cards, THU);
-		expect(runs.every((c) => c.stage !== 'Back' && c.stage !== 'Verified')).toBe(true);
+		expect(runs.every((c) => c.stage !== 'Collected' && c.stage !== 'Counted' && c.stage !== 'Verified')).toBe(true);
+	});
+
+	/** The fixture read, with Shifts Stack ID naming Casey's stack (S0003) on Casey's Thursday and Saturday shifts. */
+	const readWithStackIds = async (satStatus = 'Asked', sheetLog?: (wb: ReturnType<typeof makeWorkbook>) => ReturnType<typeof makeWorkbook>) => {
+		let wb = makeWorkbook();
+		const shifts = wb.Shifts;
+		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', shifts[0].length);
+		const col = wb.Shifts[0].indexOf('Stack ID');
+		const status = wb.Shifts[0].indexOf('Status');
+		wb.Shifts[3][col] = 'S0003';
+		wb.Shifts[7][col] = 'S0003';
+		wb.Shifts[7][status] = satStatus;
+		if (sheetLog) wb = sheetLog(wb);
+		const result = readWorkbook(wb);
+		if (!result.ok) throw new Error('no read');
+		await applyRead(db, orgId, result, new Date('2025-12-08T12:00:00Z'));
+	};
+	const MON = '2025-12-08';
+
+	test("a read group's cards take the typed dates from the read, and the last held shift on the stack", async () => {
+		await readWithStackIds();
+		const cards = await stackCards(db, orgId, MON, 7);
+		const of = (id: string) => cards.find((c) => c.key === id)!;
+		expect(of('S0001').stage).toBe('Counted');
+		expect(of('S0002')).toMatchObject({ stage: 'Collection scheduled', due: '2025-12-08' });
+		// Casey's last held shift is Saturday the 6th (Stack ID S0003): due Sunday, overdue on Monday.
+		expect(of('S0003')).toMatchObject({ stage: 'Due for pickup', due: '2025-12-07', overdue: true });
+		expect(of('S0004').stage).toBe('Drop-off/pickup scheduled');
+		expect(runsAhead(cards, MON)[0].key).toBe('S0003');
+	});
+
+	test('a Cancelled, Rescheduled or No-show shift is not held: the due day falls back to the last held one', async () => {
+		await readWithStackIds('Cancelled');
+		const cards = await stackCards(db, orgId, MON, 7);
+		expect(cards.find((c) => c.key === 'S0003')).toMatchObject({ stage: 'Due for pickup', due: '2025-12-05' });
+	});
+
+	test('a Sheet log under its old header names gives the same stages', async () => {
+		const OLD: Record<string, string> = {
+			'Drop-off/pickup scheduled': 'Plan to deliver',
+			'Handoff location': 'Deliver to',
+			'Collection scheduled': 'Due back',
+			'Collected on': 'Picked up on',
+			'Who collects': 'Who picks up',
+			'Collect at': 'Pick up at'
+		};
+		await readWithStackIds('Asked', (wb) => Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, 'Sheet log', now, old), wb));
+		const cards = await stackCards(db, orgId, MON, 7);
+		const stages = Object.fromEntries(cards.map((c) => [c.key, c.stage]));
+		expect(stages).toMatchObject({ S0001: 'Counted', S0002: 'Collection scheduled', S0003: 'Due for pickup', S0004: 'Drop-off/pickup scheduled' });
 	});
 });

@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -7,9 +7,21 @@ import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 import { isLiveRun, isSignedPickup } from '../../schedule/custody';
 import { clockCell, rowIdOf } from '../sync/shiftCells';
-import { WANTS_ONE } from '../../workbook/shape';
+import {
+	COLLECT_AT_HEADER,
+	COLLECTED_HEADER,
+	COLLECTION_HEADER,
+	DELIVERY_INSTRUCTIONS_HEADER,
+	HANDOFF_HEADER,
+	ID_HEADER,
+	SCHEDULED_HEADER,
+	WANTS_ONE,
+	WHO_COLLECTS_HEADER
+} from '../../workbook/shape';
+import { parseDate, parseText } from '../../workbook/cells';
+import { columnOf, SHEET_LOG_TAB } from '../sync/outbox';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
-import { appEdits, writesWorkbook } from './mode';
+import { appEdits } from './mode';
 
 type Request = typeof schema.sheet_request.$inferSelect;
 type Handoff = typeof schema.handoff.$inferSelect;
@@ -118,6 +130,9 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<Pl>('Address', (r) => r.location?.address ?? r.event?.address),
 		col<Pl>('Days (locations)', (r) => r.location?.days),
 		col<Pl>('Date (events)', (r) => r.event?.date),
+		// Start time and End time (2026-12-09, L-46); Hours joins them, as the workbook's formula does.
+		col<Pl>('Start time', (r) => (r.event?.start_time ? clockCell(r.event.start_time) : null)),
+		col<Pl>('End time', (r) => (r.event?.end_time ? clockCell(r.event.end_time) : null)),
 		col<Pl>('Hours', (r) => (r.event?.start_time && r.event.end_time ? `${clockCell(r.event.start_time)}–${clockCell(r.event.end_time)}` : null)),
 		col<Pl>('Notes', (r) => r.event?.notes),
 		col<Pl>('Send volunteers', (r) => (r.location ? r.location.send_volunteers : r.event.bookable)),
@@ -147,29 +162,44 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<R>('Notes', (r) => r.notes)
 	], priorities);
 	const lines = sheetLogLines(requests, handoffs);
-	// A moved group's plans are the record (W13). A synced group's read cells lead (S14); only Plan to deliver, which the
-	// reader does not keep, comes from its stacks. A mirror group's Sheet log is what the workbook read.
+	// A moved group's plans are the record (W13). A synced or mirror group's Sheet log is what the workbook read
+	// (S14), with Drop-off/pickup scheduled and Delivery instructions, which the reader does not keep, from the
+	// last good read's cells: the app never fills Drop-off/pickup scheduled (2026-12-09).
 	// `org` has no org_id, so it is read by its id.
 	const [group] = await db.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
-	const fill = !group ? null : appEdits(group.mode) ? 'all' : writesWorkbook(group.mode) ? 'planToDeliver' : null;
-	if (fill) await planLines(lines, stacks, runs, { fill, zone }, (s) => stackFacts(db, orgId, s), (key) => nameOf.get(key) ?? null);
+	if (group && appEdits(group.mode)) {
+		// The day the organizer set for the handoff: the newest named giver's day on each stack.
+		const plans = (await forOrg(db, orgId).select(schema.sheet_plan)).filter((p) => p.stack_id && p.assigned_at && p.giver_day);
+		plans.sort((a, b) => a.assigned_at!.getTime() - b.assigned_at!.getTime());
+		const giverDay = new Map(plans.map((p) => [p.stack_id!, p.giver_day!]));
+		await planLines(lines, stacks, runs, { zone }, async (s) => ({ ...(await stackFacts(db, orgId, s)), instructionsColumn: true }), (key) => nameOf.get(key) ?? null, (s) => giverDay.get(s.id) ?? null);
+	} else if (group) {
+		const read = await sheetLogReadCells(db, orgId);
+		for (const l of lines) {
+			const cells = l.id ? read.get(l.id) : undefined;
+			if (!cells) continue;
+			l.planToDeliver = cells.scheduled;
+			l.deliveryInstructions = cells.instructions;
+		}
+	}
 	type G = SheetLogLine;
-	// Today's Sheet log headers (pipeline restructure, section 9). Status and Reported on shifts are the workbook's
-	// formulas; the export gives the signatures reported for the row.
+	// Today's Sheet log headers (pipeline restructure, section 9; renamed to Lea's step words 2026-12-09). Status,
+	// Due for pickup and Reported on shifts are the workbook's formulas; the export gives the signatures reported for the row.
 	sheet(book, 'Sheet log', [
 		col<G>('ID', (l) => l.id),
 		col<G>('Status', () => null),
 		col<G>('Circulator', (l) => nameOf.get(l.personKey) ?? l.circulator),
 		col<G>('Sheets', (l) => l.sheets),
-		col<G>('Plan to deliver', (l) => l.planToDeliver),
+		col<G>(SCHEDULED_HEADER, (l) => l.planToDeliver),
 		col<G>('Who delivers', (l) => l.whoDelivers),
-		col<G>('Deliver to', (l) => l.deliverTo),
+		col<G>(HANDOFF_HEADER, (l) => l.deliverTo),
+		col<G>(DELIVERY_INSTRUCTIONS_HEADER, (l) => l.deliveryInstructions),
 		col<G>('Delivered on', (l) => l.deliveredOn),
-		col<G>('Due back', (l) => l.dueBack),
+		col<G>(COLLECTION_HEADER, (l) => l.dueBack),
 		col<G>('Due for pickup', () => null),
-		col<G>('Who picks up', (l) => l.whoPicksUp),
-		col<G>('Pick up at', (l) => l.pickUpAt),
-		col<G>('Picked up on', (l) => l.pickedUpOn),
+		col<G>(WHO_COLLECTS_HEADER, (l) => l.whoPicksUp),
+		col<G>(COLLECT_AT_HEADER, (l) => l.pickUpAt),
+		col<G>(COLLECTED_HEADER, (l) => l.pickedUpOn),
 		col<G>('Reported on shifts', (l) => l.signaturesReported),
 		col<G>('Signatures counted', (l) => l.signaturesCounted),
 		col<G>('Signatures verified', (l) => l.signaturesVerified),
@@ -194,10 +224,15 @@ export type SheetLogLine = {
 	personKey: string;
 	circulator: string | null;
 	sheets: number | null;
+	/** Drop-off/pickup scheduled: the organizer's typed date, from the last good read; never filled by the app (2026-12-09). */
 	planToDeliver: string | null;
 	deliveredOn: string | null;
 	whoDelivers: string | null;
+	/** Handoff location. */
 	deliverTo: string | null;
+	/** Delivery instructions (2026-12-09). */
+	deliveryInstructions: string | null;
+	/** Collection scheduled. */
 	dueBack: string | null;
 	pickedUpOn: string | null;
 	whoPicksUp: string | null;
@@ -248,6 +283,7 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 				deliveredOn: out?.date ?? null,
 				whoDelivers: r.who_delivers,
 				deliverTo: r.home_address,
+				deliveryInstructions: null,
 				dueBack: r.next_pickup,
 				pickedUpOn: back?.date ?? null,
 				whoPicksUp: r.who_picks_up,
@@ -270,6 +306,7 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 		deliveredOn: null,
 		whoDelivers: null,
 		deliverTo: null,
+		deliveryInstructions: null,
 		dueBack: null,
 		pickedUpOn: null,
 		whoPicksUp: null,
@@ -307,11 +344,11 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 
 /** The Sheet log columns the export takes from `stackCells`, so W8's words live in one function. */
 const PLANNED = {
-	'Plan to deliver': 'planToDeliver',
 	'Who delivers': 'whoDelivers',
-	'Deliver to': 'deliverTo',
-	'Who picks up': 'whoPicksUp',
-	'Pick up at': 'pickUpAt'
+	[HANDOFF_HEADER]: 'deliverTo',
+	[DELIVERY_INSTRUCTIONS_HEADER]: 'deliveryInstructions',
+	[WHO_COLLECTS_HEADER]: 'whoPicksUp',
+	[COLLECT_AT_HEADER]: 'pickUpAt'
 } as const satisfies Partial<Record<SheetLogHeader, keyof SheetLogLine>>;
 
 const NO_PLAN: StackPlan = {
@@ -320,8 +357,8 @@ const NO_PLAN: StackPlan = {
 	giverKind: null,
 	giverName: null,
 	assignedAt: null,
-	giverDay: null,
 	deliverTo: null,
+	deliveryNote: null,
 	pickupAt: null,
 	collectorName: null,
 	collectorSetAt: null,
@@ -329,9 +366,7 @@ const NO_PLAN: StackPlan = {
 	returnHow: null,
 	returnWhere: null,
 	keeperName: null,
-	answeredAt: null,
-	wantBy: null,
-	shiftDate: null
+	answeredAt: null
 };
 
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
@@ -349,7 +384,7 @@ const runRank = (order: number) => new Date(1 + order);
 function runPlan(r: Run, order: number): StackPlan {
 	const at = runRank(order);
 	if (r.kind === 'delivery') {
-		return { ...NO_PLAN, has: 'dropoff', sheets: r.sheets, giverKind: 'runner', giverName: r.runner, assignedAt: at, giverDay: r.date, deliverTo: r.where_text };
+		return { ...NO_PLAN, has: 'dropoff', sheets: r.sheets, giverKind: 'runner', giverName: r.runner, assignedAt: at, deliverTo: r.where_text };
 	}
 	return { ...NO_PLAN, collectorName: r.runner, collectorSetAt: at, collectOn: r.date, returnHow: 'pickup', returnWhere: r.where_text };
 }
@@ -368,7 +403,6 @@ function asRead(l: SheetLogLine): StackPlan | null {
 		giverKind: 'runner',
 		giverName: pickup ? null : l.whoDelivers,
 		assignedAt: READ_RANK,
-		giverDay: l.planToDeliver,
 		deliverTo: pickup ? null : l.deliverTo,
 		pickupAt: pickup ? l.deliverTo : null
 	};
@@ -376,7 +410,7 @@ function asRead(l: SheetLogLine): StackPlan | null {
 
 /**
  * The day a row's stack was finished, the writer's rule (`finished` in the
- * Sheet log writer): Picked up on, else Keeper received on. Null while open.
+ * Sheet log writer): Collected on, else Keeper received on. Null while open.
  */
 const finishedOn = (l: SheetLogLine | undefined): string | null => l?.pickedUpOn ?? l?.keeperReceivedOn ?? null;
 
@@ -389,21 +423,21 @@ const finishedOn = (l: SheetLogLine | undefined): string | null => l?.pickedUpOn
  * names the collector of a newer stack; otherwise it is a unit of its own. A
  * cancelled or replaced run is skipped.
  *
- * `all` (a moved group, whose plans are the record): Plan to deliver, Who
- * delivers, Deliver to, Who picks up, Pick up at, Signatures reported and
- * Reported on, and a new row for a unit with no row when it has cells (a
- * stack whose giver is only the person's own sheets has none, W9).
- * `planToDeliver` (a synced group): the read cells lead (S14), so only a
- * blank Plan to deliver is filled, which the reader does not keep, and no row
- * is added.
+ * For a moved group, whose plans are the record: Who delivers, Handoff
+ * location, Delivery instructions, Who collects and Collect at, and a new row
+ * for a unit with no row when it has cells (a stack whose giver is only the
+ * person's own sheets has none, W9). Drop-off/pickup scheduled is the day the
+ * organizer set: the newest delivery run's day, else the stack's named giver's
+ * day (`scheduledOf`). It is never a day the volunteer asked for (2026-12-09).
  */
 async function planLines(
 	lines: SheetLogLine[],
 	stacks: Stack[],
 	runs: Run[],
-	how: { fill: 'all' | 'planToDeliver'; zone: string },
+	how: { zone: string },
 	factsOf: (s: Stack) => Promise<StackFacts>,
-	nameOf: (personKey: string) => string | null
+	nameOf: (personKey: string) => string | null,
+	scheduledOf: (s: Stack) => string | null = () => null
 ): Promise<void> {
 	type Unit = { personKey: string; stack: Stack | null; line: SheetLogLine | undefined; runs: [Run, number][] };
 	const ordered = [...stacks].sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
@@ -420,7 +454,7 @@ async function planLines(
 	};
 	const units: Unit[] = ordered.map((s) => ({ personKey: s.person_key, stack: s, line: rowFor(s.person_key, s.sheet_log_id), runs: [] }));
 
-	// Blank sheets back from a dropped shift are no stack's Who picks up: only deliveries and signed pickups reach the Sheet log.
+	// Blank sheets back from a dropped shift are no stack's Who collects: only deliveries and signed pickups reach the Sheet log.
 	const live = runs.filter((r) => isLiveRun(r) && (r.kind === 'delivery' || isSignedPickup(r))).sort((a, b) => a.date.localeCompare(b.date));
 	for (const [order, r] of live.entries()) {
 		const home = units
@@ -438,16 +472,12 @@ async function planLines(
 	for (const u of units) {
 		const facts: StackFacts = u.stack
 			? await factsOf(u.stack)
-			: { name: nameOf(u.personKey) ?? '', sheets: u.runs.find(([r]) => r.sheets !== null)?.[0].sheets ?? null, plans: [], reports: [], deliveredOn: null };
+			: { name: nameOf(u.personKey) ?? '', sheets: u.runs.find(([r]) => r.sheets !== null)?.[0].sheets ?? null, plans: [], reports: [], deliveredOn: null, instructionsColumn: true };
 		const read = u.line ? asRead(u.line) : null;
 		const plans = [...facts.plans, ...u.runs.map(([r, order]) => runPlan(r, order)), ...(read ? [read] : [])];
 		const cells = stackCells({ ...facts, plans, deliveredOn: u.line?.deliveredOn ?? null });
 		if (!cells) continue;
 		let line = u.line;
-		if (how.fill === 'planToDeliver') {
-			if (line && line.planToDeliver === null && cells['Plan to deliver'] !== undefined) line.planToDeliver = cells['Plan to deliver'];
-			continue;
-		}
 		if (!line) {
 			if (!Object.keys(PLANNED).some((h) => h in cells)) continue;
 			line = {
@@ -459,6 +489,7 @@ async function planLines(
 				deliveredOn: null,
 				whoDelivers: null,
 				deliverTo: null,
+				deliveryInstructions: null,
 				dueBack: null,
 				pickedUpOn: null,
 				whoPicksUp: null,
@@ -479,5 +510,57 @@ async function planLines(
 			if (v === undefined) continue;
 			set[field] = v;
 		}
+		const runDay = u.runs.filter(([r]) => r.kind === 'delivery').at(-1)?.[0].date ?? null;
+		const day = runDay ?? (u.stack ? scheduledOf(u.stack) : null);
+		if (day) line.planToDeliver = day;
 	}
+}
+
+/** The Sheet log cells the reader does not keep, per row ID: as the last good read found them. */
+export type SheetLogReadCells = {
+	/** Drop-off/pickup scheduled, ISO; null when blank or not a date. */
+	scheduled: string | null;
+	/** Collection scheduled as typed, ISO; null when blank (the reader's due day falls back; this does not). */
+	collection: string | null;
+	/** Delivery instructions; null when blank or the tab has no such column. */
+	instructions: string | null;
+};
+
+/**
+ * Each Sheet log row's Drop-off/pickup scheduled, Collection scheduled and
+ * Delivery instructions, by its ID, from the group's last good read. The
+ * headers are found under their 2026-12-09 names or their old ones. Empty when
+ * there is no good read with a Sheet log.
+ */
+export async function sheetLogReadCells(db: Db, orgId: string): Promise<Map<string, SheetLogReadCells>> {
+	const scoped = forOrg(db, orgId);
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const latest = runs[0];
+	const columns = latest?.columns?.[SHEET_LOG_TAB];
+	const out = new Map<string, SheetLogReadCells>();
+	if (!latest || !columns) return out;
+	const idCol = columnOf(columns, ID_HEADER);
+	if (idCol === undefined) return out;
+	const at = (h: string) => columnOf(columns, h, SHEET_LOG_TAB);
+	const [scheduledCol, collectionCol, instructionsCol] = [at(SCHEDULED_HEADER), at(COLLECTION_HEADER), at(DELIVERY_INSTRUCTIONS_HEADER)];
+	const day = (c: number | undefined, cells: (typeof schema.import_row.$inferSelect)['cells']) => {
+		if (c === undefined) return null;
+		const v = cells[c];
+		if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return v.trim();
+		const d = parseDate(v);
+		return d.ok ? d.iso : null;
+	};
+	const rows = await scoped.select(schema.import_row, and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, SHEET_LOG_TAB)));
+	for (const r of rows) {
+		const id = parseText(r.cells[idCol]);
+		if (!id) continue;
+		out.set(id, {
+			scheduled: day(scheduledCol, r.cells),
+			collection: day(collectionCol, r.cells),
+			instructions: instructionsCol === undefined ? null : parseText(r.cells[instructionsCol])
+		});
+	}
+	return out;
 }

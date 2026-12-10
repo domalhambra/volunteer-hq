@@ -26,8 +26,8 @@ const JOBS: readonly Job[] = ['pickup', 'receive', 'time'];
 
 /**
  * The job page that names who collects a volunteer's signed sheets (9, S10,
- * G24): "Name who picks up" in a synced group (it writes Who picks up, Pick up
- * at and Due back on the stack's Sheet log row), "Choose who picks up" in a
+ * G24): "Name who picks up" in a synced group (it writes Who collects, Collect
+ * at and Collection scheduled on the stack's Sheet log row), "Choose who picks up" in a
  * moved one (a runner fills the open pickup run), "Choose who receives them"
  * for a drop-off, and "Add the time" for the volunteer's time. Guarded by
  * `answerer` (PF29): mirror answers 403.
@@ -53,7 +53,7 @@ export const load: PageServerLoad = async (event) => {
 	const title =
 		job === 'time' ? 'Add the time' : job === 'receive' ? 'Choose who receives them' : writesWorkbook(group.mode) ? 'Name who picks up' : 'Choose who picks up';
 	// M12: Choose who picks up (moved) offers runners only; a drop-off's receiver, and the workbook's
-	// Who picks up (synced), can be someone on the team.
+	// Who collects (synced), can be someone on the team.
 	const offersTeam = job === 'receive' || (job === 'pickup' && writesWorkbook(group.mode));
 	const team = offersTeam ? await members(db, org.id) : [];
 	const choices =

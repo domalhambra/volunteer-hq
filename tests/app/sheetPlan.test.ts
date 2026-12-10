@@ -368,7 +368,7 @@ describe('modes', () => {
 		// The answer reaches the Sheet log at once: the organizers work in the workbook (2026-12-09).
 		const first = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
 		expect(first.map((w) => w.sheet_id)).toEqual(['S0009']);
-		expect(first[0].cells).toEqual({ Circulator: 'Casey Placeholder', Sheets: '40', 'Plan to deliver': '2025-12-03', 'Deliver to': '12 Sample St NE' });
+		expect(first[0].cells).toEqual({ Circulator: 'Casey Placeholder', Sheets: '40', 'Handoff location': '12 Sample St NE' });
 		// No request and no run: a synced group's waiting list is the Sheet log.
 		expect((await requestsOf(CASEY)).filter((x) => x.source_key.startsWith('app:'))).toEqual([]);
 		expect(await runsOf(CASEY)).toEqual([]);
@@ -389,7 +389,7 @@ describe('modes', () => {
 		const log = g.wb['Sheet log'];
 		const h = log[0] as string[];
 		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
-		expect({ sheets: String(row[h.indexOf('Sheets')]), who: row[h.indexOf('Who delivers')], to: row[h.indexOf('Deliver to')] }).toEqual({
+		expect({ sheets: String(row[h.indexOf('Sheets')]), who: row[h.indexOf('Who delivers')], to: row[h.indexOf('Handoff location')] }).toEqual({
 			sheets: '45',
 			who: 'Alex Sample',
 			to: '12 Sample St NE'
@@ -500,14 +500,14 @@ describe('naming the giver (G8)', () => {
 		expect(lines.some((l) => l.words === 'Sample Tenants Union hands Casey the sheets.')).toBe(true);
 		const writes = await scoped().select(schema.sheet_write);
 		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009', 'S0009']);
-		// Naming the giver writes today's cells over the answer's: the giver's day and name.
-		expect(writes.find((w) => w.id !== answered[0].id)!.cells).toEqual({ 'Plan to deliver': DAY, 'Who delivers': SPOT });
+		// Naming the giver writes the giver's name over the answer's cells, never a day (2026-12-09).
+		expect(writes.find((w) => w.id !== answered[0].id)!.cells).toEqual({ 'Who delivers': SPOT });
 		const log = g.wb['Sheet log'];
 		const h = log[0] as string[];
 		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
 		expect(row[h.indexOf('Circulator')]).toBe('Casey Placeholder');
 		expect(String(row[h.indexOf('Sheets')])).toBe('40');
-		expect(row[h.indexOf('Deliver to')]).toBe('12 Sample St NE');
+		expect(row[h.indexOf('Handoff location')]).toBe('12 Sample St NE');
 	});
 
 	test("synced: a runner's person key is a giver with no run", async () => {
@@ -529,7 +529,7 @@ describe('naming the giver (G8)', () => {
 		await saveSheetPlan(db, orgId, BY, [a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' }, { now: NOW, writer: g.writer });
 		expect(await assign(a.key, { kind: 'spot', who: SPOT, day: DAY }, g)).toMatchObject({ ok: true });
 		const [w] = await scoped().select(schema.sheet_write);
-		expect(w.cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '30', 'Who delivers': 'Volunteer picks up', 'Deliver to': 'office front desk' });
+		expect(w.cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '30', 'Who delivers': 'Volunteer picks up', 'Handoff location': 'office front desk' });
 	});
 
 	test('synced: Yes, Quinn prints their own sets the giver own and writes nothing', async () => {
@@ -590,7 +590,7 @@ describe('naming the giver (G8)', () => {
 		const log = g.wb['Sheet log'];
 		const h = log[0] as string[];
 		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
-		for (const header of ['Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to']) expect(row[h.indexOf(header)] ?? '').toBe('');
+		for (const header of ['Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location']) expect(row[h.indexOf(header)] ?? '').toBe('');
 	});
 
 	test('Undo of naming the giver clears it', async () => {

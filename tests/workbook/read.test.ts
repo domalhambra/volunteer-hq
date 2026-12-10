@@ -542,7 +542,7 @@ describe('readWorkbook', () => {
 			Shifts: ['Date'],
 			Events: ['Date'],
 			Availability: ['Week of (Monday)', 'Asked on'],
-			'Sheet log': ['Plan to deliver', 'Delivered on', 'Due back', 'Picked up on', 'Reported on', 'Keeper received on']
+			'Sheet log': ['Drop-off/pickup scheduled', 'Delivered on', 'Collection scheduled', 'Collected on', 'Reported on', 'Keeper received on']
 		};
 		const VALUES: Cell[] = [
 			3000000,
@@ -659,6 +659,33 @@ describe('the Sheet log', () => {
 		expect(Object.keys(result.counts)).not.toContain('Sheet Handoffs');
 	});
 
+	test('a Sheet log under its old header names reads the same as under the new ones (2026-12-09)', () => {
+		const OLD: Record<string, string> = {
+			'Drop-off/pickup scheduled': 'Plan to deliver',
+			'Handoff location': 'Deliver to',
+			'Collection scheduled': 'Due back',
+			'Collected on': 'Picked up on',
+			'Who collects': 'Who picks up',
+			'Collect at': 'Pick up at'
+		};
+		const old = Object.entries(OLD).reduce((w, [now, was]) => withRenamedHeader(w, 'Sheet log', now, was), makeWorkbook());
+		for (const was of Object.values(OLD)) expect(old['Sheet log'][0]).toContain(was);
+		const a = read(old);
+		const b = read(makeWorkbook());
+		expect(a.problems).toEqual([]);
+		expect(a.sheetRequests).toEqual(b.sheetRequests);
+		expect(a.handoffs).toEqual(b.handoffs);
+		expect(a.counts['Sheet log']).toEqual(b.counts['Sheet log']);
+	});
+
+	test('Delivery instructions is optional on the Sheet log (2026-12-09)', () => {
+		const without = read(makeWorkbook());
+		expect(without.problems).toEqual([]);
+		const withIt = read(withExtraColumn(makeWorkbook(), 'Sheet log', 'Delivery instructions', 7));
+		expect(withIt.problems).toEqual([]);
+		expect(withIt.sheetRequests).toEqual(without.sheetRequests);
+	});
+
 	test('old Sheets and Sheet handoffs tabs, still in a workbook, are ignored', () => {
 		const wb = makeWorkbook({ Sheets: [['Made-up old tab']], 'Sheet handoffs': [['Made-up old tab']] });
 		const result = read(wb);
@@ -723,10 +750,10 @@ describe('the Sheet log', () => {
 	test('a request, an out stack, an overdue stack and a stack that is back each land as the screens read them', () => {
 		const result = read(
 			withOnly('Sheet log', [
-				{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up', 'Plan to deliver': NOV_20 + 18 },
-				{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Deliver to': 'Example Market', 'Reported on shifts': 20 },
-				{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': NOV_20, 'Who delivers': 'Avery Example', 'Who picks up': 'Blake Sample' },
-				{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': NOV_20, 'Picked up on': SAT, 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 28, 'Signatures verified': 25 }
+				{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up', 'Drop-off/pickup scheduled': NOV_20 + 18 },
+				{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Handoff location': 'Example Market', 'Reported on shifts': 20 },
+				{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': NOV_20, 'Who delivers': 'Avery Example', 'Who collects': 'Blake Sample' },
+				{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': NOV_20, 'Collected on': SAT, 'Who collects': 'Volunteer drops off', 'Collect at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 28, 'Signatures verified': 25 }
 			])
 		);
 		expect(result.problems).toEqual([]);
@@ -757,7 +784,7 @@ describe('the Sheet log', () => {
 	});
 
 	test('a pickup with no count carries no count, even when the old Signatures reported is still there', () => {
-		const result = read(withOnly('Sheet log', [{ ID: 'S0020', Circulator: 'Avery Example', Sheets: 3, 'Delivered on': THU, 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Signatures reported': 17 }], withExtraColumn(makeWorkbook(), 'Sheet log', 'Signatures reported', 99)));
+		const result = read(withOnly('Sheet log', [{ ID: 'S0020', Circulator: 'Avery Example', Sheets: 3, 'Delivered on': THU, 'Collected on': FRI, 'Who collects': 'Blake Sample', 'Signatures reported': 17 }], withExtraColumn(makeWorkbook(), 'Sheet log', 'Signatures reported', 99)));
 		expect(result.handoffs.find((h) => h.key === 'sheetlog:S0020:back')).toMatchObject({ whatHappened: 'Filled sheets picked up', signatures: null });
 	});
 });
