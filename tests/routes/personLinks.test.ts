@@ -719,7 +719,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect(t).not.toContain("I actually don't need sheets");
 		expect(body).toContain(`href="/v/${token}/sheets?booking=${encodeURIComponent(key)}&amp;want=need"`);
 		const { data: d } = await view(token, [key], 'has', '&want=need');
-		expect(d.want).toBe('need');
+		expect((d as { want?: string }).want).toBe('need');
 	});
 
 	test('a booking with no plan asks Do you have sheets for this shift?', async () => {
