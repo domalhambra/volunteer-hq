@@ -21,6 +21,7 @@ import { canChange, appEdits, keepsReading, writesWorkbook, type Mode } from './
 import { arrangeKey, firstName, TURNED_IN, type ArrangeRow } from './petition';
 import { memberName } from './settings';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
+import { bestCount } from '../../schedule/signatureCount';
 import { prioritySourceFrom } from './priorities';
 import { recommendedFor } from './runner';
 import type { NeedItem } from '../../schedule/needs';
@@ -364,6 +365,37 @@ function logDates(a: All, ix: Ix, b: typeof schema.booking.$inferSelect, date: s
 	};
 }
 
+/** The stack a booking's signatures go on, by its Stack ID, else its sheets plan's stack, with the stack's counts. */
+function stackOf(a: All, ix: Ix, b: typeof schema.booking.$inferSelect): LineBooking['stack'] {
+	const plan = ix.planOf.get(b.source_key);
+	const id = b.stack_sheet_id?.trim() || (plan?.stack_id ? ix.stackById.get(plan.stack_id)?.sheet_log_id : null) || null;
+	const req = id ? a.requests.find((r) => r.sheet_id === id) : undefined;
+	if (!id) return null;
+	const at = (suffix: string) => (req ? (ix.step.get(`${req.source_key}:${suffix}`)?.signatures ?? null) : null);
+	return { key: id, counted: at('back'), verified: at('keeper') };
+}
+
+/**
+ * The signatures of a set of bookings, each stack once at its most validated
+ * count (L-18): verified, else counted, else what its bookings reported
+ * (`bookingSignatures`). A booking on no stack counts its own.
+ */
+export function stackSignatures(bookings: readonly (Pick<LineBooking, 'withCirculator' | 'inFieldHands' | 'validated' | 'report' | 'stack'> | undefined)[]): number {
+	const stacks = new Map<string, { counted: number | null; verified: number | null; reported: number }>();
+	let alone = 0;
+	for (const b of bookings) {
+		if (!b) continue;
+		if (!b.stack) {
+			alone += bookingSignatures(b);
+			continue;
+		}
+		const s = stacks.get(b.stack.key) ?? { counted: b.stack.counted, verified: b.stack.verified, reported: 0 };
+		s.reported += bookingSignatures(b);
+		stacks.set(b.stack.key, s);
+	}
+	return [...stacks.values()].reduce((n, s) => n + (bestCount(s)?.n ?? 0), alone);
+}
+
 /** The records of one person as `stopOf` reads them. */
 function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSelect): PersonLine {
 	const zone = group.time_zone;
@@ -402,6 +434,7 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 			keeperReceipt: theirHandoffs.some((h) => h.what_happened === TURNED_IN && h.date >= s.date),
 			receiptAt: receipt ? new Date(`${receipt.date}T12:00:00Z`) : null,
 			workbookGiver: a.givers.get(b.source_key) ?? null,
+			stack: stackOf(a, ix, b),
 			plan: plan
 				? {
 						has: plan.has,
@@ -781,7 +814,7 @@ function sheetsWords(
 			return parts.length ? `Sheets to collect: ${parts.join(', ')}.` : 'Sheets to collect: none.';
 		}
 		case 7: {
-			const sigs = rows.reduce((s, r) => s + bookingSignatures(bookingOf(r)), 0);
+			const sigs = stackSignatures(rows.map(bookingOf));
 			// Sheets counted back in, never the blank sheets planned. Organizers seldom log a receipt,
 			// so "0 sheets back" would mislead: the sheets part shows only when some were counted.
 			const back = rows.reduce((s, r) => s + ctx.back(r), 0);

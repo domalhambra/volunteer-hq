@@ -130,4 +130,22 @@ describe('the open spots board', () => {
 			['Example Street Fair', null]
 		]);
 	});
+
+	test('a place that is a priority twice (★ and the Places tick) comes before one with either (C4)', async () => {
+		await freePerson(AVERY);
+		await db.delete(schema.priority_star);
+		await db.insert(schema.priority_star).values([
+			{ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 },
+			{ org_id: orgId, place: 'Example Market', place_key: 'example market', date: THU, row_number: 3 }
+		]);
+		// Test Plaza: star and tick. Example Market: star only. The fair: tick only.
+		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:test plaza'));
+		await db.update(schema.event).set({ bookable: true, priority: true }).where(eq(schema.event.org_id, orgId));
+		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(board.rows.map((r) => [r.name, r.priority])).toEqual([
+			['Test Plaza', 'both'],
+			['Example Market', 'star'],
+			['Example Street Fair', 'place']
+		]);
+	});
 });

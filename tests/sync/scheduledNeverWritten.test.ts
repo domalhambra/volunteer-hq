@@ -22,6 +22,10 @@ import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
  * the after-shift report. Each path runs against a synced group's made-up
  * workbook, under the new header and under the old one, and fails if any write
  * names the column or the column's cells change.
+ *
+ * The same paths never write Signatures counted (the collector's own count at
+ * pickup) or Signatures verified (the official count, final): L-18, Dom
+ * 2026-12-09. The app only reads them (`bestCount`).
  */
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -45,6 +49,8 @@ afterEach(() => vi.restoreAllMocks());
 
 /** Every name the column goes by. */
 const SCHEDULED_NAMES = headerNames(LOG, SCHEDULED_HEADER);
+/** The two count columns, typed by people only, under every name each goes by. */
+const COUNT_NAMES = ['Signatures counted', 'Signatures verified'].map((h) => headerNames(LOG, h));
 
 async function group(wb: Workbook) {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -56,25 +62,34 @@ async function group(wb: Workbook) {
 	const scoped = forOrg(db, orgId);
 	const theGroup = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
 	const logWrites = async () => (await scoped.select(schema.sheet_write)).filter((w) => w.tab === LOG);
-	/** The scheduled column of the fake workbook's Sheet log, by row ID, under whichever name it has. */
-	const scheduledColumn = () => {
+	/** One column of the fake workbook's Sheet log, by row ID, under whichever name it has. */
+	const columnOf = (names: string[]) => {
 		const grid = g.wb[LOG];
 		const h = grid[0] as string[];
-		const col = h.findIndex((x) => SCHEDULED_NAMES.includes(x));
+		const col = h.findIndex((x) => names.includes(x));
 		expect(col).toBeGreaterThanOrEqual(0);
 		return Object.fromEntries(grid.slice(1).map((r) => [String(r[h.indexOf('ID')] ?? ''), (r[col] ?? null) as Cell]));
 	};
 	const drain = (now: Date) => drainWrites(db, orgId, now, g.writer, () => now);
-	return { db, orgId, g, scoped, theGroup, logWrites, scheduledColumn, drain };
+	const scheduledColumn = () => columnOf(SCHEDULED_NAMES);
+	const countColumns = () => COUNT_NAMES.map(columnOf);
+	return { db, orgId, g, scoped, theGroup, logWrites, scheduledColumn, countColumns, drain };
 }
 
 // The old header (Plan to deliver) left with the changeover cleanup (D9-36): a workbook under it does not read.
 const WORKBOOKS: [string, () => Workbook][] = [['the new header', () => syncedWorkbook()]];
 
-describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, under %s', (_name, workbook) => {
+describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, Signatures counted or Signatures verified, under %s', (_name, workbook) => {
 	test('booking with a sheets answer, I need more sheets, Change and the report', async () => {
-		const t = await group(workbook());
+		const wb = workbook();
+		// A verified count typed on a stack that is back, so the verified column has a cell to keep.
+		const lh = wb[LOG][0] as string[];
+		wb[LOG].find((r) => r[lh.indexOf('ID')] === 'S0001')![lh.indexOf('Signatures verified')] = 29;
+		const t = await group(wb);
 		const before = t.scheduledColumn();
+		const countsBefore = t.countColumns();
+		expect(Object.values(countsBefore[0])).toContain(31);
+		expect(Object.values(countsBefore[1])).toContain(29);
 		const seen: Record<string, number> = {};
 		const step = async (path: string, run: () => Promise<unknown>, now: Date) => {
 			const n = (await t.logWrites()).length;
@@ -140,5 +155,9 @@ describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, un
 		// A row the app added has the column blank.
 		const after = t.scheduledColumn();
 		expect(after).toEqual(Object.fromEntries(Object.keys(after).map((id) => [id, before[id] ?? null])));
+
+		// Nor Signatures counted or Signatures verified (L-18): no write names either, and their cells are as they were.
+		for (const w of await t.logWrites()) for (const name of COUNT_NAMES.flat()) expect(name in w.cells, `${w.record_key} wrote ${name}`).toBe(false);
+		t.countColumns().forEach((col, i) => expect(col).toEqual(Object.fromEntries(Object.keys(col).map((id) => [id, countsBefore[i][id] ?? null]))));
 	});
 });

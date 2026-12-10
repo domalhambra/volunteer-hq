@@ -14,6 +14,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook } from '../fixtures/workbook';
 import { readWorkbook } from '../../src/lib/workbook/read';
+import { applyRead } from '../../src/lib/server/mirror/store';
 import type { Cell } from '../../src/lib/workbook/shape';
 import { eventFor, outcome } from '../helpers/event';
 import { confirmOwn, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -324,6 +325,29 @@ describe('the sheets screens, from the Sheet log', () => {
 		expect(s.heldOver10).toBe(1);
 		const needs = await petitionNeeds(db, await group(), NOW);
 		expect(needs.map((n) => n.id)).toEqual(['petition-deliver:sheetlog:S0010', 'petition-held:email:casey@example.org:2025-11-20']);
+	});
+
+	test('a stack back counts once, at its most validated count: verified, else counted, else reported (L-18)', async () => {
+		const back = { Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Collected on': 45997, 'Who collects': 'Blake Sample' };
+		let minute = 0;
+		const reread = async (rows: Record<string, Cell>[]) => {
+			const result = readWorkbook(log(rows));
+			if (!result.ok) throw new Error('no read');
+			// Each read a minute after the last, so the latest read is the one counted.
+			await applyRead(db, orgId, result, new Date(Date.UTC(2025, 11, 8, 12, ++minute)));
+			return (await petitionState(db, await group(), NOW)).numbers.turnedIn;
+		};
+		// All three: the verified 26, not the counted 28 beside it.
+		expect(await reread([{ ID: 'S0013', ...back, 'Reported on shifts': 30, 'Signatures counted': 28, 'Signatures verified': 26 }])).toBe(26);
+		// Verified only.
+		expect(await reread([{ ID: 'S0013', ...back, 'Signatures verified': 26 }])).toBe(26);
+		// Counted only, and counted differing from reported: the count.
+		expect(await reread([{ ID: 'S0013', ...back, 'Signatures counted': 28 }])).toBe(28);
+		expect(await reread([{ ID: 'S0013', ...back, 'Reported on shifts': 30, 'Signatures counted': 28 }])).toBe(28);
+		// Collected on alone, reported only: what the shifts reported.
+		expect(await reread([{ ID: 'S0013', ...back, 'Reported on shifts': 30 }])).toBe(30);
+		// None of the three: nothing counts.
+		expect(await reread([{ ID: 'S0013', ...back }])).toBe(0);
 	});
 
 	test('a row with no ID still shows on the screens, and is on the Problems list', async () => {
