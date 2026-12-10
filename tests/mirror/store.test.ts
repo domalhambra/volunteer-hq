@@ -12,7 +12,7 @@ import {
 } from '../../src/lib/server/mirror/store';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withExtraColumn, withRunners } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 
 const NOW = new Date('2025-12-07T12:00:00Z');
@@ -544,29 +544,6 @@ describe('row IDs in the mirror', () => {
 			['sheetlog:S0003', 'S0003'],
 			['sheetlog:S0004', 'S0004']
 		]);
-	});
-});
-
-describe('the Runner column', () => {
-	const runnerNames = async (db: Db, orgId: string) =>
-		(await forOrg(db, orgId).select(schema.person)).filter((p) => p.can_run_sheets).map((p) => p.name as string).sort();
-	const names = () => read().people.map((p) => p.name as string);
-
-	test('a read sets can_run_sheets from Yes, and clears it when the cell goes blank', async () => {
-		const db = await testDb();
-		const a = await makeOrg(db, 'A');
-		const [first, second] = names();
-		await applyRead(db, a, read(withRunners(makeWorkbook(), [first, second])), NOW);
-		expect(await runnerNames(db, a)).toEqual([first, second].sort());
-		await applyRead(db, a, read(withRunners(makeWorkbook(), [second])), LATER);
-		expect(await runnerNames(db, a)).toEqual([second]);
-	});
-
-	test('a workbook with no Runner column leaves no runners', async () => {
-		const db = await testDb();
-		const a = await makeOrg(db, 'A');
-		await applyRead(db, a, read(), NOW);
-		expect(await runnerNames(db, a)).toEqual([]);
 	});
 });
 

@@ -90,7 +90,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 Editing these can send an email. Their headers get the "sends email" fill. The fill is the "sends email" color in the workbook's color key (Dom approved it, 2026-12-09).
 
 - People B Status: Onboarding call done sends the Welcome email.
-- People AA Web app link: filling it for someone at Onboarding call done sends the Welcome email.
+- People AA Web app link: filling it for someone at Onboarding call done sends the Welcome email. A volunteer's scheduling link usually reaches the sheet within a minute or two; about 15 minutes is the worst case.
 - Shifts H Status: a confirmed value sends Confirmation. Went or No-show stops After-shift.
 - Shifts I Emails sent: clearing a chip resends that email.
 - Sheet log E Drop-off/pickup scheduled: a date confirms the shift, then Confirmation goes.

@@ -441,7 +441,7 @@
 								</form>
 							{/each}
 						</div>
-						<!-- Moved groups only: a synced group's read writes People over, runner tick included. -->
+						<!-- Moved groups only: the runner tick stays off synced and mirror groups. -->
 						{#if data.petitionOn && data.moved}
 							<form method="POST" action="?/runner" class="row">
 								<input type="hidden" name="on" value={p.can_run_sheets ? '0' : '1'} />
@@ -477,15 +477,6 @@
 							</datalist>
 							<Button variant="action">Add</Button>
 						</form>
-					</div>
-				</section>
-			{/if}
-			{#if data.petitionOn && !data.moved}
-				<!-- Spec 7, 13.1: outside a moved group the Runner column on People sets the mark; a tick here would be undone by the next read. -->
-				<section class="paper">
-					<div class="plate"><h2>Sheet runs</h2></div>
-					<div class="card">
-						<p>{p.can_run_sheets ? `${first} delivers and picks up petition sheets.` : `${first} is not marked as a runner.`} The Runner column on the workbook's People tab sets this.</p>
 					</div>
 				</section>
 			{/if}

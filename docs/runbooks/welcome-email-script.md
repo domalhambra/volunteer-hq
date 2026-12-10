@@ -91,7 +91,7 @@ Run `installTriggers` only once. Running it again is safe: it removes its own tw
 ## Step 5. Test with a made-up volunteer
 
 1. On People, add a made-up volunteer, with your own email address in Email.
-2. Wait until the app fills in the Web app link for that row (a few minutes).
+2. Wait until the app fills in the Web app link for that row (usually within a minute or two; about 15 minutes is the worst case).
 3. Set that row's Status to `Onboarding call done`.
 4. Within a few seconds, Email Status should say `Welcome`, its note should say `Welcome drafted` with today's date, and the draft should be in your Gmail Drafts. Read it. Check the link opens.
 5. Delete the draft and the made-up row.

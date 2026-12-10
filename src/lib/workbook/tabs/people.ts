@@ -1,5 +1,5 @@
 import { parseNumber, parsePhone } from '../cells';
-import { EMAIL_STATUS_HEADER, LINK_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
+import { EMAIL_STATUS_HEADER, LINK_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -34,8 +34,6 @@ export type PersonRow = RowBase & {
 	setupOnFile: boolean;
 	/** People's Requested buddy left in phase 4 (2026-12-08): always null. Shifts' Buddy carries a request. */
 	requestedBuddy: string | null;
-	/** People's "Runner" reads Yes (spec 7). A workbook without that column has no runners. */
-	runner: boolean;
 	/** People's "Web app link" as it stands: null without that column, '' when blank. The app writes it; it is never stored. */
 	webAppLink: string | null;
 	/** People's "Email Status" (or earlier "Welcome email sent"), as the script wrote it; null when blank or the column is missing. The app never writes it. */
@@ -77,7 +75,6 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			usualTimes: r.text('Usual times'),
 			setupOnFile: setupOnFile(r),
 			requestedBuddy: null,
-			runner: r.has(RUNNER_HEADER) && r.yes(RUNNER_HEADER) === true,
 			webAppLink: r.has(LINK_HEADER) ? (r.text(LINK_HEADER) ?? '') : null,
 			welcomeSent: welcomeSent(r)
 		};

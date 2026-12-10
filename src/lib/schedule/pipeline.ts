@@ -121,7 +121,7 @@ export type LineBooking = {
 	keeperReceipt: boolean;
 	/** When the receipt that brought the signatures back was recorded, if known. */
 	receiptAt: Date | null;
-	/** Who delivers on the open stack, else the Shifts Deliverer, past W11 (`workbookGivers`). */
+	/** Who delivers on the open stack, past W11 (`workbookGivers`). */
 	workbookGiver: string | null;
 	/**
 	 * The Sheet log stack this booking's signatures go on (Shifts Stack ID, else
