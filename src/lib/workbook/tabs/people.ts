@@ -62,7 +62,7 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			nextStep: r.text('Next step'),
 			ankitsCategory: r.text("Ankit's category"),
 			volunteerProspect: r.yes('Volunteer prospect'),
-			wantsToPetitionNear: r.text('Wants to petition near'),
+			wantsToPetitionNear: r.text('Preferred areas to volunteer'),
 			homeQuadrant: r.text('Home quadrant'),
 			homeAddress: r.text('Home address'),
 			zip: r.text('ZIP'),
