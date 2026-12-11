@@ -3,6 +3,7 @@
  * Specs:
  * - docs/superpowers/specs/2026-12-07-welcome-email-script-design.md
  * - docs/superpowers/specs/2026-12-09-email-status-column-design.md
+ * - docs/superpowers/specs/2026-12-10-piggyback-emails-on-welcome-triggers-design.md
  * Install guide: docs/runbooks/welcome-email-script.md
  *
  * It writes only People's Email Status (or Welcome email sent) column. Logs carry
@@ -14,27 +15,66 @@ var WELCOME_TEMPLATES = 'Email templates';
 var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
 
-/** Run by both triggers. One run at a time. */
-function runWelcome() {
+function welcomeWithLock_(logPrefix, fn) {
 	var lock = LockService.getScriptLock();
 	if (!lock.tryLock(20000)) {
-		console.log('Welcome email: another run is going; this one stopped.');
+		console.log(logPrefix + ': another run is going; this one stopped.');
 		return;
 	}
 	try {
-		welcomeRun_();
-	} catch (err) {
-		welcomeFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
+		fn();
 	} finally {
 		lock.releaseLock();
 	}
 }
 
-/** The edit trigger: acts only on edits to People. */
+function welcomePass_() {
+	try {
+		welcomeRun_();
+	} catch (err) {
+		welcomeFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
+	}
+}
+
+function welcomeEmailsPass_(fromEdit) {
+	if (typeof emailsRunLocked_ !== 'function') return;
+	try {
+		emailsRunLocked_(fromEdit);
+	} catch (err) {
+		if (typeof emailsFail_ === 'function') {
+			emailsFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
+		} else {
+			console.log('Volunteer emails stopped: ' + welcomeErrorKind_(err) + '.');
+		}
+	}
+}
+
+/** Run by the timed trigger. Runs Welcome first, then shift emails under one lock. */
+function runWelcome() {
+	welcomeWithLock_('Welcome email', function () {
+		welcomePass_();
+		welcomeEmailsPass_(false);
+	});
+}
+
+/** The edit trigger: acts on People for Welcome, or Shifts / Sheet log for shift emails. */
 function onEditWelcome(e) {
 	var sheet = e && e.range && e.range.getSheet();
-	if (!sheet || sheet.getName() !== WELCOME_PEOPLE) return;
-	runWelcome();
+	if (!sheet) return;
+	var name = sheet.getName();
+	if (name === WELCOME_PEOPLE) {
+		welcomeWithLock_('Welcome email', welcomePass_);
+		return;
+	}
+	if (
+		typeof emailsRunLocked_ === 'function' &&
+		typeof EMAILS_TABS !== 'undefined' &&
+		(name === EMAILS_TABS.shifts || name === EMAILS_TABS.sheetLog)
+	) {
+		welcomeWithLock_('Volunteer emails', function () {
+			welcomeEmailsPass_(true);
+		});
+	}
 }
 
 /**
@@ -240,17 +280,10 @@ function logMigrationPlan_(prefix, plan, applied) {
  * only; writes nothing to the workbook. Run from the Apps Script editor first.
  */
 function migrateEmailStatusDryRun() {
-	var lock = LockService.getScriptLock();
-	if (!lock.tryLock(20000)) {
-		console.log('Email Status dry run: another run is going; this one stopped.');
-		return;
-	}
-	try {
+	welcomeWithLock_('Email Status dry run', function () {
 		var ctx = emailStatusMigrationContext_();
 		logMigrationPlan_('Email Status dry run', ctx.plan, false);
-	} finally {
-		lock.releaseLock();
-	}
+	});
 }
 
 /**
@@ -260,12 +293,7 @@ function migrateEmailStatusDryRun() {
  * selections" (Chip style) under Data > Data validation in Google Sheets.
  */
 function migrateEmailStatus() {
-	var lock = LockService.getScriptLock();
-	if (!lock.tryLock(20000)) {
-		console.log('Email Status migration: another run is going; this one stopped.');
-		return;
-	}
-	try {
+	welcomeWithLock_('Email Status migration', function () {
 		var ctx = emailStatusMigrationContext_();
 		var plan = ctx.plan;
 		if (plan.headerNeedsRename) {
@@ -288,9 +316,7 @@ function migrateEmailStatus() {
 		SpreadsheetApp.flush();
 		logMigrationPlan_('Email Status migration', plan, true);
 		console.log('Email Status migration: done. Open Data > Data validation on Email Status and turn on Allow multiple selections (Chip style).');
-	} finally {
-		lock.releaseLock();
-	}
+	});
 }
 
 /** The kind of an error, never its message: a message can quote a cell. */

@@ -171,7 +171,7 @@ describe('the address check in Main.js', () => {
 
 	type Write = { tab: string; what: string; row: number; col: number; value?: unknown };
 
-	function fakes(o: { switchOn?: boolean; people?: unknown[][]; addressTab?: unknown[][]; props?: Record<string, string>; geocodeThrows?: boolean; emailsThrow?: boolean; cap?: number }) {
+	function fakes(o: { switchOn?: boolean; people?: unknown[][]; addressTab?: unknown[][]; props?: Record<string, string>; geocodeThrows?: boolean; emailsThrow?: boolean; cap?: number; baselineDone?: boolean }) {
 		const tabs: Record<string, { values: unknown[][]; hidden?: boolean }> = {
 			'Email templates': { values: [['send as', '', 'organizer@example.com']] },
 			Shifts: { values: [['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status']] },
@@ -182,7 +182,9 @@ describe('the address check in Main.js', () => {
 		const logs: string[] = [];
 		const geocoded: string[] = [];
 		const geocoderSetup: unknown[] = [];
-		const props: Record<string, string> = { ...(o.props ?? {}) };
+		const flushes: string[] = [];
+		const props: Record<string, string> =
+			o.baselineDone === false ? { ...(o.props ?? {}) } : { emailsBaselineDone: '2026-12-09', ...(o.props ?? {}) };
 		if (o.switchOn !== false) props.addressCheckOn = 'yes';
 		const sheet = (name: string): any => {
 			const t = tabs[name];
@@ -242,7 +244,7 @@ describe('the address check in Main.js', () => {
 		const globals = {
 			console: { log: (s: string) => logs.push(s) },
 			LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-			SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {} },
+			SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => flushes.push('flush') },
 			Session: { getEffectiveUser: () => ({ getEmail: () => 'organizer@example.com' }), getScriptTimeZone: () => 'America/New_York' },
 			Utilities: {
 				formatDate: () => `${TODAY} 09:00`,
@@ -267,7 +269,7 @@ describe('the address check in Main.js', () => {
 		};
 		const ctx = load(globals, true);
 		if (o.cap !== undefined) ctx.EMAILS_ADDRESS_CAP = o.cap;
-		return { ctx, tabs, writes, logs, geocoded, geocoderSetup, props };
+		return { ctx, tabs, writes, logs, geocoded, geocoderSetup, props, flushes };
 	}
 
 	const hash = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -379,5 +381,20 @@ describe('the address check in Main.js', () => {
 		f.ctx.runEmails();
 		expect(f.logs.join('\n')).toContain('People has no Home address column');
 		expect(f.writes).toEqual([]);
+	});
+
+	test('emailsAddressWrite_ flushes after rewriting the Address check tab', () => {
+		const f = fakes({});
+		f.ctx.runEmails();
+		expect(f.flushes).toEqual(['flush']);
+	});
+
+	test('onEditEmails does not invoke Maps.newGeocoder even when addressCheckOn is yes', () => {
+		const f = fakes({});
+		f.ctx.onEditEmails({ range: { getSheet: () => ({ getName: () => 'Shifts' }) } });
+		f.ctx.onEditEmails({ range: { getSheet: () => ({ getName: () => 'Sheet log' }) } });
+		expect(f.geocoded).toEqual([]);
+		expect(f.geocoderSetup).toEqual([]);
+		expect(f.tabs['Address check']).toBeUndefined();
 	});
 });

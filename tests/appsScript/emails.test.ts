@@ -12,9 +12,10 @@ const WELCOME_MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
 const CORE = readFileSync('apps-script/emails/Core.js', 'utf8');
 const MAIN = readFileSync('apps-script/emails/Main.js', 'utf8');
 
-function load(extra: Record<string, unknown> = {}, withMain = false): any {
+function load(extra: Record<string, unknown> = {}, withMain = false, withWelcomeMain = false): any {
 	const ctx = vm.createContext({ console: { log: () => {} }, ...extra });
 	vm.runInContext(WELCOME_CORE, ctx, { filename: 'WelcomeCore.js' });
+	if (withWelcomeMain) vm.runInContext(WELCOME_MAIN, ctx, { filename: 'WelcomeMain.js' });
 	vm.runInContext(CORE, ctx, { filename: 'EmailsCore.js' });
 	if (withMain) vm.runInContext(MAIN, ctx, { filename: 'EmailsMain.js' });
 	return ctx;
@@ -617,11 +618,17 @@ describe('Main.js', () => {
 		sheetLog?: unknown[][];
 		now?: string;
 		me?: string;
+		sheetZone?: string;
 		props?: Record<string, string>;
+		baselineDone?: boolean;
 		active?: { tab: string; row: number; rows?: number };
 		prompt?: string;
 		yes?: boolean;
 		failOn?: string;
+		failWriteOnRow?: number;
+		failOnFlush?: boolean;
+		dropTabs?: string[];
+		withWelcomeMain?: boolean;
 	}) {
 		const tabs: Record<string, Tab> = {
 			'Email templates': { values: o.templates },
@@ -630,6 +637,7 @@ describe('Main.js', () => {
 			Places: { values: [['Name', 'Address'], ['Made-up Market', '1 Made-up St NW']] }
 		};
 		if (o.sheetLog) tabs['Sheet log'] = { values: o.sheetLog };
+		for (const name of o.dropTabs ?? []) delete tabs[name];
 		const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
 		const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
@@ -638,25 +646,45 @@ describe('Main.js', () => {
 		const alerts: string[] = [];
 		const dialogs: { title: string; html: string }[] = [];
 		const events: string[] = [];
-		const props: Record<string, string> = { ...(o.props ?? {}) };
+		const geocoded: string[] = [];
+		const props: Record<string, string> =
+			o.baselineDone === false ? { ...(o.props ?? {}) } : { emailsBaselineDone: '2026-12-09', ...(o.props ?? {}) };
+		let lockHeld = false;
+		let lockCalls = 0;
+		let lockBlocked = 0;
 		const notesOf = (t: Tab) => (t.notes ??= t.values.map((r) => r.map(() => '')));
 		const sheet = (name: string) => {
 			const t = tabs[name];
 			return {
 				getName: () => name,
+				getLastRow: () => t.values.length,
+				hideSheet: () => {},
 				getDataRange: () => ({
 					getValues: () => t.values.map((r) => [...r]),
 					getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? '')))
 				}),
-				getRange: (row: number, col: number) => ({
+				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 					getValue: () => t.values[row - 1]?.[col - 1] ?? '',
 					setValue: (value: unknown) => {
 						if (name !== 'People' && name !== 'Shifts') throw new Error('writes only People and Shifts');
+						if (o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) {
+							throw new RangeError('rejected cell value Secret Value XYZ');
+						}
 						writes.push({ tab: name, row, col, value });
 						events.push(`write ${name} ${row},${col}`);
 						t.values[row - 1][col - 1] = value;
 					},
+					setValues: (value: unknown[][]) => {
+						value.forEach((r, i) => {
+							t.values[row - 1 + i] = [...r];
+						});
+					},
+					clearContent: () => {
+						for (let i = 0; i < rows; i++) if (t.values[row - 1 + i]) t.values[row - 1 + i] = Array(cols).fill('');
+						while (t.values.length && t.values[t.values.length - 1].every((c) => c === '')) t.values.pop();
+					},
 					getFormula: () => t.formulas?.[row - 1]?.[col - 1] ?? '',
+					getFormulas: () => Array.from({ length: rows }, (_, i) => [t.formulas?.[row - 1 + i]?.[col - 1] ?? '']),
 					getNote: () => notesOf(t)[row - 1]?.[col - 1] ?? '',
 					setNote: (note: string) => {
 						noteWrites.push({ tab: name, row, col, note });
@@ -667,7 +695,11 @@ describe('Main.js', () => {
 		};
 		const ss = {
 			getSheetByName: (n: string) => (tabs[n] ? sheet(n) : null),
-			getSpreadsheetTimeZone: () => 'America/New_York',
+			insertSheet: (n: string) => {
+				tabs[n] = { values: [] };
+				return sheet(n);
+			},
+			getSpreadsheetTimeZone: () => o.sheetZone ?? 'America/New_York',
 			getName: () => 'Made-up workbook',
 			getActiveRange: () =>
 				o.active
@@ -690,10 +722,40 @@ describe('Main.js', () => {
 			showModalDialog: (out: { html: string }, title: string) => dialogs.push({ title, html: out.html })
 		};
 		const trigger = (fn: string) => ({ getHandlerFunction: () => fn });
+		const geocoder: any = {
+			setBounds: () => geocoder,
+			setRegion: () => geocoder,
+			geocode: (address: string) => {
+				geocoded.push(address);
+				return { status: 'ZERO_RESULTS', results: [] };
+			}
+		};
 		const globals = {
 			console: { log: (s: string) => logs.push(s) },
-			LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-			SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {}, getUi: () => ui },
+			LockService: {
+				getScriptLock: () => ({
+					tryLock: () => {
+						lockCalls++;
+						if (lockHeld) {
+							lockBlocked++;
+							return false;
+						}
+						lockHeld = true;
+						return true;
+					},
+					releaseLock: () => {
+						lockHeld = false;
+					}
+				})
+			},
+			SpreadsheetApp: {
+				getActiveSpreadsheet: () => ss,
+				flush: () => {
+					events.push('flush');
+					if (o.failOnFlush) throw new Error('flush failed with secret row data');
+				},
+				getUi: () => ui
+			},
 			HtmlService: {
 				createHtmlOutput: (html: string) => {
 					const out = { html, setWidth: () => out, setHeight: () => out };
@@ -704,7 +766,18 @@ describe('Main.js', () => {
 				getEffectiveUser: () => ({ getEmail: () => o.me ?? 'Organizer@Example.com' }),
 				getScriptTimeZone: () => 'America/New_York'
 			},
-			Utilities: { formatDate: () => o.now ?? `${TODAY} 09:00` },
+			Utilities: {
+				formatDate: (_d?: unknown, _tz?: unknown, fmt?: string) =>
+					o.withWelcomeMain
+						? fmt === 'yyyy-MM-dd HH:mm'
+							? (o.now ?? `${TODAY} 09:00`)
+							: TODAY
+						: (o.now ?? `${TODAY} 09:00`),
+				DigestAlgorithm: { SHA_256: 'SHA_256' },
+				Charset: { UTF_8: 'UTF_8' },
+				computeDigest: () => [1, 2, 3, 4]
+			},
+			Maps: { newGeocoder: () => geocoder },
 			MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body }) },
 			GmailApp: {
 				sendEmail: (to: string, subject: string, body: string) => {
@@ -737,10 +810,11 @@ describe('Main.js', () => {
 				})
 			}
 		};
-		const ctx = load(globals, true);
+		const ctx = load(globals, true, Boolean(o.withWelcomeMain));
 		const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
 		const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
-		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, sentCell, sentNote };
+		const lockStats = () => ({ lockCalls, lockBlocked, lockHeld });
+		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, geocoded, sentCell, sentNote, lockStats };
 	}
 
 	const booked = (status = WITH_SHEETS) => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', status)];
@@ -755,7 +829,7 @@ describe('Main.js', () => {
 		expect(f.gmail[0].body).not.toContain('[');
 		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
 		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10' }]);
-		expect(f.props).toEqual({});
+		expect(f.props).toEqual({ emailsBaselineDone: '2026-12-09' });
 		const log = f.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 		expect(f.mailed).toEqual([]);
@@ -943,7 +1017,7 @@ describe('Main.js', () => {
 
 	test('installEmailTriggers: the baseline records every due email "not sent, baseline" before any trigger, emails nobody, then sets only its own triggers', () => {
 		const r = [...booked(), shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)];
-		const f = fakes({ templates: templateGrid({ booked: 'Send', report: 'Send' }), shifts: r });
+		const f = fakes({ templates: templateGrid({ booked: 'Send', report: 'Send' }), shifts: r, baselineDone: false });
 		f.ctx.installEmailTriggers();
 		expect([f.gmail, f.mailed]).toEqual([[], []]);
 		expect(f.writes.filter((w) => w.tab === 'People')).toEqual([]);
@@ -952,6 +1026,7 @@ describe('Main.js', () => {
 		expect(f.events).toEqual([
 			`write Shifts 2,${SENT_COL}`,
 			`write Shifts 3,${SENT_COL}`,
+			'flush',
 			'property emailsBaselineDone',
 			'delete runEmails',
 			'delete onEditEmails',
@@ -969,9 +1044,122 @@ describe('Main.js', () => {
 
 	test('installEmailTriggers stops before any trigger when Shifts has no Emails sent column', () => {
 		const header = SHIFTS_HEADER.filter((h) => h !== 'Emails sent');
-		const f = fakes({ templates: templateGrid({}), shifts: [], shiftsHeader: header });
+		const f = fakes({ templates: templateGrid({}), shifts: [], shiftsHeader: header, baselineDone: false });
 		expect(() => f.ctx.installEmailTriggers()).toThrow(/Emails sent/);
 		expect(f.events).toEqual([]);
+	});
+
+	test('emailsRunLocked_(false) auto-baselines on the first tick, flushes before committing, and skips emailsRun_(false) and address check', () => {
+		const people = peopleGrid().map((row, idx) => (idx === 0 ? [...row, 'Home address'] : [...row, '100 Example St NW']));
+		const sheetLog = [
+			['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'],
+			['S-1', '20', '2026-12-11', 'Kit Runner', 'the market gate', '']
+		];
+		const r = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1'),
+			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Alex Kim', SCHEDULED)
+		];
+		const f = fakes({
+			templates: templateGrid({ booked: 'Send', report: 'Send' }),
+			shifts: r,
+			people,
+			sheetLog,
+			me: 'someone@example.org',
+			props: { addressCheckOn: 'yes' },
+			baselineDone: false
+		});
+		f.ctx.runEmails();
+		expect([f.gmail, f.mailed, f.geocoded]).toEqual([[], [], []]);
+		expect(f.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
+		expect(f.sentNote(2)).toBe('Confirmation not sent, baseline 2026-12-10');
+		expect(f.sentNote(3)).toBe('After-shift not sent, baseline 2026-12-10');
+		expect(f.props.emailsBaselineDone).toBe(TODAY);
+		expect(f.events.lastIndexOf('flush')).toBeGreaterThan(f.events.indexOf(`write Shifts 3,${SENT_COL}`));
+		expect(f.events.lastIndexOf('flush')).toBeLessThan(f.events.indexOf('property emailsBaselineDone'));
+
+		// Next tick sends nothing for baselined rows and DOES run the address check.
+		f.ctx.runEmails();
+		expect(f.gmail).toEqual([]);
+		expect(f.geocoded).toEqual(['100 example st nw']);
+	});
+
+	test('failed baseline leaves emailsBaselineDone unset, reports safely, skips emailsRun_(false), and retries cleanly', () => {
+		const noCol = fakes({
+			templates: templateGrid({ booked: 'Send' }),
+			shifts: [],
+			shiftsHeader: SHIFTS_HEADER.filter((h) => h !== 'Emails sent'),
+			baselineDone: false
+		});
+		noCol.ctx.runEmails();
+		expect(noCol.props.emailsBaselineDone).toBeUndefined();
+		expect(noCol.mailed).toHaveLength(1);
+		expect(noCol.mailed[0].body).toContain('Emails sent');
+		expect(noCol.gmail).toEqual([]);
+
+		const noTab = fakes({ templates: templateGrid({}), shifts: booked(), dropTabs: ['Shifts'], baselineDone: false });
+		noTab.ctx.runEmails();
+		expect(noTab.props.emailsBaselineDone).toBeUndefined();
+		expect(noTab.mailed[0].body).toContain('The Shifts tab is missing.');
+
+		const badTz = fakes({ templates: templateGrid({}), shifts: booked(), sheetZone: 'Europe/London', baselineDone: false });
+		badTz.ctx.runEmails();
+		expect(badTz.props.emailsBaselineDone).toBeUndefined();
+		expect(badTz.mailed[0].body).toContain('different time zones');
+		expect(badTz.writes).toEqual([]);
+
+		const three = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS),
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS),
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Max Ortiz', WITH_SHEETS)
+		];
+		const midFail = fakes({
+			templates: templateGrid({ booked: 'Send' }),
+			shifts: three,
+			failWriteOnRow: 3,
+			baselineDone: false
+		});
+		midFail.ctx.runEmails();
+		expect(midFail.props.emailsBaselineDone).toBeUndefined();
+		expect(midFail.gmail).toEqual([]);
+		expect(midFail.mailed).toHaveLength(1);
+		expect(midFail.mailed[0].body).toContain('RangeError');
+		expect(midFail.mailed[0].body).not.toContain('Secret');
+		expect(midFail.sentCell(2)).toBe('Confirmation');
+		expect(midFail.sentCell(3)).toBe('');
+
+		const flushFail = fakes({
+			templates: templateGrid({ booked: 'Send' }),
+			shifts: booked(),
+			failOnFlush: true,
+			baselineDone: false
+		});
+		flushFail.ctx.runEmails();
+		expect(flushFail.props.emailsBaselineDone).toBeUndefined();
+		expect(flushFail.mailed[0].body).toContain('Error');
+		expect(flushFail.mailed[0].body).not.toContain('secret row data');
+
+		const retry = fakes({
+			templates: templateGrid({ booked: 'Send' }),
+			shifts: midFail.tabs.Shifts.values.slice(1),
+			baselineDone: false
+		});
+		retry.ctx.runEmails();
+		expect(retry.props.emailsBaselineDone).toBe(TODAY);
+		expect(retry.gmail).toEqual([]);
+		expect(retry.writes.map((w) => w.row)).toEqual([3, 4]);
+	});
+
+	test('onEditEmails passes fromEdit=true and skips the address check even when addressCheckOn is yes', () => {
+		const people = peopleGrid().map((row, idx) => (idx === 0 ? [...row, 'Home address'] : [...row, '100 Example St NW']));
+		const f = fakes({
+			templates: templateGrid({ booked: 'Draft' }),
+			shifts: booked(),
+			people,
+			props: { addressCheckOn: 'yes' }
+		});
+		f.ctx.onEditEmails({ range: { getSheet: () => ({ getName: () => 'Shifts' }) } });
+		expect(f.gmail).toHaveLength(1);
+		expect(f.geocoded).toEqual([]);
 	});
 
 	test('the menu: Copy lost-link email shows it to copy, and sends, drafts and writes nothing, whatever its mode', () => {
@@ -1018,6 +1206,158 @@ describe('Main.js', () => {
 			return fakes({ templates: templateGrid({}), shifts: [] });
 		}
 	});
+
+	describe('piggybacking shift emails on Welcome triggers (combined project)', () => {
+		test('runWelcome runs Welcome then shift emails under one non-reentrant ScriptLock', () => {
+			const people = peopleGrid();
+			const f = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)],
+				people,
+				withWelcomeMain: true
+			});
+			f.ctx.runWelcome();
+			expect(f.lockStats()).toEqual({ lockCalls: 1, lockBlocked: 0, lockHeld: false });
+			expect(f.gmail.map((g) => g.to).sort()).toEqual(['alex@example.com', 'max@example.com', 'sam@example.com']);
+			expect(f.tabs.People.values[2][4]).toBe('Welcome');
+			expect(f.sentCell(2)).toBe('Confirmation');
+		});
+
+		test('runWelcome with welcome mode Off still auto-baselines and runs shift emails', () => {
+			const f = fakes({
+				templates: templateGrid({ welcome: 'Off', booked: 'Send' }),
+				shifts: booked(),
+				baselineDone: false,
+				withWelcomeMain: true
+			});
+			f.ctx.runWelcome();
+			expect(f.props.emailsBaselineDone).toBe(TODAY);
+			expect(f.sentNote(2)).toBe('Confirmation not sent, baseline 2026-12-10');
+			expect(f.gmail).toEqual([]);
+
+			f.tabs.Shifts.values.push(shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS));
+			f.ctx.runWelcome();
+			expect(f.gmail.map((g) => g.to)).toEqual(['sam@example.com']);
+			expect(f.sentCell(3)).toBe('Confirmation');
+		});
+
+		test('a failure in Welcome notifies welcomeFail_ and still runs shift emails', () => {
+			const f = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: booked(),
+				withWelcomeMain: true
+			});
+			const origGetSheet = f.ctx.SpreadsheetApp.getActiveSpreadsheet().getSheetByName;
+			let reads = 0;
+			f.ctx.SpreadsheetApp.getActiveSpreadsheet().getSheetByName = (n: string) => {
+				const s = origGetSheet(n);
+				if (!s || n !== 'Email templates') return s;
+				return {
+					...s,
+					getDataRange: () => ({
+						getValues: () => {
+							reads++;
+							if (reads === 1) throw new TypeError('welcome crash');
+							return f.tabs['Email templates'].values.map((r) => [...r]);
+						},
+						getDisplayValues: () => f.tabs['Email templates'].values.map((r) => r.map((c) => String(c ?? '')))
+					})
+				};
+			};
+			f.ctx.runWelcome();
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].subject).toContain('Welcome email script');
+			expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+		});
+
+		test('a failure in Emails notifies emailsFail_ (never welcomeFail_) and does not abort runWelcome', () => {
+			const f = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: booked(),
+				dropTabs: ['Shifts'],
+				withWelcomeMain: true
+			});
+			expect(() => f.ctx.runWelcome()).not.toThrow();
+			expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com', 'max@example.com']);
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].subject).toBe('Volunteer HQ: the volunteer email script needs a look');
+			expect(f.props.welcomeFailureMailedOn).toBeUndefined();
+			expect(f.props.emailsFailureMailedOn).toBe(TODAY);
+
+			const g = fakes({
+				templates: templateGrid({ welcome: 'Off', booked: 'Draft' }),
+				shifts: booked(),
+				withWelcomeMain: true
+			});
+			g.ctx.emailsRunLocked_ = () => {
+				throw new RangeError('unexpected emails crash');
+			};
+			expect(() => g.ctx.runWelcome()).not.toThrow();
+			expect(g.mailed).toHaveLength(1);
+			expect(g.mailed[0].subject).toBe('Volunteer HQ: the volunteer email script needs a look');
+			expect(g.mailed[0].body).toContain('RangeError');
+			expect(g.props.welcomeFailureMailedOn).toBeUndefined();
+		});
+
+		test('onEditWelcome dispatches strictly by tab: People -> Welcome only, Shifts/Sheet log -> Emails without address check, others -> no lock', () => {
+			const peopleWithAddress = () => peopleGrid().map((row, idx) => (idx === 0 ? [...row, 'Home address'] : [...row, '100 Example St NW']));
+			const onPeople = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)],
+				people: peopleWithAddress(),
+				props: { addressCheckOn: 'yes' },
+				withWelcomeMain: true
+			});
+			onPeople.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'People' }) } });
+			expect(onPeople.gmail.map((g) => g.to)).toEqual(['alex@example.com', 'max@example.com']);
+			expect(onPeople.writes.filter((w) => w.tab === 'Shifts')).toEqual([]);
+			expect(onPeople.geocoded).toEqual([]);
+			expect(onPeople.lockStats().lockCalls).toBe(1);
+
+			const onShifts = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)],
+				people: peopleWithAddress(),
+				props: { addressCheckOn: 'yes' },
+				withWelcomeMain: true
+			});
+			onShifts.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Shifts' }) } });
+			expect(onShifts.gmail.map((g) => g.to)).toEqual(['sam@example.com']);
+			expect(onShifts.tabs.People.values[2][4]).toBe('');
+			expect(onShifts.geocoded).toEqual([]);
+			expect(onShifts.lockStats().lockCalls).toBe(1);
+
+			const sheetLog = [
+				['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'],
+				['S-1', '20', '2026-12-11', 'Kit Runner', 'the market gate', '']
+			];
+			const onSheetLog = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1')],
+				people: peopleWithAddress(),
+				sheetLog,
+				props: { addressCheckOn: 'yes' },
+				withWelcomeMain: true
+			});
+			onSheetLog.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Sheet log' }) } });
+			expect(onSheetLog.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
+			expect(onSheetLog.gmail.map((g) => g.to)).toEqual(['sam@example.com']);
+			expect(onSheetLog.tabs.People.values[2][4]).toBe('');
+			expect(onSheetLog.geocoded).toEqual([]);
+
+			const onOther = fakes({
+				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
+				shifts: booked(),
+				withWelcomeMain: true
+			});
+			onOther.ctx.onEditWelcome(undefined);
+			onOther.ctx.onEditWelcome({});
+			onOther.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Places' }) } });
+			onOther.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Home' }) } });
+			expect(onOther.lockStats().lockCalls).toBe(0);
+			expect(onOther.gmail).toEqual([]);
+		});
+	});
 });
 
 describe('one Apps Script project', () => {
@@ -1032,6 +1372,13 @@ describe('one Apps Script project', () => {
 		const clash = Object.keys(mine).filter((k) => welcome.has(k));
 		expect(clash).toEqual([]);
 		expect(Object.keys(mine).every((k) => /^(emails|EMAILS_|onEditEmails|runEmails|installEmailTriggers)/.test(k))).toBe(true);
+		const coreOnly = vm.createContext({});
+		vm.runInContext(WELCOME_CORE, coreOnly);
+		const coreKeys = new Set(Object.keys(coreOnly));
+		const addedInWelcomeMain = Object.keys(ctx).filter((k) => !coreKeys.has(k));
+		expect(
+			addedInWelcomeMain.every((k) => /^(welcome|WELCOME_|runWelcome|onEditWelcome|installTriggers|migrateEmailStatus|emailStatusMigrationContext_|logMigrationPlan_)/.test(k))
+		).toBe(true);
 	});
 
 	test('the manifest keeps Eastern time and adds the menu scope', () => {

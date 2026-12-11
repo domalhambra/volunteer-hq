@@ -3,8 +3,15 @@
  * the Welcome script's addEmailChip and addEmailNote (apps-script/welcome/Core.js),
  * so it is installed in the same project, beside the Welcome script.
  *
- * Spec: docs/superpowers/specs/2026-12-09-workbook-email-sender-design.md
+ * Specs:
+ * - docs/superpowers/specs/2026-12-09-workbook-email-sender-design.md
+ * - docs/superpowers/specs/2026-12-10-piggyback-emails-on-welcome-triggers-design.md
  * Install guide: docs/runbooks/workbook-email-sender.md
+ *
+ * It can run through its own triggers (`installEmailTriggers`, `runEmails`,
+ * `onEditEmails`) or piggyback on the Welcome script's triggers (`runWelcome`,
+ * `onEditWelcome`) via `emailsRunLocked_(fromEdit)`. When `emailsBaselineDone`
+ * is unset, the first run auto-baselines before sending anything.
  *
  * It reads People, Shifts, Places, Sheet log and Email templates. It writes only
  * Shifts' Emails sent cells (the no-repeat record: a chip and a dated note line
@@ -27,7 +34,32 @@ var EMAILS_TABS = {
 var EMAILS_FAILURE_KEY = 'emailsFailureMailedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 
-/** Run by both triggers. One run at a time (the Welcome script shares the lock). */
+/**
+ * Runs one pass assuming the caller already holds LockService.getScriptLock().
+ * On the first run before emailsBaselineDone is set, runs the baseline only
+ * (skipping emailsRun_(false) and emailsAddressRun_() on that tick). When
+ * `fromEdit` is true, skips emailsAddressRun_() so edit triggers never stall
+ * on Maps geocoding.
+ */
+function emailsRunLocked_(fromEdit) {
+	var ranBaseline = false;
+	try {
+		ranBaseline = emailsBaseline_();
+	} catch (err) {
+		emailsFail_(err && err.emailsSafeMessage ? err.emailsSafeMessage : 'The run stopped on an error: ' + emailsErrorKind_(err) + '.');
+		return;
+	}
+	if (ranBaseline) return;
+	try {
+		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
+		emailsRun_(false);
+	} catch (err) {
+		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
+	}
+	if (!fromEdit) emailsAddressRun_();
+}
+
+/** Run by the standalone timed trigger. One run at a time (the Welcome script shares the lock). */
 function runEmails() {
 	var lock = LockService.getScriptLock();
 	if (!lock.tryLock(20000)) {
@@ -35,29 +67,48 @@ function runEmails() {
 		return;
 	}
 	try {
-		try {
-			emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-			emailsRun_(false);
-		} catch (err) {
-			emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
-		}
-		emailsAddressRun_();
+		emailsRunLocked_(false);
 	} finally {
 		lock.releaseLock();
 	}
 }
 
 /**
- * The edit trigger: acts only on edits to Shifts and the Sheet log. Through
- * runEmails it runs the confirmation move first, then the emails, so a date
- * typed in Drop-off/pickup scheduled sends the confirmation in the same run.
- * Bookings and dates the app writes come by the timed trigger.
+ * Standalone edit trigger: acts only on edits to Shifts and the Sheet log.
+ * Runs the confirmation move first, then the emails, without the address check.
  */
 function onEditEmails(e) {
 	var sheet = e && e.range && e.range.getSheet();
 	var name = sheet && sheet.getName();
 	if (name !== EMAILS_TABS.shifts && name !== EMAILS_TABS.sheetLog) return;
-	runEmails();
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) {
+		console.log('Volunteer emails: another run is going; this one stopped.');
+		return;
+	}
+	try {
+		emailsRunLocked_(true);
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+/**
+ * One-time baseline, assuming the caller holds LockService.getScriptLock().
+ * Returns false if already done; otherwise confirms due Tentative rows, marks
+ * due emails "not sent, baseline" (flushed before saving emailsBaselineDone),
+ * and returns true.
+ */
+function emailsBaseline_() {
+	var props = PropertiesService.getScriptProperties();
+	if (props.getProperty(EMAILS_BASELINE_KEY)) {
+		console.log('Volunteer emails: the baseline was already done; skipped.');
+		return false;
+	}
+	emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
+	emailsRun_(true);
+	props.setProperty(EMAILS_BASELINE_KEY, emailsNow_().date);
+	return true;
 }
 
 /**
@@ -101,14 +152,7 @@ function installEmailTriggers() {
 	var lock = LockService.getScriptLock();
 	if (!lock.tryLock(20000)) throw new Error('Another run is going. Try again in a minute.');
 	try {
-		var props = PropertiesService.getScriptProperties();
-		if (props.getProperty(EMAILS_BASELINE_KEY)) {
-			console.log('Volunteer emails: the baseline was already done; skipped.');
-		} else {
-			emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-			emailsRun_(true);
-			props.setProperty(EMAILS_BASELINE_KEY, emailsNow_().date);
-		}
+		emailsBaseline_();
 	} finally {
 		lock.releaseLock();
 	}
@@ -188,27 +232,34 @@ function emailsLoad_(ss) {
 	};
 }
 
+function emailsSafeError_(words) {
+	var err = new Error(words);
+	err.emailsSafeMessage = words;
+	return err;
+}
+
 /**
  * One run. With `baseline`, every due email is recorded as done and nobody is
- * emailed, whatever the modes say; it throws when a tab cannot be read or
- * Shifts has no Emails sent column, so the triggers are not installed before
- * the baseline is done.
+ * emailed, whatever the modes say; it throws a tagged error when a tab cannot
+ * be read, Shifts has no Emails sent column, or the time zones differ.
  */
 function emailsRun_(baseline) {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var data = emailsLoad_(ss);
 	if (!data.error && baseline && data.shiftColumns.sent < 0) data.error = 'Shifts is missing the Emails sent column.';
 	if (data.error) {
-		if (baseline) throw new Error(data.error);
+		if (baseline) throw emailsSafeError_(data.error);
 		emailsFail_(data.error);
+		return;
+	}
+	if (ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone()) {
+		var tzError = 'The workbook and the script are set to different time zones. Set both to Eastern time.';
+		if (baseline) throw emailsSafeError_(tzError);
+		emailsFail_(tzError);
 		return;
 	}
 	var t = data.templates;
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
-	if (!baseline && anyOn && ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone()) {
-		emailsFail_('The workbook and the script are set to different time zones. Set both to Eastern time.');
-		return;
-	}
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
 	var now = emailsNow_();
 	var plan = emailsPlan({
@@ -283,6 +334,7 @@ function emailsRun_(baseline) {
 			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + ', but the record failed: ' + emailsErrorKind_(err) + '.');
 		}
 	}
+	if (counts.marked) SpreadsheetApp.flush();
 
 	console.log(
 		'Volunteer emails' + (baseline ? ' baseline' : '') + ': ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
@@ -445,6 +497,7 @@ function emailsAddressWrite_(ss, flags) {
 	var last = sheet.getLastRow();
 	if (last > rows.length) sheet.getRange(rows.length + 1, 1, last - rows.length, 2).clearContent();
 	sheet.getRange(1, 1, rows.length, 2).setValues(rows);
+	SpreadsheetApp.flush();
 }
 
 /** The kind of an error, never its message: a message can quote a cell. */
