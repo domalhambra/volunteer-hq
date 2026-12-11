@@ -1,0 +1,655 @@
+/**
+ * Standalone builder for Volunteer HQ (audit): previewClean, build,
+ * checkSafety, and checkDrift. Pure rules live in Core.js, Rows.js, and Drift.js.
+ *
+ * Spec: docs/superpowers/specs/2026-12-11-test-copy-design.md (sections 5, 6.3).
+ *
+ * Safety invariants:
+ * - Writes only to the copy, never to live (enforced by auditTarget_, auditFile_, auditForm_).
+ * - Never deletes any Drive file.
+ * - Never calls Session.getEffectiveUser() (uses Script Property auditSendAs).
+ * - Never logs a cell value or note.
+ */
+
+var AUDIT_PROP_LIVE_ID = 'liveSpreadsheetId';
+var AUDIT_PROP_FOLDER_ID = 'auditFolderId';
+var AUDIT_PROP_SEND_AS = 'auditSendAs';
+var AUDIT_PROP_RECIPIENT = 'auditRecipient';
+var AUDIT_PROP_SERVICE_ACCOUNT = 'auditServiceAccount';
+var AUDIT_PROP_COPY_ID = 'auditCopyId';
+
+var AUDIT_COPY_NAME = 'Volunteer HQ (audit)';
+var AUDIT_FORM_NAME = 'Onboarding form (audit)';
+var AUDIT_TIMEZONE = 'America/New_York';
+var AUDIT_FORMULA_ALL_TABS_ = ['Home', 'Highlights', 'Problems'];
+
+function auditProp_(key, required) {
+	var val = PropertiesService.getScriptProperties().getProperty(key);
+	var trimmed = String(val == null ? '' : val).trim();
+	if (required && !trimmed) {
+		throw new Error('missing Script Property: ' + key);
+	}
+	return trimmed;
+}
+
+/** Gate: opens a spreadsheet only if its ID is not live's ID. */
+function auditTarget_(id) {
+	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
+	var targetId = String(id == null ? '' : id).trim();
+	if (!targetId || targetId === liveId) {
+		throw new Error('refused: that is the live workbook');
+	}
+	return SpreadsheetApp.openById(targetId);
+}
+
+/** Gate: opens a Drive file only if its ID is not live's ID. */
+function auditFile_(id) {
+	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
+	var targetId = String(id == null ? '' : id).trim();
+	if (!targetId || targetId === liveId) {
+		throw new Error('refused: that is the live workbook');
+	}
+	return DriveApp.getFileById(targetId);
+}
+
+/** Gate: accepts a Form only if it targets copyId and is not live's form. */
+function auditForm_(form, copyId, liveFormId) {
+	if (!form) throw new Error('no linked form');
+	var formId = form.getId();
+	if (!copyId || form.getDestinationId() !== copyId || !formId || (liveFormId && formId === liveFormId)) {
+		throw new Error('refused: form is not linked to the audit copy');
+	}
+	return form;
+}
+
+function auditColLetter_(zeroBased) {
+	var n = zeroBased + 1;
+	var out = '';
+	while (n > 0) {
+		var rem = (n - 1) % 26;
+		out = String.fromCharCode(65 + rem) + out;
+		n = Math.floor((n - 1) / 26);
+	}
+	return out;
+}
+
+function auditTodayIso_() {
+	return Utilities.formatDate(new Date(), AUDIT_TIMEZONE, 'yyyy-MM-dd');
+}
+
+function auditSerialToday_() {
+	var parts = auditTodayIso_().split('-').map(Number);
+	var ms = Date.UTC(parts[0], parts[1] - 1, parts[2]) - Date.UTC(1899, 11, 30);
+	return Math.round(ms / 86400000);
+}
+
+function auditHash_(text) {
+	var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text));
+	var hex = '';
+	for (var i = 0; i < bytes.length; i++) {
+		var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
+		hex += (b < 16 ? '0' : '') + b.toString(16);
+	}
+	return hex;
+}
+
+function auditLinkedFormUrl_(ss) {
+	var url = ss.getFormUrl();
+	if (url) return url;
+	var sheets = ss.getSheets();
+	for (var i = 0; i < sheets.length; i++) {
+		if (typeof sheets[i].getFormUrl === 'function') {
+			url = sheets[i].getFormUrl();
+			if (url) return url;
+		}
+	}
+	return null;
+}
+
+function auditReadSheetData_(sheet) {
+	var lastRow = sheet.getLastRow();
+	var lastCol = sheet.getLastColumn();
+	if (lastRow < 1 || lastCol < 1) {
+		return { values: [], formulas: [], notes: [] };
+	}
+	var range = sheet.getRange(1, 1, lastRow, lastCol);
+	return {
+		values: range.getValues(),
+		formulas: range.getFormulas(),
+		notes: range.getNotes()
+	};
+}
+
+function auditEmailColumns_(tabsData) {
+	var emailColumns = {};
+	Object.keys(tabsData).forEach(function (tabName) {
+		var headerRow = (tabsData[tabName].values && tabsData[tabName].values[0]) || [];
+		var cols = [];
+		for (var c = 0; c < headerRow.length; c++) {
+			if (nameKey(headerRow[c]) === 'email') cols.push(c);
+		}
+		if (cols.length) emailColumns[tabName] = cols;
+	});
+	return emailColumns;
+}
+
+function auditLiveHashes_(liveSs) {
+	var hashes = new Set();
+	var people = liveSs.getSheetByName('People');
+	if (!people) return hashes;
+	var lastRow = people.getLastRow();
+	var lastCol = people.getLastColumn();
+	if (lastRow < 2 || lastCol < 1) return hashes;
+	var values = people.getRange(1, 1, lastRow, lastCol).getValues();
+	var headers = values[0] || [];
+	var targetCols = [];
+	for (var c = 0; c < headers.length; c++) {
+		var h = nameKey(headers[c]);
+		if (h === 'name' || h === 'home address') targetCols.push(c);
+	}
+	for (var r = 1; r < values.length; r++) {
+		for (var k = 0; k < targetCols.length; k++) {
+			var key = nameKey(values[r][targetCols[k]]);
+			if (key) hashes.add(auditHash_(key));
+		}
+	}
+	return hashes;
+}
+
+function auditReadSharing_(file) {
+	var access = String(file.getSharingAccess());
+	var people = [];
+	(file.getEditors() || []).forEach(function (u) {
+		if (u && typeof u.getEmail === 'function') people.push(u.getEmail());
+	});
+	(file.getViewers() || []).forEach(function (u) {
+		if (u && typeof u.getEmail === 'function') people.push(u.getEmail());
+	});
+	return { access: access, people: people };
+}
+
+function auditGroupRanges_(targets) {
+	if (!targets.length) return [];
+	var byCol = {};
+	for (var i = 0; i < targets.length; i++) {
+		var t = targets[i];
+		if (!byCol[t.col]) byCol[t.col] = [];
+		byCol[t.col].push(t.row);
+	}
+	var ranges = [];
+	Object.keys(byCol)
+		.map(Number)
+		.sort(function (a, b) { return a - b; })
+		.forEach(function (col) {
+			var letter = auditColLetter_(col - 1);
+			var rows = byCol[col].slice().sort(function (a, b) { return a - b; });
+			var start = rows[0];
+			var prev = rows[0];
+			for (var i = 1; i < rows.length; i++) {
+				if (rows[i] === prev) continue;
+				if (rows[i] === prev + 1) {
+					prev = rows[i];
+					continue;
+				}
+				ranges.push(start === prev ? letter + start : letter + start + ':' + letter + prev);
+				start = rows[i];
+				prev = rows[i];
+			}
+			ranges.push(start === prev ? letter + start : letter + start + ':' + letter + prev);
+		});
+	return ranges;
+}
+
+function auditClearBatches_(sheet, targets) {
+	var valRanges = auditGroupRanges_(targets);
+	var noteTargets = targets.filter(function (t) { return t.note; });
+	var noteRanges = auditGroupRanges_(noteTargets);
+	var chunk = 500;
+	for (var i = 0; i < valRanges.length; i += chunk) {
+		sheet.getRangeList(valRanges.slice(i, i + chunk)).clearContent();
+	}
+	for (var j = 0; j < noteRanges.length; j += chunk) {
+		sheet.getRangeList(noteRanges.slice(j, j + chunk)).clearNote();
+	}
+}
+
+function auditRenameOldCopies_(folderId, sendAs, today) {
+	var folder = DriveApp.getFolderById(folderId);
+	var files = folder.getFilesByName(AUDIT_COPY_NAME);
+	var expectedOwner = nameKey(sendAs);
+	while (files.hasNext()) {
+		var file = files.next();
+		var owner = file.getOwner();
+		var ownerEmail = owner && typeof owner.getEmail === 'function' ? nameKey(owner.getEmail()) : '';
+		if (ownerEmail === expectedOwner) {
+			auditFile_(file.getId()).setName('Volunteer HQ (audit, old ' + today + ')');
+		}
+	}
+}
+
+function auditUpdateTemplates_(copySs, sendAs) {
+	var sheet = copySs.getSheetByName('Email templates');
+	if (!sheet) return;
+	var lastRow = sheet.getLastRow();
+	var lastCol = sheet.getLastColumn();
+	if (lastRow < 1 || lastCol < 3) return;
+	var range = sheet.getRange(1, 1, lastRow, lastCol);
+	var values = range.getValues();
+	var formulas = range.getFormulas();
+	for (var r = 0; r < values.length; r++) {
+		var key = nameKey(values[r][0]);
+		if (formulas[r] && String(formulas[r][2] || '').trim() !== '') continue;
+		if (key === 'send as') {
+			sheet.getRange(r + 1, 3).setValue(sendAs);
+		} else if (/ mode$/.test(key)) {
+			sheet.getRange(r + 1, 3).setValue('Off');
+		}
+	}
+}
+
+function auditWriteSettingsTab_(copySs, recipient, sendAs) {
+	var sheet = copySs.getSheetByName('Audit settings');
+	if (!sheet) {
+		sheet = copySs.insertSheet('Audit settings');
+	} else {
+		sheet.clearContents();
+	}
+	sheet.getRange(1, 1, 3, 1).setValues([['Allowed recipient'], [recipient], [sendAs]]);
+	sheet.hideSheet();
+}
+
+function auditFillTabs_(copySs, todaySerial, recipient) {
+	var headersByTab = {};
+	AUDIT_FILL_TABS.forEach(function (tabName) {
+		var sheet = copySs.getSheetByName(tabName);
+		if (!sheet) return;
+		var lastCol = sheet.getLastColumn();
+		headersByTab[tabName] = lastCol >= 1
+			? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+					return String(h == null ? '' : h);
+				})
+			: [];
+	});
+	var generated = madeUpRows(headersByTab, { today: todaySerial, recipient: recipient });
+
+	AUDIT_FILL_TABS.forEach(function (tabName) {
+		var sheet = copySs.getSheetByName(tabName);
+		var rows = generated[tabName] || [];
+		var headers = headersByTab[tabName] || [];
+		if (!sheet || !rows.length || !headers.length) return;
+		var numCols = headers.length;
+		var existingRows = Math.min(sheet.getLastRow(), rows.length + 1);
+		var allFormulas = existingRows >= 1 ? sheet.getRange(1, 1, existingRows, numCols).getFormulas() : [];
+		var spilling = spillingColumns(allFormulas.slice(0, 2));
+		var spillSet = {};
+		spilling.forEach(function (c) { spillSet[c] = true; });
+
+		for (var c = 0; c < numCols; c++) {
+			if (spillSet[c]) continue;
+			var hasAny = false;
+			for (var r = 0; r < rows.length; r++) {
+				var v = rows[r][c];
+				if (v !== null && v !== undefined && v !== '') {
+					hasAny = true;
+					break;
+				}
+			}
+			if (!hasAny) continue;
+
+			var runStart = -1;
+			var runValues = [];
+			for (var rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+				var fRow = allFormulas[rowIdx + 1];
+				var isFormula = fRow && String(fRow[c] == null ? '' : fRow[c]).trim() !== '';
+				if (isFormula) {
+					if (runStart >= 0) {
+						sheet.getRange(runStart + 2, c + 1, runValues.length, 1).setValues(runValues);
+						runStart = -1;
+						runValues = [];
+					}
+					continue;
+				}
+				if (runStart < 0) runStart = rowIdx;
+				var cellVal = rows[rowIdx][c];
+				runValues.push([cellVal == null ? '' : cellVal]);
+			}
+			if (runStart >= 0) {
+				sheet.getRange(runStart + 2, c + 1, runValues.length, 1).setValues(runValues);
+			}
+		}
+	});
+}
+
+function auditRunSafety_(afterBuild) {
+	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
+	var copyId = auditProp_(AUDIT_PROP_COPY_ID, true);
+	var sendAs = auditProp_(AUDIT_PROP_SEND_AS, true);
+	var recipient = auditProp_(AUDIT_PROP_RECIPIENT, true);
+	var serviceAccount = auditProp_(AUDIT_PROP_SERVICE_ACCOUNT, true);
+
+	var liveSs = SpreadsheetApp.openById(liveId);
+	var copySs = auditTarget_(copyId);
+	var copyFile = auditFile_(copyId);
+	var liveHashes = auditLiveHashes_(liveSs);
+	var sharing = auditReadSharing_(copyFile);
+
+	var tabsData = {};
+	copySs.getSheets().forEach(function (sheet) {
+		tabsData[sheet.getName()] = auditReadSheetData_(sheet);
+	});
+	var verdict = safetyVerdict({
+		tabs: tabsData,
+		emailColumns: auditEmailColumns_(tabsData),
+		recipient: recipient,
+		sendAs: sendAs,
+		liveHashes: liveHashes,
+		hash: auditHash_,
+		sharing: sharing,
+		allowedSharers: [sendAs, serviceAccount],
+		afterBuild: Boolean(afterBuild)
+	});
+
+	console.log(
+		'checkSafety: cells=' + verdict.counts.cells +
+		', notes=' + verdict.counts.notes +
+		', emails=' + verdict.counts.emails +
+		', allowed=' + verdict.counts.allowed +
+		', refused=' + verdict.counts.refused +
+		', phones=' + verdict.counts.phones +
+		', nameMatches=' + verdict.counts.nameMatches
+	);
+	for (var i = 0; i < verdict.failures.length; i++) {
+		var f = verdict.failures[i];
+		console.log('checkSafety failure: tab=' + f.tab + ', row=' + f.row + ', kind=' + f.kind);
+	}
+	console.log('checkSafety: ' + (verdict.ok ? 'checkSafety ok' : 'unsafe'));
+	return verdict.ok;
+}
+
+function auditValidationString_(rule) {
+	if (!rule) return '';
+	var type = typeof rule.getCriteriaType === 'function' ? String(rule.getCriteriaType()) : '';
+	var vals = typeof rule.getCriteriaValues === 'function'
+		? (rule.getCriteriaValues() || []).map(function (v) {
+				if (v && typeof v.getA1Notation === 'function') {
+					var sh = typeof v.getSheet === 'function' ? v.getSheet() : null;
+					return (sh ? sh.getName() + '!' : '') + v.getA1Notation();
+				}
+				return v;
+			})
+		: [];
+	return type + ':' + JSON.stringify(vals);
+}
+
+function auditConditionalString_(rule) {
+	if (!rule) return '';
+	if (typeof rule.getBooleanCondition === 'function') {
+		var cond = rule.getBooleanCondition();
+		if (cond) {
+			var type = typeof cond.getCriteriaType === 'function' ? String(cond.getCriteriaType()) : '';
+			var vals = typeof cond.getCriteriaValues === 'function' ? cond.getCriteriaValues() : [];
+			return type + ':' + JSON.stringify(vals);
+		}
+	}
+	return 'GRADIENT';
+}
+
+function auditSnapshot_(ss) {
+	var sheets = ss.getSheets();
+	var tabs = [];
+	var conditional = [];
+
+	for (var idx = 0; idx < sheets.length; idx++) {
+		var sheet = sheets[idx];
+		var name = sheet.getName();
+		var lastRow = sheet.getLastRow();
+		var lastCol = sheet.getLastColumn();
+		var headers = [];
+		var formulas = {};
+		var validation = {};
+
+		if (lastRow >= 1 && lastCol >= 1) {
+			headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+				return String(h == null ? '' : h);
+			});
+			var formulaRowCount = AUDIT_FORMULA_ALL_TABS_.indexOf(name) >= 0 ? lastRow : Math.min(2, lastRow);
+			var fGrid = sheet.getRange(1, 1, formulaRowCount, lastCol).getFormulas();
+			for (var r = 0; r < fGrid.length; r++) {
+				for (var c = 0; c < fGrid[r].length; c++) {
+					var f = String(fGrid[r][c] == null ? '' : fGrid[r][c]);
+					if (f !== '') formulas[auditColLetter_(c) + (r + 1)] = f;
+				}
+			}
+			if (lastRow >= 2 && typeof sheet.getRange(2, 1, 1, lastCol).getDataValidations === 'function') {
+				var vRow = sheet.getRange(2, 1, 1, lastCol).getDataValidations()[0] || [];
+				for (var vc = 0; vc < vRow.length; vc++) {
+					if (vRow[vc]) validation[auditColLetter_(vc)] = auditValidationString_(vRow[vc]);
+				}
+			}
+		}
+
+		tabs.push({
+			name: name,
+			index: idx,
+			hidden: Boolean(sheet.isSheetHidden()),
+			headers: headers,
+			formulas: formulas,
+			validation: validation
+		});
+
+		if (typeof sheet.getConditionalFormatRules === 'function') {
+			(sheet.getConditionalFormatRules() || []).forEach(function (rule) {
+				var rangeList = typeof rule.getRanges === 'function' ? rule.getRanges() : [];
+				var ranges = (rangeList || []).map(function (rg) { return rg.getA1Notation(); }).join(',');
+				conditional.push({ tab: name, ranges: ranges, rule: auditConditionalString_(rule) });
+			});
+		}
+	}
+
+	var protections = [];
+	if (typeof ss.getProtections === 'function' && SpreadsheetApp.ProtectionType) {
+		(ss.getProtections(SpreadsheetApp.ProtectionType.RANGE) || []).forEach(function (p) {
+			var rg = p.getRange();
+			protections.push({
+				range: rg.getSheet().getName() + '!' + rg.getA1Notation(),
+				warningOnly: Boolean(p.isWarningOnly())
+			});
+		});
+		(ss.getProtections(SpreadsheetApp.ProtectionType.SHEET) || []).forEach(function (p) {
+			var rg = p.getRange();
+			protections.push({
+				range: rg.getSheet().getName(),
+				warningOnly: Boolean(p.isWarningOnly())
+			});
+		});
+	}
+
+	var named = {};
+	if (typeof ss.getNamedRanges === 'function') {
+		(ss.getNamedRanges() || []).forEach(function (nr) {
+			var rg = nr.getRange();
+			named[nr.getName()] = rg.getSheet().getName() + '!' + rg.getA1Notation();
+		});
+	}
+
+	var formUrl = auditLinkedFormUrl_(ss);
+	var formTitle = '';
+	var formItems = [];
+	if (formUrl) {
+		var form = FormApp.openByUrl(formUrl);
+		formTitle = form.getTitle();
+		formItems = (form.getItems() || []).map(function (it) {
+			return { title: it.getTitle(), type: String(it.getType()) };
+		});
+	}
+
+	return {
+		tabs: tabs,
+		protections: protections,
+		conditional: conditional,
+		named: named,
+		formTitle: formTitle,
+		form: formItems
+	};
+}
+
+/**
+ * Dry run on the live workbook: reads only, writes nothing, and logs per-tab
+ * clear counts, spilling columns, kept-tab safety findings, and Sheet log's ID formula.
+ */
+function previewClean() {
+	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
+	var sendAs = auditProp_(AUDIT_PROP_SEND_AS, true);
+	var recipient = auditProp_(AUDIT_PROP_RECIPIENT, true);
+	var serviceAccount = auditProp_(AUDIT_PROP_SERVICE_ACCOUNT, true);
+
+	var liveSs = SpreadsheetApp.openById(liveId);
+	var sheets = liveSs.getSheets();
+	var plan = tabPlan(sheets.map(function (s) { return s.getName(); }));
+	var liveHashes = auditLiveHashes_(liveSs);
+	var keptTabs = {};
+
+	sheets.forEach(function (sheet) {
+		var name = sheet.getName();
+		if (plan.unknown.indexOf(name) >= 0) {
+			console.log('previewClean: unknown tab ' + name);
+			return;
+		}
+		var data = auditReadSheetData_(sheet);
+		if (plan.clean.indexOf(name) >= 0) {
+			var spilling = spillingColumns(data.formulas.slice(0, 2));
+			var targets = cellsToClear(data.values, data.formulas, data.notes, spilling);
+			var noteCount = targets.filter(function (t) { return t.note; }).length;
+			var letters = spilling.map(auditColLetter_);
+			console.log(
+				'previewClean: clean ' + name + ' -> ' + targets.length + ' cells (' +
+				noteCount + ' notes); skip spilling cols: ' + (letters.join(', ') || 'none')
+			);
+			if (name === 'Sheet log' && data.values.length >= 1) {
+				var idCol = -1;
+				for (var c = 0; c < data.values[0].length; c++) {
+					if (nameKey(data.values[0][c]) === 'id') {
+						idCol = c;
+						break;
+					}
+				}
+				var idFormula = idCol >= 0 && data.formulas[1] ? String(data.formulas[1][idCol] || '') : '';
+				console.log('previewClean: Sheet log ID row 2 formula: ' + (idFormula || '(none)'));
+			}
+			return;
+		}
+		keptTabs[name] = data;
+	});
+
+	var verdict = safetyVerdict({
+		tabs: keptTabs,
+		emailColumns: auditEmailColumns_(keptTabs),
+		recipient: recipient,
+		sendAs: sendAs,
+		liveHashes: liveHashes,
+		hash: auditHash_,
+		sharing: { access: 'PRIVATE', people: [sendAs] },
+		allowedSharers: [sendAs, serviceAccount],
+		afterBuild: false
+	});
+	verdict.failures.forEach(function (f) {
+		console.log('previewClean: kept tab refused cell: tab=' + f.tab + ', row=' + f.row + ', kind=' + f.kind);
+	});
+	return { plan: plan, keptFailures: verdict.failures };
+}
+
+/**
+ * Builds a fresh Volunteer HQ (audit) copy from live, cleans real data, fills
+ * made-up rows, configures templates and Audit settings, and runs checkSafety.
+ */
+function build() {
+	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
+	var folderId = auditProp_(AUDIT_PROP_FOLDER_ID, true);
+	var sendAs = auditProp_(AUDIT_PROP_SEND_AS, true);
+	var recipient = auditProp_(AUDIT_PROP_RECIPIENT, true);
+	auditProp_(AUDIT_PROP_SERVICE_ACCOUNT, true);
+
+	var props = PropertiesService.getScriptProperties();
+	var liveSs = SpreadsheetApp.openById(liveId);
+	var plan = tabPlan(liveSs.getSheets().map(function (s) { return s.getName(); }));
+	if (plan.unknown.length) {
+		console.log('build stopped: unknown tabs on live: ' + plan.unknown.join(', '));
+		throw new Error('unknown tabs: ' + plan.unknown.join(', '));
+	}
+
+	var liveFormUrl = auditLinkedFormUrl_(liveSs);
+	var liveFormId = liveFormUrl ? FormApp.openByUrl(liveFormUrl).getId() : '';
+	var today = auditTodayIso_();
+	var todaySerial = auditSerialToday_();
+
+	auditRenameOldCopies_(folderId, sendAs, today);
+
+	var folder = DriveApp.getFolderById(folderId);
+	var copyFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
+	var copyId = copyFile.getId();
+	props.setProperty(AUDIT_PROP_COPY_ID, copyId);
+
+	var copySs = auditTarget_(copyId);
+	var copyFormUrl = auditLinkedFormUrl_(copySs);
+	if (!copyFormUrl) throw new Error('no linked form');
+	var copyForm = FormApp.openByUrl(copyFormUrl);
+	auditForm_(copyForm, copyId, liveFormId);
+	copyForm.setTitle(AUDIT_FORM_NAME);
+	auditFile_(copyForm.getId()).setName(AUDIT_FORM_NAME);
+	copyForm.setAcceptingResponses(false);
+	copyForm.deleteAllResponses();
+	var copyFormId = copyForm.getId();
+
+	plan.clean.forEach(function (tabName) {
+		var sheet = copySs.getSheetByName(tabName);
+		if (!sheet) return;
+		var data = auditReadSheetData_(sheet);
+		if (data.values.length < 2 && data.notes.length < 2) return;
+		var spilling = spillingColumns(data.formulas.slice(0, 2));
+		var targets = cellsToClear(data.values, data.formulas, data.notes, spilling);
+		if (targets.length) auditClearBatches_(sheet, targets);
+	});
+
+	auditUpdateTemplates_(copySs, sendAs);
+	auditWriteSettingsTab_(copySs, recipient, sendAs);
+	auditFillTabs_(copySs, todaySerial, recipient);
+	SpreadsheetApp.flush();
+
+	var ok = auditRunSafety_(true);
+	console.log(
+		'build: copyId=' + copyId +
+		', formId=' + copyFormId +
+		', status=' + (ok ? 'checkSafety ok' : 'unsafe')
+	);
+	return { ok: ok, copyId: copyId, formId: copyFormId };
+}
+
+/**
+ * Runs safetyVerdict on the current audit copy (auditCopyId).
+ * Pass `false` (or `{ afterBuild: false }`) after test cases that add extra recipient rows.
+ */
+function checkSafety(afterBuild) {
+	var isAfterBuild = true;
+	if (typeof afterBuild === 'boolean') {
+		isAfterBuild = afterBuild;
+	} else if (afterBuild && typeof afterBuild === 'object' && 'afterBuild' in afterBuild) {
+		isAfterBuild = Boolean(afterBuild.afterBuild);
+	}
+	return auditRunSafety_(isAfterBuild);
+}
+
+/** Compares live and the current audit copy's structure and logs the drift report. */
+function checkDrift() {
+	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
+	var copyId = auditProp_(AUDIT_PROP_COPY_ID, true);
+	var liveSs = SpreadsheetApp.openById(liveId);
+	var copySs = auditTarget_(copyId);
+	var result = compareStructure(
+		auditSnapshot_(liveSs),
+		auditSnapshot_(copySs),
+		DRIFT_IGNORE_TABS,
+		DRIFT_IGNORE_KEYS
+	);
+	console.log(driftReport(result));
+	return result;
+}
