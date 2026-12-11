@@ -69,6 +69,8 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/specs/2026-12-09-volunteer-priority-star-design.md` | You are changing how volunteers see priority spots on the sign-up page or their scheduling page: the ★, priority-first order, the calendar star and the legend, from Places' Priority tick only. Approved. |
 | `superpowers/plans/2026-12-09-volunteer-priority-star.md` | You are building the priority star on the volunteer pages: six tasks, their tests, and what to check in review. |
 | `superpowers/plans/2026-12-10-status-phase-2-live.md` | You are running the live workbook steps for the second status pull request: section B (Home text) creates the VHQ_Section4 named range, the hidden markers and keys, and the Settings key column, each with a read-back. |
+| `superpowers/specs/2026-12-10-people-ward-chips-design.md` | You are changing People column J (Preferred areas to volunteer) as a Ward 1 to Ward 8 multi-select chip dropdown or how Onboarding Form ward answers land as chips. Approved. |
+| `superpowers/plans/2026-12-10-people-ward-chips.md` | You are applying the People column J ward chips change: Apps Script normalization, live workbook migration and validation, and repo docs. |
 | `superpowers/specs/2026-12-07-settings-questions-redesign-design.md` | You are changing Settings: plain questions with live previews and hideable pages. Approved. |
 | `superpowers/mockups/settings-questions/RATIONALE.md` | You want the rationale and old-to-new map for the Settings questions mockup in `superpowers/mockups/settings-questions/index.html`. |
 
