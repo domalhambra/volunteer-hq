@@ -346,6 +346,25 @@ describe('saving a report (moved)', () => {
 		await scoped().update(schema.booking, { retriever: 'Alex Sample' }, eq(schema.booking.source_key, BOOKING));
 		expect(await reportDue(db, await group(), FINLEY, NOW)).toEqual([]);
 	});
+
+	test('reportDue and Send with no end time wait 3 hours after start on the same day', async () => {
+		await moved();
+		await finleyShift('app:b-noend', SAT, '10:00', '');
+		// 12:59 pm in New York (EST, UTC-5 = 17:59Z) is 2h59m after 10 am: not due yet.
+		const before = new Date('2025-12-06T17:59:00Z');
+		expect((await reportDue(db, await group(), FINLEY, before)).map((d) => d.bookingKey)).toEqual([BOOKING]);
+		expect(await sendReport(db, await group(), FINLEY, 'app:b-noend', { went: 'yes', what: null, signatures: 10, back: 'bring', blank: null, place: 'good', time: null, note: null }, before)).toEqual({
+			ok: false,
+			why: 'You can tell us how it went once the shift is over.'
+		});
+		// 1:00 pm in New York (18:00Z) is 3 hours after start: due and accepted.
+		const after = new Date('2025-12-06T18:00:00Z');
+		expect((await reportDue(db, await group(), FINLEY, after)).map((d) => d.bookingKey)).toEqual([BOOKING, 'app:b-noend']);
+		expect(await sendReport(db, await group(), FINLEY, 'app:b-noend', { went: 'yes', what: null, signatures: 10, back: 'bring', blank: null, place: 'good', time: null, note: null }, after)).toEqual({
+			ok: true,
+			next: 'thanks'
+		});
+	});
 });
 
 // ---- Synced: Casey's Thursday shift at Sample Library (row id4), 7:30 to 8:30 pm ----
@@ -1006,11 +1025,23 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(await reportOf()).toMatchObject({ busy: null, go_back: 'no', note: null });
 	});
 
-	test('Yes, but at a different time or place is a Yes with what was different in the note', async () => {
+	test('Yes, at a different time is a Yes with what time in the note', async () => {
 		await moved();
-		await send({ went: 'changed', what: 'Started an hour late' });
-		expect(await reportOf()).toMatchObject({ went: 'yes', note: 'What was different: Started an hour late' });
+		await send({ went: 'time', what: 'Started an hour late' });
+		expect(await reportOf()).toMatchObject({ went: 'yes', note: 'What was different: Started an hour late', went_instead_to: null });
 		expect((await bookingOf()).attendance).toBe('showed');
+	});
+
+	test('Yes, at a different place is a Yes that saves went_instead_to', async () => {
+		await moved();
+		await send({ went: 'place', instead: 'Metro Center' });
+		expect(await reportOf()).toMatchObject({ went: 'yes', went_instead_to: 'Metro Center' });
+		expect((await bookingOf()).attendance).toBe('showed');
+		await moved();
+		expect(await send({ went: 'place', instead: '  ' })).toEqual({
+			ok: false,
+			why: 'Pick where you went, or choose "Somewhere not on the list".'
+		});
 	});
 
 	test("I'll bring them to you is today's handover way back, with nobody named", async () => {
