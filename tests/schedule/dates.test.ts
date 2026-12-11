@@ -4,6 +4,7 @@ import {
 	dateWords,
 	dayWords,
 	mondayOf,
+	monthDayOrdinal,
 	shortName,
 	timeWords,
 	todayIn,
@@ -46,6 +47,21 @@ describe('words', () => {
 	test('a date and a short day', () => {
 		expect(dateWords('2025-12-04')).toBe('Thursday, December 4');
 		expect(dayWords('2025-12-04')).toBe('Thu 4');
+	});
+
+	test('month and ordinal day handles st, nd, rd, and teens', () => {
+		expect(monthDayOrdinal('2025-12-01')).toBe('December 1st');
+		expect(monthDayOrdinal('2025-12-02')).toBe('December 2nd');
+		expect(monthDayOrdinal('2025-12-03')).toBe('December 3rd');
+		expect(monthDayOrdinal('2025-12-04')).toBe('December 4th');
+		expect(monthDayOrdinal('2025-12-10')).toBe('December 10th');
+		expect(monthDayOrdinal('2025-12-11')).toBe('December 11th');
+		expect(monthDayOrdinal('2025-12-12')).toBe('December 12th');
+		expect(monthDayOrdinal('2025-12-13')).toBe('December 13th');
+		expect(monthDayOrdinal('2025-12-21')).toBe('December 21st');
+		expect(monthDayOrdinal('2025-12-22')).toBe('December 22nd');
+		expect(monthDayOrdinal('2025-12-23')).toBe('December 23rd');
+		expect(monthDayOrdinal('2025-12-31')).toBe('December 31st');
 	});
 
 	test('a time range drops the first am or pm when both halves match', () => {
