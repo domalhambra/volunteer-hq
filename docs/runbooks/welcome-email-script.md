@@ -106,7 +106,7 @@ Gmail allows a limited number of emails a day from a script. When the day's limi
 
 ## How to stop it
 
-Change `welcome mode` to `Off`. The script then does nothing, at once, until you change it back. To take it out completely, delete the two triggers under **Triggers** in Apps Script.
+Change `welcome mode` to `Off`. That pauses the Welcome email at once until you change it back, while leaving any shift emails piggybacking on the Welcome triggers running (set `booked mode`, `reminder mode` and `report mode` to `Off` to stop those). To take both scripts out completely, delete `onEditWelcome` and `runWelcome` under **Triggers** in Apps Script.
 
 ## When something goes wrong
 
