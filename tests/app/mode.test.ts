@@ -12,8 +12,19 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor, outcome } from '../helpers/event';
 
-const held = vi.hoisted(() => ({ db: null as unknown }));
+const held = vi.hoisted(() => ({ db: null as unknown, blobs: new Map<string, string>() }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+vi.mock('@netlify/blobs', () => ({
+	getStore: () => ({
+		get: async (k: string) => held.blobs.get(k) ?? null,
+		set: async (k: string, v: string) => {
+			held.blobs.set(k, v);
+		},
+		delete: async (k: string) => {
+			held.blobs.delete(k);
+		}
+	})
+}));
 
 import * as settings from '../../src/routes/(app)/settings/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
@@ -37,6 +48,7 @@ const BLAKE = 'email:blake@example.org';
 
 beforeEach(async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
+	held.blobs.clear();
 	db = await testDb();
 	held.db = db;
 	orgId = await seededGroup(db);
@@ -170,11 +182,22 @@ describe('turning sync on and off, edge cases', () => {
 		await moveOver(db, orgId, new Date());
 		expect(await turnOnSync(db, orgId, 'x')).toBe('This is for a group that still uses the workbook.');
 		expect((await modeOf()).mode).toBe('moved');
+		expect(held.blobs.has('groups')).toBe(false);
 	});
 
 	test('turnOffSync on a mirror group refuses and writes nothing', async () => {
 		expect(await turnOffSync(db, orgId, 'x')).toBe('Changes are not being written to the workbook.');
 		expect(await forOrg(db, orgId).select(schema.change)).toEqual([]);
+	});
+
+	test('turnOnSync refreshes the synced-groups list when turning on and when already synced', async () => {
+		expect(await turnOnSync(db, orgId, 'organizer@example.org')).toBeNull();
+		expect(JSON.parse(held.blobs.get('groups') ?? 'null')).toEqual([{ orgId, workbookId: 'made-up-sheet' }]);
+
+		// Simulate an empty Blobs store after a database restore while the group is already synced.
+		held.blobs.clear();
+		expect(await turnOnSync(db, orgId, 'organizer@example.org')).toBe('Changes are already written to the workbook.');
+		expect(JSON.parse(held.blobs.get('groups') ?? 'null')).toEqual([{ orgId, workbookId: 'made-up-sheet' }]);
 	});
 });
 
