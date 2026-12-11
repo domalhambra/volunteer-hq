@@ -26,7 +26,7 @@ Keep `onEdit(e)` and `vhqRefreshHighlights()` signatures unchanged. Update the H
 1. **Constants:**
    ```js
    var VHQ_HL_TAB = 'Highlights';
-   var VHQ_HL_KEY_COL = 2;
+   var VHQ_HL_KEY_COL = 8;
    var VHQ_HL_END_KEY = 'highlights_end';
    var VHQ_HL_SECTIONS = [
      { range: 'VHQ_HL_Signatures', key: 'signatures' },
@@ -54,7 +54,7 @@ Keep `onEdit(e)` and `vhqRefreshHighlights()` signatures unchanged. Update the H
    - Always releases lock in `finally`.
    - Reads `hl = ss.getSheetByName(VHQ_HL_TAB)`; if missing, logs `Highlights: tab Highlights missing` and returns.
    - Reads `last = hl.getLastRow()`; if `last < 1`, returns.
-   - Reads Column B keys once: `hl.getRange(1, VHQ_HL_KEY_COL, last, 1).getValues()`.
+   - Reads Column H keys once: `hl.getRange(1, VHQ_HL_KEY_COL, last, 1).getValues()`.
    - Locates each section's 1-based start row (`starts[i]`) and `endSentinelRow` (`VHQ_HL_END_KEY`, matched case-insensitively with `trim()`). Logs `Highlights: key <key> (<i+1> of 7) missing, that section skipped` when absent.
    - Computes each present section's initial span `[start, end]`:
      - `end` = `(minimum row among all present section starts > start and endSentinelRow > start) - 1`, else `last`.
@@ -67,7 +67,7 @@ Keep `onEdit(e)` and `vhqRefreshHighlights()` signatures unchanged. Update the H
    - If `needsReorder`:
      - Determines `topRow = current[0].start` and `totalHeight = sum(count)` across present sections.
      - Calls `hl.showRows(topRow, totalHeight)` before moving so hidden rows never interfere with `moveRows` (note: any section with `!hasRange` must record whether we should avoid altering it; if `!hasRange` is present alongside a reorder, only `showRows` movable blocks or skip reordering when `hasRange` is false for a block — specifically, if every present section has `hasRange` or we record initial hidden rows via `isRowHiddenByUser` when available, restore `!hasRange` sections' hidden state after moving!).
-     - Walks `target` in order with cursor `dest = topRow`, updating tracked `start` values in memory (no per-move Column B rescan):
+     - Walks `target` in order with cursor `dest = topRow`, updating tracked `start` values in memory (no per-move Column H rescan):
        - For item `t`: if `t.start > dest`, call `hl.moveRows(hl.getRange(t.start, 1, t.count, 1), dest)`.
        - Update in-memory starts for every item `p` whose `p.start >= dest && p.start < t.start`: `p.start += t.count`.
        - Set `t.start = dest`, then `dest += t.count`.
@@ -100,7 +100,7 @@ Extend `HLSheet` in `highlights.test.mjs` with accurate Google Sheets `moveRows(
   7. Missing section key logs `key <k> (<i> of 7) missing` (zero cell values logged) and skips safely.
   8. Missing `VHQ_HL_*` named range does not alter that section's hidden state (both with and without reorder).
   9. Lock contention (`tryLock` returns `false`): skips safely, toasts without em dash, logs no cell values, `moveCalls === 0`, `hideCalls === 0`.
-  10. L-80 retitled Column A headings still reorder and hide cleanly by Column B keys.
+  10. L-80 retitled Column A headings still reorder and hide cleanly by Column H keys.
   11. `Refresh Highlights` restores both order and hidden state after manual unhiding.
 
 ---
@@ -140,10 +140,10 @@ Create a clean, idempotent Python 3 script (invocable via `/Users/dom/.local/bin
    - Unmerge existing merges, clear existing values/formats/CFs on `Highlights`, and resize grid cleanly to 111 rows × 8 columns (`A:H`).
    - Column widths (`A:H`): `A=175`, `B=130`, `C=260` (Location), `D=180` (Volunteer / Ward / For shift), `E=175` (Phone / Spots / Usual days), `F=165` (Status / Goal), `G=180` (Where), `H=135` (Filled % / Phone).
    - Pin rows 1..2 (`frozenRowCount: 2` or 0? Keep `frozenRowCount: 0` or `2`: keep `0` to match current `Highlights` so scrolling works nicely on smaller laptops, with R1 `Highlights` bold 18pt and R2 `"View-only campaign progress board. Change visible sections or order in Home Settings."` quiet 10pt).
-   - Build all 7 sections at exact default rows (`R3:R8`, `R9:R12`, `R13:R24`, `R25:R43`, `R44:R63`, `R64:R92`, `R93:R110`) plus sentinel `R111` (`B111 = "highlights_end"`, white text on white fill):
+   - Build all 7 sections at exact default rows (`R3:R8`, `R9:R12`, `R13:R24`, `R25:R43`, `R44:R63`, `R64:R92`, `R93:R110`) plus sentinel `R111` (`H111 = "highlights_end"`, white text on white fill):
      - **Every formula uses absolute external refs (`$`) or named ranges (`VHQ_Goal`, `VHQ_WeeklyGoal`) — ZERO relative cross-section refs.**
-     - **Every section heading row has Column B key in text color matching the heading background fill (invisible visually, readable by `Code.js`).**
-     - **Every single-row merge stays inside one row (`B4:E4` sparkline; `snapshot` KPI pairs `A10:B10`, `C10:D10`, `E10:F10`, `G10:H10`, and labels `A11:B11`..`G11:H11`). Zero multi-row merges.**
+     - **Every section heading row merges `A:G` and stores its hidden key in Column H in text color matching the heading background fill (invisible visually, readable by `Code.js`).**
+     - **Every single-row merge stays inside one row (`A1:H1` banner, `A2:H2` subtitle, `A:G` section headings, `B4:E4` sparkline, `snapshot` KPI pairs `A10:B10`..`G10:H10` and `A11:B11`..`G11:H11`, and overflow note rows `E23:H23`, `A42:F42`, `A62:E62`, `A91:E91`). Base sheet wrap is `OVERFLOW_CELL`. Zero multi-row merges.**
      - **All formulas satisfy every Phase 2 audit invariant:**
        - `Signatures`: sparkline uses `VHQ_Goal` (not `Home!$B$217`).
        - `Campaign snapshot`: 4 live KPI formulas (`Shifts scheduled`, `Open spots` + `X priority` label, `Active volunteers` + `X onboarded` label using `Status IN ("Onboarding call done", "Onboarded already, no Welcome email")`, `Petition sheets out` using `(Circulator<>"")*NOT(ISNUMBER(Collected on))*(Signatures verified="")` + `X delivered · Y requested` label).

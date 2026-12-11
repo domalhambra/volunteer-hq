@@ -29,7 +29,7 @@ The current `Highlights` tab mirrors fixed operational blocks from `Home` verbat
 
 ### Anti-goals (failures even if they appear to work)
 - **Hiding blank data rows inside a visible formula table:** web app bookings write via the Sheets API and do not fire `onEdit`, so new bookings could silently land inside hidden rows. Only hide entire unchecked sections.
-- **Truncating the bottom section via `getLastRow()`:** an empty bottom table (`sheetsout`) would lose its blank spill rows on `moveRows` (causing `#REF!`) and bleed visibly on `hideRows`. Bound the bottom section with a pinned `highlights_end` sentinel row in Column B.
+- **Truncating the bottom section via `getLastRow()`:** an empty bottom table (`sheetsout`) would lose its blank spill rows on `moveRows` (causing `#REF!`) and bleed visibly on `hideRows`. Bound the bottom section with a pinned `highlights_end` sentinel row in Column H.
 - **Relative cross-section references on `Highlights`:** `moveRows` shifts relative references and would silently break formulas after reordering. Every formula on `Highlights` must use absolute external references (`$`) or named ranges (`VHQ_Goal`, etc.).
 - **Conditional formatting rules spanning multiple sections or hardcoding row offsets:** every conditional format rule on `Highlights` stays strictly within its own section block and uses `INDEX($A:$A, ROW())` or non-formula rules so `moveRows` never mis-shifts it.
 - **Breaking simple-trigger portability:** never require an installable trigger or new OAuth scope for `Highlights` ordering or visibility.
@@ -37,15 +37,15 @@ The current `Highlights` tab mirrors fixed operational blocks from `Home` verbat
 ## 3. Architecture (Approach A: live formula blocks + `Code.js` `moveRows`)
 
 Three approaches were compared:
-1. **Live formula blocks + `Code.js` `moveRows` (chosen):** each section is a self-contained formula block tagged by a hidden key in Column B, terminated at the bottom by a pinned `highlights_end` sentinel; `onEdit` on `Home` Settings reorders blocks via `sheet.moveRows` and toggles visibility via `hideRows`/`showRows`. Instant live updates (including web app API writes), full typography/merge/sparkline fidelity, zero new permissions.
+1. **Live formula blocks + `Code.js` `moveRows` (chosen):** each section is a self-contained formula block tagged by a hidden key in Column H (with `A:G` single-row merged headings so titles never clip), terminated at the bottom by a pinned `highlights_end` sentinel; `onEdit` on `Home` Settings reorders blocks via `sheet.moveRows` and toggles visibility via `hideRows`/`showRows`. Instant live updates (including web app API writes), full typography/merge/sparkline fidelity, zero new permissions.
 2. **Script-rendered `Highlights`:** rejected because web app API bookings go stale without a time-driven trigger (which breaks on Transfer Ownership) and adds heavy formatting script code.
 3. **Single `VSTACK` mega-formula:** rejected because it loses per-section merges (such as the Signatures progress bar), custom row heights, distinct header styling, and clean column formatting.
 
 ## 4. Section lineup and formulas (`Highlights`)
 
-Rows 1 and 2 stay pinned at the top of `Highlights` (title `Highlights` and brief view-only subtitle) and never move. Every movable section starts at row 3 or below, carries its hidden lowercase key in **Column B** of its section heading row (text color matching heading background), and ends with one blank spacer row included inside its block. Immediately after the 7th section's spacer row sits a pinned sentinel row with `highlights_end` in Column B (white-on-white text) so every section block has a fixed, exact span even when its table is empty.
+Rows 1 and 2 stay pinned at the top of `Highlights` (title `Highlights` merged `A1:H1` and brief view-only subtitle merged `A2:H2`) and never move. Every movable section starts at row 3 or below, merges its heading across `A:G`, carries its hidden lowercase key in **Column H** of its section heading row (text color matching heading background), and ends with one blank spacer row included inside its block. Immediately after the 7th section's spacer row sits a pinned sentinel row with `highlights_end` in Column H (`H111`, white-on-white text) so every section block has a fixed, exact span even when its table is empty. Base cell wrapping uses `OVERFLOW_CELL` so empty-state messages and wide text overflow cleanly across empty columns.
 
-| Default order | Column B key | Section title | Default `Show` | Exact block height | Default rows |
+| Default order | Column H key | Section title | Default `Show` | Exact block height | Default rows |
 |---|---|---|---|---|---|
 | (pinned) | (none) | Title & subtitle | always | 2 rows | R1:R2 |
 | 1 | `signatures` | Signatures | `TRUE` | 6 rows (heading + 4 content + 1 spacer) | R3:R8 |
