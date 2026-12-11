@@ -1,0 +1,362 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { beforeAll, describe, expect, test } from 'vitest';
+
+/* The audit builder's pure rules, run in Node. Every row here is made up. */
+
+type ClearTarget = { row: number; col: number; note: boolean };
+type SafetyTab = { values: unknown[][]; notes: string[][]; formulas: string[][] };
+type SafetyInput = {
+	tabs: Record<string, SafetyTab>;
+	emailColumns: Record<string, number[]>;
+	recipient: string;
+	sendAs: string;
+	liveHashes: Set<string>;
+	hash: (s: string) => string;
+	sharing: { access: string; people: string[] };
+	allowedSharers: string[];
+	afterBuild: boolean;
+};
+type SafetyResult = {
+	ok: boolean;
+	counts: {
+		cells: number;
+		notes: number;
+		emails: number;
+		allowed: number;
+		refused: number;
+		phones: number;
+		nameMatches: number;
+	};
+	failures: { tab: string; row: number; kind: string }[];
+};
+type Core = {
+	AUDIT_CLEAN_TABS: string[];
+	AUDIT_KEEP_TABS: string[];
+	AUDIT_FILL_TABS: string[];
+	tabPlan(names: string[]): { clean: string[]; keep: string[]; unknown: string[] };
+	spillingColumns(formulaRows: string[][]): number[];
+	cellsToClear(values: unknown[][], formulas: string[][], notes: string[][], spilling: number[]): ClearTarget[];
+	findEmails(cell: unknown): string[];
+	findPhones(cell: unknown): string[];
+	phoneAllowed(digits: string): boolean;
+	nameKey(text: unknown): string;
+	safetyVerdict(input: SafetyInput): SafetyResult;
+};
+
+function load(): Core & vm.Context {
+	const coreCode = readFileSync('apps-script/audit-builder/Core.js', 'utf8');
+	const ctx = vm.createContext({ console: { log: () => {} } });
+	vm.runInContext(coreCode, ctx, { filename: 'Core.js' });
+	return ctx as Core & vm.Context;
+}
+
+const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
+
+describe('audit builder Core.js', () => {
+	let core: Core;
+
+	beforeAll(() => {
+		core = load();
+	});
+
+	describe('tabPlan', () => {
+		test('classifies clean, keep, and unknown tabs', () => {
+			const plan = core.tabPlan(['People', 'Home', 'Settings 2', 'Priority data', 'Audit settings']);
+			expect({
+				clean: [...plan.clean],
+				keep: [...plan.keep],
+				unknown: [...plan.unknown]
+			}).toEqual({
+				clean: ['People', 'Priority data'],
+				keep: ['Home', 'Audit settings'],
+				unknown: ['Settings 2']
+			});
+		});
+	});
+
+	describe('spillingColumns', () => {
+		test('marks ARRAYFORMULA in row 1 col C and ignores plain row 2 formula', () => {
+			const cols = core.spillingColumns([
+				['', '', '=ARRAYFORMULA(IF(A2:A="","",A2:A))'],
+				['', '=B2*2', '']
+			]);
+			expect([...cols]).toEqual([2]);
+		});
+
+		test('detects all spilling markers case-insensitively in rows 1 and 2', () => {
+			const cols = core.spillingColumns([
+				['=filter(A2:A,B2:B)', '=query(A:B,"select A")', '=map(A2:A,lambda(x,x))', '=byrow(A2:B,lambda(r,1))'],
+				['', '', '', '', '=sort(A2:A)', '=unique(A2:A)', '={A2:A}']
+			]);
+			expect([...cols]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+		});
+	});
+
+	describe('cellsToClear', () => {
+		test('skips spilling columns and formula cells, clears typed values in formula columns, and includes blank cells with notes', () => {
+			const values = [
+				['Name', 'Computed', 'Spill', 'NotesCol'],
+				['Avery', 'typed-over', 'spilled-val', ''],
+				['', 42, 'spilled-val-2', 'keep-note']
+			];
+			const formulas = [
+				['', '', '=ARRAYFORMULA(A2:A)', ''],
+				['', '', '', ''],
+				['', '=A3&"x"', '', '']
+			];
+			const notes = [
+				['', '', '', ''],
+				['', '', 'spill-note', 'note-only'],
+				['', 'note-on-formula', '', '']
+			];
+			const targets = core.cellsToClear(values, formulas, notes, [2]).map((t) => ({ ...t }));
+			expect(targets).toEqual([
+				{ row: 2, col: 1, note: false },
+				{ row: 2, col: 2, note: false },
+				{ row: 2, col: 4, note: true },
+				{ row: 3, col: 4, note: false }
+			]);
+		});
+	});
+
+	describe('findEmails', () => {
+		test('extracts and lowercases emails inside text', () => {
+			expect([...core.findEmails('call x@Example.com today')]).toEqual(['x@example.com']);
+			expect([...core.findEmails('Dom <Dom@HEY.example>, second.user+1@sub.example.com.')]).toEqual([
+				'dom@hey.example',
+				'second.user+1@sub.example.com'
+			]);
+			expect([...core.findEmails(null)]).toEqual([]);
+		});
+	});
+
+	describe('findPhones and phoneAllowed', () => {
+		test('extracts 10-digit phones from numbers and formatted strings, ignoring UUIDs and URLs', () => {
+			expect([...core.findPhones(2025550123)]).toEqual(['2025550123']);
+			expect([...core.findPhones(12025550123)]).toEqual(['2025550123']);
+			expect([...core.findPhones('(202) 555-0199')]).toEqual(['2025550199']);
+			expect([...core.findPhones('12-11 202-555-0123')]).toEqual(['2025550123']);
+			expect([...core.findPhones('550e8400-e29b-41d4-a716-446655440000')]).toEqual([]);
+			expect([...core.findPhones('https://example.com/v/ab12-cd34-ef56')]).toEqual([]);
+		});
+
+		test('allows only 555-01xx numbers', () => {
+			expect(core.phoneAllowed('2025550123')).toBe(true);
+			expect(core.phoneAllowed('2025551234')).toBe(false);
+		});
+	});
+
+	describe('safetyVerdict', () => {
+		const RECIPIENT = 'dom@hey.example';
+		const SEND_AS = 'sender@gmail.example';
+		const SERVICE_ACCT = 'vhq-audit@project.iam.gserviceaccount.com';
+
+		function baseInput(over: Partial<SafetyInput> = {}): SafetyInput {
+			return {
+				tabs: {
+					People: {
+						values: [
+							['Name', 'Email', 'Phone', 'Home address'],
+							['Avery Example', RECIPIENT, '202-555-0101', '100 Example St NW'],
+							['Blake Sample', 'blake@example.com', '202-555-0102', '200 Example St SE']
+						],
+						notes: [
+							['', '', '', ''],
+							['', '', '', ''],
+							['', '', '', '']
+						],
+						formulas: [
+							['', '', '', ''],
+							['', '', '', ''],
+							['', '', '', '']
+						]
+					},
+					Shifts: {
+						values: [
+							['Date', 'Volunteer'],
+							[45995, 'Avery Example']
+						],
+						notes: [
+							['', ''],
+							['', '']
+						],
+						formulas: [
+							['', ''],
+							['', '']
+						]
+					},
+					Places: {
+						values: [
+							['Name', 'Notes'],
+							['Example Market', 'Made up note']
+						],
+						notes: [
+							['', ''],
+							['', '']
+						],
+						formulas: [
+							['', ''],
+							['', '']
+						]
+					},
+					'Email templates': {
+						values: [
+							['Key', '', 'Words'],
+							['send as', '', SEND_AS]
+						],
+						notes: [
+							['', '', ''],
+							['', '', '']
+						],
+						formulas: [
+							['', '', ''],
+							['', '', '']
+						]
+					},
+					'Audit settings': {
+						values: [['Allowed recipient'], [RECIPIENT], [SEND_AS]],
+						notes: [[''], [''], ['']],
+						formulas: [[''], [''], ['']]
+					}
+				},
+				emailColumns: { People: [1] },
+				recipient: RECIPIENT,
+				sendAs: SEND_AS,
+				liveHashes: new Set([sha256('live person'), sha256('999 live st nw')]),
+				hash: sha256,
+				sharing: { access: 'PRIVATE', people: [SEND_AS, SERVICE_ACCT] },
+				allowedSharers: [SEND_AS, SERVICE_ACCT],
+				afterBuild: true,
+				...over
+			};
+		}
+
+		test('clean made-up workbook passes', () => {
+			const res = core.safetyVerdict(baseInput());
+			expect(res.ok).toBe(true);
+			expect([...res.failures]).toEqual([]);
+			expect(res.counts.emails).toBe(5);
+			expect(res.counts.allowed).toBe(5);
+			expect(res.counts.refused).toBe(0);
+			expect(res.counts.phones).toBe(2);
+			expect(res.counts.nameMatches).toBe(0);
+		});
+
+		test('real-looking domain in Places value or Shifts note fails with email-domain', () => {
+			const input1 = baseInput();
+			input1.tabs.Places.values[1][1] = 'contact real@person.org';
+			const res1 = core.safetyVerdict(input1);
+			expect(res1.ok).toBe(false);
+			expect(res1.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'email-domain' }]);
+
+			const input2 = baseInput();
+			input2.tabs.Shifts.notes[1][1] = 'emailed real@person.org';
+			const res2 = core.safetyVerdict(input2);
+			expect(res2.ok).toBe(false);
+			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'email-domain' }]);
+		});
+
+		test('recipient on Shifts fails with recipient-place', () => {
+			const input = baseInput();
+			input.tabs.Shifts.values[1][1] = RECIPIENT;
+			const res = core.safetyVerdict(input);
+			expect(res.ok).toBe(false);
+			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'recipient-place' }]);
+		});
+
+		test('recipient twice on People fails with afterBuild true, passes with afterBuild false', () => {
+			const input = baseInput({ afterBuild: true });
+			input.tabs.People.values[2][1] = RECIPIENT;
+			const resFail = core.safetyVerdict(input);
+			expect(resFail.ok).toBe(false);
+			expect(resFail.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'People', row: 0, kind: 'recipient-count' }]);
+
+			const resOk = core.safetyVerdict({ ...input, afterBuild: false });
+			expect(resOk.ok).toBe(true);
+		});
+
+		test('sendAs allowed on Priority data and fails on People', () => {
+			const inputOk = baseInput();
+			inputOk.tabs['Priority data'] = {
+				values: [
+					['Place', 'Date', 'Ticked by'],
+					['Example Market', 45995, SEND_AS]
+				],
+				notes: [['', '', ''], ['', '', '']],
+				formulas: [['', '', ''], ['', '', '']]
+			};
+			expect(core.safetyVerdict(inputOk).ok).toBe(true);
+
+			const inputFail = baseInput();
+			inputFail.tabs.People.values[2][1] = SEND_AS;
+			const res = core.safetyVerdict(inputFail);
+			expect(res.ok).toBe(false);
+			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'People', row: 3, kind: 'send-as-place' }]);
+		});
+
+		test('hashed live name or address in value or note gives name-match', () => {
+			const input1 = baseInput();
+			input1.tabs.Places.values[1][0] = '  Live   Person ';
+			const res1 = core.safetyVerdict(input1);
+			expect(res1.ok).toBe(false);
+			expect(res1.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'name-match' }]);
+
+			const input2 = baseInput();
+			input2.tabs.Shifts.notes[1][0] = '999 Live St NW';
+			const res2 = core.safetyVerdict(input2);
+			expect(res2.ok).toBe(false);
+			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'name-match' }]);
+		});
+
+		test('non-555-01xx phone in value or note gives phone', () => {
+			const input = baseInput();
+			input.tabs.Shifts.notes[1][1] = '202-555-1234';
+			const res = core.safetyVerdict(input);
+			expect(res.ok).toBe(false);
+			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'phone' }]);
+		});
+
+		test('IMPORTRANGE formula gives import-formula', () => {
+			const input = baseInput();
+			input.tabs.Places.formulas[1][0] = '=IMPORTRANGE("abc","People!A:A")';
+			const res = core.safetyVerdict(input);
+			expect(res.ok).toBe(false);
+			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'import-formula' }]);
+		});
+
+		test('sharing access other than PRIVATE or unlisted person gives shared', () => {
+			const input1 = baseInput({ sharing: { access: 'ANYONE_WITH_LINK', people: [SEND_AS] } });
+			const res1 = core.safetyVerdict(input1);
+			expect(res1.ok).toBe(false);
+			expect(res1.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'shared' }]);
+
+			const input2 = baseInput({ sharing: { access: 'PRIVATE', people: [SEND_AS, 'stranger@example.org'] } });
+			const res2 = core.safetyVerdict(input2);
+			expect(res2.ok).toBe(false);
+			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'shared' }]);
+		});
+
+		test('JSON.stringify(verdict) never contains any cell value or note from input', () => {
+			const input = baseInput();
+			input.tabs.Places.values[1][1] = 'secret-value-xyz real@person.org 202-555-9999';
+			input.tabs.Shifts.notes[1][1] = 'secret-note-abc Live Person';
+			const verdict = core.safetyVerdict(input);
+			const serialized = JSON.stringify(verdict);
+			for (const secret of [
+				'secret-value-xyz',
+				'real@person.org',
+				'202-555-9999',
+				'secret-note-abc',
+				'Live Person',
+				'Avery Example',
+				'blake@example.com',
+				RECIPIENT,
+				SEND_AS
+			]) {
+				expect(serialized).not.toContain(secret);
+			}
+		});
+	});
+});
