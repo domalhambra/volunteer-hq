@@ -208,6 +208,7 @@ function fakes(opts: {
 	liveSheets?: FakeSheetDef[];
 	extraFiles?: FakeFileDef[];
 	liveForm?: FakeFormDef | null;
+	extraForms?: FakeFormDef[];
 	copyHasLinkedForm?: boolean;
 	props?: Record<string, string>;
 } = {}) {
@@ -261,6 +262,15 @@ function fakes(opts: {
 			owner: 'live-owner@gmail.example'
 		});
 	}
+	for (const fm of opts.extraForms ?? []) {
+		forms.set(fm.id, { ...fm });
+		files.set(fm.id, {
+			id: fm.id,
+			name: fm.title,
+			folderId: 'live-folder',
+			owner: 'live-owner@gmail.example'
+		});
+	}
 	for (const f of opts.extraFiles ?? []) {
 		files.set(f.id, { ...f });
 	}
@@ -268,6 +278,7 @@ function fakes(opts: {
 	type StoredSheet = {
 		name: string;
 		hidden: boolean;
+		formUrl: string | null;
 		values: unknown[][];
 		formulas: string[][];
 		notes: string[][];
@@ -289,7 +300,7 @@ function fakes(opts: {
 		});
 		const formulas = s.formulas ? cloneGrid(s.formulas) : emptyGrid(rows, cols);
 		const notes = s.notes ? cloneGrid(s.notes) : emptyGrid(rows, cols);
-		return { name: s.name, hidden: Boolean(s.hidden), values, formulas, notes };
+		return { name: s.name, hidden: Boolean(s.hidden), formUrl: s.formUrl ?? null, values, formulas, notes };
 	};
 
 	spreadsheets.set(LIVE_ID, {
@@ -348,6 +359,7 @@ function fakes(opts: {
 		});
 		return {
 			getName: () => s.name,
+			getFormUrl: () => s.formUrl,
 			isSheetHidden: () => s.hidden,
 			hideSheet: () => {
 				recordWrite('hideSheet');
@@ -404,7 +416,7 @@ function fakes(opts: {
 		},
 		insertSheet: (name: string) => {
 			if (ss.id === LIVE_ID) liveWrites.push(`insertSheet:${name}`);
-			const s: StoredSheet = { name, hidden: false, values: [['']], formulas: [['']], notes: [['']] };
+			const s: StoredSheet = { name, hidden: false, formUrl: null, values: [['']], formulas: [['']], notes: [['']] };
 			ss.sheets.push(s);
 			return makeSheetApi(ss.id, s);
 		},
@@ -433,11 +445,17 @@ function fakes(opts: {
 			const folderId = typeof nameOrFolder === 'string' ? maybeFolder?.getId() ?? null : nameOrFolder.getId();
 			const name = typeof nameOrFolder === 'string' ? nameOrFolder : f.name;
 			const src = spreadsheets.get(f.id)!;
-			let copyFormUrl: string | null = null;
-			const srcFormMatch = src.formUrl ? /\/d\/([^/]+)/.exec(src.formUrl) : null;
-			const srcForm = srcFormMatch ? forms.get(srcFormMatch[1]) : undefined;
-			if (opts.copyHasLinkedForm !== false && srcForm) {
-				const formCopyId = `copy-form-${copyCount}`;
+			const copiedFormsBySrcId = new Map<string, string>();
+			const copyOneFormUrl = (url: string | null): string | null => {
+				if (opts.copyHasLinkedForm === false || !url) return null;
+				const m = /\/d\/([^/]+)/.exec(url);
+				const srcForm = m ? forms.get(m[1]) : undefined;
+				if (!srcForm) return null;
+				if (copiedFormsBySrcId.has(srcForm.id)) return copiedFormsBySrcId.get(srcForm.id)!;
+				const formCopyId =
+					copiedFormsBySrcId.size === 0
+						? `copy-form-${copyCount}`
+						: `copy-form-${copyCount}-${copiedFormsBySrcId.size + 1}`;
 				const copiedForm: FakeFormDef = {
 					id: formCopyId,
 					title: srcForm.title,
@@ -453,14 +471,18 @@ function fakes(opts: {
 					folderId,
 					owner: SEND_AS
 				});
-				copyFormUrl = `https://docs.google.com/forms/d/${formCopyId}/edit`;
-			}
+				const copiedUrl = `https://docs.google.com/forms/d/${formCopyId}/edit`;
+				copiedFormsBySrcId.set(srcForm.id, copiedUrl);
+				return copiedUrl;
+			};
+			const copyFormUrl = copyOneFormUrl(src.formUrl);
 			const newSs: StoredSpreadsheet = {
 				id: newId,
 				formUrl: copyFormUrl,
 				sheets: src.sheets.map((s) => ({
 					name: s.name,
 					hidden: s.hidden,
+					formUrl: copyOneFormUrl(s.formUrl),
 					values: cloneGrid(s.values),
 					formulas: cloneGrid(s.formulas),
 					notes: cloneGrid(s.notes)
@@ -793,5 +815,66 @@ describe('audit builder Main.js', () => {
 		expect([...drift.copyOnly]).toContain('header People!A1');
 		expect(f.logs.join('\n')).toContain('header People!A1');
 		expect(f.logs.join('\n')).not.toContain('Volunteer Full Name');
+	});
+
+	test('build closes and renames every linked form on both copies and deduplicates duplicate URLs', () => {
+		const sheets = defaultLiveSheets();
+		// Same form URL repeated on a sheet, plus two distinct extra sheet-linked forms
+		sheets.find((s) => s.name === 'Onboarding form responses')!.formUrl =
+			'https://docs.google.com/forms/d/live-form-id/edit';
+		sheets.find((s) => s.name === 'People')!.formUrl =
+			'https://docs.google.com/forms/d/live-form-2/edit';
+		sheets.find((s) => s.name === 'Shifts')!.formUrl =
+			'https://docs.google.com/forms/d/live-form-3/edit';
+
+		const f = fakes({
+			liveSheets: sheets,
+			extraForms: [
+				{ id: 'live-form-2', title: 'Old form 2', destinationId: LIVE_ID, accepting: true, responses: 3 },
+				{ id: 'live-form-3', title: 'Old form 3', destinationId: LIVE_ID, accepting: true, responses: 2 }
+			]
+		});
+
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+
+		// First copy forms (1, 1-2, 1-3) and second copy forms (2, 2-2, 2-3) are all closed and renamed
+		const expectedNames: [string, string][] = [
+			['copy-form-1', 'Onboarding form (audit)'],
+			['copy-form-1-2', 'Onboarding form (audit) 2'],
+			['copy-form-1-3', 'Onboarding form (audit) 3'],
+			['copy-form-2', 'Onboarding form (audit)'],
+			['copy-form-2-2', 'Onboarding form (audit) 2'],
+			['copy-form-2-3', 'Onboarding form (audit) 3']
+		];
+		for (const [id, name] of expectedNames) {
+			const fm = f.forms.get(id)!;
+			expect(fm.title).toBe(name);
+			expect(f.files.get(id)!.name).toBe(name);
+			expect(fm.accepting).toBe(false);
+			expect(fm.responses).toBe(0);
+		}
+		expect(f.forms.get('live-form-2')!.accepting).toBe(true);
+		expect(f.forms.get('live-form-3')!.accepting).toBe(true);
+	});
+
+	test('checkSafety reports form-shared (tab "", row 0) when a linked form is not PRIVATE or shared beyond auditSendAs', () => {
+		const f1 = fakes();
+		const res1 = f1.ctx.build();
+		f1.files.get(res1.formId)!.sharingAccess = 'ANYONE_WITH_LINK';
+		expect(f1.ctx.checkSafety()).toBe(false);
+		expect(f1.logs.join('\n')).toContain('checkSafety failure: tab=, row=0, kind=form-shared');
+
+		const f2 = fakes();
+		const res2 = f2.ctx.build();
+		f2.files.get(res2.formId)!.editors = [SEND_AS, SERVICE_ACCT];
+		expect(f2.ctx.checkSafety()).toBe(false);
+		expect(f2.logs.join('\n')).toContain('checkSafety failure: tab=, row=0, kind=form-shared');
+
+		const f3 = fakes();
+		const res3 = f3.ctx.build();
+		f3.files.get(res3.formId)!.viewers = ['other@example.com'];
+		expect(f3.ctx.checkSafety()).toBe(false);
+		expect(f3.logs.join('\n')).toContain('checkSafety failure: tab=, row=0, kind=form-shared');
 	});
 });

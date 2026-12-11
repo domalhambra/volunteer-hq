@@ -335,6 +335,20 @@ function safetyVerdict(input) {
 		failures.push({ tab: '', row: 0, kind: 'shared' });
 	}
 
+	var formSharings = (input && input.formSharings) || [];
+	for (var fsIdx = 0; fsIdx < formSharings.length; fsIdx++) {
+		var fs = formSharings[fsIdx] || {};
+		var fAccess = String(fs.access == null ? '' : fs.access).trim().toUpperCase();
+		var fPeople = fs.people || [];
+		var badFormPerson = fPeople.some(function (person) {
+			var k = nameKey(person);
+			return k !== '' && k !== sendAs;
+		});
+		if (fAccess !== 'PRIVATE' || badFormPerson) {
+			failures.push({ tab: '', row: 0, kind: 'form-shared' });
+		}
+	}
+
 	return {
 		ok: failures.length === 0,
 		counts: counts,

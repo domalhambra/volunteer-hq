@@ -26,6 +26,7 @@ type SafetyInput = {
 	hash: (s: string) => string;
 	sharing: { access: string; people: string[] };
 	allowedSharers: string[];
+	formSharings?: { access: string; people: string[] }[];
 	afterBuild: boolean;
 };
 type SafetyResult = {
@@ -355,6 +356,21 @@ describe('audit builder Core.js', () => {
 			const res2 = core.safetyVerdict(input2);
 			expect(res2.ok).toBe(false);
 			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'shared' }]);
+		});
+
+		test('form sharing not PRIVATE or with person other than sendAs gives form-shared', () => {
+			const inputOk = baseInput({ formSharings: [{ access: 'PRIVATE', people: [SEND_AS] }] });
+			expect(core.safetyVerdict(inputOk).ok).toBe(true);
+
+			const input1 = baseInput({ formSharings: [{ access: 'ANYONE_WITH_LINK', people: [SEND_AS] }] });
+			const res1 = core.safetyVerdict(input1);
+			expect(res1.ok).toBe(false);
+			expect(res1.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'form-shared' }]);
+
+			const input2 = baseInput({ formSharings: [{ access: 'PRIVATE', people: [SEND_AS, SERVICE_ACCT] }] });
+			const res2 = core.safetyVerdict(input2);
+			expect(res2.ok).toBe(false);
+			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'form-shared' }]);
 		});
 
 		test('JSON.stringify(verdict) never contains any cell value or note from input', () => {
