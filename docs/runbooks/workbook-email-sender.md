@@ -143,6 +143,10 @@ IFERROR(FILTER(HSTACK(IF('Address check'!A2:A<>"","People"),'Address check'!A2:A
 
 Join it into H4 the same way the neighboring blocks are joined, and handle an empty result the way they do (an empty list must not add a blank row of the wrong width). Snapshot Problems before and diff after, as for any Problems change.
 
+## Recipient guard
+
+Before any shift email is sent or drafted in `emailsDeliver_` and before any failure alert in `emailsFail_`, `emailsRun_` checks `mailAllowed` using `emailsMailGate_` (`apps-script/emails/Main.js`), which calls `welcomeMailGate_` in `apps-script/welcome/Main.js` and fails closed (allowing nothing) if `WelcomeMain` is absent. Mail is allowed only when the active spreadsheet's ID matches the non-empty Script Property `liveSpreadsheetId` or when every address in the recipient field appears in column A (row 2 down, headed `Allowed recipient`) of the hidden `Audit settings` tab. On a copy without `liveSpreadsheetId`, any unlisted recipient is held under `recipient not allowed on this copy` (`not-allowed` in `EMAILS_WHY_WORDS`) with no chip written to `Emails sent` and no address logged. When rolling the guard out to the live workbook, set `liveSpreadsheetId` in Apps Script Project Settings first (no scope changes, so no re-authorization prompt), then push the updated code; pushing the code first holds all live shift emails until `liveSpreadsheetId` is set.
+
 ## Testing on a copy
 
 As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).

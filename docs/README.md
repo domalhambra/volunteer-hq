@@ -18,6 +18,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
 | `mockup-parity.md` | You are changing a mockup, writing a spec or plan from one, briefing a screen task, or reviewing a built screen. |
 | `decisions.md` | You want to know why something is the way it is, or you are recording a decision. |
+| `audit-failure-modes.md` | You are running or recording cases in the Volunteer HQ (audit) failure-mode table: every plausible edit per tab, what breaks today, and what guard each needs. |
 | `superpowers/specs/2026-12-03-volunteer-scheduling-design.md` | You are building or changing behavior. It is the design for version 1. |
 | `superpowers/specs/2026-12-09-shifts-status-build-design.md` | You are changing the Shifts Status words, Shifts Emails sent, the Sheet log columns and steps, the confirmation a Sheet log date sets off, the merged day-before email, or Places Start time and End time. Draft for Dom's yes. |
 | `superpowers/specs/2026-12-11-highlights-redesign-design.md` | You are redesigning the Highlights tab as a leadership progress board, updating its seven sections, or adding Show and Order controls in Home Settings. Approved; its plan is `superpowers/plans/2026-12-11-highlights-redesign.md`. |
