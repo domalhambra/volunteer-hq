@@ -28,6 +28,11 @@
 	const runAction = (name: string) => `?${runs?.query ?? 'cal=runs'}&/${name}`;
 	// The mockup hides Your shifts while picking or changing a shift: the booking area is the job then.
 	const showMine = $derived(!data.off && data.mine.length > 0 && !data.picks.swap && data.picks.shifts.length === 0);
+	const isSheetsDone = $derived(
+		!data.off &&
+			!!data.done &&
+			(data.done.startsWith('Sheet pickup requested') || data.done.startsWith('Sheet drop-off requested'))
+	);
 </script>
 
 <svelte:head>
@@ -404,7 +409,7 @@
 			</form>
 		</div>
 	{/each}
-	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
+	{#if data.done}<p class={isSheetsDone ? 'notice-sheets' : 'paper card'} role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.report}
@@ -1023,6 +1028,14 @@
 		background: var(--success-wash);
 		color: var(--success);
 		border-left: 6px solid var(--success-fill);
+	}
+	.notice-sheets {
+		padding: var(--pad-card) var(--space-4);
+		border-radius: var(--radius);
+		background: var(--azurite-wash);
+		border: 1px solid var(--accent-fill);
+		border-left-width: 6px;
+		color: var(--text-strong);
 	}
 	.q {
 		display: flex;

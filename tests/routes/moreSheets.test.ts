@@ -114,7 +114,7 @@ describe('I need more sheets: the page (4.5)', () => {
 		const r = await send(token, { n: '5', how: 'dropoff' });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}`);
-		expect(to.searchParams.get('done')).toBe('Thanks. We\'ll get 5 sheets to you. You will need them dropped off. You\'ll hear from us soon to schedule drop-off.');
+		expect(to.searchParams.get('done')).toBe("Sheet drop-off requested (5 sheets). We'll reach out soon to set a drop-off time.");
 		const [row] = await db.select().from(schema.sheet_ask);
 		expect(row).toMatchObject({ person_key: DEVON, count: 5, how: 'dropoff' });
 		const t = text(await ownBody(token));
@@ -127,7 +127,7 @@ describe('I need more sheets: the page (4.5)', () => {
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
 		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		const r = await send(token, { n: '5', how: 'pickup' });
-		expect(locationOf(r).searchParams.get('done')).toBe("Thanks. We'll get 5 sheets to you. You can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
+		expect(locationOf(r).searchParams.get('done')).toBe("Sheet pickup requested (5 sheets). We'll reach out soon to set a pickup time and place. Your shift will stay tentative until pickup is scheduled.");
 	});
 
 	test('a delivery done after the ask turns them back to in hand; one done before it does not', async () => {
@@ -199,6 +199,10 @@ describe('I need more sheets: the page (4.5)', () => {
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await send(token, { n: '1', how: 'pickup' });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We\'ll get 1 sheet to you. You can pick them up. You\'ll hear from us soon to schedule pickup.');
+		expect(locationOf(r).searchParams.get('done')).toBe("Sheet pickup requested (1 sheet). We'll reach out soon to set a pickup time and place.");
+		const rendered = render(ownPage as never, { props: { data: await own.load((await ev(token, `/v/${token}${locationOf(r).search}`)) as never), form: null } as never }).body;
+		expect(rendered).toMatch(/class="notice-sheets[^"]*"[^>]*role="status">Sheet pickup requested \(1 sheet\)/);
+		const plain = render(ownPage as never, { props: { data: await own.load((await ev(token, `/v/${token}?done=${encodeURIComponent('Saved your usual days.')}`)) as never), form: null } as never }).body;
+		expect(plain).toMatch(/class="paper card[^"]*"[^>]*role="status">Saved your usual days\./);
 	});
 });

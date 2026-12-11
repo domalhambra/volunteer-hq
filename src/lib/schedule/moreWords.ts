@@ -3,15 +3,16 @@ export const MAX_ASK = 500;
 
 /**
  * The thanks after "I need more sheets" (spec 4.5):
- * the count, how they come, and, with coming shifts, that they are not confirmed until someone
- * calls to schedule the sheet pickup (or drop-off). With none, "You'll hear from us soon to schedule ...".
+ * the count, how they come, and, with coming shifts, that they stay tentative until
+ * pickup or drop-off is scheduled.
  */
 export function moreThanks(n: number, how: 'pickup' | 'dropoff', coming: number): string {
-	const way = how === 'pickup' ? 'You can pick them up' : 'You will need them dropped off';
+	const unit = n === 1 ? 'sheet' : 'sheets';
 	const what = how === 'pickup' ? 'pickup' : 'drop-off';
-	const tail =
-		coming === 0
-			? `You'll hear from us soon to schedule ${what}.`
-			: `${coming === 1 ? "Your shift won't" : "Your shifts won't"} be confirmed until someone calls you to schedule the sheet ${what}.`;
-	return `Thanks. We'll get ${n} ${n === 1 ? 'sheet' : 'sheets'} to you. ${way}. ${tail}`;
+	const head =
+		how === 'pickup'
+			? `Sheet pickup requested (${n} ${unit}). We'll reach out soon to set a pickup time and place.`
+			: `Sheet drop-off requested (${n} ${unit}). We'll reach out soon to set a drop-off time.`;
+	if (coming === 0) return head;
+	return `${head} Your ${coming === 1 ? 'shift' : 'shifts'} will stay tentative until ${what} is scheduled.`;
 }

@@ -621,10 +621,10 @@ describe('the volunteer sheets screens after sign-up', () => {
 		const { token, key } = await devon();
 		const r = await post(token, [key], 'has', 'need', { n: '3', how: 'pickup' });
 		expect(locationOf(r).pathname).toBe(`/v/${token}`);
-		expect(doneOf(r)).toBe("Thanks. We'll get 3 sheets to you. You can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
+		expect(doneOf(r)).toBe("Sheet pickup requested (3 sheets). We'll reach out soon to set a pickup time and place. Your shift will stay tentative until pickup is scheduled.");
 		expect(await plan(key)).toMatchObject({ has: 'pickup', sheets: 3, deliver_to: null, pickup_at: null });
 		const d = await post(token, [key], 'has', 'need', { n: '1', how: 'dropoff' });
-		expect(doneOf(d)).toBe("Thanks. We'll get 1 sheet to you. You will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
+		expect(doneOf(d)).toBe("Sheet drop-off requested (1 sheet). We'll reach out soon to set a drop-off time. Your shift will stay tentative until drop-off is scheduled.");
 		// A drop-off saves with no address (Dec 7) and wants them by the shift's day.
 		expect(await plan(key)).toMatchObject({ has: 'dropoff', sheets: 1, deliver_to: null, want_by: '2025-12-05' });
 	});
@@ -634,7 +634,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		const { token, key } = await devon();
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 		const r = await post(token, [key], 'has', 'need', { n: '2', how: 'dropoff' });
-		expect(doneOf(r)).toBe("Thanks. We'll get 2 sheets to you. You will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
+		expect(doneOf(r)).toBe("Sheet drop-off requested (2 sheets). We'll reach out soon to set a drop-off time. Your shift will stay tentative until drop-off is scheduled.");
 	});
 
 	test('Save with no count or no way says what is missing and keeps what was typed', async () => {
