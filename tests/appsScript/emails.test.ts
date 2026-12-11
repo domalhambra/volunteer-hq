@@ -629,6 +629,8 @@ describe('Main.js', () => {
 		failOnFlush?: boolean;
 		dropTabs?: string[];
 		withWelcomeMain?: boolean;
+		spreadsheetId?: string;
+		liveId?: string;
 	}) {
 		const tabs: Record<string, Tab> = {
 			'Email templates': { values: o.templates },
@@ -648,7 +650,9 @@ describe('Main.js', () => {
 		const events: string[] = [];
 		const geocoded: string[] = [];
 		const props: Record<string, string> =
-			o.baselineDone === false ? { ...(o.props ?? {}) } : { emailsBaselineDone: '2026-12-09', ...(o.props ?? {}) };
+			o.baselineDone === false
+				? { liveSpreadsheetId: o.liveId ?? 'made-up-live-id', ...(o.props ?? {}) }
+				: { liveSpreadsheetId: o.liveId ?? 'made-up-live-id', emailsBaselineDone: '2026-12-09', ...(o.props ?? {}) };
 		let lockHeld = false;
 		let lockCalls = 0;
 		let lockBlocked = 0;
@@ -694,6 +698,7 @@ describe('Main.js', () => {
 			};
 		};
 		const ss = {
+			getId: () => o.spreadsheetId ?? 'made-up-live-id',
 			getSheetByName: (n: string) => (tabs[n] ? sheet(n) : null),
 			insertSheet: (n: string) => {
 				tabs[n] = { values: [] };
@@ -829,7 +834,7 @@ describe('Main.js', () => {
 		expect(f.gmail[0].body).not.toContain('[');
 		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
 		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10' }]);
-		expect(f.props).toEqual({ emailsBaselineDone: '2026-12-09' });
+		expect(f.props).toEqual({ liveSpreadsheetId: 'made-up-live-id', emailsBaselineDone: '2026-12-09' });
 		const log = f.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 		expect(f.mailed).toEqual([]);

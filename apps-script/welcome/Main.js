@@ -142,6 +142,27 @@ function welcomeBaseline_() {
 	);
 }
 
+function welcomeIsLive_(gate) {
+	var liveId = String((gate && gate.liveId) || '').trim();
+	return !!liveId && liveId === String((gate && gate.spreadsheetId) || '').trim();
+}
+
+/** Reads the recipient guard inputs for the active spreadsheet. */
+function welcomeMailGate_() {
+	var ss = SpreadsheetApp.getActiveSpreadsheet();
+	var spreadsheetId = String(ss.getId() || '');
+	var props = PropertiesService.getScriptProperties();
+	var liveId = String(props.getProperty(LIVE_ID_KEY) || '');
+	var sheet = ss.getSheetByName(AUDIT_SETTINGS_TAB);
+	var allowed = sheet ? readAllowedRecipients(sheet.getDataRange().getValues()) : [];
+	return {
+		spreadsheetId: spreadsheetId,
+		liveId: liveId,
+		allowed: allowed,
+		hasTab: Boolean(sheet)
+	};
+}
+
 function welcomeRun_() {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var templatesSheet = ss.getSheetByName(WELCOME_TEMPLATES);
@@ -185,8 +206,9 @@ function welcomeRun_() {
 	var due = dueRows(rows, columns, formulas);
 
 	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-	var counts = { sent: 0, drafted: 0, noEmail: 0, failed: 0 };
+	var counts = { sent: 0, drafted: 0, noEmail: 0, held: 0, failed: 0 };
 	var failedRows = [];
+	var gate = null;
 	for (var i = 0; i < rows.length; i++) {
 		if (due[i] === 'skip') continue;
 		var rowNumber = i + 2;
@@ -205,6 +227,17 @@ function welcomeRun_() {
 		var cells = rows[i];
 		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
 		var to = String(cells[columns.email]).trim();
+		if (!gate) {
+			gate = welcomeMailGate_();
+			if (!gate.hasTab && !welcomeIsLive_(gate)) {
+				console.log('Welcome email: no Audit settings tab and not the live workbook; nothing will be sent.');
+			}
+		}
+		if (!mailAllowed(gate, to)) {
+			counts.held++;
+			console.log('Welcome email: row ' + rowNumber + ' held: recipient not allowed on this copy.');
+			continue;
+		}
 		try {
 			var outcome = t.mode === 'send' ? 'sent' : 'drafted';
 			if (outcome === 'sent') {
@@ -226,7 +259,7 @@ function welcomeRun_() {
 	}
 	console.log(
 		'Welcome email: ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
-		counts.noEmail + ' with no email, ' + counts.failed + ' failed.'
+		counts.noEmail + ' with no email, ' + counts.held + ' held, ' + counts.failed + ' failed.'
 	);
 	if (failedRows.length) {
 		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
@@ -333,6 +366,11 @@ function welcomeFail_(words) {
 		if (props.getProperty(WELCOME_FAILURE_KEY) === today) return;
 		var me = Session.getEffectiveUser().getEmail();
 		if (!me) return;
+		var gate = welcomeMailGate_();
+		if (!mailAllowed(gate, me)) {
+			console.log('Welcome email: failure alert held, recipient not allowed on this copy.');
+			return;
+		}
 		MailApp.sendEmail(
 			me,
 			'Volunteer HQ: the Welcome email script needs a look',
