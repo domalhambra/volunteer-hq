@@ -316,7 +316,8 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(t).toContain('Change to another shift');
 		expect(t).toContain("I can't make it");
 		expect(t).toContain('Book more shifts');
-		expect(body).not.toContain('Going with a friend?');
+		expect(body).toContain('Going with a friend?');
+		expect(body).toContain('action="?/friend"');
 		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
 	});
@@ -667,34 +668,128 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	const legends = (body: string) => text(body).split(LEGEND).length - 1;
 	const tick = (key: string) =>
 		db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
+	const dayRowsHtml = (body: string) => body.split('class="paper panel day')[1]?.split(/<ul class="shift-rows[^"]*">/)[1]?.split('</ul>')[0] ?? '';
 
-	test('a ticked place: first in its day, starred, legend above the calendar and the day', async () => {
+	test('a ticked place: first in its day, priority-badge before <strong>, is-priority on row, legend above calendar and day', async () => {
 		await tick('place:test plaza');
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, '?day=2025-12-05');
 		expect(data.rows[0].key).toBe(PLAZA_FRI);
-		expect(body).toMatch(/role="img" aria-label="Priority"[^>]*>★/);
+		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Test Plaza'))!;
+		expect(row).toMatch(/class="[^"]*is-priority/);
+		expect(row).not.toMatch(/class="[^"]*is-picked/);
+		expect(row).not.toMatch(/class="[^"]*is-clash/);
+		const badgeAt = row.search(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/);
+		const strongAt = row.search(/<strong[^>]*>Test Plaza<\/strong>/);
+		expect(badgeAt).toBeGreaterThan(-1);
+		expect(badgeAt).toBeLessThan(strongAt);
+		expect(row).not.toMatch(/<strong[^>]*>[^<]*<span class="priority-badge/);
 		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
 		// Above the calendar, above the day beside it, and above the day in the phone sheet.
 		expect(legends(body)).toBe(3);
 	});
-	test('a day with no priority spot has the calendar legend only', async () => {
+	test('a picked priority row has both is-picked and is-priority and keeps priority-badge', async () => {
 		await tick('place:test plaza');
 		const token = await personToken(db, orgId, DEVON);
-		expect(legends((await page(token, '?day=2025-12-04')).body)).toBe(1);
+		const { body } = await page(token, `?pick=${encodeURIComponent(PLAZA_FRI)}&day=2025-12-05`);
+		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Test Plaza'))!;
+		expect(row).toMatch(/class="[^"]*is-picked/);
+		expect(row).toMatch(/class="[^"]*is-priority/);
+		expect(row).toContain('priority-badge');
+	});
+	test('a clashing priority row has both is-clash and is-priority and keeps priority-badge', async () => {
+		await tick('place:test plaza');
+		const clashShiftKey = 'shift:place:example market:2025-12-05:11:00-13:00';
+		await db.insert(schema.shift).values({
+			org_id: orgId,
+			source_key: clashShiftKey,
+			source_row: 98,
+			place_key: 'place:example market',
+			date: '2025-12-05',
+			start_time: '11:00',
+			end_time: '13:00',
+			spots: 1
+		});
+		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: clashShiftKey, source: 'organizer', by: 'x' });
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, '?day=2025-12-05');
+		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Test Plaza'))!;
+		expect(row).toMatch(/class="[^"]*is-clash/);
+		expect(row).toMatch(/class="[^"]*is-priority/);
+		expect(row).toContain('priority-badge');
+	});
+	test('full and mine rows at a Priority-ticked place have neither is-priority nor priority-badge', async () => {
+		await tick('place:test plaza');
+		const fullShiftKey = 'shift:place:test plaza:2025-12-05:15:00-17:00';
+		await db.insert(schema.shift).values({
+			org_id: orgId,
+			source_key: fullShiftKey,
+			source_row: 99,
+			place_key: 'place:test plaza',
+			date: '2025-12-05',
+			start_time: '15:00',
+			end_time: '17:00',
+			spots: 1
+		});
+		await placePerson(db, orgId, ZONE, { personKey: BLAKE, shiftKey: fullShiftKey, source: 'organizer', by: 'x' });
+		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, '?day=2025-12-05');
+		const rowsHtml = dayRowsHtml(body);
+		expect(rowsHtml).toContain('Test Plaza');
+		expect(rowsHtml).toContain('Full');
+		expect(rowsHtml).toContain("You're booked");
+		expect(rowsHtml).not.toContain('is-priority');
+		expect(rowsHtml).not.toContain('priority-badge');
+	});
+	test('non-dayPanel screens (Your shifts, Check and book, Booked) have zero is-priority and zero priority-badge', async () => {
+		await tick('place:test plaza');
+		const token = await personToken(db, orgId, DEVON);
+		// Check and book screen
+		const checkBody = (await page(token, `?pick=${encodeURIComponent(PLAZA_FRI)}&step=check`)).body;
+		expect(checkBody).toContain('Test Plaza');
+		expect(checkBody).not.toContain('is-priority');
+		expect(checkBody).not.toContain('priority-badge');
+		// Booked screen + Your shifts on calendar screen
+		await book(token, { pick: PLAZA_FRI, have: '1' });
+		const bookedBody = (await page(token, `?done=${encodeURIComponent(PLAZA_FRI)}`)).body;
+		expect(bookedBody).toContain('Test Plaza');
+		expect(bookedBody).not.toContain('is-priority');
+		expect(bookedBody).not.toContain('priority-badge');
+		const mineBody = (await page(token)).body;
+		const mineList = mineBody.split(/<ul class="shift-rows mine[^"]*">/)[1]?.split('</ul>')[0] ?? '';
+		expect(mineList).toContain('Test Plaza');
+		expect(mineList).not.toContain('is-priority');
+		expect(mineList).not.toContain('priority-badge');
+	});
+	test('a day with no priority spot has the calendar legend only and no .pri-legend or is-priority rows', async () => {
+		await tick('place:test plaza');
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, '?day=2025-12-04');
+		expect(legends(body)).toBe(1);
+		expect(body).toMatch(/class="[^"]*legend/);
+		expect(body).not.toMatch(/class="[^"]*pri-legend/);
+		expect(dayRowsHtml(body)).not.toContain('is-priority');
 	});
 	test('a Priority data star alone shows nothing to the volunteer', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-05');
 		expect(text(body)).not.toContain('Priority shift');
+		expect(body).not.toContain('priority-badge');
 		expect(body).not.toContain('aria-label="Priority"');
 		expect(body).not.toContain('◆');
 	});
-	test('a place to be confirmed at a ticked place is starred before its tag', async () => {
+	test('a place to be confirmed at a ticked place renders priority-badge before <span class="tag tbc">', async () => {
 		await tick('place:test plaza');
 		await db.update(schema.place).set({ to_confirm: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
 		const token = await personToken(db, orgId, DEVON);
-		expect(text((await page(token, '?day=2025-12-05')).body)).toMatch(/★ Place to be confirmed/);
+		const { body } = await page(token, '?day=2025-12-05');
+		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Place to be confirmed'))!;
+		expect(row).toMatch(/class="[^"]*is-priority/);
+		const badgeAt = row.search(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/);
+		const tbcAt = row.search(/<span class="tag tbc[^"]*">Place to be confirmed<\/span>/);
+		expect(badgeAt).toBeGreaterThan(-1);
+		expect(badgeAt).toBeLessThan(tbcAt);
 	});
 });
 

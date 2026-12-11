@@ -8,7 +8,7 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, myShifts, openSpots, saveUsualDays, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } from '../../../../lib/schedule/usualDays';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
-import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
+import { answer, JUST_TAKEN, saveGoingWithFriend, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
 import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
 import { followBookingKey } from '../../../../lib/workbook/keys';
@@ -644,6 +644,24 @@ export const actions: Actions = {
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
+	},
+	/**
+	 * Going with a friend? (2026-12-11): per-shift Yes/No toggle under Your shifts,
+	 * written to Shifts "Going with a friend" (separate from People Buddy).
+	 */
+	friend: async (event) => {
+		const { group, person } = await who(event.params.token);
+		const form = await event.request.formData();
+		const choice = form.get('going');
+		if (choice !== 'yes' && choice !== 'no') return fail(400, { error: 'Pick Yes or No.' });
+		const mine = await myShifts(getDb(), group, person.source_key, new Date());
+		const known = mine.map((m) => ({ key: m.bookingKey, shiftKey: m.shift.key, live: m.state !== 'cancelled' }));
+		const key = followBookingKey(String(form.get('booking') ?? ''), person.source_key, known);
+		const own = mine.find((m) => m.bookingKey === key && m.state !== 'cancelled');
+		if (!own) return fail(404, { error: 'That shift is not yours.' });
+		const done = await saveGoingWithFriend(getDb(), group.id, group.time_zone, person.source_key, key, choice === 'yes', `volunteer:${person.source_key}`);
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, `${back(event.params.token, done.words)}#your-shifts`);
 	},
 	/**
 	 * My usual days (2026-12-08): the day and time chips, saved whole with one

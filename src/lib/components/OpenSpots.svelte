@@ -83,9 +83,10 @@
 
 {#snippet row(s: OpenSpot)}
 	{@const clash = clashes(s)}
-	<li class:clash>
+	<li class:clash class:is-priority={!!s.placePriority}>
 		<label for={`spot-${index(s)}`} class="what">
-			<strong>{#if s.placePriority}<PriorityStar />{/if}{s.where}</strong>
+			{#if s.placePriority}<PriorityStar />{/if}
+			<strong>{s.where}</strong>
 			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
 			{#if clash}<span class="why">A spot at the same time as one of yours can't be checked.</span>{/if}
@@ -216,20 +217,33 @@
 	}
 	.spots > li:not(.dayhead) {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2) var(--gap-item);
 		padding: var(--space-2) var(--space-2);
 		border-bottom: 1px solid var(--rule);
 	}
+	.spots > li.is-priority:not(.clash) {
+		background: var(--limonite-wash);
+		border-left: 6px solid var(--limonite-fill);
+		border-bottom-color: var(--limonite-fill);
+		padding-left: var(--pad-card);
+	}
 	.spots > li:has(input:checked) {
 		background: var(--azurite-wash);
+	}
+	.spots > li.is-priority:has(input:checked) {
+		background: var(--azurite-wash);
+		border-left-color: var(--accent-fill);
+		border-bottom-color: var(--accent-fill);
 	}
 	.what {
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-1);
 		min-width: 0;
-		flex: 1 1 auto;
+		flex: 1 1 12rem;
 		font-weight: 400;
 	}
 	.what strong {
@@ -246,12 +260,13 @@
 		margin: 0;
 		flex: none;
 	}
-	.clash {
-		opacity: 0.75;
+	.clash .what strong {
+		color: var(--text-muted);
 	}
 	.clash .take {
 		cursor: not-allowed;
 		background: var(--section-100);
+		opacity: 0.75;
 	}
 	.why {
 		color: var(--limonite-ink);

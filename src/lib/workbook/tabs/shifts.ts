@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
+import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAILS_SENT_HEADER, FRIEND_NO, FRIEND_YES, GOING_WITH_FRIEND_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase, type RowReader } from './common';
 
 export type ShiftRow = RowBase & {
@@ -28,6 +28,8 @@ export type ShiftRow = RowBase & {
 	validated: number | null;
 	/** Buddy (2026-12-09): Wants Buddy is true, No Buddy Wanted false; blank, no column or any other word is null (another word also lists as `unknown-buddy-word`). */
 	wantsBuddy: boolean | null;
+	/** Going with a friend (2026-12-11): Yes is true, No is false; blank or no column is null. Separate from Buddy. */
+	goingWithFriend: boolean | null;
 	/** Stack ID: the Sheet log ID of the stack this shift's signatures go on; null when blank or no column. */
 	stackId: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
@@ -48,6 +50,14 @@ function buddyOf(r: RowReader) {
 	if (norm(cell) === norm(BUDDY_NO)) return { wantsBuddy: false };
 	r.problem('unknown-buddy-word', BUDDY_COLUMN);
 	return { wantsBuddy: null };
+}
+
+function friendOf(r: RowReader): boolean | null {
+	const cell = r.text(GOING_WITH_FRIEND_HEADER);
+	if (!cell) return null;
+	if (norm(cell) === norm(FRIEND_YES)) return true;
+	if (norm(cell) === norm(FRIEND_NO)) return false;
+	return null;
 }
 
 /**
@@ -92,6 +102,7 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			inFieldHands: null,
 			validated: null,
 			...buddyOf(r),
+			goingWithFriend: friendOf(r),
 			stackId: r.text(STACK_ID_HEADER),
 			attendance: parseAttendance(r.cell('Status'))
 		};

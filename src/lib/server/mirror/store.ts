@@ -1,18 +1,22 @@
 import { randomUUID } from 'node:crypto';
+import { shiftWords } from '../app/book';
 import { keepPendingBuddies } from '../app/buddy';
+import { logChange } from '../app/history';
 import { queuePendingReports } from '../app/report';
-import { and, eq, getTableColumns, getTableName, gte, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { isBlank } from '../../workbook/cells';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { BUDDY_COLUMN, ID_HEADER, TABS } from '../../workbook/shape';
+import { BUDDY_COLUMN, GOING_WITH_FRIEND_HEADER, ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
-import { captureStuckBookings, markDroppedBookings, reapplyPending } from '../sync/outbox';
+import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending } from '../sync/outbox';
+import { rowIdOf } from '../sync/shiftCells';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
 
@@ -108,7 +112,7 @@ export async function applyRead(
 	result: ReadOk,
 	now: Date,
 	fetchedWorkbookId?: string
-): Promise<{ runId: string }> {
+): Promise<{ runId: string; excludedOpenIds: Set<string> }> {
 	try {
 		return await store(db, orgId, result, now, fetchedWorkbookId);
 	} catch (error) {
@@ -147,7 +151,8 @@ async function store(
 			.select({
 				mode: schema.org.mode,
 				workbookId: schema.org.workbook_id,
-				lastMatchedAt: schema.org.last_matched_at
+				lastMatchedAt: schema.org.last_matched_at,
+				timeZone: schema.org.time_zone
 			})
 			.from(schema.org)
 			.where(eq(schema.org.id, orgId));
@@ -162,17 +167,25 @@ async function store(
 
 		const scoped = forOrg(t, orgId);
 		await rekeyPeople(t, orgId, result);
-		const stuck = writesWorkbook(group.mode) ? await captureStuckBookings(t, orgId) : [];
-		for (const { table, rows } of mirrorBatches(result, now)) {
+		const synced = writesWorkbook(group.mode);
+		const stuck = synced ? await captureStuckBookings(t, orgId) : [];
+		const clearedCancels = synced ? await findClearedCancels(t, orgId, result) : [];
+		const excludedOpenIds = new Set(clearedCancels.map((c) => c.sheetId));
+		for (const { table, rows } of mirrorBatches(result, now, excludedOpenIds)) {
 			if (table === schema.booking) {
 				await carryOverKeys(t, orgId, rows as BookingRow[]);
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
-			// A workbook without Buddy on its tab leaves the app's answer as it is (2026-12-07 call; moved to People 2026-12-10).
+			// A workbook without Buddy or Going with a friend on its tab leaves the app's answer as it is.
 			const hasShiftBuddy = result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined;
+			const hasShiftFriend = result.columns[TABS.shifts.name]?.[GOING_WITH_FRIEND_HEADER] !== undefined;
 			const hasPersonBuddy = result.columns[TABS.people.name]?.[BUDDY_COLUMN] !== undefined;
-			const alsoKept: string[] = table === schema.booking && !hasShiftBuddy ? ['wants_buddy'] : [];
+			const alsoKept: string[] = [];
+			if (table === schema.booking) {
+				if (!hasShiftBuddy) alsoKept.push('wants_buddy');
+				if (!hasShiftFriend) alsoKept.push('going_with_friend');
+			}
 			// People's Requested buddy left in phase 4 (2026-12-08): a request is the app's, and a read keeps it.
 			// People's Buddy holds Wants Buddy or No Buddy Wanted (2026-12-10).
 			if (table === schema.person) {
@@ -259,17 +272,150 @@ async function store(
 			.update(schema.org)
 			.set({ last_matched_at: now, last_read_error: null })
 			.where(eq(schema.org.id, orgId));
-		// A synced group's writes the sheet does not show yet stay in the app; then
-		// each stack's Sheet log row is checked against its person (W5).
-		if (writesWorkbook(group.mode)) {
+		// A synced group's writes the sheet does not show yet stay in the app; cleared
+		// cancels are restored as Cancelled before pending writes reapply, and each
+		// stack's Sheet log row is checked against its person (W5).
+		if (synced) {
 			await reapplyPending(t, orgId);
+			await handleClearedCancels(t, orgId, group.timeZone, now, clearedCancels);
 			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId, now);
 			await checkStackLinks(t, orgId, now);
 			await queuePendingReports(t, orgId);
 		}
-		return { runId: run.id };
+		return { runId: run.id, excludedOpenIds };
 	});
+}
+
+type ClearedCancel = {
+	booking: typeof schema.booking.$inferSelect;
+	shift: typeof schema.shift.$inferSelect | undefined;
+	sheetId: string;
+};
+
+/**
+ * Finds cancelled bookings in a synced group whose Shifts row X was cleared in
+ * the workbook (both Volunteer and Status blank) while its replacement row R
+ * (written by `reopenRow`) still exists in the read.
+ */
+async function findClearedCancels(t: Db, orgId: string, result: ReadOk): Promise<ClearedCancel[]> {
+	const scoped = forOrg(t, orgId);
+	const cancelled = await scoped.select(schema.booking, eq(schema.booking.state, 'cancelled'));
+	const candidates = cancelled
+		.map((booking) => ({ booking, sheetId: rowIdOf(booking) }))
+		.filter((c): c is { booking: typeof schema.booking.$inferSelect; sheetId: string } => !!c.sheetId);
+	if (candidates.length === 0) return [];
+
+	const cols = result.columns[TABS.shifts.name];
+	const idCol = cols?.[ID_HEADER];
+	const volCol = cols?.['Volunteer'];
+	const stCol = cols?.['Status'];
+	if (idCol === undefined || volCol === undefined || stCol === undefined) return [];
+
+	const rowsById = new Map<string, ReadOk['originals'][number][]>();
+	for (const o of result.originals) {
+		if (o.tab !== TABS.shifts.name) continue;
+		const id = String(o.cells[idCol] ?? '').trim();
+		if (!id) continue;
+		const list = rowsById.get(id);
+		if (list) list.push(o);
+		else rowsById.set(id, [o]);
+	}
+
+	const sw = schema.sheet_write;
+	const appends = await scoped.select(
+		sw,
+		and(eq(sw.tab, TABS.shifts.name), eq(sw.kind, 'append'), isNotNull(sw.written_at))
+	);
+	appends.sort(
+		(a, b) =>
+			(b.written_at?.getTime() ?? 0) - (a.written_at?.getTime() ?? 0) ||
+			b.created_at.getTime() - a.created_at.getTime()
+	);
+	const replacementById = new Map<string, string>();
+	for (const w of appends) {
+		const target = w.expect?.[ID_HEADER];
+		if (target && !replacementById.has(target)) replacementById.set(target, w.sheet_id);
+	}
+
+	const shiftKeys = [...new Set(candidates.map((c) => c.booking.shift_key))];
+	const shifts = shiftKeys.length
+		? await scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys))
+		: [];
+	const shiftByKey = new Map(shifts.map((s) => [s.source_key, s]));
+
+	const out: ClearedCancel[] = [];
+	const seenIds = new Set<string>();
+	for (const { booking, sheetId } of candidates) {
+		if (seenIds.has(sheetId)) continue;
+		const rows = rowsById.get(sheetId);
+		if (rows?.length !== 1) continue;
+		const row = rows[0];
+		if (!isBlank(row.cells[volCol]) || !isBlank(row.cells[stCol])) continue;
+		const replacementId = replacementById.get(sheetId);
+		if (!replacementId || !rowsById.has(replacementId)) continue;
+		seenIds.add(sheetId);
+		out.push({ booking, shift: shiftByKey.get(booking.shift_key), sheetId });
+	}
+	return out;
+}
+
+/**
+ * Queues `{ Status: 'Cancelled' }` expecting `{ Volunteer: '', Status: '' }`
+ * for each cleared cancel that does not already have a pending update write,
+ * keeps its booking record so future reads remember it until drained, and logs
+ * an organizer-facing change entry.
+ */
+async function handleClearedCancels(
+	t: Db,
+	orgId: string,
+	timeZone: string,
+	now: Date,
+	clearedCancels: ClearedCancel[]
+): Promise<void> {
+	if (clearedCancels.length === 0) return;
+	const scoped = forOrg(t, orgId);
+	const sw = schema.sheet_write;
+	const pendingWrites = await scoped.select(
+		sw,
+		and(
+			eq(sw.tab, TABS.shifts.name),
+			eq(sw.kind, 'update'),
+			isNull(sw.written_at),
+			isNull(sw.held_at),
+			isNull(sw.given_up_at)
+		)
+	);
+	const pendingIds = new Set(pendingWrites.map((w) => w.sheet_id));
+
+	for (const { booking, shift, sheetId } of clearedCancels) {
+		if (pendingIds.has(sheetId)) continue;
+		const [existing] = await scoped.select(schema.booking, eq(schema.booking.source_key, booking.source_key));
+		if (!existing) {
+			const { org_id: _org, ...rest } = booking;
+			await scoped.insert(schema.booking, rest);
+		}
+		await queueWrite(t, orgId, {
+			tab: TABS.shifts.name,
+			sheetId,
+			kind: 'update',
+			recordKey: booking.source_key,
+			cells: { Status: 'Cancelled' },
+			expect: { Volunteer: '', Status: '' }
+		});
+		pendingIds.add(sheetId);
+		const [currentShift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+		const s = currentShift ?? shift;
+		const label = s ? await shiftWords(t, orgId, s, timeZone, now) : 'A shift';
+		await logChange(t, orgId, {
+			by: 'The app',
+			words: `${label}: a cancelled row was cleared, so it would have added an extra spot. It is marked Cancelled again.`,
+			table: 'booking',
+			key: booking.source_key,
+			before: null,
+			after: null
+		});
+	}
 }
 
 /** Open Sheet log rows whose ID is on no other Sheet log row, stamped or not. */
@@ -601,7 +747,7 @@ async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[
 }
 
 /** Each mirrored table with its rows from the read: one column per record field. */
-function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
+function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: ReadonlySet<string> = new Set()): Batch[] {
 	// Who collects, from the Sheet log row a booking's Stack ID names (2026-12-08).
 	const pickerOf = new Map(r.sheetRequests.filter((s) => s.sheetId).map((s) => [s.sheetId!, s.whoPicksUp]));
 	const home = r.homeData;
@@ -747,7 +893,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				start_time: s.start,
 				end_time: s.end,
 				spots: s.spots,
-				open_sheet_ids: s.openSheetIds
+				open_sheet_ids: excludedOpenIds.size ? s.openSheetIds.filter((id) => !excludedOpenIds.has(id)) : s.openSheetIds
 			}))
 		),
 		batch(
@@ -767,6 +913,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				notes: b.notes,
 				wants_buddy: b.wantsBuddy,
+				going_with_friend: b.goingWithFriend,
 				stack_sheet_id: b.stackId
 			}))
 		),

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { answer, CONFIRM_LATER, JUST_TAKEN, placePerson, takeSpots } from '../../src/lib/server/app/book';
+import { answer, CONFIRM_LATER, freeRows, JUST_TAKEN, placePerson, takeSpots } from '../../src/lib/server/app/book';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
@@ -407,6 +407,188 @@ describe('a change goes only to the row the app read', () => {
 		const [s] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, SAMPLE_THU));
 		expect(s.open_sheet_ids).toContain(at('ID'));
 		expect(await bookingOf(CASEY, SAMPLE_THU)).toMatchObject({ state: 'cancelled', sheet_id: 'id4' });
+	});
+
+	test('cleared cancel: keeps X out of free rows, queues Cancelled with blank expect, restores Cancelled on drain, and queues no second write', async () => {
+		const g = sheetsHolding(wb, compute);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		const casey = await bookingOf(CASEY, PLAZA_LATE);
+		const xId = casey.sheet_id!;
+		await cancel(casey.source_key, g.writer);
+		expect((await writes()).every((w) => w.written_at && !w.held_at)).toBe(true);
+		const rId = (await writes()).find((w) => w.tab === 'Shifts' && w.kind === 'append' && w.expect?.ID === xId)!.sheet_id;
+
+		const [shiftAfterCancel] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		const bookingsAfterCancel = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, PLAZA_LATE));
+		const openCountAfterCancel = freeRows(shiftAfterCancel, bookingsAfterCancel).length;
+
+		// Someone clears Volunteer and Status on the cancelled row X in the workbook.
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const rowX = grid.find((r) => r[h.indexOf('ID')] === xId)!;
+		rowX[h.indexOf('Volunteer')] = null;
+		rowX[h.indexOf('Status')] = null;
+
+		const logs = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const read1 = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read1.ok).toBe(true);
+
+		const [shiftAfterRead1] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		const bookingsAfterRead1 = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, PLAZA_LATE));
+		const free1 = freeRows(shiftAfterRead1, bookingsAfterRead1);
+		expect(free1).not.toContain(xId);
+		expect(free1).toContain(rId);
+		expect(free1).toHaveLength(openCountAfterCancel);
+
+		const pending1 = (await writes()).filter((w) => w.tab === 'Shifts' && w.sheet_id === xId && !w.written_at);
+		expect(pending1).toHaveLength(1);
+		expect(pending1[0]).toMatchObject({
+			kind: 'update',
+			cells: { Status: 'Cancelled' },
+			expect: expect.objectContaining({ Volunteer: '', Status: '' })
+		});
+
+		const changes1 = await forOrg(db, orgId).select(schema.change);
+		const notice = changes1.filter((c) => c.words.includes('cancelled row was cleared'));
+		expect(notice).toHaveLength(1);
+		expect(notice[0].words).toMatch(/^Test Plaza .+: a cancelled row was cleared, so it would have added an extra spot\. It is marked Cancelled again\.$/);
+		expect(notice[0].words).not.toMatch(/[—–]/);
+		expect(logs.mock.calls.flat().map(String).join(' ')).not.toMatch(/Casey|Test Plaza|Cancelled/);
+
+		// A second read before draining queues no second write and keeps X out of free rows.
+		const writesCountBeforeRead2 = (await writes()).length;
+		const read2 = await runRead(db, orgId, new Date(Date.now() + 120_000), g.fetch, { token });
+		expect(read2.ok).toBe(true);
+		expect(await writes()).toHaveLength(writesCountBeforeRead2);
+		const [shiftAfterRead2] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		const bookingsAfterRead2 = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, PLAZA_LATE));
+		expect(freeRows(shiftAfterRead2, bookingsAfterRead2)).not.toContain(xId);
+		expect((await forOrg(db, orgId).select(schema.change)).filter((c) => c.words.includes('cancelled row was cleared'))).toHaveLength(1);
+
+		// Draining writes restores Status: Cancelled on X in the fake sheet.
+		await drainWrites(db, orgId, new Date(Date.now() + 180_000), g.writer);
+		expect(cellOf(g, xId, 'Status')).toBe('Cancelled');
+		expect((await writes()).every((w) => w.written_at && !w.held_at)).toBe(true);
+
+		// Reading again after drain queues no second write.
+		const writesCountAfterDrain = (await writes()).length;
+		const read3 = await runRead(db, orgId, new Date(Date.now() + 240_000), g.fetch, { token });
+		expect(read3.ok).toBe(true);
+		expect(await writes()).toHaveLength(writesCountAfterDrain);
+		const [shiftAfterRead3] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		const bookingsAfterRead3 = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, PLAZA_LATE));
+		expect(freeRows(shiftAfterRead3, bookingsAfterRead3)).not.toContain(xId);
+	});
+
+	test('cleared cancel with replacement deleted: nothing is queued and X is offered as an open row', async () => {
+		const g = sheetsHolding(wb, compute);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		const casey = await bookingOf(CASEY, PLAZA_LATE);
+		const xId = casey.sheet_id!;
+		await cancel(casey.source_key, g.writer);
+		const rId = (await writes()).find((w) => w.tab === 'Shifts' && w.kind === 'append' && w.expect?.ID === xId)!.sheet_id;
+		const writesCountAfterCancel = (await writes()).length;
+
+		// Clear X and delete its replacement row R on purpose.
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const rowX = grid.find((r) => r[h.indexOf('ID')] === xId)!;
+		rowX[h.indexOf('Volunteer')] = null;
+		rowX[h.indexOf('Status')] = null;
+		const rIndex = grid.findIndex((r) => r[h.indexOf('ID')] === rId);
+		expect(rIndex).toBeGreaterThan(0);
+		grid.splice(rIndex, 1);
+
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+
+		expect(await writes()).toHaveLength(writesCountAfterCancel);
+		expect((await forOrg(db, orgId).select(schema.change)).filter((c) => c.words.includes('cancelled row was cleared'))).toHaveLength(0);
+		const [shift] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		const onShift = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, PLAZA_LATE));
+		expect(freeRows(shift, onShift)).toContain(xId);
+		const offered = await openSpots(db, (await group())!, NOW, 14, BLAKE);
+		expect(offered.find((s) => s.key === PLAZA_LATE)?.open).toBe(2);
+	});
+
+	test('cleared cancel reused with another volunteer: nothing is queued', async () => {
+		const g = sheetsHolding(wb, compute);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		const casey = await bookingOf(CASEY, PLAZA_LATE);
+		const xId = casey.sheet_id!;
+		await cancel(casey.source_key, g.writer);
+		const writesCountAfterCancel = (await writes()).length;
+
+		// Clear X and reuse it for Avery Example in the workbook.
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const rowX = grid.find((r) => r[h.indexOf('ID')] === xId)!;
+		rowX[h.indexOf('Volunteer')] = 'Avery Example';
+		rowX[h.indexOf('Status')] = null;
+
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+
+		expect(await writes()).toHaveLength(writesCountAfterCancel);
+		expect((await forOrg(db, orgId).select(schema.change)).filter((c) => c.words.includes('cancelled row was cleared'))).toHaveLength(0);
+		expect(await bookingOf(AVERY, PLAZA_LATE)).toMatchObject({ sheet_id: xId, state: 'pencilled' });
+	});
+
+	test('cleared cancel in a non-synced group is unaffected', async () => {
+		const g = sheetsHolding(wb, compute);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		const casey = await bookingOf(CASEY, PLAZA_LATE);
+		const xId = casey.sheet_id!;
+		await cancel(casey.source_key, g.writer);
+		const writesCountAfterCancel = (await writes()).length;
+
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const rowX = grid.find((r) => r[h.indexOf('ID')] === xId)!;
+		rowX[h.indexOf('Volunteer')] = null;
+		rowX[h.indexOf('Status')] = null;
+
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+
+		expect(await writes()).toHaveLength(writesCountAfterCancel);
+		expect((await forOrg(db, orgId).select(schema.change)).filter((c) => c.words.includes('cancelled row was cleared'))).toHaveLength(0);
+		const [shift] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		expect(shift.open_sheet_ids).toContain(xId);
+	});
+
+	test('cleared cancel stays out of open_sheet_ids when another row on the same shift is stamped with an ID', async () => {
+		const g = sheetsHolding(wb, compute);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		const casey = await bookingOf(CASEY, PLAZA_LATE);
+		const xId = casey.sheet_id!;
+		await cancel(casey.source_key, g.writer);
+
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const rowX = grid.find((r) => r[h.indexOf('ID')] === xId)!;
+		rowX[h.indexOf('Volunteer')] = null;
+		rowX[h.indexOf('Status')] = null;
+		// Add an unstamped open row for the same shift so carryStampedIds rebuilds open_sheet_ids.
+		grid.push(
+			h.map((c) => ({
+				Date: asTyped(dateCell('2025-12-05')),
+				Start: clockCell('16:00'),
+				End: clockCell('18:00'),
+				Time: '=TIME',
+				Location: 'Test Plaza',
+				Spots: '=SPOTS(2)',
+				ID: ''
+			}[c] ?? null))
+		);
+
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+
+		const [shift] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_LATE));
+		expect(shift.open_sheet_ids).not.toContain(xId);
+		expect(shift.open_sheet_ids).toHaveLength(3);
 	});
 
 	test('a change to a row the app just filled, before any read, lands', async () => {

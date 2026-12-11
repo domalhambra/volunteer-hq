@@ -1,0 +1,1 @@
+ALTER TABLE "booking" ADD COLUMN "going_with_friend" boolean;

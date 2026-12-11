@@ -4,7 +4,7 @@ import {
 	comparePrioritySpots,
 	compareVolunteerSpots,
 	isPriorityPlace,
-	PRIORITY_LABEL,
+	PRIORITY_BADGE,
 	PRIORITY_LEGEND,
 	priorityOfSpot,
 	priorityPrefix,
@@ -113,8 +113,8 @@ describe('volunteer priority', () => {
 			'Example Market'
 		]);
 	});
-	test('the legend and label words', () => {
+	test('the legend and badge words', () => {
 		expect(PRIORITY_LEGEND).toBe('★ Priority shift: please consider these first.');
-		expect(PRIORITY_LABEL).toBe('Priority');
+		expect(PRIORITY_BADGE).toBe('Priority shift');
 	});
 });
