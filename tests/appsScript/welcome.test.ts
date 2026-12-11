@@ -49,6 +49,10 @@ type Core = {
 	): MigrationPlan;
 	WELCOME_BASELINE_STAMP: string;
 	EMAIL_STATUS_CHIPS: string[];
+	AUDIT_SETTINGS_TAB: string;
+	LIVE_ID_KEY: string;
+	readAllowedRecipients(grid: unknown[][]): string[];
+	mailAllowed(gate: { spreadsheetId: string; liveId: string; allowed: string[] }, to: unknown): boolean;
 };
 
 function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.Context {
@@ -905,6 +909,45 @@ describe('installTriggers', () => {
 		expect(r.writes).toEqual([]);
 		expect(r.props.welcomeBaselineDone).toBe('2026-12-01');
 		expect(r.events).toContain('runWelcome every 5');
+	});
+});
+
+describe('the recipient guard rule', () => {
+	test('allows any address on the live workbook when liveId matches spreadsheetId', () => {
+		expect(core.mailAllowed({ spreadsheetId: 'id-1', liveId: 'id-1', allowed: [] }, 'a@example.com')).toBe(true);
+	});
+
+	test('on a copy, allows only listed addresses (trimmed, lowercased) and rejects empty or mixed lists', () => {
+		const gate = { spreadsheetId: 'id-2', liveId: '', allowed: ['dom@hey.example'] };
+		expect(core.mailAllowed(gate, ' Dom@HEY.example ')).toBe(true);
+		expect(core.mailAllowed(gate, 'a@example.com')).toBe(false);
+		expect(core.mailAllowed(gate, 'dom@hey.example, a@example.com')).toBe(false);
+		expect(core.mailAllowed(gate, '')).toBe(false);
+		expect(core.mailAllowed(gate, null)).toBe(false);
+	});
+
+	test('on a copy with no Audit settings tab or blank liveId, every address is refused', () => {
+		expect(core.mailAllowed({ spreadsheetId: 'id-2', liveId: '', allowed: [] }, 'dom@hey.example')).toBe(false);
+		expect(core.mailAllowed({ spreadsheetId: '', liveId: '  ', allowed: [] }, 'dom@hey.example')).toBe(false);
+	});
+
+	test('readAllowedRecipients reads column A from row 2 down and keeps only email-shaped values', () => {
+		expect([
+			...core.readAllowedRecipients([
+				['Allowed recipient'],
+				['  Dom@HEY.example '],
+				['ask Dom'],
+				[''],
+				['x@example.com']
+			])
+		]).toEqual(['dom@hey.example', 'x@example.com']);
+		expect([...core.readAllowedRecipients([['Allowed recipient']])]).toEqual([]);
+		expect([...core.readAllowedRecipients([])]).toEqual([]);
+	});
+
+	test('exposes the Audit settings tab name and liveSpreadsheetId property key', () => {
+		expect(core.AUDIT_SETTINGS_TAB).toBe('Audit settings');
+		expect(core.LIVE_ID_KEY).toBe('liveSpreadsheetId');
 	});
 });
 
