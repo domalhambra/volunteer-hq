@@ -618,14 +618,15 @@ function previewClean() {
 	return { plan: plan, keptFailures: verdict.failures };
 }
 
-function auditCloseCopyForms_(copySs, copyId, liveFormIds) {
+function auditCloseCopyForms_(copySs, copyId, liveFormIds, baseName) {
+	var base = baseName || AUDIT_FORM_NAME;
 	var forms = auditOpenUniqueForms_(copySs);
 	if (!forms.length) throw new Error('no linked form');
 	var ids = [];
 	for (var i = 0; i < forms.length; i++) {
 		var copyForm = forms[i];
 		auditForm_(copyForm, copyId, liveFormIds);
-		var formName = i === 0 ? AUDIT_FORM_NAME : AUDIT_FORM_NAME + ' ' + (i + 1);
+		var formName = i === 0 ? base : base + ' ' + (i + 1);
 		copyForm.setTitle(formName);
 		auditFile_(copyForm.getId()).setName(formName);
 		copyForm.setAcceptingResponses(false);
@@ -664,7 +665,7 @@ function build() {
 	var firstFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
 	var firstId = firstFile.getId();
 	var firstSs = auditTarget_(firstId);
-	auditCloseCopyForms_(firstSs, firstId, liveFormIds);
+	auditCloseCopyForms_(firstSs, firstId, liveFormIds, 'Onboarding form (audit, unclean ' + today + ')');
 
 	plan.clean.forEach(function (tabName) {
 		var sheet = firstSs.getSheetByName(tabName);

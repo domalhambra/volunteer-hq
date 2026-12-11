@@ -48,7 +48,7 @@ The builder is a standalone Apps Script project owned by Dom's account. It is no
    | `auditSendAs` | Dom's personal Gmail |
    | `auditRecipient` | Dom's HEY address |
    | `auditServiceAccount` | the `vhq-audit` service account's email |
-   | `liveMarkers` | the live app's host, comma-separated with any other live addresses to catch |
+   | `liveMarkers` | the live app's full host, comma-separated with any other live addresses to catch. Use full hosts only: a short piece such as `volunteer-hq` would also match the test site's host and fail every check. |
 
    Build writes `auditCopyId` itself. checkSafety adds live's own workbook and form IDs to `liveMarkers`.
 4. Run `previewClean`. **Dom: Allow** on the builder's permissions (Sheets, Drive, Forms).
@@ -69,7 +69,7 @@ The builder is a standalone Apps Script project owned by Dom's account. It is no
       - adds the hidden `Audit settings` tab, as the last tab;
       - fills People, Shifts, Places, Availability and Sheet log with made-up rows;
    4. copies the cleaned copy once more, because a copy's version history starts empty. The second copy is **Volunteer HQ (audit)**. The first is renamed `Volunteer HQ (audit, unclean <date>)`.
-   5. on both copies, checks that each linked form belongs to that copy and not to live. It then renames each form `Onboarding form (audit)`, stops it accepting responses, and deletes the responses it carried;
+   5. on both copies, checks that each linked form belongs to that copy and not to live. It then renames each form, `Onboarding form (audit)` on the clean copy and `Onboarding form (audit, unclean <date>)` on the first copy, stops it accepting responses, and deletes the responses it carried;
    6. saves the second copy's ID as `auditCopyId`, and runs checkSafety on it.
 3. The summary line must say `checkSafety ok`. If it says `unsafe`:
    1. Read the `checkSafety failure` lines, which give the tab, row and kind.
@@ -77,7 +77,7 @@ The builder is a standalone Apps Script project owned by Dom's account. It is no
    3. Build again.
 
    An unsafe copy gets no triggers.
-4. **Delete the unclean copy.** The unclean copy's version history holds live's real rows. **Dom: go-ahead**, then Dom deletes `Volunteer HQ (audit, unclean <date>)` and its form copies from Drive, and empties them from the trash.
+4. **Delete the unclean copy.** The unclean copy's version history holds live's real rows. **Dom: go-ahead**, then Dom deletes `Volunteer HQ (audit, unclean <date>)` and every `Onboarding form (audit, unclean <date>)` from Drive, and empties them from the trash.
 5. **Check the history.** Open `Volunteer HQ (audit)`, then File, then Version history. No revision should exist from before the build. If one does, stop and tell Dom.
 6. **Check the form copies.** Every `Onboarding form (audit)` must sit in the audit folder and be shared with nobody. checkSafety fails with `form-shared` if one is shared.
 7. **Check drift now.** Run `checkDrift`. It should list only the expected differences (the `Audit settings` tab and the form title).

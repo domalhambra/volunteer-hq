@@ -660,8 +660,8 @@ describe('audit builder Main.js', () => {
 
 		const form1 = f.forms.get('copy-form-1')!;
 		const form2 = f.forms.get('copy-form-2')!;
-		expect(form1.title).toBe('Onboarding form (audit)');
-		expect(f.files.get('copy-form-1')!.name).toBe('Onboarding form (audit)');
+		expect(form1.title).toBe('Onboarding form (audit, unclean 2026-12-11)');
+		expect(f.files.get('copy-form-1')!.name).toBe('Onboarding form (audit, unclean 2026-12-11)');
 		expect(form1.accepting).toBe(false);
 		expect(form1.responses).toBe(0);
 
@@ -845,9 +845,9 @@ describe('audit builder Main.js', () => {
 
 		// First copy forms (1, 1-2, 1-3) and second copy forms (2, 2-2, 2-3) are all closed and renamed
 		const expectedNames: [string, string][] = [
-			['copy-form-1', 'Onboarding form (audit)'],
-			['copy-form-1-2', 'Onboarding form (audit) 2'],
-			['copy-form-1-3', 'Onboarding form (audit) 3'],
+			['copy-form-1', 'Onboarding form (audit, unclean 2026-12-11)'],
+			['copy-form-1-2', 'Onboarding form (audit, unclean 2026-12-11) 2'],
+			['copy-form-1-3', 'Onboarding form (audit, unclean 2026-12-11) 3'],
 			['copy-form-2', 'Onboarding form (audit)'],
 			['copy-form-2-2', 'Onboarding form (audit) 2'],
 			['copy-form-2-3', 'Onboarding form (audit) 3']
