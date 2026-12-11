@@ -313,7 +313,8 @@ function emailsTimeRange(text) {
 /**
  * The rows this script reads from Email templates' values: a row is found by
  * its key in column A, its value is in column C, and the first row with a key
- * wins, as in the app. Returns { sendAs, reminderMinutes, reminderTimeBad,
+ * wins, as in the app. Returns { sendAs, fromAddress, reminderMinutes,
+ * reminderTimeBad, reportMinutes, reportTimeBad,
  * emails: { <key>: { subject, body, mode, found } } }.
  */
 function emailsReadTemplates(grid) {
@@ -348,12 +349,21 @@ function emailsReadTemplates(grid) {
 	var report = time('report time', EMAILS_DEFAULT_REPORT_MINUTES);
 	return {
 		sendAs: emailsTrim_(value('send as')),
+		fromAddress: emailsTrim_(value('from address')),
 		reminderMinutes: reminder.minutes,
 		reminderTimeBad: reminder.bad,
 		reportMinutes: report.minutes,
 		reportTimeBad: report.bad,
 		emails: emails
 	};
+}
+
+/** True when `fromAddress` is blank, equals `me`, or is in `GmailApp.getAliases()`. */
+function emailsFromOk(fromAddress, me, aliases) {
+	var target = emailsNorm_(fromAddress);
+	if (!target) return true;
+	if (me && target === emailsNorm_(me)) return true;
+	return (aliases || []).some(function (a) { return emailsNorm_(a) === target; });
 }
 
 /**
@@ -810,7 +820,7 @@ function emailsReportDue(shift, now, reportMinutes) {
  *
  * `input`: { templates (emailsReadTemplates), shifts (emailsReadShifts),
  * people (emailsReadPeople), addresses, stacks, now: { date, minutes },
- * sendAsOk, baseline }.
+ * sendAsOk, fromAddressOk?, baseline }.
  *
  * The record is the Shifts row's Emails sent cell: an email whose chip is
  * there is not due. Each step is { key, chip, shiftRow, act, why?, outcome?,
@@ -823,8 +833,8 @@ function emailsReportDue(shift, now, reportMinutes) {
  * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
- *   Emails sent column), 'template', 'send-as', 'no-person', 'two-people',
- *   'no-email' or 'no-link'.
+ *   Emails sent column), 'template', 'send-as', 'from-address', 'no-person',
+ *   'two-people', 'no-email' or 'no-link'.
  *
  * Also returns `problems`: one per email whose mode is not Off and whose rows
  * the app would not use, and one when Shifts has no Emails sent column, so the
@@ -847,6 +857,9 @@ function emailsPlan(input) {
 	if (t.reportTimeBad && !input.baseline && t.emails.report.mode !== 'off') {
 		timeProblems.push({ kind: 'report-time', words: 'The report time on Email templates is not a time, such as 9 am. No How did it go? goes until it is.' });
 	}
+	if (input.fromAddressOk === false && !input.baseline) {
+		timeProblems.push({ kind: 'from-address', words: 'The from address on Email templates is not a Gmail Send mail as alias for this account, so nothing was drafted or sent.' });
+	}
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
 	var noRecord = false;
@@ -863,6 +876,7 @@ function emailsPlan(input) {
 		}
 		if (problems[key]) return hold(s, 'template');
 		if (!input.sendAsOk) return hold(s, 'send-as');
+		if (input.fromAddressOk === false) return hold(s, 'from-address');
 		var person = emailsFindPerson(input.people, shift.volunteer);
 		if (!person.ok) return hold(s, person.why);
 		s.person = person;
@@ -973,6 +987,7 @@ var EMAILS_WHY_WORDS = {
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
 	'send-as': 'the script is not running as send as',
+	'from-address': 'the from address is not a Gmail Send mail as alias',
 	'no-person': 'no People row has that name',
 	'two-people': 'two People rows have that name',
 	'no-email': 'no email address on People',

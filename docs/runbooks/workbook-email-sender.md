@@ -49,8 +49,9 @@ The emails' subject and email rows are already on the tab. Add these rows below 
 | `report mode` | `Off` |
 | `reminder time` | `5 pm` |
 | `report time` | `9 am` |
+| `from address` | _(blank)_ |
 
-`send as` is already there from the Welcome script. Both scripts use it.
+`send as` is already there from the Welcome script. Both scripts use it. `from address` is optional: leave it blank to send from the `send as` address, or set it to a verified Gmail "Send mail as" alias for that account (if it is not a verified alias, both scripts stop sending/drafting and email you about `from address`).
 
 Also add `booked-scheduled subject` and `booked-scheduled email` (for Confirmed, sheets scheduled; it shares `booked mode`, supports `{sheets line}`, and uses the `Confirmation` chip) and the lost-link email's two rows, `lost-link subject` and `lost-link email`, with its words in column C. `lost-link` takes `{first name}` and must have `{your link}` and has no mode row: nothing sends it. The app's starting words are in `src/lib/schedule/templates.ts`. The old `link` ("Your scheduling link") menu email was retired (2026-12-10) and replaced on Email templates by a copy-paste `generic-link` ("Generic scheduling link") template carrying the generic `/join/...` URL.
 

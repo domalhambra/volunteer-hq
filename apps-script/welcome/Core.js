@@ -114,8 +114,17 @@ function readTemplateRows(grid) {
 		subject: welcomeText_(value('welcome subject')),
 		body: welcomeText_(value('welcome email')),
 		mode: welcomeMode(value('welcome mode')),
-		sendAs: String(value('send as') == null ? '' : value('send as')).trim()
+		sendAs: String(value('send as') == null ? '' : value('send as')).trim(),
+		fromAddress: String(value('from address') == null ? '' : value('from address')).trim()
 	};
+}
+
+/** True when `fromAddress` is blank, equals `me`, or is in `GmailApp.getAliases()`. */
+function welcomeFromOk(fromAddress, me, aliases) {
+	var target = welcomeNorm_(fromAddress);
+	if (!target) return true;
+	if (me && target === welcomeNorm_(me)) return true;
+	return (aliases || []).some(function (a) { return welcomeNorm_(a) === target; });
 }
 
 /**

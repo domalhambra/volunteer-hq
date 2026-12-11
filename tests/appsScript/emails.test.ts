@@ -86,7 +86,7 @@ const peopleGrid = () => [
 	['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '']
 ];
 
-function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; modes?: Record<string, string>; over?: Record<string, string>; baseline?: boolean; sendAsOk?: boolean; people?: unknown[][]; stacks?: unknown; header?: string[]; shiftNotes?: string[][] }) {
+function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; modes?: Record<string, string>; over?: Record<string, string>; baseline?: boolean; sendAsOk?: boolean; fromAddressOk?: boolean; people?: unknown[][]; stacks?: unknown; header?: string[]; shiftNotes?: string[][] }) {
 	const grid = [o.header ?? SHIFTS_HEADER, ...o.shifts];
 	return core.emailsPlan({
 		templates: core.emailsReadTemplates(templateGrid(o.modes ?? ALL_DRAFT, o.over)),
@@ -96,6 +96,7 @@ function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; 
 		stacks: o.stacks ?? {},
 		now: o.now,
 		sendAsOk: o.sendAsOk ?? true,
+		fromAddressOk: o.fromAddressOk ?? true,
 		baseline: o.baseline ?? false
 	});
 }
@@ -173,6 +174,8 @@ describe('the template rows', () => {
 		expect(t.emails.report.mode).toBe('off');
 		expect(t.emails.reminder.mode).toBe('off');
 		expect(t.sendAs).toBe('organizer@example.com');
+		expect(t.fromAddress).toBe('');
+		expect(core.emailsReadTemplates(templateGrid({}, { 'from address': '  volunteers@example.com  ' })).fromAddress).toBe('volunteers@example.com');
 	});
 
 	test('the reminder time is 5 pm when blank, read when typed, and flagged when not a time', () => {
@@ -684,6 +687,7 @@ describe('Main.js', () => {
 		sheetLog?: unknown[][];
 		now?: string;
 		me?: string;
+		aliases?: string[];
 		sheetZone?: string;
 		props?: Record<string, string>;
 		baselineDone?: boolean;
@@ -710,7 +714,7 @@ describe('Main.js', () => {
 		for (const name of o.dropTabs ?? []) delete tabs[name];
 		const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
-		const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
+		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string } }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const alerts: string[] = [];
@@ -850,13 +854,14 @@ describe('Main.js', () => {
 			Maps: { newGeocoder: () => geocoder },
 			MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body }) },
 			GmailApp: {
-				sendEmail: (to: string, subject: string, body: string) => {
+				getAliases: () => o.aliases ?? [],
+				sendEmail: (to: string, subject: string, body: string, options?: { from?: string }) => {
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
-					gmail.push({ kind: 'sent', to, subject, body });
+					gmail.push(options !== undefined ? { kind: 'sent', to, subject, body, options } : { kind: 'sent', to, subject, body });
 				},
-				createDraft: (to: string, subject: string, body: string) => {
+				createDraft: (to: string, subject: string, body: string, options?: { from?: string }) => {
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
-					gmail.push({ kind: 'draft', to, subject, body });
+					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body });
 				}
 			},
 			PropertiesService: {
@@ -1000,6 +1005,64 @@ describe('Main.js', () => {
 		expect([f.gmail, f.writes]).toEqual([[], []]);
 		expect(f.mailed).toHaveLength(1);
 		expect(f.mailed[0].to).toBe('someone@example.org');
+	});
+
+	test('from address: blank passes no options; valid alias passes {from}; invalid alias sends nothing and reports without leaking the address', () => {
+		const blank = fakes({ templates: templateGrid({ booked: 'Send' }, { 'from address': '' }), shifts: booked() });
+		blank.ctx.runEmails();
+		expect(blank.gmail).toHaveLength(1);
+		expect('options' in blank.gmail[0]).toBe(false);
+
+		const aliasSend = fakes({
+			templates: templateGrid({ booked: 'Send' }, { 'from address': 'volunteers@example.com' }),
+			shifts: booked(),
+			aliases: ['volunteers@example.com']
+		});
+		aliasSend.ctx.runEmails();
+		expect(aliasSend.gmail).toHaveLength(1);
+		expect(aliasSend.gmail[0].options).toEqual({ from: 'volunteers@example.com' });
+		expect(aliasSend.mailed).toEqual([]);
+
+		const aliasDraft = fakes({
+			templates: templateGrid({ booked: 'Draft' }, { 'from address': 'volunteers@example.com' }),
+			shifts: booked(),
+			aliases: ['volunteers@example.com']
+		});
+		aliasDraft.ctx.runEmails();
+		expect(aliasDraft.gmail).toHaveLength(1);
+		expect(aliasDraft.gmail[0]).toMatchObject({ kind: 'draft', options: { from: 'volunteers@example.com' } });
+
+		const primary = fakes({
+			templates: templateGrid({ booked: 'Send' }, { 'from address': 'organizer@example.com' }),
+			shifts: booked(),
+			aliases: []
+		});
+		primary.ctx.runEmails();
+		expect(primary.gmail).toHaveLength(1);
+		expect(primary.gmail[0].options).toEqual({ from: 'organizer@example.com' });
+
+		const bad = fakes({
+			templates: templateGrid({ booked: 'Send' }, { 'from address': 'secret-bad@example.com' }),
+			shifts: booked(),
+			aliases: ['volunteers@example.com']
+		});
+		bad.ctx.runEmails();
+		expect([bad.gmail, bad.writes]).toEqual([[], []]);
+		expect(bad.mailed).toHaveLength(1);
+		expect(bad.mailed[0].body).toContain('from address');
+		expect(bad.mailed[0].body).not.toContain('secret-bad@example.com');
+		expect(bad.logs.join('\n')).not.toContain('secret-bad@example.com');
+
+		// With modes Off, invalid from address still marks "not sent, Off" and sends nothing.
+		const offBad = fakes({
+			templates: templateGrid({}, { 'from address': 'secret-bad@example.com' }),
+			shifts: booked(),
+			aliases: []
+		});
+		offBad.ctx.runEmails();
+		expect(offBad.gmail).toEqual([]);
+		expect(offBad.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10');
+		expect(offBad.mailed).toEqual([]);
 	});
 
 	test('a refused address is not recorded, goes on, and is reported by row', () => {

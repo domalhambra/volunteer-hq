@@ -214,6 +214,14 @@ function emailsSendAsOk_(templates) {
 	return !!templates.sendAs && templates.sendAs.toLowerCase() === me;
 }
 
+/** True when from address is blank, matches the running account, or is a Gmail alias. */
+function emailsFromAddressOk_(templates) {
+	if (!templates.fromAddress) return true;
+	var me = String(Session.getEffectiveUser().getEmail() || '').trim();
+	var aliases = typeof GmailApp.getAliases === 'function' ? GmailApp.getAliases() : [];
+	return emailsFromOk(templates.fromAddress, me, aliases);
+}
+
 /**
  * Reads every tab a run needs. Returns { error } with words that hold no cell
  * value, or the read tabs.
@@ -272,6 +280,7 @@ function emailsRun_(baseline) {
 	var t = data.templates;
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
+	var fromAddressOk = !baseline && anyOn && sendAsOk ? emailsFromAddressOk_(t) : true;
 	var now = emailsNow_();
 	var plan = emailsPlan({
 		templates: t,
@@ -281,6 +290,7 @@ function emailsRun_(baseline) {
 		stacks: data.stacks,
 		now: now,
 		sendAsOk: sendAsOk,
+		fromAddressOk: fromAddressOk,
 		baseline: baseline
 	});
 
@@ -332,7 +342,7 @@ function emailsRun_(baseline) {
 		}
 		var outcome;
 		try {
-			outcome = emailsDeliver_(mode, s.mail, gate);
+			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress);
 		} catch (err) {
 			counts.failed++;
 			failedRows.push(s.shiftRow);
@@ -368,13 +378,16 @@ function emailsRun_(baseline) {
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */
-function emailsDeliver_(mode, mail, gate) {
+function emailsDeliver_(mode, mail, gate, fromAddress) {
 	if (!mailAllowed(gate, mail.to)) throw new Error('not allowed');
+	var options = fromAddress ? { from: fromAddress } : null;
 	if (mode === 'send') {
-		GmailApp.sendEmail(mail.to, mail.subject, mail.body);
+		if (options) GmailApp.sendEmail(mail.to, mail.subject, mail.body, options);
+		else GmailApp.sendEmail(mail.to, mail.subject, mail.body);
 		return 'sent';
 	}
-	GmailApp.createDraft(mail.to, mail.subject, mail.body);
+	if (options) GmailApp.createDraft(mail.to, mail.subject, mail.body, options);
+	else GmailApp.createDraft(mail.to, mail.subject, mail.body);
 	return 'drafted';
 }
 
