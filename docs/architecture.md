@@ -3,8 +3,8 @@
 ## Shape
 
 ```
-organizer's workbook (Google Sheet, read only)
-        |  service account, spreadsheets.readonly
+organizer's workbook (Google Sheet; read, and written only in a synced group)
+        |  service account: spreadsheets.readonly to read; src/lib/server/sync/ writes
         v
   fetcher  -->  grids  -->  reader (pure function)  -->  rows + problems
                                                            |
