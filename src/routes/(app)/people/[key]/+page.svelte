@@ -481,7 +481,7 @@
 				</section>
 			{/if}
 
-			<!-- Requested buddy (Dennis, Dec 6, item 4): a named buddy in moved groups; synced groups read Shifts' Buddy. -->
+			<!-- Requested buddy (Dennis, Dec 6, item 4): a named buddy in moved groups; synced groups read People's Buddy (2026-12-10). -->
 			<section class="paper" id="buddy">
 				<div class="plate"><h2>Requested buddy</h2></div>
 				<div class="card">
@@ -493,10 +493,14 @@
 								{first} asked for a buddy named "{data.buddy.typed}". It matches no one on People.
 							{/if}
 						</p>
+					{:else if data.buddy.wantsBuddy === true}
+						<p>{first} wants to be paired with a buddy.</p>
+					{:else if data.buddy.wantsBuddy === false}
+						<p class="quiet">{first} prefers to go alone.</p>
 					{:else if !data.buddy.wantsOn.length}
 						<p class="quiet">No buddy requested.</p>
 					{/if}
-					{#if data.buddy.wantsOn.length}
+					{#if data.buddy.wantsBuddy === null && data.buddy.wantsOn.length}
 						<p>{first} wants a buddy on {data.buddy.wantsOn.length === 1 ? 'this shift' : 'these shifts'}:</p>
 						<ul>
 							{#each data.buddy.wantsOn as w (w.key)}<li>{w.words}</li>{/each}
@@ -515,7 +519,7 @@
 							<p><Button variant="action">Save</Button></p>
 						</form>
 					{:else if data.buddy.workbook}
-						<p class="quiet">A volunteer asks for a buddy on the Volunteer Scheduling Page; the answer lands in the workbook's Shifts tab, column Buddy. <a href={data.buddy.workbook}>Open the workbook</a></p>
+						<p class="quiet">A volunteer asks for a buddy on the Volunteer Scheduling Page; the answer lands in the workbook's People tab, column Buddy. <a href={data.buddy.workbook}>Open the workbook</a></p>
 					{/if}
 				</div>
 			</section>

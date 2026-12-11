@@ -107,7 +107,8 @@ export const load: PageServerLoad = async (event) => {
 	// Check and book shows once "I need sheets" is chosen, or when the address asks for it.
 	const steps: ('pick' | 'sheets' | 'check')[] = !needsSheets ? ['pick', 'check'] : want === 'need' || step === 'check' ? ['pick', 'sheets', 'check'] : ['pick', 'sheets'];
 	// Want a buddy?, asked on the Sheets step when there is one, carried in the address to Check and book (S2-9).
-	const buddy = buddyFrom(q);
+	// Pre-filled from People's persistent Buddy preference when not explicitly passed in the query (2026-12-10).
+	const buddy = buddyFrom(q, person.wants_buddy);
 	const buddyExtra = buddyQuery(buddy);
 	const withBuddy = (...parts: string[]) => [...parts, buddyExtra].filter(Boolean).join('&');
 
@@ -315,10 +316,10 @@ function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
 
 type BuddyAnswer = { answer: 'yes' | 'no' | null };
 
-/** The buddy answer from the address: Yes, No or no answer. No name is asked (Dom, 2026-12-09). */
-function buddyFrom(q: URLSearchParams): BuddyAnswer {
+/** The buddy answer from the address, falling back to the person's saved preference (2026-12-10). No name is asked (Dom, 2026-12-09). */
+function buddyFrom(q: URLSearchParams, saved: boolean | null = null): BuddyAnswer {
 	const a = q.get('buddy');
-	const answer = a === 'yes' ? 'yes' : a === 'no' ? 'no' : null;
+	const answer = a === 'yes' ? 'yes' : a === 'no' ? 'no' : saved === true ? 'yes' : saved === false ? 'no' : null;
 	return { answer };
 }
 

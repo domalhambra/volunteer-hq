@@ -12,8 +12,8 @@ export type FillIn =
 	| 'schedule';
 
 export type TemplateKey =
-	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'report'
-	| 'changed' | 'link' | 'lost-link' | 'week' | 'welcome';
+	| 'setup' | 'sheets' | 'booked' | 'booked-scheduled' | 'reminder' | 'report'
+	| 'changed' | 'link' | 'generic-link' | 'lost-link' | 'week' | 'welcome';
 
 export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
@@ -34,9 +34,16 @@ type Email = { name: string; may: FillIn[]; must: FillIn[]; bcc: boolean; option
 export const EMAILS: Record<TemplateKey, Email> = {
 	setup: { name: 'Onboarding form', may: ['first name', 'form link'], must: ['form link'], bcc: false },
 	sheets: { name: 'Sheets question', may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'], bcc: false, optional: true },
-	booked: { name: "You're booked", may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [], bcc: false },
-	// One day-before reminder for every held booking (2026-12-09): the two reminders merged, so it
-	// may use either list's fill-ins, and the yes or no link is allowed, not required.
+	booked: { name: "You're booked (with sheets)", may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [], bcc: false },
+	/** Confirmation when sheets drop-off/pickup is scheduled but not yet in hand (2026-12-10). */
+	'booked-scheduled': {
+		name: "You're booked (sheets scheduled)",
+		may: ['first name', 'shift', 'place', 'date', 'time', 'sheets line', 'your link'],
+		must: [],
+		bcc: false,
+		optional: true
+	},
+	// One day-before reminder for confirmed bookings (2026-12-10; Tentative gets none).
 	reminder: {
 		name: 'Day-before reminder',
 		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],
@@ -47,8 +54,10 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		name: 'Shift changed',
 		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false
 	},
-	// "Who is free next week" was dropped by the pipeline restructure (2026-12-08): usual days live on the Volunteer Scheduling Page.
-	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
+	// Repurposed in the workbook to Generic scheduling link (2026-12-10); kept optional for app Messages.
+	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false, optional: true },
+	/** Plain copy-paste email with the generic scheduling link (/join/...) for 1:1 replies or blasts (2026-12-10). */
+	'generic-link': { name: 'Generic scheduling link', may: ['first name'], must: [], bcc: false, optional: true },
 	/**
 	 * For a volunteer who lost their link (2026-12-10). Nothing sends it: Lea copies it from the
 	 * workbook script's People menu, "Copy lost-link email for this person". It replaced A spot opened up.
@@ -152,6 +161,10 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			subject: "You're booked: {place}, {date}",
 			body: `Hi {first name}. You're booked. Thank you.\n\n{shift}\n\nBefore your shift:\n${before}\n\nYour shifts, any time: {your link}\n\nYou'll get a reminder the day before.\n\n${sign}`
 		},
+		'booked-scheduled': {
+			subject: "You're booked: {place}, {date}",
+			body: `Hi {first name}. You're booked. Thank you.\n\n{shift}\n\nYour petition sheets are scheduled for handoff before your shift.\n{sheets line}\n\nBefore your shift, once you have your sheets:\n${before}\n\nYour shifts, any time: {your link}\n\nYou'll get a reminder the day before.\n\n${sign}`
+		},
 		reminder: {
 			subject: 'See you tomorrow at {place}',
 			body: `Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}\n\nBringing a friend? Just bring them. No need to sign them up.\n\n${sign}`
@@ -171,6 +184,11 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			body:
 				`Hi {first name}. This is your scheduling link for volunteering with ${group}. It opens your Volunteer Scheduling Page. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\n` +
 				`Keep this link to yourself. No password needed.\n\n${sign}`
+		},
+		'generic-link': {
+			subject: `Sign up for a shift with ${group}`,
+			body:
+				`Hi there.\n\nUse this link to open your Volunteer Scheduling Page, see open shifts, and sign up for any that work for you.\n\nJust enter the phone number or email you signed up with. No password needed.\n\n${sign}`
 		},
 		'lost-link': {
 			subject: 'Your scheduling link',

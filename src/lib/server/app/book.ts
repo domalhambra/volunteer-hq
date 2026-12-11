@@ -17,7 +17,7 @@ import { EMAILS_SENT_HEADER, ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
-import { queueWantsBuddyCell } from '../sync/buddyCell';
+import { buddyColumn, peopleBuddyColumn, queuePersonBuddyCell, queueWantsBuddyCell } from '../sync/buddyCell';
 import { markPending } from '../sync/watch';
 import { checkRow, newSheetId, type Cells } from '../sync/sheets';
 import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
@@ -541,8 +541,23 @@ export async function takeSpots(
 					// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
 					if (!saved.ok) out.planError = saved.why;
 				}
-				// The buddy cell goes after the plan cells, as its own write (2026-12-07 call).
-				for (const key of bookingKeys) if (await queueWantsBuddyCell(t, orgId, key)) sent.queued = true;
+				// Buddy preference lives on People (2026-12-10); save on person and write People Buddy when present (or when no legacy Shifts Buddy column exists), else fall back to Shifts Buddy.
+				if (bookingKeys.length && p.wantsBuddy !== null && p.wantsBuddy !== undefined) {
+					const hasPeopleBuddy = !!(await peopleBuddyColumn(t, orgId));
+					const hasShiftBuddy = !hasPeopleBuddy && !!(await buddyColumn(t, orgId));
+					if (!hasShiftBuddy) {
+						const [person] = await scoped.select(schema.person, eq(schema.person.source_key, p.personKey));
+						if (person && person.wants_buddy !== p.wantsBuddy) {
+							const first = (person.name ?? '').split(' ')[0] || 'Someone';
+							await updateTracked(t, orgId, { by: p.by, batch, words: `${first} ${p.wantsBuddy ? 'wants a buddy' : 'prefers to go alone'}.` }, 'person', p.personKey, {
+								wants_buddy: p.wantsBuddy
+							});
+						}
+						if (hasPeopleBuddy && (await queuePersonBuddyCell(t, orgId, p.personKey))) sent.queued = true;
+					} else {
+						for (const key of bookingKeys) if (await queueWantsBuddyCell(t, orgId, key)) sent.queued = true;
+					}
+				}
 				return out;
 			});
 		} catch (error) {
@@ -686,7 +701,7 @@ export async function answer(
 			await queueWrite(t, orgId, filled.write);
 			// The new row carries the plan's Stack ID, as the cancelled row did.
 			await queuePlanCells(t, orgId, filled.key);
-			await queueWantsBuddyCell(t, orgId, filled.key);
+			if (!(await peopleBuddyColumn(t, orgId))) await queueWantsBuddyCell(t, orgId, filled.key);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
 		}

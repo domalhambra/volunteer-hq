@@ -24,10 +24,11 @@ export const WELCOME_HEADER = 'Welcome email sent';
 export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
 /**
- * Shifts' one buddy column (2026-12-09): a strict dropdown of Wants Buddy or
- * No Buddy Wanted, blank for not asked. Optional; without it the app reads and
- * writes no buddy cell. Any other word lists as an `unknown-buddy-word`
- * problem and reads as not asked.
+ * People's buddy column (moved from Shifts to People, 2026-12-10): a strict
+ * dropdown of Wants Buddy or No Buddy Wanted, blank for not asked. Optional;
+ * without it on People the app falls back to Shifts' optional Buddy column if
+ * present, else writes no buddy cell. Any other word lists as an
+ * `unknown-buddy-word` problem and reads as not asked.
  */
 export const BUDDY_COLUMN = 'Buddy';
 
@@ -150,7 +151,7 @@ export const TABS = {
 			'Usual times'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER]
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER, BUDDY_COLUMN]
 	},
 	shifts: {
 		name: 'Shifts',

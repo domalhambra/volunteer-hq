@@ -123,7 +123,7 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?pick=${encodeURIComponent(PLAZA_FRI)}&step=check` }));
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
+		expect(body).toContain('If somebody is available, would you like to be paired with a buddy?');
 		expect(body).toMatch(/for="buddy-yes">Yes<\/label>/);
 		expect(body).toMatch(/for="buddy-no">No<\/label>/);
 		expect(body).not.toContain('Wants Buddy');
@@ -167,5 +167,13 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		const person = await import('../../src/routes/(app)/people/[key]/+page.server');
 		const data = (await person.load(await eventFor(db, orgId, { params: { key: DEVON }, path: `/people/${encodeURIComponent(DEVON)}` }))) as { buddy: { wantsOn: { words: string }[] } };
 		expect(data.buddy.wantsOn.map((w) => w.words)).toEqual([expect.stringMatching(/^Test Plaza, /)]);
+	});
+
+	test('saved People buddy preference pre-fills the buddy question on Check and book (2026-12-10)', async () => {
+		await db.update(schema.person).set({ wants_buddy: true }).where(eq(schema.person.source_key, DEVON));
+		const token = await personToken(db, orgId, DEVON);
+		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?pick=${encodeURIComponent(PLAZA_FRI)}&step=check` }));
+		const body = render(minePage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(/id="buddy-yes"[^>]*checked/);
 	});
 });

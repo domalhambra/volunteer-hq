@@ -123,13 +123,12 @@ function installEmailTriggers() {
 }
 
 /**
- * The two menu items, for the workbook's own onOpen to add to its Volunteer HQ
+ * The menu item, for the workbook's own onOpen to add to its Volunteer HQ
  * menu: `emailsMenuItems_(menu)` before `.addToUi()`.
  */
 function emailsMenuItems_(menu) {
 	return menu
 		.addSeparator()
-		.addItem('Email: their scheduling link (selected People rows)', 'emailsLinkSelected')
 		.addItem('Copy lost-link email for this person', 'emailsLostLinkSelected');
 }
 
@@ -273,7 +272,7 @@ function emailsRun_(baseline) {
 			continue;
 		}
 		counts[outcome]++;
-		if (s.key === 'booked') bookedRows[s.shiftRow] = true;
+		if (s.key === 'booked' || s.key === 'booked-scheduled') bookedRows[s.shiftRow] = true;
 		try {
 			// The record first, straight after the email, so a run that stops never sends twice.
 			emailsRecord_(record, s.key, outcome, now.date);
@@ -319,76 +318,6 @@ function emailsRecord_(cell, key, outcome, today) {
 }
 
 /* ---------- The menu ---------- */
-
-/** Menu: Your scheduling link, for each selected People row. */
-function emailsLinkSelected() {
-	emailsMenu_('link');
-}
-
-function emailsMenu_(key) {
-	var ui = SpreadsheetApp.getUi();
-	var name = EMAILS_KINDS[key].name;
-	var ss = SpreadsheetApp.getActiveSpreadsheet();
-	var range = ss.getActiveRange();
-	if (!range || range.getSheet().getName() !== EMAILS_TABS.people) {
-		ui.alert(name, 'First select one or more rows on People.', ui.ButtonSet.OK);
-		return;
-	}
-	var lock = LockService.getScriptLock();
-	if (!lock.tryLock(20000)) {
-		ui.alert(name, 'The script is busy. Try again in a minute.', ui.ButtonSet.OK);
-		return;
-	}
-	try {
-		var data = emailsLoad_(ss);
-		if (data.error) {
-			ui.alert(name, data.error, ui.ButtonSet.OK);
-			return;
-		}
-		var now = emailsNow_();
-		var sendAsOk = emailsSendAsOk_(data.templates);
-		var rows = [];
-		for (var r = range.getRow(); r <= range.getLastRow(); r++) rows.push(r);
-		var plan = emailsLinkPlan({ templates: data.templates, rows: rows, people: data.people, sendAsOk: sendAsOk, now: now });
-		if (plan.error) {
-			ui.alert(name, plan.error, ui.ButtonSet.OK);
-			return;
-		}
-		var mode = data.templates.emails[key].mode;
-		var verb = mode === 'send' ? 'Send' : 'Draft';
-		var skipped = plan.skipped.map(function (s) { return s.name + ': ' + EMAILS_WHY_WORDS[s.why]; });
-		if (!plan.emails.length) {
-			ui.alert(name, 'Nobody to email.\n' + skipped.join('\n'), ui.ButtonSet.OK);
-			return;
-		}
-		var question = verb + ' ' + name + ' to ' + plan.emails.length + (plan.emails.length === 1 ? ' person' : ' people') + '?' +
-			(skipped.length ? '\n\nLeft out:\n' + skipped.join('\n') : '');
-		if (ui.alert(name, question, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
-		var done = 0;
-		var failed = 0;
-		for (var i = 0; i < plan.emails.length; i++) {
-			var e = plan.emails[i];
-			if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) break;
-			try {
-				emailsDeliver_(mode, e.mail);
-				done++;
-			} catch (err) {
-				failed++;
-				console.log('Volunteer emails: ' + key + ' for People row ' + e.person.row + ' failed: ' + emailsErrorKind_(err) + '.');
-			}
-		}
-		console.log('Volunteer emails: menu ' + key + ', ' + done + ' ' + (mode === 'send' ? 'sent' : 'drafted') + ', ' + failed + ' failed.');
-		ui.alert(
-			name,
-			done + (mode === 'send' ? ' sent.' : ' drafted: they are in Gmail Drafts.') +
-				(failed ? ' ' + failed + ' failed: Gmail refused the address.' : '') +
-				(done < plan.emails.length - failed ? ' The daily quota ran out.' : ''),
-			ui.ButtonSet.OK
-		);
-	} finally {
-		lock.releaseLock();
-	}
-}
 
 /**
  * Menu: Copy lost-link email for this person. Fills the lost-link email for

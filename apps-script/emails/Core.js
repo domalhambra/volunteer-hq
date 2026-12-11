@@ -35,8 +35,14 @@ var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets 
  */
 var EMAILS_KINDS = {
 	booked: {
-		name: "You're booked",
+		name: "You're booked (with sheets)",
 		may: ['first name', 'shift', 'place', 'date', 'time', 'your link'],
+		must: [],
+		shiftChip: 'Confirmation'
+	},
+	'booked-scheduled': {
+		name: "You're booked (sheets scheduled)",
+		may: ['first name', 'shift', 'place', 'date', 'time', 'sheets line', 'your link'],
 		must: [],
 		shiftChip: 'Confirmation'
 	},
@@ -52,12 +58,6 @@ var EMAILS_KINDS = {
 		must: ['report link'],
 		shiftChip: 'After-shift'
 	},
-	link: {
-		name: 'Your scheduling link',
-		may: ['first name', 'your link'],
-		must: ['your link'],
-		shiftChip: null
-	},
 	'lost-link': {
 		name: 'Lost link',
 		may: ['first name', 'your link'],
@@ -67,7 +67,7 @@ var EMAILS_KINDS = {
 };
 
 /** The emails a run sends by itself, in the order a run handles them. */
-var EMAILS_AUTO = ['booked', 'reminder', 'report'];
+var EMAILS_AUTO = ['booked', 'booked-scheduled', 'reminder', 'report'];
 
 /** How long after a shift How did it go? may still go, in days. */
 var EMAILS_REPORT_DAYS = 5;
@@ -312,10 +312,12 @@ function emailsReadTemplates(grid) {
 	Object.keys(EMAILS_KINDS).forEach(function (k) {
 		var s = value(k + ' subject');
 		var b = value(k + ' email');
+		var modeCell = value(k + ' mode');
+		if (k === 'booked-scheduled' && modeCell === undefined) modeCell = value('booked mode');
 		emails[k] = {
 			subject: emailsText_(s),
 			body: emailsText_(b),
-			mode: emailsMode(value(k + ' mode')),
+			mode: emailsMode(modeCell),
 			found: s !== undefined && b !== undefined
 		};
 	});
@@ -646,17 +648,22 @@ function emailsBlock_(shift, address) {
 }
 
 /**
- * The reminder's sheets line, from the Sheet log row the shift's Stack ID names:
- * the drop-off line when someone delivers and it is not delivered yet, as the
- * app words it. Null otherwise, which leaves the line out.
+ * The sheets line for booked-scheduled and the day-before reminder, from the
+ * Sheet log row the shift's Stack ID names. Null once delivered or when neither
+ * a deliverer nor a scheduled date is set, which leaves the line out.
  */
 function emailsSheetsLine(shift, stacks) {
 	var s = shift.stackId ? stacks[shift.stackId] : null;
-	if (!s || !s.who || s.delivered) return null;
+	if (!s || s.delivered) return null;
 	var count = /^\d+$/.test(s.sheets) ? s.sheets + ' ' : '';
 	var at = s.to ? ' at ' + s.to : '';
 	var day = s.plan ? ' on ' + emailsWeekdayWords(s.plan) : '';
-	return emailsFirst_(s.who) + ' drops off ' + count + 'sheets' + at + day + '.';
+	if (s.who && emailsKey_(s.who) === 'volunteer picks up') {
+		return 'Your sheet pickup is scheduled' + (s.plan ? ' for ' + emailsWeekdayWords(s.plan) : '') + at + '.';
+	}
+	if (s.who) return emailsFirst_(s.who) + ' drops off ' + count + 'sheets' + at + day + '.';
+	if (s.plan) return 'Your sheet handoff is scheduled' + day + at + '.';
+	return null;
 }
 
 /** The first names of the others held on the same shift (same date, place, start and end). */
@@ -676,7 +683,7 @@ function emailsPartners_(shift, shifts) {
 function emailsValues(key, person, shift, ctx) {
 	var link = person.link || null;
 	var v = { 'first name': emailsFirst_(person.name) };
-	if (key === 'link' || key === 'lost-link') {
+	if (key === 'lost-link') {
 		v['your link'] = link;
 		return v;
 	}
@@ -686,6 +693,11 @@ function emailsValues(key, person, shift, ctx) {
 	if (key === 'booked') {
 		v.shift = emailsBlock_(shift, address);
 		v.date = emailsShortDateWords(shift.date);
+		v['your link'] = link;
+	} else if (key === 'booked-scheduled') {
+		v.shift = emailsBlock_(shift, address);
+		v.date = emailsShortDateWords(shift.date);
+		v['sheets line'] = emailsSheetsLine(shift, ctx.stacks || {});
 		v['your link'] = link;
 	} else if (key === 'reminder') {
 		var partners = emailsPartners_(shift, ctx.shifts || []);
@@ -704,17 +716,22 @@ function emailsValues(key, person, shift, ctx) {
 
 /* ---------- When each email is due ---------- */
 
+/** Which confirmation template a confirmed shift uses: sheets scheduled vs with sheets. */
+function emailsBookedKey_(shift) {
+	return shift && shift.status === emailsKey_(EMAILS_CONFIRMED_SCHEDULED) ? 'booked-scheduled' : 'booked';
+}
+
 /** You're booked: a confirmed spot whose shift has not started. Tentative gets none. */
 function emailsBookedDue(shift, now) {
 	return emailsConfirmed_(shift) && emailsNotStarted_(shift, now);
 }
 
 /**
- * The day-before reminder: any held spot, Tentative or confirmed, on the day
- * before the shift, from the reminder time to midnight.
+ * The day-before reminder: confirmed spots only (Tentative gets none, 2026-12-10),
+ * on the day before the shift, from the reminder time to midnight.
  */
 function emailsReminderDue(shift, now, reminderMinutes) {
-	if (!emailsHeld_(shift)) return false;
+	if (!emailsConfirmed_(shift)) return false;
 	return emailsAddDays(shift.date, -1) === now.date && now.minutes >= reminderMinutes;
 }
 
@@ -809,7 +826,7 @@ function emailsPlan(input) {
 		if (!emailsHeld_(shift)) return;
 		var bookedNow = false;
 		if (emailsBookedDue(shift, now) && !emailsChipOn_(shift, 'booked')) {
-			var b = step('booked', shift, false);
+			var b = step(emailsBookedKey_(shift), shift, false);
 			steps.push(b);
 			bookedNow = b.act === 'email';
 		}
@@ -833,45 +850,6 @@ function emailsPlan(input) {
 }
 
 /* ---------- The menu emails ---------- */
-
-/**
- * Your scheduling link, asked from the menu on the selected People rows
- * (`rows`: 1-based sheet rows). Returns { error } with words for the
- * organizer, or { emails: [{ person, mail }], skipped: [{ name, why }] }.
- */
-function emailsLinkPlan(input) {
-	var t = input.templates.emails.link;
-	if (t.mode === 'off') return { error: 'Your scheduling link is Off on Email templates (link mode).' };
-	var problem = emailsCheckTemplate('link', t);
-	if (problem) return { error: problem.words };
-	if (!input.sendAsOk) return { error: 'The script is not running as the send as address on Email templates.' };
-	var names = [];
-	var c = input.people.columns;
-	(input.rows || []).forEach(function (r) {
-		if (r < 2) return;
-		var cells = input.people.values[r - 1] || [];
-		if (!emailsBlank_(cells[c.name])) names.push(cells[c.name]);
-	});
-	if (!names.length) return { error: 'Pick one or more People rows with a name.' };
-	return emailsMenuPeople_('link', names, input);
-}
-
-function emailsMenuPeople_(key, names, input) {
-	var t = input.templates.emails[key];
-	var out = { emails: [], skipped: [] };
-	var seen = {};
-	names.forEach(function (name) {
-		if (seen[emailsKey_(name)]) return;
-		seen[emailsKey_(name)] = true;
-		var person = emailsFindPerson(input.people, name);
-		if (!person.ok) return out.skipped.push({ name: emailsTrim_(name), why: person.why });
-		if (!person.email) return out.skipped.push({ name: person.name, why: 'no-email' });
-		var mail = emailsRender(t.subject, t.body, emailsValues(key, person, null, { today: input.now.date }));
-		if (!mail) return out.skipped.push({ name: person.name, why: 'no-link' });
-		out.emails.push({ person: person, mail: { to: person.email, subject: mail.subject, body: mail.body } });
-	});
-	return out;
-}
 
 /**
  * The lost-link email for one selected People row (`row`: the 1-based sheet

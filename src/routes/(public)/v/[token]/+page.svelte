@@ -280,7 +280,7 @@
 						</div>
 					{/if}
 				{:else}
-					<BuddyQuestion />
+					<BuddyQuestion answer={data.buddy?.answer ?? null} />
 				{/if}
 				<div class="end">
 					<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>

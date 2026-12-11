@@ -7,7 +7,7 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { headerNames, ID_HEADER, REPORT_NOTE_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
@@ -45,7 +45,9 @@ const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as key
 export const PEOPLE_FIELD: Record<string, string> = {
 	// My usual days on the Volunteer Scheduling Page (2026-12-08).
 	'Usual days': 'usual_days',
-	'Usual times': 'usual_times'
+	'Usual times': 'usual_times',
+	// People's Buddy column (moved from Shifts to People, 2026-12-10).
+	[BUDDY_COLUMN]: 'wants_buddy'
 };
 
 async function groupOf(db: Db, orgId: string) {

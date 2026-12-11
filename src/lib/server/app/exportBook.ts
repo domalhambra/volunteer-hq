@@ -91,6 +91,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<P>('Drop-off instructions', (p) => p.drop_off_instructions),
 		col<P>('Usual days', (p) => p.usual_days),
 		col<P>('Usual times', (p) => p.usual_times),
+		col<P>('Buddy', (p) => (p.wants_buddy === null ? null : p.wants_buddy ? BUDDY_YES : BUDDY_NO)),
 		col<P>('Contact history', (p) => contacts.filter((c) => c.person_key === p.source_key).map((c) => `${todayIn(zone, c.at)} ${c.kind}`).join('; ')),
 		col<P>('Off the list', (p) => p.archived)
 	], people);
@@ -114,7 +115,6 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('ID', (b) => rowIdOf(b)),
 		col<B>('Worth going back', (b) => GO_BACK[reportOf.get(b.source_key)?.go_back ?? ''] ?? null),
 		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
-		col<B>('Buddy', (b) => (b.wants_buddy === null ? null : b.wants_buddy ? BUDDY_YES : BUDDY_NO)),
 		col<B>('Stack ID', (b) => b.stack_sheet_id)
 	], bookings);
 	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the

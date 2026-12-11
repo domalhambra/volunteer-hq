@@ -382,7 +382,7 @@ describe('the Email templates line', () => {
 		await db.delete(schema.email_template);
 		await addRows(keys, []);
 		expect(await draw()).toContain(`Email templates: ${keys.length} emails read, all ready.`);
-		expect(keys).toHaveLength(10); // reminder-confirmed, reminder-place and runner went on 2026-12-09
+		expect(keys).toHaveLength(12); // booked-scheduled and generic-link added 2026-12-10
 	});
 
 	test('no rows at all: the app uses its own words', async () => {

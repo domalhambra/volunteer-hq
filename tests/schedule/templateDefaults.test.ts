@@ -157,10 +157,13 @@ describe('a changed template changes the email', () => {
 			else expect(m.body.split('\n')[0]).toBe('A made-up first line.');
 		});
 	}
-	// The Welcome and lost-link emails have no builder: the workbook's script sends one and shows the
-	// other to copy, and Messages offers neither.
-	test('every email has a case, but the Welcome and lost-link emails', () =>
-		expect([...seen].sort()).toEqual(Object.keys(EMAILS).filter((k) => k !== 'welcome' && k !== 'lost-link').sort()));
+	// Workbook-only emails (sent by script or copied from Email templates) have no Messages builder.
+	test('every email has a case, except workbook-only emails', () =>
+		expect([...seen].sort()).toEqual(
+			Object.keys(EMAILS)
+				.filter((k) => !['welcome', 'lost-link', 'booked-scheduled', 'generic-link'].includes(k))
+				.sort()
+		));
 
 	test('A spot opened up is gone (2026-12-10)', () => {
 		expect('ask' in D).toBe(false);

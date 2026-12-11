@@ -27,8 +27,8 @@ async function before0042(): Promise<PGlite> {
 }
 
 describe('migration 0042: the ask link, the lapsed state and booking.deliverer go', () => {
-	test('it is the last migration in the journal', () => {
-		expect(journal.entries.at(-1)?.tag).toBe(MIGRATION);
+	test('it is in the journal', () => {
+		expect(journal.entries.some((e) => e.tag === MIGRATION)).toBe(true);
 	});
 
 	test('ask tokens are deleted, lapsed bookings read declined, and the deliverer column is dropped; the rest stays', async () => {
