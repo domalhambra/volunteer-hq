@@ -19,8 +19,8 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 
 - "Not called" and "New Signup" are older words. Not called is gone: a person nobody has called yet has a blank Status (Dom, 2026-12-09). The plan removes New Signup once no row holds it.
 - The Welcome script reads only Onboarding call done. Spaces and case do not matter.
-- People **Email Status** (AB) records the Welcome email: Welcome, Already onboarded, or Not sent: no email, skip.
-- People **Volunteer prospect** (T, hidden): N marks staff or someone out of town, left off the call lists.
+- People **Email Status** (C) records the Welcome email: Welcome, Already onboarded, or Not sent: no email, skip.
+- People **Volunteer prospect** (V, hidden): N marks staff or someone out of town, left off the call lists.
 
 ## 2. Shifts Status (Shifts column H)
 
@@ -74,7 +74,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - A copied row starts blank. The app clears the cell when it fills an open row with a person.
 - If Lea types a different volunteer over a row with chips, the chips block the new person's emails. Clear them.
 
-## 5. Buddy (People Buddy column, moved from Shifts 2026-12-10)
+## 5. Buddy (People column L, moved from Shifts 2026-12-10)
 
 | Value | Meaning | Who sets it | Email |
 |---|---|---|---|
@@ -86,7 +86,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - The app writes People's Buddy column (falling back to Shifts' Buddy column only on older workbooks without People Buddy). It never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
 - Any other word, such as an old Yes, No, "Wants one" or a name, is listed on Problems as an unknown Buddy word and reads as not asked.
 
-## 5b. Going with a friend (Shifts column Q, added 2026-12-11)
+## 5b. Going with a friend (Shifts column J, added 2026-12-11)
 
 | Value | Meaning | Who sets it | Email |
 |---|---|---|---|
@@ -94,14 +94,14 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 | No | The volunteer is not bringing a friend to this shift. | The volunteer on **Your shifts**, or Lea by hand | None |
 | Blank | Not answered. | Nobody | None |
 
-- Separate from People **Buddy** (campaign pairing). Lives per shift on Shifts column Q as a strict `Yes` / `No` chip dropdown, cleared when an open row is filled by a new booking.
+- Separate from People **Buddy** (campaign pairing). Lives per shift on Shifts column J as a strict `Yes` / `No` chip dropdown, cleared when an open row is filled by a new booking.
 
 ## 6. Columns that send an email
 
 Editing these can send an email. Their headers get the "sends email" fill. The fill is the "sends email" color in the workbook's color key (Dom approved it, 2026-12-09).
 
 - People B Status: Onboarding call done sends the Welcome email.
-- People AA Web app link: filling it for someone at Onboarding call done sends the Welcome email. A volunteer's scheduling link usually reaches the sheet within a minute or two; about 15 minutes is the worst case.
+- People AC Web app link: filling it for someone at Onboarding call done sends the Welcome email. A volunteer's scheduling link usually reaches the sheet within a minute or two; about 15 minutes is the worst case.
 - Shifts H Status: a confirmed value sends Confirmation. Went or No-show stops After-shift.
 - Shifts I Emails sent: clearing a chip resends that email.
 - Sheet log E Drop-off/pickup scheduled: a date confirms the shift, then Confirmation goes.
