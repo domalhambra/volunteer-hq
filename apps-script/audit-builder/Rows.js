@@ -98,7 +98,7 @@ function madeUpRows(headers, opts) {
 		var email = slug + '@example.com';
 		var phone = '202-555-01' + auditPad2_(i);
 		var formOnFile = i === 35 || i === 36 ? null : 'yes';
-		var status = i === 0 ? 'Onboarding call done' : i % 5 === 0 ? 'Onboarding call done' : i % 4 === 1 ? 'Active' : i % 4 === 2 ? 'New' : 'Paused';
+		var status = i === 0 ? 'Active' : i % 5 === 0 ? 'Onboarding call done' : i % 4 === 1 ? 'Active' : i % 4 === 2 ? 'New' : 'Paused';
 
 		if (i === 0) {
 			email = recipient;

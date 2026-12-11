@@ -486,6 +486,44 @@ describe('madeUpRows (Rows.js)', () => {
 		expect(recipientShifts.length).toBeGreaterThanOrEqual(3);
 	});
 
+	test('recipient starts Active while keeping another Onboarding call done row and a plain Active example.com row', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const emailCol = colIndex('People', 'Email');
+		const statusCol = colIndex('People', 'Status');
+		const formCol = colIndex('People', 'Onboarding form on file');
+		const dcCol = colIndex('People', 'DC resident');
+		const nameCol = colIndex('People', 'Name');
+		const phoneCol = colIndex('People', 'Phone');
+
+		const nameCounts = new Map<string, number>();
+		for (const row of out.People) {
+			const n = String(row[nameCol]);
+			nameCounts.set(n, (nameCounts.get(n) ?? 0) + 1);
+		}
+
+		const recipientRow = out.People.find((r) => r[emailCol] === RECIPIENT);
+		expect(recipientRow).toBeDefined();
+		expect(recipientRow![statusCol]).toBe('Active');
+
+		const otherOnboarding = out.People.filter(
+			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboarding call done'
+		);
+		expect(otherOnboarding.length).toBeGreaterThanOrEqual(1);
+
+		const plainActive = out.People.filter(
+			(r) =>
+				r[emailCol] !== RECIPIENT &&
+				typeof r[emailCol] === 'string' &&
+				/@example\.com$/i.test(String(r[emailCol])) &&
+				r[statusCol] === 'Active' &&
+				String(r[formCol] ?? '').toLowerCase() === 'yes' &&
+				r[dcCol] === true &&
+				Boolean(r[phoneCol]) &&
+				nameCounts.get(String(r[nameCol])) === 1
+		);
+		expect(plainActive.length).toBeGreaterThanOrEqual(1);
+	});
+
 	test('covers deliberate edge cases, onboarding flag, places, cross-refs, and blank headers', () => {
 		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
 
