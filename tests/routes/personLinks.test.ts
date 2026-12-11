@@ -660,7 +660,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		// Several bookings read as several.
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 		const key2 = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
-		expect(text((await view(token, [key, key2], 'has')).body)).toContain('This covers your 2 shifts.');
+		expect(text((await view(token, [key, key2], 'has')).body)).toContain('This covers your 2 shifts. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.');
 		expect(doneOf(await post(token, [key, key2], 'has', 'have', {}))).toBe('Thanks. Your shifts show sheets in hand.');
 		expect((await plan(key2)).has).toBe('have');
 	});

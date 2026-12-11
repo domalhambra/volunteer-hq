@@ -39,7 +39,7 @@
 
 <h1>Petition sheets</h1>
 <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
-<p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. You can ask for more any time from your page.</p>
+<p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. That spot opens for someone else.</p>{/if}
 <form method="GET" {action} class="sheets">
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->

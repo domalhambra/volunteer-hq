@@ -69,19 +69,20 @@ describe('I need more sheets: the link under Your shifts (4.1 item 4)', () => {
 });
 
 describe('I need more sheets: the page (4.5)', () => {
-	test('the count and how questions in the spec 11 words, 5 filled in, Send the one primary key', async () => {
+	test('the count and how questions in the spec 11 words, 4 in grey, Send the one primary key', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const body = await moreBody(token);
 		const t = text(body);
 		expect(t).toContain('More sheets');
 		expect(t).toContain('Each sheet has 10 signature rows. How many sheets would you like?');
+		expect(t).toContain('Most people use 3 to 5 sheets a shift.');
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
 		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
 		expect(t).not.toMatch(/\btext\b/i);
-		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="5"[^>]*required/);
-		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="5"/);
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="4"[^>]*required/);
+		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		expect(primaries(body)).toBe(1);
 		expect(t).toContain('Send');
 	});

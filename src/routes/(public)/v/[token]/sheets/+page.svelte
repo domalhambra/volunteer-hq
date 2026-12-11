@@ -26,7 +26,7 @@
 	<main class="wrap">
 		<h1>Petition sheets</h1>
 		<p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
-		<p class="quiet">This covers your {data.count === 1 ? 'shift' : `${data.count} shifts`}. You can ask for more any time from your page.</p>
+		<p class="quiet">This covers your {data.count === 1 ? 'shift' : `${data.count} shifts`}. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.</p>
 		{#if form?.error && !sent}<p class="err" role="alert">{form.error}</p>{/if}
 		<form method="GET" class="choose" aria-label="Petition sheets">
 			{#each data.keys as k (k)}<input type="hidden" name="booking" value={k} />{/each}

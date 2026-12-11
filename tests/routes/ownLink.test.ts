@@ -162,6 +162,7 @@ describe('the own link: steps', () => {
 		expect(data.screen).toBe('sheets');
 		const t = text(body);
 		expect(t).toContain('Signatures are collected on official petition sheets, so you need them at every shift.');
+		expect(t).toContain('This covers your shift. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.');
 		expect(t).toContain('Do you have petition sheets?');
 		expect(body).toMatch(/<h2 id="sheets-have"[^>]*>Do you have petition sheets\?<\/h2>/);
 		expect(body).toMatch(/role="group" aria-labelledby="sheets-have"/);
@@ -170,17 +171,18 @@ describe('the own link: steps', () => {
 		expect(t).not.toContain('Each sheet has 10 signature rows');
 	});
 
-	test('I need sheets asks the count and how, with 5 filled in', async () => {
+	test('I need sheets asks the count and how, with 4 in grey', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		const t = text(body);
 		expect(t).toContain('Each sheet has 10 signature rows. How many sheets would you like?');
+		expect(t).toContain('Most people use 3 to 5 sheets a shift.');
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
 		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
-		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="5"[^>]*required/);
-		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="5"/);
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="4"[^>]*required/);
+		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		expect(body).toContain('method="GET"');
 		expect(primaries(body)).toBe(1);
 	});
@@ -476,12 +478,12 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		}
 	});
 
-	test('the Sheets step suggests 5 in grey, and Check and book does not ask for or promise a doorstep drop-off', async () => {
+	test('the Sheets step suggests 4 in grey, and Check and book does not ask for or promise a doorstep drop-off', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const sheets = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
-		expect(text(sheets.body)).toContain('Not sure? Most people take 5.');
-		expect(sheets.body).toMatch(/placeholder="5"/);
-		expect(sheets.body).not.toMatch(/<input[^>]*name="n"[^>]*value="5"/);
+		expect(text(sheets.body)).toContain('Most people use 3 to 5 sheets a shift.');
+		expect(sheets.body).toMatch(/placeholder="4"/);
+		expect(sheets.body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
 		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
