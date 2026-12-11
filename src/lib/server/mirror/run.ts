@@ -127,7 +127,7 @@ export async function runRead(
 		return fail('read-failed');
 	}
 
-	let stored: { runId: string };
+	let stored: { runId: string; excludedOpenIds: Set<string> };
 	try {
 		stored = await applyRead(db, orgId, result, now, fetchedId);
 	} catch (error) {
@@ -140,7 +140,12 @@ export async function runRead(
 	}
 	const rows = Object.values(result.counts).reduce((sum, c) => sum + c.rowsIn, 0);
 	console.log(`read ok: group ${orgId}, ${Object.keys(result.counts).length} tabs, ${rows} rows`);
-	if (writesWorkbook(group.mode)) await afterSyncedRead(db, orgId, fetchedId, stored.runId, result, { ...options, fetch: fetchFn });
+	if (stored.excludedOpenIds.size > 0) {
+		console.log(`cleared cancels fixed: group ${orgId}, ${stored.excludedOpenIds.size}`);
+	}
+	if (writesWorkbook(group.mode)) {
+		await afterSyncedRead(db, orgId, fetchedId, stored.runId, result, { ...options, fetch: fetchFn }, stored.excludedOpenIds);
+	}
 	return { ok: true };
 }
 
@@ -156,7 +161,8 @@ async function carryStampedIds(
 	runId: string,
 	tab: string,
 	stamped: { row: number; id: string }[],
-	result: ReadOk
+	result: ReadOk,
+	excludedOpenIds: ReadonlySet<string> = new Set()
 ) {
 	if (stamped.length === 0) return;
 	const idCol = result.columns[tab]?.[ID_HEADER];
@@ -228,7 +234,7 @@ async function carryStampedIds(
 			const openFromOriginals = rowsOfShift
 				.filter((o) => isBlank(o.cells[volCol]) && isBlank(o.cells[stCol]))
 				.map(effectiveId)
-				.filter((id) => !!id && idCount.get(id) === 1);
+				.filter((id) => !!id && idCount.get(id) === 1 && !excludedOpenIds.has(id));
 			// Keep any ID added after applyRead (such as a concurrent cancel's reopenRow).
 			const stampedSet = new Set(byRow.values());
 			const extra = (sh.open_sheet_ids ?? []).filter((id) => !originalIds.has(id) && !stampedSet.has(id));
@@ -258,7 +264,8 @@ async function afterSyncedRead(
 	workbookId: string,
 	runId: string,
 	result: ReadOk,
-	options: FetchOptions & { fetch: typeof fetch }
+	options: FetchOptions & { fetch: typeof fetch },
+	excludedOpenIds: ReadonlySet<string> = new Set()
 ) {
 	const byTab = new Map<string, { row: number; id: string; read: ReadOk['originals'][number]['cells']; replace?: string }[]>();
 	for (const { tab, sourceRow } of rowsMissingIds(result)) {
@@ -279,7 +286,7 @@ async function afterSyncedRead(
 			const results = await stampIds(workbookId, tab, stamps, options);
 			const stamped = stamps.filter((_, i) => results[i]?.ok);
 			console.log(`ids stamped: group ${orgId}, ${tab}, ${stamped.length} of ${stamps.length}`);
-			if (stamped.length > 0) await carryStampedIds(db, orgId, runId, tab, stamped, result);
+			if (stamped.length > 0) await carryStampedIds(db, orgId, runId, tab, stamped, result, excludedOpenIds);
 		} catch (error) {
 			// Never fails the read: the rows are listed again next time.
 			console.error(`ids not stamped: group ${orgId}, ${error instanceof ServiceAccountConfigError ? 'not-configured' : 'failed'}`);
