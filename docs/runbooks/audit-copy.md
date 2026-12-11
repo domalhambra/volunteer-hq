@@ -34,7 +34,7 @@ Use this runbook to make **Volunteer HQ (audit)**, the copy of the live workbook
 
 The builder is a standalone Apps Script project owned by Dom's account. It is not bound to any workbook, and it is not live's script.
 
-1. Copy `apps-script/audit-builder/` to `~/Backups/volunteer-hq/audit-builder/`. Never create a `.clasp.json` inside the repo.
+1. Copy `apps-script/audit-builder/` to `~/Backups/volunteer-hq/audit-builder/`. Never create a .clasp.json inside the repo.
 2. In that folder, run `clasp create --type standalone --title "Volunteer HQ audit builder"`, then `clasp push`.
 3. Open the project. In Project Settings, under Script Properties, add these five. Take the values from the Keychain or from Dom, and never paste them into chat:
 
@@ -76,17 +76,17 @@ Do these in order, all of them, before any audit case.
 1. **No triggers yet.** Open the copy, then Extensions, then Apps Script. Confirm that the Triggers page is empty.
 2. **The code is live's.** `clasp pull` the copy's script into a new folder, `~/Backups/volunteer-hq/audit-copy-script/`. Diff it against `~/Backups/volunteer-hq/script`. The two should be the same. If they differ, live changed since the backup: stop, back up live (Part 2, step 1) and rebuild.
 3. **Push the guard into the copy, and only the copy.**
-   1. Open `.clasp.json` in that folder. Confirm its `scriptId` is not live's script ID. This is the only thing that stops this push from landing on live.
+   1. Open .clasp.json in that folder. Confirm its `scriptId` is not live's script ID. This is the only thing that stops this push from landing on live.
    2. Overwrite only these four files from the repo:
 
       | Repo file | File in the copy |
       |---|---|
-      | `apps-script/welcome/Core.js` | `WelcomeCore.js` |
-      | `apps-script/welcome/Main.js` | `WelcomeMain.js` |
-      | `apps-script/emails/Core.js` | `EmailsCore.js` |
-      | `apps-script/emails/Main.js` | `EmailsMain.js` |
+      | `apps-script/welcome/Core.js` | WelcomeCore |
+      | `apps-script/welcome/Main.js` | WelcomeMain |
+      | `apps-script/emails/Core.js` | EmailsCore |
+      | `apps-script/emails/Main.js` | EmailsMain |
 
-   3. Keep the copy's own `appsscript.json`, `Code.js` and setup copy files as they are.
+   3. Keep the copy's own `appsscript.json`, Code and setup copy files as they are.
    4. Diff, then `clasp push`. The diff should show only the guard changes.
 4. **Script Properties are empty.** Check them in the copy's Project Settings. Do not add `liveSpreadsheetId` to a copy, ever. That one property is what makes a script behave as live.
 5. **The form.** Open `Onboarding form (audit)` in Google Forms, then:
