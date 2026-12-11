@@ -119,7 +119,7 @@ function emailsBaseline_() {
  * is no longer Tentative.
  */
 function emailsApplyConfirmMoves_(ss) {
-	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts);
+	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, true);
 	var sheetLog = emailsGrid_(ss, EMAILS_TABS.sheetLog);
 	if (!shiftsGrid || !sheetLog) return 0;
 	var c = emailsShiftColumns(shiftsGrid.values[0]);
@@ -183,8 +183,8 @@ function emailsNow_() {
 	return { date: stamp.slice(0, 10), minutes: hm[0] * 60 + hm[1] };
 }
 
-/** A tab's values (each date as yyyy-MM-dd) and what each cell shows; null when the tab is missing. */
-function emailsGrid_(ss, name) {
+/** A tab's values (each date as yyyy-MM-dd), display, and optionally notes; null when missing. */
+function emailsGrid_(ss, name, withNotes) {
 	var sheet = ss.getSheetByName(name);
 	if (!sheet) return null;
 	var range = sheet.getDataRange();
@@ -194,7 +194,12 @@ function emailsGrid_(ss, name) {
 			return Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, zone, 'yyyy-MM-dd') : v;
 		});
 	});
-	return { sheet: sheet, values: values, display: range.getDisplayValues() };
+	return {
+		sheet: sheet,
+		values: values,
+		display: range.getDisplayValues(),
+		notes: withNotes && typeof range.getNotes === 'function' ? range.getNotes() : null
+	};
 }
 
 /** Returns the recipient guard gate, failing closed when WelcomeMain is absent. */
@@ -221,7 +226,7 @@ function emailsLoad_(ss) {
 	if (!peopleSheet) return { error: 'The People tab is missing.' };
 	var people = emailsReadPeople(peopleSheet.getDataRange().getValues());
 	if (people.columns.missing.length) return { error: 'People is missing these columns: ' + people.columns.missing.join(', ') + '.' };
-	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts);
+	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, true);
 	if (!shiftsGrid) return { error: 'The Shifts tab is missing.' };
 	var shiftColumns = emailsShiftColumns(shiftsGrid.values[0]);
 	if (shiftColumns.missing.length) return { error: 'Shifts is missing these columns: ' + shiftColumns.missing.join(', ') + '.' };

@@ -456,21 +456,25 @@ function emailsShiftColumns(headerRow) {
 }
 
 /**
- * Each Shifts data row as facts. `tab` is { values, display }: values hold each
- * date cell as "yyyy-MM-dd" (Main.js turns dates into that), display holds what
- * each cell shows; both include the header row. A row with no date or no
- * readable start is null. Row numbers are 1-based sheet rows. `sent` lists the
- * chips in Emails sent, read as emailsKey_ reads them, or is null when Shifts
- * has no Emails sent column.
+ * Each Shifts data row as facts. `tab` is { values, display, notes? }: values
+ * hold each date cell as "yyyy-MM-dd" (Main.js turns dates into that), display
+ * holds what each cell shows, and notes (optional) holds cell notes; all
+ * include the header row. A row with no date or no readable start is null. Row
+ * numbers are 1-based sheet rows. `sent` lists the chips in Emails sent, read
+ * as emailsKey_ reads them, or is null when Shifts has no Emails sent column.
+ * `confirmedOn` is the ISO date of the Confirmation line in Emails sent's note,
+ * or '' when absent.
  */
 function emailsReadShifts(tab) {
 	var values = tab.values || [];
 	var display = tab.display || values;
+	var notes = tab.notes || null;
 	var c = emailsShiftColumns(values[0]);
 	var out = [];
 	for (var i = 1; i < values.length; i++) {
 		var v = values[i] || [];
 		var d = display[i] || [];
+		var n = notes && notes[i] ? notes[i] : null;
 		var date = v[c.date];
 		var start = c.start >= 0 ? emailsClock(d[c.start]) : null;
 		var end = c.end >= 0 ? emailsClock(d[c.end]) : null;
@@ -495,10 +499,22 @@ function emailsReadShifts(tab) {
 			volunteer: emailsTrim_(d[c.volunteer]),
 			status: emailsKey_(d[c.status]),
 			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : '',
-			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null
+			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null,
+			confirmedOn: c.sent >= 0 && n ? emailsConfirmationDate_(n[c.sent]) : ''
 		});
 	}
 	return out;
+}
+
+/** The ISO date on the last Confirmation line in Emails sent's cell note, or ''. */
+function emailsConfirmationDate_(noteText) {
+	var lines = emailsText_(noteText).split('\n');
+	var found = '';
+	for (var i = 0; i < lines.length; i++) {
+		var m = /^\s*confirmation\b.*?(\d{4}-\d{2}-\d{2})\s*$/i.exec(lines[i]);
+		if (m && emailsIsIso_(m[1])) found = m[1];
+	}
+	return found;
 }
 
 /** The chips in a chip cell ("Confirmation, Day-before"), each read as emailsKey_ reads it. */
@@ -735,6 +751,22 @@ function emailsReminderDue(shift, now, reminderMinutes) {
 	return emailsAddDays(shift.date, -1) === now.date && now.minutes >= reminderMinutes;
 }
 
+/**
+ * True when a booking was made too late for a day-before reminder (within 24
+ * hours of the shift's start). When Confirmation already has a dated note line
+ * (only a date is known), a date on the day before the shift or later counts
+ * as late; when Confirmation has no dated note line yet and the chip is on,
+ * the date is unknown so it is not treated as late. When the chip is not on yet
+ * (first confirmed in this run), checks exact 24 hours against shift start.
+ */
+function emailsReminderLate_(shift, now) {
+	if (emailsChipOn_(shift, 'booked')) {
+		return !!shift.confirmedOn && emailsDaysBetween(shift.confirmedOn, shift.date) <= 1;
+	}
+	var untilStart = emailsDaysBetween(now.date, shift.date) * 1440 + emailsMinutes_(shift.start) - now.minutes;
+	return untilStart <= 24 * 60;
+}
+
 /** End time of a shift in minutes: End when set, else Start + 3 hours. */
 function emailsReportEndMinutes_(shift) {
 	return shift.end ? emailsMinutes_(shift.end) : emailsMinutes_(shift.start) + 3 * 60;
@@ -837,7 +869,7 @@ function emailsPlan(input) {
 			steps.push(b);
 			bookedNow = b.act === 'email';
 		}
-		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
+		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder') && !emailsReminderLate_(shift, now)) {
 			steps.push(step('reminder', shift, bookedNow));
 		}
 		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !emailsChipOn_(shift, 'report')) {

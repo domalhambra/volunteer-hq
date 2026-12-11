@@ -82,11 +82,11 @@ const peopleGrid = () => [
 	['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '']
 ];
 
-function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; modes?: Record<string, string>; over?: Record<string, string>; baseline?: boolean; sendAsOk?: boolean; people?: unknown[][]; stacks?: unknown; header?: string[] }) {
+function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; modes?: Record<string, string>; over?: Record<string, string>; baseline?: boolean; sendAsOk?: boolean; people?: unknown[][]; stacks?: unknown; header?: string[]; shiftNotes?: string[][] }) {
 	const grid = [o.header ?? SHIFTS_HEADER, ...o.shifts];
 	return core.emailsPlan({
 		templates: core.emailsReadTemplates(templateGrid(o.modes ?? ALL_DRAFT, o.over)),
-		shifts: core.emailsReadShifts({ values: grid, display: grid.map((r) => r.map(String)) }),
+		shifts: core.emailsReadShifts({ values: grid, display: grid.map((r) => r.map(String)), notes: o.shiftNotes }),
 		people: core.emailsReadPeople(o.people ?? peopleGrid()),
 		addresses: { 'made-up market': '1 Made-up St NW' },
 		stacks: o.stacks ?? {},
@@ -335,7 +335,7 @@ describe('the no-repeat record: chips in Shifts Emails sent', () => {
 	});
 
 	test("an email whose chip is in the row's cell is not due; the others still are", () => {
-		const r = (sent: string) => [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', sent)];
+		const r = (sent: string) => [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', sent)];
 		const at = now(TODAY, '18:00');
 		expect(plan({ shifts: r(''), now: at }).steps.map((s: any) => s.key)).toEqual(['booked', 'reminder']);
 		expect(plan({ shifts: r('Confirmation'), now: at }).steps.map((s: any) => [s.key, s.act])).toEqual([['reminder', 'email']]);
@@ -361,7 +361,7 @@ describe('the no-repeat record: chips in Shifts Emails sent', () => {
 
 	test('without an Emails sent column every Shifts email is held and a problem is listed, even when Off', () => {
 		const header = SHIFTS_HEADER.filter((h) => h !== 'Emails sent');
-		const row = ['2026-12-11', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Alex Kim', WITH_SHEETS, '', ''];
+		const row = ['2026-12-11', '7pm', '9pm', '', 'Made-up Market', '1 of 1', 'Alex Kim', WITH_SHEETS, '', ''];
 		for (const modes of [ALL_DRAFT, {}] as Record<string, string>[]) {
 			const p = plan({ shifts: [row], now: now(TODAY, '18:00'), header, modes });
 			expect(p.steps.map((s: any) => [s.key, s.act, s.why])).toEqual([
@@ -441,7 +441,9 @@ describe('emailsPlan', () => {
 	});
 
 	test('the baseline marks everything due "not sent, baseline", whatever the modes, and emails nobody', () => {
-		const p = plan({ shifts: rows(), now: now(TODAY, '18:00'), modes: { booked: 'Send', reminder: 'Send', report: 'Send' }, baseline: true, sendAsOk: false });
+		const r = rows();
+		r[1] = shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS);
+		const p = plan({ shifts: r, now: now(TODAY, '18:00'), modes: { booked: 'Send', reminder: 'Send', report: 'Send' }, baseline: true, sendAsOk: false });
 		expect(p.steps.map((s: any) => [s.key, s.chip, s.shiftRow, s.act, s.outcome])).toEqual([
 			['booked', 'Confirmation', 3, 'mark', 'not sent, baseline'],
 			['reminder', 'Day-before', 3, 'mark', 'not sent, baseline'],
@@ -497,17 +499,47 @@ describe('emailsPlan', () => {
 		expect(plan({ shifts: rows().slice(0, 1), now: now(TODAY, '09:00') }).steps).toEqual([]);
 	});
 
-	test("a confirmed booking that arrives inside the reminder window gets You're booked, and its reminder is only marked", () => {
-		const p = plan({ shifts: rows().slice(1, 2), now: now(TODAY, '18:00') });
+	test("a confirmed booking that arrives inside the reminder window (>24h out) gets You're booked, and its reminder is only marked", () => {
+		const sevenPm = [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+		const p = plan({ shifts: sevenPm, now: now(TODAY, '18:00') });
 		expect(p.steps.map((s: any) => [s.key, s.act, s.outcome])).toEqual([
 			['booked', 'email', undefined],
 			['reminder', 'mark', 'not sent, booked']
 		]);
-		// When You're booked does not go (here its mode is Off), the reminder goes.
-		const off = plan({ shifts: rows().slice(1, 2), now: now(TODAY, '18:00'), modes: { reminder: 'Draft' } });
+		// When You're booked does not go (here its mode is Off), the reminder goes when >24h out.
+		const off = plan({ shifts: sevenPm, now: now(TODAY, '18:00'), modes: { reminder: 'Draft' } });
 		expect(off.steps.map((s: any) => [s.key, s.act, s.outcome])).toEqual([
 			['booked', 'mark', 'not sent, Off'],
 			['reminder', 'email', undefined]
+		]);
+	});
+
+	test('no day-before reminder for a booking made within 24 hours of the shift start, and nothing is written', () => {
+		const noteGrid = (note: string) => [Array(SHIFTS_HEADER.length).fill(''), Array.from({ length: SHIFTS_HEADER.length }, (_, i) => (i === SENT_COL - 1 ? note : ''))];
+		// Booked 3 days ahead: gets its reminder.
+		const threeDays = [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
+		expect(plan({ shifts: threeDays, now: now(TODAY, '18:00'), shiftNotes: noteGrid('Confirmation sent 2026-12-08') }).steps.map((s: any) => [s.key, s.act])).toEqual([
+			['reminder', 'email']
+		]);
+		// Booked the evening before (Confirmation note dated day before shift): no reminder, even for a 7 pm shift.
+		const eveningBefore = [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
+		const lateNote = plan({ shifts: eveningBefore, now: now(TODAY, '18:00'), shiftNotes: noteGrid('Confirmation sent 2026-12-10') });
+		expect(lateNote.steps).toEqual([]);
+		expect(lateNote.problems).toEqual([]);
+		// Same-day Confirmation note: no reminder.
+		const sameDay = [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
+		expect(plan({ shifts: sameDay, now: now(TODAY, '18:00'), shiftNotes: noteGrid('Confirmation sent 2026-12-11') }).steps).toEqual([]);
+		// Same-day shift (booked today): emailsReminderDue is false and late check is true; no reminder.
+		expect(plan({ shifts: [shiftRow(TODAY, '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')], now: now(TODAY, '18:00'), shiftNotes: noteGrid(`Confirmation sent ${TODAY}`) }).steps).toEqual([]);
+		// First confirmed in this run inside 24h (10 am tomorrow at 6 pm today = 16h): booked goes (or Off marks), reminder is omitted.
+		const sixteenHours = [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+		expect(plan({ shifts: sixteenHours, now: now(TODAY, '18:00') }).steps.map((s: any) => [s.key, s.act])).toEqual([['booked', 'email']]);
+		expect(plan({ shifts: sixteenHours, now: now(TODAY, '18:00'), modes: { reminder: 'Draft' } }).steps.map((s: any) => [s.key, s.act, s.outcome])).toEqual([
+			['booked', 'mark', 'not sent, Off']
+		]);
+		// Confirmation chip without a dated note line: unknown date, so the reminder still goes.
+		expect(plan({ shifts: threeDays, now: now(TODAY, '18:00'), shiftNotes: noteGrid('') }).steps.map((s: any) => [s.key, s.act])).toEqual([
+			['reminder', 'email']
 		]);
 	});
 
@@ -671,7 +703,8 @@ describe('Main.js', () => {
 				hideSheet: () => {},
 				getDataRange: () => ({
 					getValues: () => t.values.map((r) => [...r]),
-					getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? '')))
+					getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? ''))),
+					getNotes: () => notesOf(t).map((r) => [...r])
 				}),
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 					getValue: () => t.values[row - 1]?.[col - 1] ?? '',
@@ -949,8 +982,8 @@ describe('Main.js', () => {
 		expect(f.logs.join('\n')).not.toContain('example.com');
 	});
 
-	test('a reminder is only marked "not sent, booked" when You\'re booked went in the same run', () => {
-		const r = () => [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+	test('a reminder is only marked "not sent, booked" when You\'re booked went in the same run (>24h out)', () => {
+		const r = () => [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
 		const ok = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00` });
 		ok.ctx.runEmails();
 		expect(ok.gmail).toHaveLength(1);
@@ -959,6 +992,19 @@ describe('Main.js', () => {
 		const refused = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00`, failOn: 'alex@example.com' });
 		refused.ctx.runEmails();
 		expect(refused.sentCell(2)).toBe('');
+	});
+
+	test('Main.js reads Confirmation note dates and sends nothing and writes nothing for a late booking', () => {
+		const r = [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
+		const f = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r, now: `${TODAY} 18:00` });
+		f.tabs.Shifts.notes = f.tabs.Shifts.values.map((row) => row.map(() => ''));
+		f.tabs.Shifts.notes[1][SENT_COL - 1] = 'Confirmation drafted 2026-12-10';
+		f.ctx.runEmails();
+		expect(f.gmail).toEqual([]);
+		expect(f.mailed).toEqual([]);
+		expect(f.writes).toEqual([]);
+		expect(f.noteWrites).toEqual([]);
+		expect(f.sentCell(2)).toBe('Confirmation');
 	});
 
 	test('the edit trigger acts on Shifts and the Sheet log only', () => {
