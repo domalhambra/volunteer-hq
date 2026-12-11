@@ -63,8 +63,6 @@ function templateGrid(modes: Record<string, string> = {}, over: Record<string, s
 			'Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n{report link}\n\n' +
 			"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
 			'Thanks,\nMade-up Group',
-		'lost-link subject': 'Your scheduling link',
-		'lost-link email': 'Hi {first name}. Here is your link again: {your link}\n[Lea: a line about keeping it private]',
 		'welcome subject': 'Welcome, {first name}',
 		'welcome email': 'Hi. {your link}',
 		'welcome mode': 'Off',
@@ -203,9 +201,6 @@ describe('the template rows', () => {
 		['report', 'How', 'Hi {report link}'],
 		['report', 'Pickup: {place}, {date}', 'Hi {first name} on {date} {report link}'],
 		['booked-scheduled', 'Booked: {place}', 'Hi {first name}. {shift}\n{sheets line}\n[a note]'],
-		['lost-link', 'Link', 'Hi {first name} {your link}'],
-		['lost-link', 'Link', 'Hi {first name}'],
-		['lost-link', 'Link {shift}', 'Hi {your link}'],
 		['booked', 'Booked', 'On {long date}']
 	];
 	test.each(cases)('%s check matches the app: %s / %s', (key, subject, body) => {
@@ -625,53 +620,22 @@ describe('emailsPlan', () => {
 	});
 });
 
-describe('the menu emails', () => {
-	const input = (over: Record<string, unknown> = {}) => ({
-		templates: core.emailsReadTemplates(templateGrid(ALL_DRAFT)),
-		people: core.emailsReadPeople(peopleGrid()),
-		sendAsOk: true,
-		now: now(TODAY, '09:00'),
-		...over
-	});
-
-	test('A spot opened up is gone (2026-12-10)', () => {
+describe('retired menu emails', () => {
+	test('A spot opened up, Your scheduling link, and Lost link are gone', () => {
 		expect(Object.keys(core.EMAILS_KINDS)).not.toContain('ask');
+		expect(Object.keys(core.EMAILS_KINDS)).not.toContain('link');
+		expect(Object.keys(core.EMAILS_KINDS)).not.toContain('lost-link');
 		expect(core.emailsAskPlan).toBeUndefined();
+		expect(core.emailsLinkPlan).toBeUndefined();
+		expect(core.emailsLostLinkPlan).toBeUndefined();
+		expect(core.emailsLostLinkHtml).toBeUndefined();
 		expect(core.EMAILS_FILL_INS).not.toContain('long date');
 	});
 
-	test('the lost-link email is filled for the selected People row, brackets left out, whatever its mode', () => {
-		for (const modes of [{}, { 'lost-link': 'Send' }, { 'lost-link': 'Draft' }] as Record<string, string>[]) {
-			const p = core.emailsLostLinkPlan(input({ templates: core.emailsReadTemplates(templateGrid(modes)), row: 3 }));
-			expect(p).toEqual({ mail: { to: 'alex@example.com', subject: 'Your scheduling link', body: `Hi Alex. Here is your link again: ${LINK}-2` } });
-		}
-		// No email address: still filled, with no To.
-		expect(core.emailsLostLinkPlan(input({ row: 4 })).mail.to).toBe('');
-	});
-
-	test('the lost-link email needs a Web app link, a row with a name, and usable rows on Email templates', () => {
-		expect(core.emailsLostLinkPlan(input({ row: 5 })).error).toContain('no Web app link');
-		expect(core.emailsLostLinkPlan(input({ row: 1 })).error).toContain('Select one People row');
-		expect(core.emailsLostLinkPlan(input({ row: 40 })).error).toContain('Select one People row');
-		const broken = core.emailsReadTemplates(templateGrid({}, { 'lost-link email': 'Hi {first name}' }));
-		expect(core.emailsLostLinkPlan(input({ templates: broken, row: 3 })).error).toBe('Lost link is missing {your link}.');
-		const missing = core.emailsReadTemplates(templateGrid({}).filter((r) => !String(r[0]).startsWith('lost-link')));
-		expect(core.emailsLostLinkPlan(input({ templates: missing, row: 3 })).error).toContain('missing on Email templates');
-	});
-
-	test('the lost-link dialog escapes every value and says nothing was sent', () => {
-		const html = core.emailsLostLinkHtml({ to: 'a@example.com', subject: 'Hi <b>"x"</b>', body: 'Line & <script>alert(1)</script>' });
-		expect(html).toContain('Nothing was sent.');
-		expect(html).toContain('value="a@example.com"');
-		expect(html).toContain('value="Hi &lt;b&gt;&quot;x&quot;&lt;/b&gt;"');
-		expect(html).toContain('Line &amp; &lt;script&gt;alert(1)&lt;/script&gt;</textarea>');
-		expect(html).not.toContain('<b>');
-		expect(core.emailsLostLinkHtml({ to: '', subject: 's', body: 'b' })).toContain('People has no email address for this person.');
-	});
-
-	test('Your scheduling link menu email is retired (repurposed to copy-paste Generic scheduling link, 2026-12-10)', () => {
-		expect(Object.keys(core.EMAILS_KINDS)).not.toContain('link');
-		expect(core.emailsLinkPlan).toBeUndefined();
+	test('a tab without lost-link rows reads without error', () => {
+		const t = core.emailsReadTemplates(templateGrid(ALL_DRAFT));
+		expect(t.emails['lost-link']).toBeUndefined();
+		expect(t.emails.report.found).toBe(true);
 	});
 });
 
@@ -1308,51 +1272,6 @@ describe('Main.js', () => {
 		expect(f.geocoded).toEqual([]);
 	});
 
-	test('the menu: Copy lost-link email shows it to copy, and sends, drafts and writes nothing, whatever its mode', () => {
-		for (const modes of [{}, { 'lost-link': 'Send' }] as Record<string, string>[]) {
-			const f = fakes({ templates: templateGrid(modes), shifts: [], active: { tab: 'People', row: 3 } });
-			f.ctx.emailsLostLinkSelected();
-			expect([f.gmail, f.mailed, f.writes, f.noteWrites]).toEqual([[], [], [], []]);
-			expect(f.dialogs).toHaveLength(1);
-			expect(f.dialogs[0].title).toBe('Lost link email');
-			expect(f.dialogs[0].html).toContain('value="alex@example.com"');
-			expect(f.dialogs[0].html).toContain('value="Your scheduling link"');
-			expect(f.dialogs[0].html).toContain(`Hi Alex. Here is your link again: ${LINK}-2</textarea>`);
-			for (const x of SECRETS) expect(f.logs.join('\n')).not.toContain(x);
-		}
-	});
-
-	test('the menu: Copy lost-link email wants one People row, and says why when it cannot fill it', () => {
-		const shiftsTab = fakes({ templates: templateGrid({}), shifts: [], active: { tab: 'Shifts', row: 3 } });
-		shiftsTab.ctx.emailsLostLinkSelected();
-		const two = fakes({ templates: templateGrid({}), shifts: [], active: { tab: 'People', row: 2, rows: 2 } });
-		two.ctx.emailsLostLinkSelected();
-		const noLink = fakes({ templates: templateGrid({}), shifts: [], active: { tab: 'People', row: 5 } });
-		noLink.ctx.emailsLostLinkSelected();
-		for (const f of [shiftsTab, two, noLink]) {
-			expect([f.dialogs, f.gmail, f.writes]).toEqual([[], [], []]);
-			expect(f.alerts).toHaveLength(1);
-		}
-		expect(shiftsTab.alerts[0]).toBe('First select one row on People.');
-		expect(two.alerts[0]).toBe('First select one row on People.');
-		expect(noLink.alerts[0]).toContain('no Web app link');
-	});
-
-	test('emailsMenuItems_ adds a separator and Copy lost-link email (link menu retired, 2026-12-10)', () => {
-		const calls: string[] = [];
-		const labels: string[] = [];
-		const menu: any = {
-			addSeparator: () => (calls.push('---'), menu),
-			addItem: (label: string, fn: string) => (calls.push(fn), labels.push(label), menu)
-		};
-		f0().ctx.emailsMenuItems_(menu);
-		expect(calls).toEqual(['---', 'emailsLostLinkSelected']);
-		expect(labels[0]).toBe('Copy lost-link email for this person');
-		function f0() {
-			return fakes({ templates: templateGrid({}), shifts: [] });
-		}
-	});
-
 	describe('piggybacking shift emails on Welcome triggers (combined project)', () => {
 		test('runWelcome runs Welcome then shift emails under one non-reentrant ScriptLock', () => {
 			const people = peopleGrid();
@@ -1603,10 +1522,10 @@ describe('one Apps Script project', () => {
 		).toBe(true);
 	});
 
-	test('the manifest keeps Eastern time and adds the menu scope', () => {
+	test('the manifest keeps Eastern time and has no menu or broad spreadsheet scope', () => {
 		const m = JSON.parse(readFileSync('apps-script/emails/appsscript.json', 'utf8'));
 		expect(m.timeZone).toBe('America/New_York');
-		expect(m.oauthScopes).toContain('https://www.googleapis.com/auth/script.container.ui');
+		expect(m.oauthScopes).not.toContain('https://www.googleapis.com/auth/script.container.ui');
 		expect(m.oauthScopes).not.toContain('https://www.googleapis.com/auth/spreadsheets');
 	});
 });

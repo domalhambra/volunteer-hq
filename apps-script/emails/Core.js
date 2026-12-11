@@ -27,11 +27,8 @@ var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets 
 /**
  * The emails this script handles, by their Email templates key. `may` and
  * `must` are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the
- * Shifts row's Emails sent cell, the no-repeat record; null for an email that
- * goes only when an organizer asks from the menu. People's Email Status records
- * the Welcome email only (2026-12-10), so no email here writes to it.
- * `lost-link` is never sent or drafted: the People menu shows it to copy, and
- * its mode row is not read.
+ * Shifts row's Emails sent cell, the no-repeat record. People's Email Status
+ * records the Welcome email only (2026-12-10), so no email here writes to it.
  */
 var EMAILS_KINDS = {
 	booked: {
@@ -57,12 +54,6 @@ var EMAILS_KINDS = {
 		may: ['first name', 'place', 'date', 'when', 'report link'],
 		must: ['report link'],
 		shiftChip: 'After-shift'
-	},
-	'lost-link': {
-		name: 'Lost link',
-		may: ['first name', 'your link'],
-		must: ['your link'],
-		shiftChip: null
 	}
 };
 
@@ -726,10 +717,6 @@ function emailsPartners_(shift, shifts) {
 function emailsValues(key, person, shift, ctx) {
 	var link = person.link || null;
 	var v = { 'first name': emailsFirst_(person.name) };
-	if (key === 'lost-link') {
-		v['your link'] = link;
-		return v;
-	}
 	var address = ctx.addresses ? ctx.addresses[emailsKey_(shift.location)] || null : null;
 	v.place = shift.location;
 	v.time = emailsTimeWords(shift.start, shift.end);
@@ -920,68 +907,7 @@ function emailsPlan(input) {
 	};
 }
 
-/* ---------- The menu emails ---------- */
-
-/**
- * The lost-link email for one selected People row (`row`: the 1-based sheet
- * row), filled in to copy. It is never sent or drafted, so its mode and the
- * send as address do not matter. Returns { error } with words for the
- * organizer, or { mail: { to, subject, body } }; `to` is blank when People has
- * no email address for the person.
- */
-function emailsLostLinkPlan(input) {
-	var t = input.templates.emails['lost-link'];
-	var problem = emailsCheckTemplate('lost-link', t);
-	if (problem) return { error: problem.words };
-	if (!input.row || input.row < 2) return { error: 'Select one People row with a name.' };
-	var cells = input.people.values[input.row - 1] || [];
-	var c = input.people.columns;
-	if (emailsBlank_(cells[c.name])) return { error: 'Select one People row with a name.' };
-	var person = {
-		name: emailsTrim_(cells[c.name]),
-		email: emailsTrim_(cells[c.email]),
-		link: emailsTrim_(cells[c.link])
-	};
-	var mail = emailsRender(t.subject, t.body, emailsValues('lost-link', person, null, { today: input.now ? input.now.date : '' }));
-	if (!mail) return { error: 'This person has no Web app link on People yet, so there is no link to give.' };
-	return { mail: { to: person.email, subject: mail.subject, body: mail.body } };
-}
-
-/** Text made safe to put inside HTML. */
-function emailsHtml_(text) {
-	return String(text === undefined || text === null ? '' : text)
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
-}
-
-/**
- * The lost-link dialog's HTML: the address, the subject and the email, each in
- * a read-only box to copy, and a line saying nothing was sent. Every value is
- * escaped.
- */
-function emailsLostLinkHtml(mail) {
-	var to = mail.to
-		? '<label>To<input readonly value="' + emailsHtml_(mail.to) + '"></label>'
-		: '<p>People has no email address for this person.</p>';
-	return (
-		'<!DOCTYPE html><html><head><base target="_top"><style>' +
-		'body{font-family:Arial,sans-serif;font-size:14px;margin:12px}' +
-		'label{display:block;margin:0 0 12px;font-weight:bold}' +
-		'input,textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-weight:normal}' +
-		'</style></head><body>' +
-		'<p>Nothing was sent. Copy these into an email to the volunteer.</p>' +
-		to +
-		'<label>Subject<input readonly value="' + emailsHtml_(mail.subject) + '"></label>' +
-		'<label>Email<textarea readonly rows="12">' + emailsHtml_(mail.body) + '</textarea></label>' +
-		'<script>document.querySelectorAll("input,textarea").forEach(function(e){e.addEventListener("focus",function(){e.select();});});</script>' +
-		'</body></html>'
-	);
-}
-
-/** The words for a hold or skip reason, for logs and dialogs. */
+/** The words for a hold or skip reason, for logs. */
 var EMAILS_WHY_WORDS = {
 	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",

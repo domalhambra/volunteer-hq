@@ -13,7 +13,7 @@ export type FillIn =
 
 export type TemplateKey =
 	| 'setup' | 'sheets' | 'booked' | 'booked-scheduled' | 'reminder' | 'report'
-	| 'changed' | 'link' | 'generic-link' | 'lost-link' | 'week' | 'welcome';
+	| 'changed' | 'link' | 'generic-link' | 'week' | 'welcome';
 
 export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
@@ -58,11 +58,6 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false, optional: true },
 	/** Plain copy-paste email with the generic scheduling link (/join/...) for 1:1 replies or blasts (2026-12-10). */
 	'generic-link': { name: 'Generic scheduling link', may: ['first name'], must: [], bcc: false, optional: true },
-	/**
-	 * For a volunteer who lost their link (2026-12-10). Nothing sends it: Lea copies it from the
-	 * workbook script's People menu, "Copy lost-link email for this person". It replaced A spot opened up.
-	 */
-	'lost-link': { name: 'Lost link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
 	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false, optional: true },
 	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
 	welcome: { name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false }
@@ -191,12 +186,6 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			subject: `Sign up for a shift with ${group}`,
 			body:
 				`Hi there.\n\nUse this link to open your Volunteer Scheduling Page, see open shifts, and sign up for any that work for you.\n\nJust enter the phone number or email you signed up with. No password needed.\n\n${sign}`
-		},
-		'lost-link': {
-			subject: 'Your scheduling link',
-			body:
-				`Hi {first name}. Here is your link again. It opens your Volunteer Scheduling Page, where you can see and book your shifts:\n\n{your link}\n\n` +
-				`Keep this link to yourself. No password needed.\n\n${sign}`
 		},
 		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` },
 		// A starting draft: the workbook's script sends it, and Lea writes her pieces over the [bracketed] lines.

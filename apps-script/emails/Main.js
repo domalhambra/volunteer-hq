@@ -166,16 +166,6 @@ function installEmailTriggers() {
 	console.log('Volunteer emails: 2 triggers installed.');
 }
 
-/**
- * The menu item, for the workbook's own onOpen to add to its Volunteer HQ
- * menu: `emailsMenuItems_(menu)` before `.addToUi()`.
- */
-function emailsMenuItems_(menu) {
-	return menu
-		.addSeparator()
-		.addItem('Copy lost-link email for this person', 'emailsLostLinkSelected');
-}
-
 /** Now in the script's time zone: { date: 'yyyy-MM-dd', minutes }. */
 function emailsNow_() {
 	var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
@@ -398,47 +388,6 @@ function emailsDeliver_(mode, mail, gate, fromAddress) {
 function emailsRecord_(cell, key, outcome, today) {
 	cell.setValue(addEmailChip(cell.getValue(), EMAILS_KINDS[key].shiftChip));
 	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today)));
-}
-
-/* ---------- The menu ---------- */
-
-/**
- * Menu: Copy lost-link email for this person. Fills the lost-link email for
- * the one selected People row and shows it in a dialog to copy. It sends
- * nothing, drafts nothing and writes nothing.
- */
-function emailsLostLinkSelected() {
-	var ui = SpreadsheetApp.getUi();
-	var name = EMAILS_KINDS['lost-link'].name;
-	var ss = SpreadsheetApp.getActiveSpreadsheet();
-	var range = ss.getActiveRange();
-	if (!range || range.getSheet().getName() !== EMAILS_TABS.people || range.getNumRows() !== 1) {
-		ui.alert(name, 'First select one row on People.', ui.ButtonSet.OK);
-		return;
-	}
-	var templatesSheet = ss.getSheetByName(EMAILS_TABS.templates);
-	if (!templatesSheet) {
-		ui.alert(name, 'The Email templates tab is missing.', ui.ButtonSet.OK);
-		return;
-	}
-	var people = emailsReadPeople(range.getSheet().getDataRange().getValues());
-	if (people.columns.missing.length) {
-		ui.alert(name, 'People is missing these columns: ' + people.columns.missing.join(', ') + '.', ui.ButtonSet.OK);
-		return;
-	}
-	var plan = emailsLostLinkPlan({
-		templates: emailsReadTemplates(templatesSheet.getDataRange().getValues()),
-		people: people,
-		row: range.getRow(),
-		now: emailsNow_()
-	});
-	if (plan.error) {
-		ui.alert(name, plan.error, ui.ButtonSet.OK);
-		return;
-	}
-	var html = HtmlService.createHtmlOutput(emailsLostLinkHtml(plan.mail)).setWidth(520).setHeight(480);
-	ui.showModalDialog(html, name + ' email');
-	console.log('Volunteer emails: lost-link email shown for People row ' + range.getRow() + '.');
 }
 
 /* ---------- The address check: read and flag only ---------- */
