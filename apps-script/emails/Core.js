@@ -480,8 +480,10 @@ function emailsShiftColumns(headerRow) {
  * include the header row. A row with no date or no readable start is null. Row
  * numbers are 1-based sheet rows. `sent` lists the chips in Emails sent, read
  * as emailsKey_ reads them, or is null when Shifts has no Emails sent column.
- * `confirmedOn` is the ISO date of the Confirmation line in Emails sent's note,
- * or '' when absent.
+ * `confirmedAt` is when the last Confirmation line in Emails sent's note says
+ * the booking was recorded: { date, minutes }, with minutes null when the line
+ * carries a date only (lines written before the time was added), or null when
+ * there is no such line.
  */
 function emailsReadShifts(tab) {
 	var values = tab.values || [];
@@ -518,19 +520,23 @@ function emailsReadShifts(tab) {
 			status: emailsKey_(d[c.status]),
 			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : '',
 			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null,
-			confirmedOn: c.sent >= 0 && n ? emailsConfirmationDate_(n[c.sent]) : ''
+			confirmedAt: c.sent >= 0 && n ? emailsConfirmedAt_(n[c.sent]) : null
 		});
 	}
 	return out;
 }
 
-/** The ISO date on the last Confirmation line in Emails sent's cell note, or ''. */
-function emailsConfirmationDate_(noteText) {
+/**
+ * When the last Confirmation line in Emails sent's cell note was written:
+ * { date, minutes } for "Confirmation sent 2026-12-10 14:05", { date, minutes:
+ * null } for a line with a date only, or null when there is none.
+ */
+function emailsConfirmedAt_(noteText) {
 	var lines = emailsText_(noteText).split('\n');
-	var found = '';
+	var found = null;
 	for (var i = 0; i < lines.length; i++) {
-		var m = /^\s*confirmation\b.*?(\d{4}-\d{2}-\d{2})\s*$/i.exec(lines[i]);
-		if (m && emailsIsIso_(m[1])) found = m[1];
+		var m = /^\s*confirmation\b.*?(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}):(\d{2}))?\s*$/i.exec(lines[i]);
+		if (m && emailsIsIso_(m[1])) found = { date: m[1], minutes: m[2] === undefined ? null : Number(m[2]) * 60 + Number(m[3]) };
 	}
 	return found;
 }
@@ -767,19 +773,19 @@ function emailsReminderDue(shift, now, reminderMinutes) {
 }
 
 /**
- * True when a booking was made too late for a day-before reminder (within 24
- * hours of the shift's start). When Confirmation already has a dated note line
- * (only a date is known), a date on the day before the shift or later counts
- * as late; when Confirmation has no dated note line yet and the chip is on,
- * the date is unknown so it is not treated as late. When the chip is not on yet
- * (first confirmed in this run), checks exact 24 hours against shift start.
+ * True when a booking was made less than 24 hours before the shift's start, so
+ * it gets no day-before reminder (Lea, 2026-12-11). The booking time is now
+ * when You're booked has not gone yet (it is being confirmed in this run), or
+ * the time on the Confirmation note line. A line with a date only, or no line,
+ * means the time is unknown, and then the reminder still goes (Dom, 2026-12-11).
  */
 function emailsReminderLate_(shift, now) {
-	if (emailsChipOn_(shift, 'booked')) {
-		return !!shift.confirmedOn && emailsDaysBetween(shift.confirmedOn, shift.date) <= 1;
-	}
-	var untilStart = emailsDaysBetween(now.date, shift.date) * 1440 + emailsMinutes_(shift.start) - now.minutes;
-	return untilStart <= 24 * 60;
+	var at;
+	if (!emailsChipOn_(shift, 'booked')) at = { date: now.date, minutes: now.minutes };
+	else if (shift.confirmedAt && shift.confirmedAt.minutes !== null) at = shift.confirmedAt;
+	else return false;
+	var gap = emailsDaysBetween(at.date, shift.date) * 1440 + emailsMinutes_(shift.start) - at.minutes;
+	return gap < 24 * 60;
 }
 
 /** End time of a shift in minutes: End when set, else Start + 3 hours. */
@@ -850,15 +856,15 @@ function emailsPlan(input) {
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
 	var noRecord = false;
-	function step(key, shift, forceMark) {
+	function step(key, shift, forceMark, markAs) {
 		var s = { key: key, chip: EMAILS_KINDS[key].shiftChip, shiftRow: shift.row };
 		if (shift.sent === null) {
 			noRecord = true;
 			return hold(s, 'no-record');
 		}
-		if (input.baseline || forceMark || t.emails[key].mode === 'off') {
+		if (input.baseline || forceMark || markAs || t.emails[key].mode === 'off') {
 			s.act = 'mark';
-			s.outcome = input.baseline ? 'not sent, baseline' : forceMark ? 'not sent, booked' : 'not sent, Off';
+			s.outcome = input.baseline ? 'not sent, baseline' : markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
@@ -888,8 +894,9 @@ function emailsPlan(input) {
 			steps.push(b);
 			bookedNow = b.act === 'email';
 		}
-		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder') && !emailsReminderLate_(shift, now)) {
-			steps.push(step('reminder', shift, bookedNow));
+		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
+			// A late booking is recorded as "Day-before not sent, booked late", so Lea can see why.
+			steps.push(emailsReminderLate_(shift, now) ? step('reminder', shift, false, 'not sent, booked late') : step('reminder', shift, bookedNow));
 		}
 		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !emailsChipOn_(shift, 'report')) {
 			steps.push(step('report', shift, false));
@@ -926,7 +933,18 @@ var EMAILS_WHY_WORDS = {
  * "Day-before drafted 2026-12-11", "After-shift not sent, Off 2026-12-12".
  */
 function emailsShiftNoteFor(key, outcome, isoDate) {
+	// isoDate may carry a time ("2026-12-10 14:05"): the Confirmation line keeps it for the late-booking rule.
 	return EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
+}
+
+/**
+ * The date written on an Emails sent note line: the date, plus the time for the
+ * Confirmation chip ("2026-12-10 14:05"), which the late-booking rule reads back.
+ */
+function emailsNoteStamp(key, now) {
+	if (EMAILS_KINDS[key].shiftChip !== 'Confirmation') return now.date;
+	var h = Math.floor(now.minutes / 60), m = now.minutes % 60;
+	return now.date + ' ' + (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
 }
 
 /* ---------- The address check: read and flag only ---------- */
