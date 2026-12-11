@@ -54,6 +54,9 @@
 			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
 			<p><Button variant="primary">Continue</Button></p>
 		</form>
+		{#if data.setupUrl}
+			<p class="quiet">New here? <a class="textlink" href={data.setupUrl}>Open the volunteer sign-up form</a></p>
+		{/if}
 	{/if}
 </main>
 
