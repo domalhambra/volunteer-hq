@@ -4,12 +4,14 @@ This table tracks every plausible workbook edit an organizer could make, what br
 
 ## How to run a case
 
-1. Run `checkDrift` in the audit builder project and confirm both lists are empty.
-2. Start from the named `clean + app` version on **Volunteer HQ (audit)**.
-3. Make one edit from the table below.
-4. Wait at most one app sync cycle (one minute) and one timed Apps Script run (five minutes).
+Follow `docs/runbooks/audit-copy.md`: Part 4 before each session, Part 5 for each case, and Part 6 to reset after it. In short:
+
+1. Start from the named `clean + app` version on **Volunteer HQ (audit)**, with checkDrift showing only the expected differences.
+2. Set any email mode the case needs before the email comes due.
+3. Make the one edit, in the Sheets interface in Chrome (or in the test app for a `W-` case).
+4. Wait one app read (one minute) and one timed Apps Script run (five minutes).
 5. Record what happened in `Sheet`, `Scripts`, `App`, `Today`, `Guard needed`, and `Tested` (date and result). Name tabs, column letters, row numbers, counts, and error kinds only; never write a cell value, name, phone number, street address, or email address.
-6. Reset the copy between cases (pause sync if needed, restore `clean + app`, restore the Neon `audit` branch to that timestamp, clear case Script Properties and test drafts/emails, and run `checkSafety`).
+6. Reset (runbook Part 6), then run `checkSafetyAfterCase`.
 
 ## Columns and IDs
 
