@@ -76,9 +76,9 @@ var EMAILS_REPORT_DAYS = 5;
 var EMAILS_DEFAULT_REMINDER_MINUTES = 17 * 60;
 
 /**
- * The report time when the `report time` row is blank or missing: 9 am. How did
- * it go? goes from this time on the morning after the shift, because the
- * volunteer's page shows "Tell us how it went" only from the day after.
+ * The report time when the `report time` row is blank or missing: 9 am.
+ * How did it go? first goes once the shift ends on the shift's own day; on
+ * later days (through day 5), catch-up sends start at this time.
  */
 var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
 
@@ -735,14 +735,21 @@ function emailsReminderDue(shift, now, reminderMinutes) {
 	return emailsAddDays(shift.date, -1) === now.date && now.minutes >= reminderMinutes;
 }
 
+/** End time of a shift in minutes: End when set, else Start + 3 hours. */
+function emailsReportEndMinutes_(shift) {
+	return shift.end ? emailsMinutes_(shift.end) : emailsMinutes_(shift.start) + 3 * 60;
+}
+
 /**
- * How did it go?: a held spot (not yet Went or No-show), from the report time on
- * the day after the shift through the 5th day after it.
+ * How did it go?: a held spot (not yet Went or No-show), once the shift's end
+ * time has passed on the shift's own day (Start + 3h with no End), and from
+ * the report time on the day after through the 5th day after it.
  */
 function emailsReportDue(shift, now, reportMinutes) {
 	if (!emailsHeld_(shift)) return false;
 	var ago = emailsDaysBetween(shift.date, now.date);
-	if (ago < 1 || ago > EMAILS_REPORT_DAYS) return false;
+	if (ago < 0 || ago > EMAILS_REPORT_DAYS) return false;
+	if (ago === 0) return now.minutes >= emailsReportEndMinutes_(shift);
 	return ago > 1 || now.minutes >= reportMinutes;
 }
 

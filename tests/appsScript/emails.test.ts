@@ -269,13 +269,17 @@ describe('when each email is due', () => {
 		expect(core.emailsReminderDue({ ...s, status: 'went' }, now(TODAY, '18:00'), 17 * 60)).toBe(false);
 	});
 
-	test('How did it go?: from the report time the morning after, through day 5, while not Went or No-show', () => {
-		const s = shift({ date: TODAY, start: '10:00', end: '12:00' });
+	test('How did it go?: when the shift ends (or start + 3h), then from report time on days 2 to 5, while not Went or No-show', () => {
+		const s = shift({ date: TODAY, start: '09:00', end: '15:00' });
 		const at9 = 9 * 60;
-		// Not the same day: the volunteer's page shows the report only from the day after.
-		expect(core.emailsReportDue(s, now(TODAY, '23:00'), at9)).toBe(false);
-		expect(core.emailsReportDue(s, now('2026-12-11', '08:59'), at9)).toBe(false);
-		expect(core.emailsReportDue(s, now('2026-12-11', '09:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(s, now(TODAY, '14:59'), at9)).toBe(false);
+		expect(core.emailsReportDue(s, now(TODAY, '15:00'), at9)).toBe(true);
+		const noEnd = shift({ date: TODAY, start: '10:00', end: '' });
+		expect(core.emailsReportDue(noEnd, now(TODAY, '12:59'), at9)).toBe(false);
+		expect(core.emailsReportDue(noEnd, now(TODAY, '13:00'), at9)).toBe(true);
+		const yesterday = shift({ date: '2026-12-09', start: '09:00', end: '15:00' });
+		expect(core.emailsReportDue(yesterday, now(TODAY, '08:59'), at9)).toBe(false);
+		expect(core.emailsReportDue(yesterday, now(TODAY, '09:00'), at9)).toBe(true);
 		expect(core.emailsReportDue(s, now('2026-12-12', '06:00'), at9)).toBe(true);
 		expect(core.emailsReportDue(s, now('2026-12-15', '23:00'), at9)).toBe(true);
 		expect(core.emailsReportDue(s, now('2026-12-16', '09:00'), at9)).toBe(false);
