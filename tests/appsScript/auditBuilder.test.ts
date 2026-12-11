@@ -26,6 +26,8 @@ type SafetyInput = {
 	hash: (s: string) => string;
 	sharing: { access: string; people: string[] };
 	allowedSharers: string[];
+	formSharings?: { access: string; people: string[] }[];
+	liveMarkers?: string[];
 	afterBuild: boolean;
 };
 type SafetyResult = {
@@ -56,7 +58,6 @@ type Core = {
 };
 type RowsApi = Core & {
 	AUDIT_BLANK_HEADERS: Record<string, string[]>;
-	stackIdFor(sheetLogIndex: number): string;
 	madeUpRows(headers: Record<string, string[]>, opts: { today: number; recipient: string }): Record<string, Cell[][]>;
 };
 
@@ -357,9 +358,50 @@ describe('audit builder Core.js', () => {
 			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'shared' }]);
 		});
 
+		test('form sharing not PRIVATE or with person other than sendAs gives form-shared', () => {
+			const inputOk = baseInput({ formSharings: [{ access: 'PRIVATE', people: [SEND_AS] }] });
+			expect(core.safetyVerdict(inputOk).ok).toBe(true);
+
+			const input1 = baseInput({ formSharings: [{ access: 'ANYONE_WITH_LINK', people: [SEND_AS] }] });
+			const res1 = core.safetyVerdict(input1);
+			expect(res1.ok).toBe(false);
+			expect(res1.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'form-shared' }]);
+
+			const input2 = baseInput({ formSharings: [{ access: 'PRIVATE', people: [SEND_AS, SERVICE_ACCT] }] });
+			const res2 = core.safetyVerdict(input2);
+			expect(res2.ok).toBe(false);
+			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'form-shared' }]);
+		});
+
+		test('value, note, or formula containing a liveMarker fails with live-url while example.com link passes', () => {
+			const markers = ['live-app.example.org', 'live-wb-id-123'];
+
+			const inputOk = baseInput({ liveMarkers: markers });
+			inputOk.tabs.Places.values[1][1] = 'https://audit-app.example.com/v/abc';
+			expect(core.safetyVerdict(inputOk).ok).toBe(true);
+
+			const inputVal = baseInput({ liveMarkers: markers });
+			inputVal.tabs.Places.values[1][1] = 'https://live-app.example.org/v/abc';
+			const resVal = core.safetyVerdict(inputVal);
+			expect(resVal.ok).toBe(false);
+			expect(resVal.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'live-url' }]);
+
+			const inputNote = baseInput({ liveMarkers: markers });
+			inputNote.tabs.Shifts.notes[1][1] = 'copied from LIVE-WB-ID-123';
+			const resNote = core.safetyVerdict(inputNote);
+			expect(resNote.ok).toBe(false);
+			expect(resNote.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'live-url' }]);
+
+			const inputFormula = baseInput({ liveMarkers: markers });
+			inputFormula.tabs.Places.formulas[1][0] = '=HYPERLINK("https://LIVE-APP.EXAMPLE.ORG/v/1", "link")';
+			const resFormula = core.safetyVerdict(inputFormula);
+			expect(resFormula.ok).toBe(false);
+			expect(resFormula.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'live-url' }]);
+		});
+
 		test('JSON.stringify(verdict) never contains any cell value or note from input', () => {
-			const input = baseInput();
-			input.tabs.Places.values[1][1] = 'secret-value-xyz real@person.org 202-555-9999';
+			const input = baseInput({ liveMarkers: ['secret-live-host.org'] });
+			input.tabs.Places.values[1][1] = 'secret-value-xyz real@person.org 202-555-9999 https://secret-live-host.org/v/1';
 			input.tabs.Shifts.notes[1][1] = 'secret-note-abc Live Person';
 			const verdict = core.safetyVerdict(input);
 			const serialized = JSON.stringify(verdict);
@@ -368,6 +410,7 @@ describe('audit builder Core.js', () => {
 				'real@person.org',
 				'202-555-9999',
 				'secret-note-abc',
+				'secret-live-host.org',
 				'Live Person',
 				'Avery Example',
 				'blake@example.com',
@@ -407,7 +450,7 @@ describe('madeUpRows (Rows.js)', () => {
 	 * blank so readWorkbook() can read madeUpRows the way it reads live:
 	 * - Shifts.Time is built from Start and End (e.g. "10am–12pm").
 	 * - Shifts.Spots uses 2 spots per shift ("1 of 2") so full (2) and over-full (3) shifts match live.
-	 * - Sheet log.ID uses stackIdFor(index).
+	 * - Sheet log.ID uses a synthetic hidden ID (S0001..S0010).
 	 */
 	function withComputed(rows: Record<string, Cell[][]>): Record<string, Cell[][]> {
 		const toShort = (s: Cell) => String(s ?? '').replace(/:00\s*/i, '').replace(/\s+/g, '').toLowerCase();
@@ -426,7 +469,7 @@ describe('madeUpRows (Rows.js)', () => {
 			}),
 			'Sheet log': rows['Sheet log'].map((r, i) => {
 				const copy = r.slice();
-				copy[idCol] = api.stackIdFor(i);
+				copy[idCol] = `S${String(i + 1).padStart(4, '0')}`;
 				return copy;
 			})
 		};
@@ -486,6 +529,44 @@ describe('madeUpRows (Rows.js)', () => {
 		expect(recipientShifts.length).toBeGreaterThanOrEqual(3);
 	});
 
+	test('recipient starts Active while keeping another Onboarding call done row and a plain Active example.com row', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const emailCol = colIndex('People', 'Email');
+		const statusCol = colIndex('People', 'Status');
+		const formCol = colIndex('People', 'Onboarding form on file');
+		const dcCol = colIndex('People', 'DC resident');
+		const nameCol = colIndex('People', 'Name');
+		const phoneCol = colIndex('People', 'Phone');
+
+		const nameCounts = new Map<string, number>();
+		for (const row of out.People) {
+			const n = String(row[nameCol]);
+			nameCounts.set(n, (nameCounts.get(n) ?? 0) + 1);
+		}
+
+		const recipientRow = out.People.find((r) => r[emailCol] === RECIPIENT);
+		expect(recipientRow).toBeDefined();
+		expect(recipientRow![statusCol]).toBe('Active');
+
+		const otherOnboarding = out.People.filter(
+			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboarding call done'
+		);
+		expect(otherOnboarding.length).toBeGreaterThanOrEqual(1);
+
+		const plainActive = out.People.filter(
+			(r) =>
+				r[emailCol] !== RECIPIENT &&
+				typeof r[emailCol] === 'string' &&
+				/@example\.com$/i.test(String(r[emailCol])) &&
+				r[statusCol] === 'Active' &&
+				String(r[formCol] ?? '').toLowerCase() === 'yes' &&
+				r[dcCol] === true &&
+				Boolean(r[phoneCol]) &&
+				nameCounts.get(String(r[nameCol])) === 1
+		);
+		expect(plainActive.length).toBeGreaterThanOrEqual(1);
+	});
+
 	test('covers deliberate edge cases, onboarding flag, places, cross-refs, and blank headers', () => {
 		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
 
@@ -501,19 +582,15 @@ describe('madeUpRows (Rows.js)', () => {
 		expect(out.People.filter((r) => String(r[formCol] ?? '').toLowerCase() === 'yes')).toHaveLength(38);
 		expect(out.People.filter((r) => r[formCol] === null || r[formCol] === '')).toHaveLength(2);
 
-		// Cross-references: Shifts Volunteer -> People Name; Shifts Stack ID -> stackIdFor(0..9)
+		// Cross-references: Shifts Volunteer -> People Name; Shifts Stack ID is left blank
 		const volCol = colIndex('Shifts', 'Volunteer');
 		const stackCol = colIndex('Shifts', 'Stack ID');
-		const validStackIds = new Set(Array.from({ length: 10 }, (_, i) => api.stackIdFor(i)));
-		let stackCount = 0;
+		expect((api as Record<string, unknown>).stackIdFor).toBeUndefined();
+		expect(api.AUDIT_BLANK_HEADERS.Shifts).toContain('Stack ID');
 		for (const row of out.Shifts) {
 			if (row[volCol]) expect(uniqueNames.has(String(row[volCol]))).toBe(true);
-			if (row[stackCol]) {
-				expect(validStackIds.has(String(row[stackCol]))).toBe(true);
-				stackCount++;
-			}
+			expect(row[stackCol] === null || row[stackCol] === undefined || row[stackCol] === '').toBe(true);
 		}
-		expect(stackCount).toBeGreaterThan(0);
 
 		// Places coverage: both types, ticked/unticked Send volunteers, Suggested & Done, Priority, Name last saved
 		const pName = colIndex('Places', 'Name');
