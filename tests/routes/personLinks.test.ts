@@ -162,10 +162,12 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(JSON.stringify(data.mine)).not.toContain('partners');
 	});
 
-	test('the first one here is told so', async () => {
+	test('the first one here sees the spot count instead of a special message', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
-		expect(text(await page(token))).toContain("You're the first one here");
+		const t = text(await page(token));
+		expect(t).toContain('1 of 3 spots filled here.');
+		expect(t).not.toContain("You're the first one here");
 	});
 
 	test('a swapped spot is left out of the list; a real cancel still shows as Can\'t make it', async () => {

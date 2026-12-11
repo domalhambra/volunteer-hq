@@ -17,8 +17,7 @@
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const stateWord = bookingStateWord;
-	const fill = (filled: number, spots: number, state: string) =>
-		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
+	const fill = (filled: number, spots: number) => `${filled} of ${spots} spots filled here.`;
 	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Finish your booking' } as const;
 	const own = $derived(data.off ? '' : `/v/${data.token}`);
 	const calLink = (extra: string) => (data.off ? '' : `${own}?${[data.calQuery, extra].filter(Boolean).join('&')}`);
@@ -467,7 +466,7 @@
 							{#if m.state !== 'booked'}<span class="state">{stateWord[m.state]}</span>{/if}
 							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'}>{m.tagWords}</span>{/if}
 							{@render where({ place: m.place, address: m.shift.toConfirm ? null : m.shift.address })}
-							<span class="quiet">{fill(m.shift.filled, m.shift.spots, m.state)}</span>
+							<span class="quiet">{fill(m.shift.filled, m.shift.spots)}</span>
 							{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
 							{#if m.state !== 'cancelled'}
 								<div class="buttons">
