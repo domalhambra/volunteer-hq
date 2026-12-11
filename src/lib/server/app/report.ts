@@ -5,7 +5,6 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn, type ReturnHow } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { pickupLink } from './pickupLink';
-import { shiftEnd } from '../../workbook/cells';
 import { shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { isLiveRun, LATE, nothingToBring, reportLocked } from '../../schedule/custody';
 import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
@@ -70,6 +69,13 @@ const NOT_YOURS = 'That shift is not one of the bookings on your list.';
 const NOT_THEIRS = 'That shift is not yours.';
 const FIRST = 'Answer the first question first.';
 const NOT_YET = 'You can tell us how it went once the shift is over.';
+const REPORT_START_ONLY_HOURS = 3;
+
+/** When a shift ends for the after-shift report: its end time, or start + 3 hours with no end time. */
+export function reportEndInstant(date: string, start: string, end: string | null | undefined, zone: string): Date {
+	if (end && end.trim() !== '') return zonedInstant(date, end, zone);
+	return new Date(zonedInstant(date, start, zone).getTime() + REPORT_START_ONLY_HOURS * 3_600_000);
+}
 const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 const count = isCount;
@@ -243,7 +249,7 @@ async function opened(t: Db, orgId: string, by: string, bookingKey: string, now:
 	if (!booking || !HOLDS_SPOT.includes(booking.state)) return no(NOT_YOURS);
 	if (by.startsWith('volunteer:') && by.slice('volunteer:'.length) !== booking.person_key) return no(NOT_THEIRS);
 	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
-	if (by.startsWith('volunteer:') && shift && zonedInstant(shift.date, shiftEnd(shift.start_time, shift.end_time), group.time_zone) > now) return no(NOT_YET);
+	if (by.startsWith('volunteer:') && shift && reportEndInstant(shift.date, shift.start_time, shift.end_time, group.time_zone) > now) return no(NOT_YET);
 	const locked = await lockedWords(t, group, booking, shift);
 	if (locked) return no(locked);
 	return { ok: true, group, booking, shift, report: await reportFor(t, orgId, bookingKey) };
@@ -320,6 +326,7 @@ async function queueReportCells(t: Db, group: Group, booking: Booking, report: R
 	if (rest.Status === 'Went' || rest.Status === 'No-show') ownCells.Status = rest.Status;
 	if (rest['Worth going back'] === 'Yes' || rest['Worth going back'] === 'No') ownCells['Worth going back'] = rest['Worth going back'];
 	if (typeof rest['Report note'] === 'string') ownCells['Report note'] = rest['Report note'];
+	if (typeof rest['Went instead to'] === 'string') ownCells['Went instead to'] = rest['Went instead to'];
 	if (Object.keys(ownCells).length > 0) {
 		const own = await queueOwnRow(t, group.id, booking.source_key, ownCells);
 		if (own.queued.length > 0) queued = true;
@@ -741,8 +748,9 @@ export async function saveBlank(
 
 /** The follow-up's answers Send refuses, in the words its steps use, or null. Only what the group asks is checked. */
 function followUpProblem(r: FollowUp, petitionOn: boolean): string | null {
-	if (r.went !== 'yes' && r.went !== 'changed' && r.went !== 'no') return MISSING.went;
+	if (r.went !== 'yes' && r.went !== 'time' && r.went !== 'place' && r.went !== 'no') return MISSING.went;
 	if (r.went === 'no') return null;
+	if (r.went === 'place' && !kept(r.instead)) return MISSING.instead;
 	if (petitionOn) {
 		if (!isCount(r.signatures)) return MISSING.signatures;
 		if (r.signatures > 0 && r.back !== 'pickup' && r.back !== 'bring') return MISSING.back;
@@ -768,14 +776,21 @@ const kept = (v: string | null | undefined) => {
  * back Yes for "Busy. Worth going back." and "at a different time", No for "Not
  * worth going back" (the app never writes Maybe), and Report note the
  * volunteer's "Anything else about the place?", after the "Better time: ..."
- * words when the answer was a different time. Nothing for a No report, and no
- * note when both are blank.
+ * words when the answer was a different time. When Went instead to is set
+ * ("Yes, at a different place"), Worth going back is left off for the booked
+ * place and Went instead to gets the chosen or typed place name. Nothing for a
+ * No report, and no note when both are blank.
  */
-export function placeCells(r: FollowUp): { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string } {
+export function placeCells(r: FollowUp): { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string; 'Went instead to'?: string } {
 	if (r.went === 'no') return {};
-	const out: { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string } = {};
-	if (r.place === 'good' || r.place === 'time') out['Worth going back'] = 'Yes';
-	else if (r.place === 'no') out['Worth going back'] = 'No';
+	const out: { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string; 'Went instead to'?: string } = {};
+	const wentInstead = r.went === 'place' ? kept(r.instead) : null;
+	if (wentInstead) {
+		out['Went instead to'] = wentInstead;
+	} else {
+		if (r.place === 'good' || r.place === 'time') out['Worth going back'] = 'Yes';
+		else if (r.place === 'no') out['Worth going back'] = 'No';
+	}
 	const note = [r.place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)].filter(Boolean).join(' · ');
 	if (note) out['Report note'] = note;
 	return out;
@@ -823,11 +838,12 @@ export async function sendReport(
 		const sr = schema.shift_report;
 		const setBooking = (set: Partial<typeof schema.booking.$inferInsert>) => scoped.update(schema.booking, set, eq(schema.booking.source_key, bookingKey));
 		const went: 'yes' | 'no' = r.went === 'no' ? 'no' : 'yes';
+		const wentInstead = r.went === 'place' ? kept(r.instead) : null;
 		const sheets = went === 'yes' && g.petition_on;
 		const signatures = sheets ? r.signatures : null;
 		const place = went === 'yes' ? r.place : null;
 		const note = went === 'yes'
-			? [r.went === 'changed' && kept(r.what) ? `What was different: ${kept(r.what)}` : null, place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)]
+			? [r.went === 'time' && kept(r.what) ? `What was different: ${kept(r.what)}` : null, place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)]
 					.filter(Boolean)
 					.join(' · ') || null
 			: null;
@@ -838,6 +854,7 @@ export async function sendReport(
 			busy: place === 'good' ? ('busy' as const) : null,
 			go_back: place === 'good' || place === 'time' ? ('yes' as const) : place === 'no' ? ('no' as const) : null,
 			note,
+			went_instead_to: wentInstead,
 			return_how: null,
 			return_where: null,
 			return_who_key: null,
@@ -1053,7 +1070,7 @@ export async function reportDue(
 	for (const b of bookings) {
 		const s = views.find((v) => v.key === b.shift_key);
 		if (!s) continue;
-		const end = zonedInstant(s.date, shiftEnd(s.start, s.end), group.time_zone);
+		const end = reportEndInstant(s.date, s.start, s.end, group.time_zone);
 		if (end > now || now.getTime() - end.getTime() > offerMs) continue;
 		const r = reports.find((x) => x.booking_key === b.source_key);
 		if (r?.finished_at) continue;

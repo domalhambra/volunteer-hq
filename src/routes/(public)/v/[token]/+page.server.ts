@@ -10,7 +10,7 @@ import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } fr
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, saveGoingWithFriend, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
-import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
 import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
@@ -134,8 +134,8 @@ export const load: PageServerLoad = async (event) => {
 	const swapping = swap ? live.find((m) => m.bookingKey === swap)! : null;
 
 	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
-	// G21: a report due leads the page; the first one, oldest first. The band shows from the day after the shift (spec 6).
-	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now)).find((d) => d.shift.date < today) : undefined;
+	// G21: a report due leads the page; the first one, oldest first. The band shows once the shift's end has passed (E3).
+	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now))[0] : undefined;
 	// Spec 7: a runner's second calendar, Sheet runs, behind the switch. A plain volunteer never gets it, whatever the address says.
 	const isRunner = runsSheets(group, person);
 	const runsView = isRunner && q.get('cal') === 'runs';
@@ -198,13 +198,13 @@ export const load: PageServerLoad = async (event) => {
 		spotsPrimary: key === 'spots',
 		reportPrimary: key === 'report',
 		group: group.name,
-		// The after-shift band (spec 6): "How did <day> go?", "<time> at <place>. Three quick questions."
+		// The after-shift band (W6a, W6b): "How did it go at <place> on <month day>?", "<time>. Schedule pickup...".
 		report: due
 			? {
 					bookingKey: due.bookingKey,
 					started: due.started,
-					question: `How did ${dayMonthWords(due.shift.date)} go?`,
-					line: `${timeWords(due.shift.start, due.shift.end)} at ${due.shift.where}. ${group.petition_on ? 'Three' : 'Two'} quick questions.`
+					question: `How did it go at ${due.shift.where} on ${monthDayOrdinal(due.shift.date)}?`,
+					line: `${timeWords(due.shift.start, due.shift.end)}. ${group.petition_on ? 'Schedule pickup for your signed sheets and send a short shift report.' : 'Send a short shift report.'}`
 				}
 			: null,
 		petitionOn: group.petition_on,

@@ -414,10 +414,10 @@
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.report}
-		<section class="fu-band" aria-label="How did your shift go">
+		<section class="fu-band" aria-label="Signed sheets pickup and shift report">
 			<h2>{data.report.question}</h2>
 			<p>{data.report.line}</p>
-			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></p>
+			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>{data.petitionOn ? 'Schedule sheet pickup and send report' : 'Send shift report'}</Button></p>
 		</section>
 	{/if}
 
