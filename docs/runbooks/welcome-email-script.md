@@ -112,6 +112,10 @@ Change `welcome mode` to `Off`. That pauses the Welcome email at once until you 
 
 The script emails dennis@jainfordc.com, at most once a day, when it cannot finish. The email says what is wrong, for example a missing column, a fill-in it does not know, or a send as that does not match. Fix that in the workbook, and the next run within five minutes picks up from there. It never sends half-filled emails, and a run that stops partway never sends anyone a second one.
 
+## Recipient guard
+
+Before any `GmailApp.sendEmail`, `GmailApp.createDraft`, or `MailApp.sendEmail` call (including failure alerts in `welcomeFail_`), `welcomeRun_` checks `mailAllowed` using `welcomeMailGate_` (`apps-script/welcome/Core.js` and `apps-script/welcome/Main.js`). Mail goes out only when the active spreadsheet's ID matches the Script Property `liveSpreadsheetId` (non-empty) or when every address in the recipient field is listed in column A (row 2 down, headed `Allowed recipient`) of the hidden `Audit settings` tab. On a copy without `liveSpreadsheetId`, any unlisted recipient is held with no chip written and no address logged, and a missing `Audit settings` tab holds all mail. When rolling the guard out to the live workbook, set `liveSpreadsheetId` in Apps Script Project Settings first (this adds no scope and triggers no re-authorization), then push the updated code; pushing the code before setting `liveSpreadsheetId` holds all live mail until the property is saved.
+
 ## Testing from another account on a copy
 
 This section is for Dom, to try the script before Dennis installs it.

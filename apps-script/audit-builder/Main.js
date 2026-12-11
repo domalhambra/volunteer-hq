@@ -17,6 +17,7 @@ var AUDIT_PROP_SEND_AS = 'auditSendAs';
 var AUDIT_PROP_RECIPIENT = 'auditRecipient';
 var AUDIT_PROP_SERVICE_ACCOUNT = 'auditServiceAccount';
 var AUDIT_PROP_COPY_ID = 'auditCopyId';
+var AUDIT_PROP_LIVE_MARKERS = 'liveMarkers';
 
 var AUDIT_COPY_NAME = 'Volunteer HQ (audit)';
 var AUDIT_FORM_NAME = 'Onboarding form (audit)';
@@ -52,11 +53,17 @@ function auditFile_(id) {
 	return DriveApp.getFileById(targetId);
 }
 
-/** Gate: accepts a Form only if it targets copyId and is not live's form. */
-function auditForm_(form, copyId, liveFormId) {
+/** Gate: accepts a Form only if it targets copyId and is not one of live's forms. */
+function auditForm_(form, copyId, liveFormIds) {
 	if (!form) throw new Error('no linked form');
 	var formId = form.getId();
-	if (!copyId || form.getDestinationId() !== copyId || !formId || (liveFormId && formId === liveFormId)) {
+	var blocked = [];
+	if (typeof liveFormIds === 'string' && liveFormIds) {
+		blocked = [liveFormIds];
+	} else if (Array.isArray(liveFormIds)) {
+		blocked = liveFormIds;
+	}
+	if (!copyId || form.getDestinationId() !== copyId || !formId || blocked.indexOf(formId) >= 0) {
 		throw new Error('refused: form is not linked to the audit copy');
 	}
 	return form;
@@ -93,17 +100,40 @@ function auditHash_(text) {
 	return hex;
 }
 
-function auditLinkedFormUrl_(ss) {
-	var url = ss.getFormUrl();
-	if (url) return url;
+function auditLinkedFormUrls_(ss) {
+	var seen = {};
+	var urls = [];
+	function add(u) {
+		if (!u || seen[u]) return;
+		seen[u] = true;
+		urls.push(u);
+	}
+	add(ss.getFormUrl());
 	var sheets = ss.getSheets();
 	for (var i = 0; i < sheets.length; i++) {
 		if (typeof sheets[i].getFormUrl === 'function') {
-			url = sheets[i].getFormUrl();
-			if (url) return url;
+			add(sheets[i].getFormUrl());
 		}
 	}
-	return null;
+	return urls;
+}
+
+function auditLinkedFormUrl_(ss) {
+	var urls = auditLinkedFormUrls_(ss);
+	return urls.length ? urls[0] : null;
+}
+
+function auditOpenUniqueForms_(ss) {
+	var seenIds = {};
+	var out = [];
+	auditLinkedFormUrls_(ss).forEach(function (url) {
+		var fm = FormApp.openByUrl(url);
+		var fid = fm && fm.getId();
+		if (!fid || seenIds[fid]) return;
+		seenIds[fid] = true;
+		out.push(fm);
+	});
+	return out;
 }
 
 function auditReadSheetData_(sheet) {
@@ -154,6 +184,29 @@ function auditLiveHashes_(liveSs) {
 		}
 	}
 	return hashes;
+}
+
+function auditLiveMarkers_(liveSs) {
+	var markers = [];
+	var seen = {};
+	function add(m) {
+		var s = String(m == null ? '' : m).trim().toLowerCase();
+		if (s && !seen[s]) {
+			seen[s] = true;
+			markers.push(s);
+		}
+	}
+	add(liveSs.getId());
+	auditOpenUniqueForms_(liveSs).forEach(function (fm) {
+		add(fm.getId());
+	});
+	var prop = auditProp_(AUDIT_PROP_LIVE_MARKERS, false);
+	if (prop) {
+		prop.split(',').forEach(function (part) {
+			add(part);
+		});
+	}
+	return markers;
 }
 
 function auditReadSharing_(file) {
@@ -250,7 +303,7 @@ function auditUpdateTemplates_(copySs, sendAs) {
 function auditWriteSettingsTab_(copySs, recipient, sendAs) {
 	var sheet = copySs.getSheetByName('Audit settings');
 	if (!sheet) {
-		sheet = copySs.insertSheet('Audit settings');
+		sheet = copySs.insertSheet('Audit settings', copySs.getNumSheets());
 	} else {
 		sheet.clearContents();
 	}
@@ -331,7 +384,11 @@ function auditRunSafety_(afterBuild) {
 	var copySs = auditTarget_(copyId);
 	var copyFile = auditFile_(copyId);
 	var liveHashes = auditLiveHashes_(liveSs);
+	var liveMarkers = auditLiveMarkers_(liveSs);
 	var sharing = auditReadSharing_(copyFile);
+	var formSharings = auditOpenUniqueForms_(copySs).map(function (fm) {
+		return auditReadSharing_(auditFile_(fm.getId()));
+	});
 
 	var tabsData = {};
 	copySs.getSheets().forEach(function (sheet) {
@@ -346,6 +403,8 @@ function auditRunSafety_(afterBuild) {
 		hash: auditHash_,
 		sharing: sharing,
 		allowedSharers: [sendAs, serviceAccount],
+		formSharings: formSharings,
+		liveMarkers: liveMarkers,
 		afterBuild: Boolean(afterBuild)
 	});
 
@@ -550,12 +609,31 @@ function previewClean() {
 		hash: auditHash_,
 		sharing: { access: 'PRIVATE', people: [sendAs] },
 		allowedSharers: [sendAs, serviceAccount],
+		liveMarkers: auditLiveMarkers_(liveSs),
 		afterBuild: false
 	});
 	verdict.failures.forEach(function (f) {
 		console.log('previewClean: kept tab refused cell: tab=' + f.tab + ', row=' + f.row + ', kind=' + f.kind);
 	});
 	return { plan: plan, keptFailures: verdict.failures };
+}
+
+function auditCloseCopyForms_(copySs, copyId, liveFormIds, baseName) {
+	var base = baseName || AUDIT_FORM_NAME;
+	var forms = auditOpenUniqueForms_(copySs);
+	if (!forms.length) throw new Error('no linked form');
+	var ids = [];
+	for (var i = 0; i < forms.length; i++) {
+		var copyForm = forms[i];
+		auditForm_(copyForm, copyId, liveFormIds);
+		var formName = i === 0 ? base : base + ' ' + (i + 1);
+		copyForm.setTitle(formName);
+		auditFile_(copyForm.getId()).setName(formName);
+		copyForm.setAcceptingResponses(false);
+		copyForm.deleteAllResponses();
+		ids.push(copyForm.getId());
+	}
+	return ids;
 }
 
 /**
@@ -577,31 +655,20 @@ function build() {
 		throw new Error('unknown tabs: ' + plan.unknown.join(', '));
 	}
 
-	var liveFormUrl = auditLinkedFormUrl_(liveSs);
-	var liveFormId = liveFormUrl ? FormApp.openByUrl(liveFormUrl).getId() : '';
+	var liveFormIds = auditOpenUniqueForms_(liveSs).map(function (fm) { return fm.getId(); });
 	var today = auditTodayIso_();
 	var todaySerial = auditSerialToday_();
 
 	auditRenameOldCopies_(folderId, sendAs, today);
 
 	var folder = DriveApp.getFolderById(folderId);
-	var copyFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
-	var copyId = copyFile.getId();
-	props.setProperty(AUDIT_PROP_COPY_ID, copyId);
-
-	var copySs = auditTarget_(copyId);
-	var copyFormUrl = auditLinkedFormUrl_(copySs);
-	if (!copyFormUrl) throw new Error('no linked form');
-	var copyForm = FormApp.openByUrl(copyFormUrl);
-	auditForm_(copyForm, copyId, liveFormId);
-	copyForm.setTitle(AUDIT_FORM_NAME);
-	auditFile_(copyForm.getId()).setName(AUDIT_FORM_NAME);
-	copyForm.setAcceptingResponses(false);
-	copyForm.deleteAllResponses();
-	var copyFormId = copyForm.getId();
+	var firstFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
+	var firstId = firstFile.getId();
+	var firstSs = auditTarget_(firstId);
+	auditCloseCopyForms_(firstSs, firstId, liveFormIds, 'Onboarding form (audit, unclean ' + today + ')');
 
 	plan.clean.forEach(function (tabName) {
-		var sheet = copySs.getSheetByName(tabName);
+		var sheet = firstSs.getSheetByName(tabName);
 		if (!sheet) return;
 		var data = auditReadSheetData_(sheet);
 		if (data.values.length < 2 && data.notes.length < 2) return;
@@ -610,18 +677,28 @@ function build() {
 		if (targets.length) auditClearBatches_(sheet, targets);
 	});
 
-	auditUpdateTemplates_(copySs, sendAs);
-	auditWriteSettingsTab_(copySs, recipient, sendAs);
-	auditFillTabs_(copySs, todaySerial, recipient);
+	auditUpdateTemplates_(firstSs, sendAs);
+	auditWriteSettingsTab_(firstSs, recipient, sendAs);
+	auditFillTabs_(firstSs, todaySerial, recipient);
 	SpreadsheetApp.flush();
 
+	var copyFile = auditFile_(firstId).makeCopy(AUDIT_COPY_NAME, folder);
+	var copyId = copyFile.getId();
+	auditFile_(firstId).setName('Volunteer HQ (audit, unclean ' + today + ')');
+	props.setProperty(AUDIT_PROP_COPY_ID, copyId);
+
+	var copySs = auditTarget_(copyId);
+	var copyFormIds = auditCloseCopyForms_(copySs, copyId, liveFormIds);
+	var copyFormId = copyFormIds[0];
+
 	var ok = auditRunSafety_(true);
+	console.log('build: delete the unclean copy by hand (id=' + firstId + ').');
 	console.log(
 		'build: copyId=' + copyId +
 		', formId=' + copyFormId +
 		', status=' + (ok ? 'checkSafety ok' : 'unsafe')
 	);
-	return { ok: ok, copyId: copyId, formId: copyFormId };
+	return { ok: ok, copyId: copyId, formId: copyFormId, formIds: copyFormIds, uncleanCopyId: firstId };
 }
 
 /**
@@ -636,6 +713,13 @@ function checkSafety(afterBuild) {
 		isAfterBuild = Boolean(afterBuild.afterBuild);
 	}
 	return auditRunSafety_(isAfterBuild);
+}
+
+/**
+ * Zero-argument wrapper for the Apps Script editor Run button after a test case.
+ */
+function checkSafetyAfterCase() {
+	return checkSafety(false);
 }
 
 /** Compares live and the current audit copy's structure and logs the drift report. */

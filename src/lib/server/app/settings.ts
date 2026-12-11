@@ -234,21 +234,21 @@ async function foldRequests(t: Db, orgId: string, now: Date) {
  * Returns null, or the reason it did not.
  */
 export async function turnOnSync(db: Db, orgId: string, by: string, now: Date = new Date()) {
-	const reason = await db.transaction(async (tx) => {
+	const { reason, synced } = await db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
-		if (!group) return 'That group is not here.';
-		if (group.mode === 'synced') return 'Changes are already written to the workbook.';
-		if (group.mode !== 'mirror') return 'This is for a group that still uses the workbook.';
-		if (!group.workbook_id) return 'Connect the workbook first.';
+		if (!group) return { reason: 'That group is not here.', synced: false };
+		if (group.mode === 'synced') return { reason: 'Changes are already written to the workbook.', synced: true };
+		if (group.mode !== 'mirror') return { reason: 'This is for a group that still uses the workbook.', synced: false };
+		if (!group.workbook_id) return { reason: 'Connect the workbook first.', synced: false };
 		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
 		await t.update(schema.org).set({ mode: 'synced', slug, sync_since: now }).where(eq(schema.org.id, orgId));
 		await logChange(t, orgId, { by, words: 'Turned on writing changes to the workbook.', table: 'person', key: 'sync', before: null, after: null });
-		return null;
+		return { reason: null, synced: true };
 	});
-	// The minute check learns of the group now, not at the next 15-minute run.
-	if (reason === null) await rememberSyncedGroups(db);
+	// The minute check learns of the group now (even when already synced, e.g. after a restore), not at the next 15-minute run.
+	if (synced) await rememberSyncedGroups(db);
 	return reason;
 }
 
