@@ -100,6 +100,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(t, mode).toContain(WORDS.intro);
 			expect(t, mode).toContain('Your phone number or email');
 			expect(t, mode).toContain('Continue');
+			expect(t, mode).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 			expect(t, mode).toContain('New here? Open the volunteer sign-up form');
 			expect(controls(body).find((c) => c.text === 'Open the volunteer sign-up form')?.attrs.href, mode).toBe(SETUP);
 			expect(primaries(body), mode).toBe(1);
@@ -161,6 +162,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 				expect(t).toContain(WORDS.pending);
 				expect(t).toContain(WORDS.pendingWhy);
 				expect(t).toContain('After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.');
+				expect(t).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 				expect(t).toContain('There is nothing else to do for now.');
 				for (const gone of ['Continue', 'Pick a day', 'sheets?', 'Sam']) expect(t).not.toContain(gone);
 			}
@@ -492,6 +494,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(t).not.toContain('Tentative');
 		expect(t).toMatch(/\d+ of \d+ spots filled/);
 		expect(t).toContain('What happens next');
+		expect(t).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 		const steps = body.match(/<ol class="steps[^"]*">([\s\S]*?)<\/ol>/)![1];
 		expect(steps.match(/<li>/g)).toHaveLength(4);
 		for (const w of ['Today or tomorrow:', 'Two days before each spot:', 'Before your first spot:', 'Plans change?']) expect(steps).toContain(w);

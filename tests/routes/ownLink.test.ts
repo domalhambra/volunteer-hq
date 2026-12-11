@@ -550,6 +550,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		const { body, head, data } = await bookedPage();
 		expect(text(body)).toContain('Add it to my calendar');
 		expect(text(body)).toContain('Your phone or computer reminds you the day before.');
+		expect(text(body)).toContain("Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.");
 		expect(primaries(body)).toBe(1);
 		expect(body).toMatch(/class="key key-primary" href="[^"]*got=1/);
 		expect(body).toMatch(/class="key key-action" href="\/v\/[^"]*">(<!---->)?Book another shift/);

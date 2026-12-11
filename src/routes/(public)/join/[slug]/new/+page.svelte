@@ -62,6 +62,7 @@
 				{/if}
 				<li><strong>Plans change?</strong> Use your link to say you can't make it, so someone else can take the spot.</li>
 			</ol>
+			<p class="email-note quiet">Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		</section>
 		<p><a href="?">Sign up someone else</a></p>
 	{:else}
@@ -173,5 +174,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.email-note {
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
 	}
 </style>

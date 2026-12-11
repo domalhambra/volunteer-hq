@@ -222,6 +222,7 @@
 					<p class="quiet">Your phone or computer reminds you the day before.</p>
 				{/if}
 			</div>
+			<div class="q"><p class="quiet">Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
 			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
 		</section>
 	{:else if data.screen === 'sheets'}
