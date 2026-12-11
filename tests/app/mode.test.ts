@@ -96,8 +96,13 @@ describe('a synced group', () => {
 		const call = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })));
 		expect(call.thrown).toMatchObject({ status: 303 });
 		const slug = (await modeOf()).slug!;
-		// The sign-up link only finds a person (spec 5): no sign-up form and no spots.
-		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toEqual({ group: expect.any(String), slug });
+		// The sign-up link only finds a person (spec 5): no spots, and no sign-up form of the app's own.
+		// With no Onboarding form address, a synced group offers no sign-up link at all, never `/join/<slug>/new` (decisions, 2026-12-11).
+		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toEqual({
+			group: expect.any(String),
+			slug,
+			setupUrl: null
+		});
 		expect((await outcome(async () => changer((await eventFor(db, orgId)) as never))).thrown?.status).toBe(403);
 	});
 
