@@ -919,7 +919,8 @@ var EMAILS_WHY_WORDS = {
 	'no-person': 'no People row has that name',
 	'two-people': 'two People rows have that name',
 	'no-email': 'no email address on People',
-	'no-link': 'no Web app link on People yet'
+	'no-link': 'no Web app link on People yet',
+	'not-allowed': 'recipient not allowed on this copy'
 };
 
 /**
