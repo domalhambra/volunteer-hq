@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { readWorkbook } from '../../src/lib/workbook/read';
+import { TABS, type Cell, type Grid } from '../../src/lib/workbook/shape';
+import {
+	makeWorkbook,
+	PEOPLE_HEADERS,
+	PLACES_HEADERS,
+	SHEET_LOG_HEADERS,
+	SHIFTS_HEADERS,
+	withPlaces
+} from '../fixtures/workbook';
 
 /* The audit builder's pure rules, run in Node. Every row here is made up. */
 
@@ -44,12 +54,21 @@ type Core = {
 	nameKey(text: unknown): string;
 	safetyVerdict(input: SafetyInput): SafetyResult;
 };
+type RowsApi = Core & {
+	AUDIT_BLANK_HEADERS: Record<string, string[]>;
+	stackIdFor(sheetLogIndex: number): string;
+	madeUpRows(headers: Record<string, string[]>, opts: { today: number; recipient: string }): Record<string, Cell[][]>;
+};
 
-function load(): Core & vm.Context {
+function load(withRows = false): RowsApi & vm.Context {
 	const coreCode = readFileSync('apps-script/audit-builder/Core.js', 'utf8');
 	const ctx = vm.createContext({ console: { log: () => {} } });
 	vm.runInContext(coreCode, ctx, { filename: 'Core.js' });
-	return ctx as Core & vm.Context;
+	if (withRows) {
+		const rowsCode = readFileSync('apps-script/audit-builder/Rows.js', 'utf8');
+		vm.runInContext(rowsCode, ctx, { filename: 'Rows.js' });
+	}
+	return ctx as RowsApi & vm.Context;
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -358,5 +377,186 @@ describe('audit builder Core.js', () => {
 				expect(serialized).not.toContain(secret);
 			}
 		});
+	});
+});
+
+describe('madeUpRows (Rows.js)', () => {
+	const TODAY = 45995; // Thursday 2025-12-04
+	const RECIPIENT = 'dom@hey.example';
+
+	const headers: Record<string, string[]> = {
+		People: [...PEOPLE_HEADERS, 'Onboarding form on file', 'ID', 'Web app link', 'Email Status', 'Buddy'],
+		Shifts: [...SHIFTS_HEADERS, 'Start', 'End', 'ID', 'Stack ID', 'Buddy', 'Going with a friend', 'Worth going back', 'Report note'],
+		Places: [...PLACES_HEADERS, 'Start time', 'End time'],
+		Availability: [...TABS.availability.headers, 'ID'],
+		'Sheet log': [...SHEET_LOG_HEADERS]
+	};
+
+	let api: RowsApi;
+
+	beforeAll(() => {
+		api = load(true);
+	});
+
+	function colIndex(tab: string, header: string): number {
+		return headers[tab].indexOf(header);
+	}
+
+	/**
+	 * Simulates the live workbook's computed formula cells that Rows.js leaves
+	 * blank so readWorkbook() can read madeUpRows the way it reads live:
+	 * - Shifts.Time is built from Start and End (e.g. "10am–12pm").
+	 * - Shifts.Spots uses 2 spots per shift ("1 of 2") so full (2) and over-full (3) shifts match live.
+	 * - Sheet log.ID uses stackIdFor(index).
+	 */
+	function withComputed(rows: Record<string, Cell[][]>): Record<string, Cell[][]> {
+		const toShort = (s: Cell) => String(s ?? '').replace(/:00\s*/i, '').replace(/\s+/g, '').toLowerCase();
+		const startCol = colIndex('Shifts', 'Start');
+		const endCol = colIndex('Shifts', 'End');
+		const timeCol = colIndex('Shifts', 'Time');
+		const spotsCol = colIndex('Shifts', 'Spots');
+		const idCol = colIndex('Sheet log', 'ID');
+		return {
+			...rows,
+			Shifts: rows.Shifts.map((r) => {
+				const copy = r.slice();
+				copy[timeCol] = `${toShort(r[startCol])}–${toShort(r[endCol])}`;
+				copy[spotsCol] = '1 of 2';
+				return copy;
+			}),
+			'Sheet log': rows['Sheet log'].map((r, i) => {
+				const copy = r.slice();
+				copy[idCol] = api.stackIdFor(i);
+				return copy;
+			})
+		};
+	}
+
+	test('row counts and Shifts date window match spec', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		expect(out.People).toHaveLength(40);
+		expect(out.Shifts).toHaveLength(60);
+		expect(out.Places).toHaveLength(12);
+		expect(out.Availability).toHaveLength(20);
+		expect(out['Sheet log']).toHaveLength(10);
+
+		const dateCol = colIndex('Shifts', 'Date');
+		for (const row of out.Shifts) {
+			const d = row[dateCol] as number;
+			expect(d).toBeGreaterThanOrEqual(TODAY - 7);
+			expect(d).toBeLessThanOrEqual(TODAY + 21);
+		}
+	});
+
+	test('is deterministic across calls', () => {
+		const a = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const b = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+	});
+
+	test('addresses and phones follow safety rules and recipient has >= 3 shifts', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const emailCol = colIndex('People', 'Email');
+		const phoneCol = colIndex('People', 'Phone');
+		const nameCol = colIndex('People', 'Name');
+		const volCol = colIndex('Shifts', 'Volunteer');
+
+		let recipientName = '';
+		let recipientCount = 0;
+		for (const row of out.People) {
+			const em = row[emailCol];
+			if (em !== null && em !== undefined && String(em).trim() !== '') {
+				const s = String(em).trim().toLowerCase();
+				if (s === RECIPIENT) {
+					recipientCount++;
+					recipientName = String(row[nameCol]);
+				} else {
+					expect(s).toMatch(/@example\.com$/);
+				}
+			}
+			const ph = row[phoneCol];
+			if (ph !== null && ph !== undefined && String(ph).trim() !== '') {
+				const found = api.findPhones(ph);
+				expect(found).toHaveLength(1);
+				expect(api.phoneAllowed(found[0])).toBe(true);
+			}
+		}
+		expect(recipientCount).toBe(1);
+		const recipientShifts = out.Shifts.filter((r) => r[volCol] === recipientName);
+		expect(recipientShifts.length).toBeGreaterThanOrEqual(3);
+	});
+
+	test('covers deliberate edge cases, onboarding flag, places, cross-refs, and blank headers', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+
+		// Two People rows share a name; one has no email and no phone; all but two have Onboarding form on file = yes
+		const nameCol = colIndex('People', 'Name');
+		const emailCol = colIndex('People', 'Email');
+		const phoneCol = colIndex('People', 'Phone');
+		const formCol = colIndex('People', 'Onboarding form on file');
+		const names = out.People.map((r) => String(r[nameCol]));
+		const uniqueNames = new Set(names);
+		expect(uniqueNames.size).toBe(39);
+		expect(out.People.filter((r) => !r[emailCol] && !r[phoneCol])).toHaveLength(1);
+		expect(out.People.filter((r) => String(r[formCol] ?? '').toLowerCase() === 'yes')).toHaveLength(38);
+		expect(out.People.filter((r) => r[formCol] === null || r[formCol] === '')).toHaveLength(2);
+
+		// Cross-references: Shifts Volunteer -> People Name; Shifts Stack ID -> stackIdFor(0..9)
+		const volCol = colIndex('Shifts', 'Volunteer');
+		const stackCol = colIndex('Shifts', 'Stack ID');
+		const validStackIds = new Set(Array.from({ length: 10 }, (_, i) => api.stackIdFor(i)));
+		let stackCount = 0;
+		for (const row of out.Shifts) {
+			if (row[volCol]) expect(uniqueNames.has(String(row[volCol]))).toBe(true);
+			if (row[stackCol]) {
+				expect(validStackIds.has(String(row[stackCol]))).toBe(true);
+				stackCount++;
+			}
+		}
+		expect(stackCount).toBeGreaterThan(0);
+
+		// Places coverage: both types, ticked/unticked Send volunteers, Suggested & Done, Priority, Name last saved
+		const pName = colIndex('Places', 'Name');
+		const pType = colIndex('Places', 'Type');
+		const pStatus = colIndex('Places', 'Status');
+		const pSend = colIndex('Places', 'Send volunteers');
+		const pPriority = colIndex('Places', 'Priority');
+		const pSaved = colIndex('Places', 'Name last saved (automatic)');
+		expect(out.Places.some((r) => r[pType] === 'Location')).toBe(true);
+		expect(out.Places.some((r) => r[pType] === 'Event')).toBe(true);
+		expect(out.Places.some((r) => r[pSend] === true)).toBe(true);
+		expect(out.Places.some((r) => r[pSend] === false)).toBe(true);
+		expect(out.Places.some((r) => r[pStatus] === 'Suggested')).toBe(true);
+		expect(out.Places.some((r) => r[pStatus] === 'Done')).toBe(true);
+		expect(out.Places.some((r) => r[pPriority] === true)).toBe(true);
+		for (const row of out.Places) {
+			expect(row[pSaved]).toBe(row[pName]);
+		}
+
+		// Every header in AUDIT_BLANK_HEADERS[tab] is blank in every row
+		for (const tab of Object.keys(headers)) {
+			const blanks = api.AUDIT_BLANK_HEADERS[tab] ?? [];
+			for (const h of blanks) {
+				const c = colIndex(tab, h);
+				if (c < 0) continue;
+				for (const row of out[tab]) {
+					expect(row[c] === null || row[c] === undefined || row[c] === '').toBe(true);
+				}
+			}
+		}
+	});
+
+	test('readWorkbook reads the made-up rows with only the deliberate problem kinds', () => {
+		const raw = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const sim = withComputed(raw);
+		const wb = withPlaces(makeWorkbook(), headers.Places);
+		for (const tab of Object.keys(headers)) {
+			wb[tab] = [headers[tab], ...(sim[tab] as Grid)];
+		}
+		const res = readWorkbook(wb);
+		expect(res.ok).toBe(true);
+		if (!res.ok) return;
+		const kinds = res.problems.map((p) => p.kind).sort();
+		expect(kinds).toEqual(['double-booked', 'double-booked', 'over-spots', 'same-name-twice']);
 	});
 });
