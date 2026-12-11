@@ -162,6 +162,9 @@ describe('the own link: steps', () => {
 		expect(data.screen).toBe('sheets');
 		const t = text(body);
 		expect(t).toContain('Signatures are collected on official petition sheets, so you need them at every shift.');
+		expect(t).toContain('Do you have petition sheets?');
+		expect(body).toMatch(/<h2 id="sheets-have"[^>]*>Do you have petition sheets\?<\/h2>/);
+		expect(body).toMatch(/role="group" aria-labelledby="sheets-have"/);
 		expect(t).toContain('I need sheets');
 		expect(t).toContain('I already have sheets');
 		expect(t).not.toContain('Each sheet has 10 signature rows');
