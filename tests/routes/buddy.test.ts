@@ -49,8 +49,8 @@ const page = async (key: string) => {
 	return mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }));
 };
 
-describe('Going with a friend? is gone from the Volunteer Scheduling Page (D6, 2026-12-09)', () => {
-	test('the page shows no friend box and no "asked to go out with you", and the action is gone', async () => {
+describe('Named friend box is gone from the Volunteer Scheduling Page (D6, 2026-12-09; Yes/No restored 2026-12-11)', () => {
+	test('the page shows no friend-name box and no "asked to go out with you", and the buddy action is gone', async () => {
 		const devon = (await nameOf(DEVON)).name!;
 		await save(BLAKE, { buddy: devon });
 		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
@@ -59,7 +59,6 @@ describe('Going with a friend? is gone from the Volunteer Scheduling Page (D6, 2
 			expect(data).not.toHaveProperty('buddyAsks');
 			expect(data).not.toHaveProperty('hasBuddyRequest');
 			const body = render(minePage as never, { props: { data, form: null } as never }).body;
-			expect(body).not.toContain('Going with a friend?');
 			expect(body).not.toContain('asked to go out with you');
 			expect(body).not.toContain('action="?/buddy"');
 		}

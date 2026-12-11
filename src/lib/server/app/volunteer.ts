@@ -219,7 +219,14 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 			const live = theirs.some((p) => p.state !== 'cancelled');
 			return theirs
 				.filter((p) => !(live && p.state === 'cancelled'))
-				.map((p) => ({ shift: publicShift(s), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }));
+				.map((p) => ({
+					shift: publicShift(s),
+					bookingKey: p.bookingKey,
+					state: p.state,
+					plusOne: p.plusOne,
+					goingWithFriend: p.goingWithFriend ?? null,
+					start: zonedInstant(s.date, s.start, group.time_zone)
+				}));
 		})
 		.filter((x) => x.start > now)
 		.sort((a, b) => a.start.getTime() - b.start.getTime());

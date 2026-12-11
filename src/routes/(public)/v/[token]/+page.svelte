@@ -493,6 +493,13 @@
 										{/if}
 									{/if}
 								</div>
+								<!-- Going with a friend? (2026-12-11): per-shift Yes/No chip written to Shifts "Going with a friend", separate from People Buddy. -->
+								<form method="POST" action="?/friend" class="friend-row" aria-label="Going with a friend?">
+									<input type="hidden" name="booking" value={m.bookingKey} />
+									<span class="friend-label">Going with a friend?</span>
+									<button class="key key-row friend-btn" class:chosen={m.goingWithFriend === true} name="going" value="yes" aria-pressed={m.goingWithFriend === true}>Yes</button>
+									<button class="key key-row friend-btn" class:chosen={m.goingWithFriend === false} name="going" value="no" aria-pressed={m.goingWithFriend === false}>No</button>
+								</form>
 							{/if}
 						</div>
 					</li>
@@ -609,6 +616,22 @@
 	}
 	.buttons form {
 		display: contents;
+	}
+	.friend-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+	}
+	.friend-label {
+		color: var(--text-muted);
+	}
+	.friend-btn.chosen {
+		background: var(--azurite-wash);
+		border-color: var(--accent-fill);
+		color: var(--link-hover);
+		font-weight: 700;
 	}
 	.pad {
 		padding: var(--pad-card);

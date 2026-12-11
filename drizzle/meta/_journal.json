@@ -309,6 +309,13 @@
       "when": 1796940699330,
       "tag": "0043_person_wants_buddy",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797001749870,
+      "tag": "0044_booking_going_with_friend",
+      "breakpoints": true
     }
   ]
 }
