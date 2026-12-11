@@ -12,7 +12,7 @@ const WELCOME_MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
 const CORE = readFileSync('apps-script/emails/Core.js', 'utf8');
 const MAIN = readFileSync('apps-script/emails/Main.js', 'utf8');
 
-function load(extra: Record<string, unknown> = {}, withMain = false, withWelcomeMain = false): any {
+function load(extra: Record<string, unknown> = {}, withMain = false, withWelcomeMain = withMain): any {
 	const ctx = vm.createContext({ console: { log: () => {} }, ...extra });
 	vm.runInContext(WELCOME_CORE, ctx, { filename: 'WelcomeCore.js' });
 	if (withWelcomeMain) vm.runInContext(WELCOME_MAIN, ctx, { filename: 'WelcomeMain.js' });
@@ -629,6 +629,9 @@ describe('Main.js', () => {
 		failOnFlush?: boolean;
 		dropTabs?: string[];
 		withWelcomeMain?: boolean;
+		spreadsheetId?: string;
+		liveId?: string;
+		auditSettings?: unknown[][];
 	}) {
 		const tabs: Record<string, Tab> = {
 			'Email templates': { values: o.templates },
@@ -637,6 +640,7 @@ describe('Main.js', () => {
 			Places: { values: [['Name', 'Address'], ['Made-up Market', '1 Made-up St NW']] }
 		};
 		if (o.sheetLog) tabs['Sheet log'] = { values: o.sheetLog };
+		if (o.auditSettings) tabs['Audit settings'] = { values: o.auditSettings };
 		for (const name of o.dropTabs ?? []) delete tabs[name];
 		const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
@@ -648,7 +652,9 @@ describe('Main.js', () => {
 		const events: string[] = [];
 		const geocoded: string[] = [];
 		const props: Record<string, string> =
-			o.baselineDone === false ? { ...(o.props ?? {}) } : { emailsBaselineDone: '2026-12-09', ...(o.props ?? {}) };
+			o.baselineDone === false
+				? { liveSpreadsheetId: o.liveId ?? 'made-up-live-id', ...(o.props ?? {}) }
+				: { liveSpreadsheetId: o.liveId ?? 'made-up-live-id', emailsBaselineDone: '2026-12-09', ...(o.props ?? {}) };
 		let lockHeld = false;
 		let lockCalls = 0;
 		let lockBlocked = 0;
@@ -694,6 +700,7 @@ describe('Main.js', () => {
 			};
 		};
 		const ss = {
+			getId: () => o.spreadsheetId ?? 'made-up-live-id',
 			getSheetByName: (n: string) => (tabs[n] ? sheet(n) : null),
 			insertSheet: (n: string) => {
 				tabs[n] = { values: [] };
@@ -768,11 +775,7 @@ describe('Main.js', () => {
 			},
 			Utilities: {
 				formatDate: (_d?: unknown, _tz?: unknown, fmt?: string) =>
-					o.withWelcomeMain
-						? fmt === 'yyyy-MM-dd HH:mm'
-							? (o.now ?? `${TODAY} 09:00`)
-							: TODAY
-						: (o.now ?? `${TODAY} 09:00`),
+					fmt === 'yyyy-MM-dd HH:mm' ? (o.now ?? `${TODAY} 09:00`) : TODAY,
 				DigestAlgorithm: { SHA_256: 'SHA_256' },
 				Charset: { UTF_8: 'UTF_8' },
 				computeDigest: () => [1, 2, 3, 4]
@@ -810,7 +813,7 @@ describe('Main.js', () => {
 				})
 			}
 		};
-		const ctx = load(globals, true, Boolean(o.withWelcomeMain));
+		const ctx = load(globals, true, o.withWelcomeMain ?? true);
 		const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
 		const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
 		const lockStats = () => ({ lockCalls, lockBlocked, lockHeld });
@@ -829,7 +832,7 @@ describe('Main.js', () => {
 		expect(f.gmail[0].body).not.toContain('[');
 		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
 		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10' }]);
-		expect(f.props).toEqual({ emailsBaselineDone: '2026-12-09' });
+		expect(f.props).toEqual({ liveSpreadsheetId: 'made-up-live-id', emailsBaselineDone: '2026-12-09' });
 		const log = f.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 		expect(f.mailed).toEqual([]);
@@ -1356,6 +1359,82 @@ describe('Main.js', () => {
 			onOther.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Home' }) } });
 			expect(onOther.lockStats().lockCalls).toBe(0);
 			expect(onOther.gmail).toEqual([]);
+		});
+	});
+
+	describe('recipient guard', () => {
+		test('on a copy, recipient not listed holds You\'re booked without Gmail call or chip and logs the row', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: booked(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				auditSettings: [['Allowed recipient'], ['sam@example.com']]
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.sentCell(2)).toBe('');
+			expect(f.writes).toEqual([]);
+			expect(f.logs.some((l) => l.includes('recipient not allowed on this copy') && l.includes('Shifts rows 2'))).toBe(true);
+			expect(f.logs.join('\n')).not.toContain('alex@example.com');
+		});
+
+		test('on a copy, listed recipient is sent and chipped', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: booked(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				auditSettings: [['Allowed recipient'], ['alex@example.com']]
+			});
+			f.ctx.runEmails();
+			expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'alex@example.com']]);
+			expect(f.sentCell(2)).toBe('Confirmation');
+		});
+
+		test('on live, sends without an Audit settings tab', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: booked()
+			});
+			f.ctx.runEmails();
+			expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'alex@example.com']]);
+			expect(f.sentCell(2)).toBe('Confirmation');
+		});
+
+		test('fails closed when EmailsMain is loaded without WelcomeMain', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: booked(),
+				withWelcomeMain: false
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.sentCell(2)).toBe('');
+			expect(f.logs.some((l) => l.includes('recipient not allowed on this copy') && l.includes('Shifts rows 2'))).toBe(true);
+		});
+
+		test('emailsFail_ on a copy whose running account is not listed mails nothing and leaves emailsFailureMailedOn unset', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [],
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				me: 'runner@example.com',
+				auditSettings: [['Allowed recipient'], ['alex@example.com']]
+			});
+			f.ctx.emailsFail_('Something went wrong.');
+			expect(f.mailed).toEqual([]);
+			expect(f.props.emailsFailureMailedOn).toBeUndefined();
+		});
+
+		test('emailsDeliver_ refuses to send when recipient is not allowed by the gate', () => {
+			const f = fakes({ templates: templateGrid({ booked: 'Send' }), shifts: [] });
+			const gate = { spreadsheetId: 'copy-id', liveId: '', allowed: ['sam@example.com'], hasTab: true };
+			expect(() =>
+				f.ctx.emailsDeliver_('send', { to: 'alex@example.com', subject: 'Hi', body: 'Body' }, gate)
+			).toThrow('not allowed');
+			expect(f.gmail).toEqual([]);
 		});
 	});
 });

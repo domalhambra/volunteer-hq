@@ -49,6 +49,10 @@ type Core = {
 	): MigrationPlan;
 	WELCOME_BASELINE_STAMP: string;
 	EMAIL_STATUS_CHIPS: string[];
+	AUDIT_SETTINGS_TAB: string;
+	LIVE_ID_KEY: string;
+	readAllowedRecipients(grid: unknown[][]): string[];
+	mailAllowed(gate: { spreadsheetId: string; liveId: string; allowed: string[] }, to: unknown): boolean;
 };
 
 function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.Context {
@@ -459,6 +463,7 @@ describe('Main.js', () => {
 	function fakes(opts: {
 		templates: unknown[][];
 		people: unknown[][];
+		auditSettings?: unknown[][];
 		formulas?: string[][];
 		notes?: string[][];
 		maxRows?: number;
@@ -466,6 +471,8 @@ describe('Main.js', () => {
 		quota?: number;
 		sheetZone?: string;
 		failOn?: string;
+		spreadsheetId?: string;
+		liveId?: string;
 	}) {
 		const writes: { row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { row: number; col: number; note: string }[] = [];
@@ -473,7 +480,7 @@ describe('Main.js', () => {
 		const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
-		const props: Record<string, string> = {};
+		const props: Record<string, string> = { liveSpreadsheetId: opts.liveId ?? 'made-up-live-id' };
 		let lockCalls = 0;
 		let quota = opts.quota ?? 100;
 		const sheets: Record<string, Sheet> = {
@@ -486,6 +493,9 @@ describe('Main.js', () => {
 				maxRows: opts.maxRows ?? opts.people.length
 			}
 		};
+		if (opts.auditSettings) {
+			sheets['Audit settings'] = { name: 'Audit settings', values: opts.auditSettings };
+		}
 		const ensureNotes = (s: Sheet) => {
 			if (!s.notes) s.notes = s.values.map((r) => r.map(() => ''));
 			return s.notes;
@@ -513,6 +523,7 @@ describe('Main.js', () => {
 			})
 		});
 		const ss = {
+			getId: () => opts.spreadsheetId ?? 'made-up-live-id',
 			getSheetByName: (n: string) => (sheets[n] ? sheet(sheets[n]) : null),
 			getSpreadsheetTimeZone: () => opts.sheetZone ?? 'America/New_York',
 			getName: () => 'Made-up workbook'
@@ -580,8 +591,10 @@ describe('Main.js', () => {
 				onEditWelcome(e: unknown): void;
 				migrateEmailStatusDryRun(): void;
 				migrateEmailStatus(): void;
+				welcomeMailGate_(): { spreadsheetId: string; liveId: string; allowed: string[]; hasTab: boolean };
+				welcomeFail_(words: string): void;
 			};
-		return { ctx, writes, noteWrites, validations, gmail, mailed, logs, sheets, lockCalls: () => lockCalls };
+		return { ctx, writes, noteWrites, validations, gmail, mailed, logs, sheets, props, lockCalls: () => lockCalls };
 	}
 
 	const templates = (mode: string, over: Record<string, string> = {}) =>
@@ -806,6 +819,102 @@ describe('Main.js', () => {
 		expect(f.writes.length).toBe(prevWrites);
 		expect(f.noteWrites.length).toBe(prevNotes);
 	});
+
+	describe('recipient guard', () => {
+		const oneDue = () => [HEADER, ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '']];
+
+		test('on live, sends the email and writes the Welcome chip', () => {
+			const f = fakes({ templates: templates('Send'), people: oneDue() });
+			f.ctx.runWelcome();
+			expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'sam@example.com']]);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome' }]);
+		});
+
+		test('on a copy with the address on Audit settings, sends the email', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				auditSettings: [['Allowed recipient'], ['sam@example.com']]
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'sam@example.com']]);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome' }]);
+		});
+
+		test('on a copy without the address, holds mail, skips Email Status write, and logs row without address', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				auditSettings: [['Allowed recipient'], ['other@example.com']]
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.noteWrites).toEqual([]);
+			expect(f.logs.some((l) => l.includes('row 2') && l.includes('recipient not allowed on this copy'))).toBe(true);
+			expect(f.logs.join('\n')).not.toContain('sam@example.com');
+		});
+
+		test('on a copy with no Audit settings tab, holds mail and logs that the tab is missing', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				spreadsheetId: 'copy-id',
+				liveId: ''
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.logs.some((l) => l.includes('no Audit settings tab'))).toBe(true);
+		});
+
+		test('in Draft mode on a copy without the address, creates no draft', () => {
+			const f = fakes({
+				templates: templates('Draft'),
+				people: oneDue(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				auditSettings: [['Allowed recipient'], ['other@example.com']]
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+		});
+
+		test('welcomeFail_ on a copy whose running account is not listed mails nothing and leaves welcomeFailureMailedOn unset', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				me: 'runner@example.com',
+				auditSettings: [['Allowed recipient'], ['sam@example.com']]
+			});
+			f.ctx.welcomeFail_('Something went wrong.');
+			expect(f.mailed).toEqual([]);
+			expect(f.props.welcomeFailureMailedOn).toBeUndefined();
+		});
+
+		test('welcomeFail_ on a copy when the running account is listed mails once', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				me: 'runner@example.com',
+				auditSettings: [['Allowed recipient'], ['runner@example.com']]
+			});
+			f.ctx.welcomeFail_('Something went wrong.');
+			f.ctx.welcomeFail_('Something went wrong.');
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].to).toBe('runner@example.com');
+			expect(f.props.welcomeFailureMailedOn).toBe('2026-12-08');
+		});
+	});
 });
 
 describe('installTriggers', () => {
@@ -905,6 +1014,45 @@ describe('installTriggers', () => {
 		expect(r.writes).toEqual([]);
 		expect(r.props.welcomeBaselineDone).toBe('2026-12-01');
 		expect(r.events).toContain('runWelcome every 5');
+	});
+});
+
+describe('the recipient guard rule', () => {
+	test('allows any address on the live workbook when liveId matches spreadsheetId', () => {
+		expect(core.mailAllowed({ spreadsheetId: 'id-1', liveId: 'id-1', allowed: [] }, 'a@example.com')).toBe(true);
+	});
+
+	test('on a copy, allows only listed addresses (trimmed, lowercased) and rejects empty or mixed lists', () => {
+		const gate = { spreadsheetId: 'id-2', liveId: '', allowed: ['dom@hey.example'] };
+		expect(core.mailAllowed(gate, ' Dom@HEY.example ')).toBe(true);
+		expect(core.mailAllowed(gate, 'a@example.com')).toBe(false);
+		expect(core.mailAllowed(gate, 'dom@hey.example, a@example.com')).toBe(false);
+		expect(core.mailAllowed(gate, '')).toBe(false);
+		expect(core.mailAllowed(gate, null)).toBe(false);
+	});
+
+	test('on a copy with no Audit settings tab or blank liveId, every address is refused', () => {
+		expect(core.mailAllowed({ spreadsheetId: 'id-2', liveId: '', allowed: [] }, 'dom@hey.example')).toBe(false);
+		expect(core.mailAllowed({ spreadsheetId: '', liveId: '  ', allowed: [] }, 'dom@hey.example')).toBe(false);
+	});
+
+	test('readAllowedRecipients reads column A from row 2 down and keeps only email-shaped values', () => {
+		expect([
+			...core.readAllowedRecipients([
+				['Allowed recipient'],
+				['  Dom@HEY.example '],
+				['ask Dom'],
+				[''],
+				['x@example.com']
+			])
+		]).toEqual(['dom@hey.example', 'x@example.com']);
+		expect([...core.readAllowedRecipients([['Allowed recipient']])]).toEqual([]);
+		expect([...core.readAllowedRecipients([])]).toEqual([]);
+	});
+
+	test('exposes the Audit settings tab name and liveSpreadsheetId property key', () => {
+		expect(core.AUDIT_SETTINGS_TAB).toBe('Audit settings');
+		expect(core.LIVE_ID_KEY).toBe('liveSpreadsheetId');
 	});
 });
 

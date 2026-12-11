@@ -440,3 +440,40 @@ function planEmailStatusMigration(headerRow, rows, stampCol, formulas, notes) {
 		otherRows: otherRows
 	};
 }
+
+var AUDIT_SETTINGS_TAB = 'Audit settings';
+var LIVE_ID_KEY = 'liveSpreadsheetId';
+var AUDIT_EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+
+/**
+ * Reads allowed recipient addresses from column A of Audit settings (row 2 down),
+ * trimmed and lowercased. Non-email cells such as notes are ignored.
+ */
+function readAllowedRecipients(grid) {
+	var rows = grid || [];
+	var out = [];
+	for (var i = 1; i < rows.length; i++) {
+		var addr = welcomeNorm_((rows[i] || [])[0]);
+		if (AUDIT_EMAIL_RE.test(addr)) out.push(addr);
+	}
+	return out;
+}
+
+/**
+ * True when this spreadsheet is live (liveId non-empty and matches spreadsheetId),
+ * or every non-empty address in `to` (split on comma or semicolon, trimmed and
+ * lowercased) is listed in `gate.allowed`. Empty `to` is false.
+ */
+function mailAllowed(gate, to) {
+	var g = gate || {};
+	var liveId = String(g.liveId == null ? '' : g.liveId).trim();
+	var spreadsheetId = String(g.spreadsheetId == null ? '' : g.spreadsheetId).trim();
+	if (liveId && liveId === spreadsheetId) return true;
+	var parts = String(to == null ? '' : to)
+		.split(/[,;]/)
+		.map(welcomeNorm_)
+		.filter(function (p) { return p !== ''; });
+	if (!parts.length) return false;
+	var allowed = (g.allowed || []).map(welcomeNorm_);
+	return parts.every(function (p) { return allowed.indexOf(p) >= 0; });
+}

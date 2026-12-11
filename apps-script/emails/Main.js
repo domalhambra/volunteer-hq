@@ -197,6 +197,12 @@ function emailsGrid_(ss, name) {
 	return { sheet: sheet, values: values, display: range.getDisplayValues() };
 }
 
+/** Returns the recipient guard gate, failing closed when WelcomeMain is absent. */
+function emailsMailGate_() {
+	if (typeof welcomeMailGate_ === 'function') return welcomeMailGate_();
+	return { spreadsheetId: '', liveId: '', allowed: [], hasTab: false };
+}
+
 /** The account check: true when the script runs as Email templates' send as. */
 function emailsSendAsOk_(templates) {
 	var me = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
@@ -279,6 +285,7 @@ function emailsRun_(baseline) {
 	var unrecordedRows = [];
 	var quotaOut = false;
 	var bookedRows = {};
+	var gate = null;
 	var sentCol = data.shiftColumns.sent + 1;
 	function holdStep(s, why) {
 		(held[why] = held[why] || []).push(s.shiftRow);
@@ -306,6 +313,11 @@ function emailsRun_(baseline) {
 			counts.marked++;
 			continue;
 		}
+		if (!gate) gate = emailsMailGate_();
+		if (!mailAllowed(gate, s.mail.to)) {
+			holdStep(s, 'not-allowed');
+			continue;
+		}
 		if (quotaOut) continue;
 		var mode = t.emails[s.key].mode;
 		if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
@@ -315,7 +327,7 @@ function emailsRun_(baseline) {
 		}
 		var outcome;
 		try {
-			outcome = emailsDeliver_(mode, s.mail);
+			outcome = emailsDeliver_(mode, s.mail, gate);
 		} catch (err) {
 			counts.failed++;
 			failedRows.push(s.shiftRow);
@@ -351,7 +363,8 @@ function emailsRun_(baseline) {
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */
-function emailsDeliver_(mode, mail) {
+function emailsDeliver_(mode, mail, gate) {
+	if (!mailAllowed(gate, mail.to)) throw new Error('not allowed');
 	if (mode === 'send') {
 		GmailApp.sendEmail(mail.to, mail.subject, mail.body);
 		return 'sent';
@@ -514,6 +527,11 @@ function emailsFail_(words) {
 		if (props.getProperty(EMAILS_FAILURE_KEY) === today) return;
 		var me = Session.getEffectiveUser().getEmail();
 		if (!me) return;
+		var gate = emailsMailGate_();
+		if (!mailAllowed(gate, me)) {
+			console.log('Volunteer emails: failure alert held, recipient not allowed on this copy.');
+			return;
+		}
 		MailApp.sendEmail(
 			me,
 			'Volunteer HQ: the volunteer email script needs a look',

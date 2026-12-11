@@ -1,6 +1,6 @@
 # Volunteer HQ (audit): a test copy of the workbook and the app
 
-Status: approved design, 2026-12-11. No plan yet.
+Status: approved design, 2026-12-11. Its plan is `docs/superpowers/plans/2026-12-11-audit-copy-builder.md`.
 
 Sources: the 2026-12-11 design session with Dom; the cleanup of 2026-12-11 (test rows cleaned out of the live workbook by hand, around a real onboarding signup); the 2026-12-09 incident (a test Welcome draft reached Dennis's inbox); `docs/runbooks/rehearse-a-workbook.md`, `docs/runbooks/welcome-email-script.md`, `docs/runbooks/workbook-email-sender.md`; the workbook script backup at `~/Backups/volunteer-hq/script`. Real volunteer data appears nowhere in this document.
 
@@ -163,7 +163,7 @@ Both email scripts get one check, in one helper both use, called immediately bef
 
 checkSafety reads every cell of every tab of the copy and passes only if:
 
-- every email-shaped value is at `example.com`, except Dom's HEY address and Dom's personal Gmail. The HEY address may appear only in People's Email column, the Onboarding form responses tab, the Onboarding form log and `Audit settings`; right after a build it appears exactly once, on People. The Gmail may appear only in `send as` and on `Audit settings`. (A form case may add the HEY address again through a test answer; that is allowed. Form cases otherwise answer with made-up `example.com` addresses.)
+- every email-shaped value is at `example.com`, except Dom's HEY address and Dom's personal Gmail. The HEY address may appear only in People's Email column, the Onboarding form responses tab, the Onboarding form log and `Audit settings`; right after a build it appears exactly once, on People. The Gmail may appear only in `send as`, on `Audit settings`, on Priority data (the workbook script writes the editor's email to "Ticked by") and on the Onboarding form log (the form copy writes the running account). Dom approved the last two on 2026-12-11. (A form case may add the HEY address again through a test answer; that is allowed. Form cases otherwise answer with made-up `example.com` addresses.)
 - every phone-shaped value is in the 555-01xx range;
 - no People name matches a name on live's People tab. The comparison uses SHA-256 hashes of the trimmed, lowercased names, held only in memory;
 - the Onboarding form responses tab and Onboarding form log have only made-up rows (same rules);
@@ -308,5 +308,5 @@ Each case starts from the `clean + app` version, does one edit, waits at most on
 ## 15. Open items
 
 - Built 2026-12-11: the Neon branch and database, the service account and key, the redirect address, and the Netlify site with its settings. The site built and ran all migrations; the database has tables and no rows.
-- Next: the plan, then the builder, the recipient guard and checkSafety, then the first audit copy and the checklist (section 5.3).
+- Next: the builder, the recipient guard and checkSafety, then the first audit copy and the checklist (section 5.3).
 - Later, Dom approves the live rollout of the recipient guard (6.2), in that order.
