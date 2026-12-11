@@ -19,7 +19,7 @@
 	const stateWord = bookingStateWord;
 	const fill = (filled: number, spots: number, state: string) =>
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
-	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Check and book' } as const;
+	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Finish your booking' } as const;
 	const own = $derived(data.off ? '' : `/v/${data.token}`);
 	const calLink = (extra: string) => (data.off ? '' : `${own}?${[data.calQuery, extra].filter(Boolean).join('&')}`);
 	const runner = $derived(data.off ? null : data.runner);
@@ -235,7 +235,7 @@
 		/>
 	{:else if data.screen === 'check'}
 		{@render stepBar('check', data.steps)}
-		<h1>Check and book</h1>
+		<h1>Finish your booking</h1>
 		<p class="quiet">Nothing is booked until you press the blue button.</p>
 		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 		<section class="paper panel">

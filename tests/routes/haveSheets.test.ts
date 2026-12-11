@@ -74,7 +74,7 @@ describe('I already have sheets books straight away (S2-9)', () => {
 		// The have path has no Check and book step.
 		expect(sheets.data.steps).toEqual(['pick', 'sheets']);
 		const bar = sheets.body.match(/<ol class="steps[\s\S]*?<\/ol>/)![0];
-		expect(text(bar)).not.toContain('Check and book');
+		expect(text(bar)).not.toContain('Finish your booking');
 		const r = await book(token, haveForm(PLAZA_FRI));
 		expect(r.thrown).toMatchObject({ status: 303 });
 		const to = locationOf(r);

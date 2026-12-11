@@ -84,7 +84,7 @@ describe('the own link: the calendar first', () => {
 		expect(t).toContain("Pick a day you're available on the calendar to see shifts.");
 		expect(t).toContain('Book a shift');
 		expect(t).toContain('Pick shifts');
-		expect(t).not.toContain('Nothing is booked yet');
+		expect(t).not.toContain('Not booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
 		// Tell us when you are free and the checkbox list are gone (4.1); the day, time and ward filters came back at the top (2026-12-09).
 		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town']) expect(t).not.toContain(gone);
@@ -93,15 +93,15 @@ describe('the own link: the calendar first', () => {
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
-	test('a second pick in the query is ignored so only one shift is picked, with its remove link and Next', async () => {
+	test('a second pick in the query is ignored so only one shift is picked, with its remove link and Finish your booking', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, `?${q(PLAZA_FRI, MARKET_NEXT)}`);
 		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
-		expect(t).toContain('1 shift picked. Nothing is booked yet.');
+		expect(t).toContain('1 shift picked. Not booked yet.');
 		const remove = controls(body).find((c) => c.text === 'Never mind, remove this shift');
 		expect(remove?.attrs.href).toBe(`/v/${token}`);
-		expect(controls(body).some((c) => c.text === 'Next')).toBe(true);
+		expect(controls(body).some((c) => c.text === 'Finish your booking')).toBe(true);
 		expect(primaries(body)).toBe(1);
 	});
 
