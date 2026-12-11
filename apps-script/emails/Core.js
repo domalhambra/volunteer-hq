@@ -54,7 +54,7 @@ var EMAILS_KINDS = {
 	},
 	report: {
 		name: 'How did it go?',
-		may: ['first name', 'place', 'when', 'report link'],
+		may: ['first name', 'place', 'date', 'when', 'report link'],
 		must: ['report link'],
 		shiftChip: 'After-shift'
 	},
@@ -180,15 +180,32 @@ function emailsDaysBetween(a, b) {
 	return Math.round((emailsUtc_(b).getTime() - emailsUtc_(a).getTime()) / 86400000);
 }
 
+/** "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "31st". */
+function emailsOrdinalDay_(n) {
+	var mod100 = n % 100;
+	if (mod100 >= 11 && mod100 <= 13) return n + 'th';
+	var mod10 = n % 10;
+	if (mod10 === 1) return n + 'st';
+	if (mod10 === 2) return n + 'nd';
+	if (mod10 === 3) return n + 'rd';
+	return n + 'th';
+}
+
+/** "December 10th". */
+function emailsMonthOrdinalWords(iso) {
+	var d = emailsUtc_(iso);
+	return EMAILS_MONTHS[d.getUTCMonth()] + ' ' + emailsOrdinalDay_(d.getUTCDate());
+}
+
 /** "Thursday". */
 function emailsWeekdayWords(iso) {
 	return EMAILS_WEEKDAYS[emailsUtc_(iso).getUTCDay()];
 }
 
-/** "Thursday, December 4". */
+/** "Thursday, December 4th". */
 function emailsDateWords(iso) {
 	var d = emailsUtc_(iso);
-	return EMAILS_WEEKDAYS[d.getUTCDay()] + ', ' + EMAILS_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
+	return EMAILS_WEEKDAYS[d.getUTCDay()] + ', ' + EMAILS_MONTHS[d.getUTCMonth()] + ' ' + emailsOrdinalDay_(d.getUTCDate());
 }
 
 /** "Dec 4". */
@@ -708,11 +725,11 @@ function emailsValues(key, person, shift, ctx) {
 	v.time = emailsTimeWords(shift.start, shift.end);
 	if (key === 'booked') {
 		v.shift = emailsBlock_(shift, address);
-		v.date = emailsShortDateWords(shift.date);
+		v.date = emailsMonthOrdinalWords(shift.date);
 		v['your link'] = link;
 	} else if (key === 'booked-scheduled') {
 		v.shift = emailsBlock_(shift, address);
-		v.date = emailsShortDateWords(shift.date);
+		v.date = emailsMonthOrdinalWords(shift.date);
 		v['sheets line'] = emailsSheetsLine(shift, ctx.stacks || {});
 		v['your link'] = link;
 	} else if (key === 'reminder') {
@@ -724,6 +741,7 @@ function emailsValues(key, person, shift, ctx) {
 		v['yes or no link'] = link;
 		v['your link'] = link;
 	} else if (key === 'report') {
+		v.date = emailsMonthOrdinalWords(shift.date);
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
 	}

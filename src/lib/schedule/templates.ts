@@ -49,7 +49,7 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],
 		must: [], bcc: false
 	},
-	report: { name: 'How did it go?', may: ['first name', 'place', 'when', 'report link'], must: ['report link'], bcc: false },
+	report: { name: 'How did it go?', may: ['first name', 'place', 'date', 'when', 'report link'], must: ['report link'], bcc: false },
 	changed: {
 		name: 'Shift changed',
 		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false
@@ -170,10 +170,12 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			body: `Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}\n\nBringing a friend? Just bring them. No need to sign them up.\n\n${sign}`
 		},
 		report: {
-			subject: 'How did it go at {place}?',
+			subject: 'Signed sheets pickup and quick report: {place}, {date}',
 			body:
-				'Hi {first name}. Thank you for going to {place} {when}.\n\nHow did it go? The link opens a short 3-question check-in: {report link}\n\n' +
-				`We'll ask about how many signatures you got and how the signed sheets get back to us.\n\n${sign}`
+				'Hi {first name},\n\nThank you for petitioning at {place} on {date}.\n\n' +
+				'Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n{report link}\n\n' +
+				"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
+				sign
 		},
 		changed: {
 			subject: 'Your shift changed: {place}, {date}',

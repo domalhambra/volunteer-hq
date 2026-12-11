@@ -57,8 +57,12 @@ function templateGrid(modes: Record<string, string> = {}, over: Record<string, s
 		'booked-scheduled email': "Hi {first name}. You're booked.\n\n{shift}\n\nYour sheets are scheduled.\n{sheets line}\n\nYour shifts, any time: {your link}",
 		'reminder subject': 'See you tomorrow at {place}',
 		'reminder email': 'Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}',
-		'report subject': 'How did it go at {place}?',
-		'report email': 'Hi {first name}. Thank you for going to {place} {when}.\n\nHow did it go? {report link}',
+		'report subject': 'Signed sheets pickup and quick report: {place}, {date}',
+		'report email':
+			'Hi {first name},\n\nThank you for petitioning at {place} on {date}.\n\n' +
+			'Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n{report link}\n\n' +
+			"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
+			'Thanks,\nMade-up Group',
 		'lost-link subject': 'Your scheduling link',
 		'lost-link email': 'Hi {first name}. Here is your link again: {your link}\n[Lea: a line about keeping it private]',
 		'welcome subject': 'Welcome, {first name}',
@@ -97,10 +101,31 @@ function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; 
 }
 
 describe('words match the app', () => {
-	test.each(['2026-12-04', '2026-01-01', '2027-02-28', '2026-03-08'])('%s', (iso) => {
-		expect(core.emailsDateWords(iso)).toBe(dateWords(iso));
+	test.each([
+		['2026-12-04', 'Friday, December 4th'],
+		['2026-01-01', 'Thursday, January 1st'],
+		['2027-02-28', 'Sunday, February 28th'],
+		['2026-03-08', 'Sunday, March 8th']
+	])('%s', (iso, fullDate) => {
+		expect(core.emailsDateWords(iso)).toBe(fullDate);
 		expect(core.emailsShortDateWords(iso)).toBe(shortDateWords(iso));
 		expect(core.emailsWeekdayWords(iso)).toBe(weekdayWords(iso));
+	});
+	test.each([
+		['2026-12-01', 'December 1st'],
+		['2026-12-02', 'December 2nd'],
+		['2026-12-03', 'December 3rd'],
+		['2026-12-04', 'December 4th'],
+		['2026-12-10', 'December 10th'],
+		['2026-12-11', 'December 11th'],
+		['2026-12-12', 'December 12th'],
+		['2026-12-13', 'December 13th'],
+		['2026-12-21', 'December 21st'],
+		['2026-12-22', 'December 22nd'],
+		['2026-12-23', 'December 23rd'],
+		['2026-12-31', 'December 31st']
+	])('%s ordinal month and day is %s', (iso, expected) => {
+		expect(core.emailsMonthOrdinalWords(iso)).toBe(expected);
 	});
 	test.each([
 		['10:00', '12:00'],
@@ -173,6 +198,7 @@ describe('the template rows', () => {
 		['reminder', 'Tomorrow', 'Hi {first name} {report link}'],
 		['report', '', 'Hi'],
 		['report', 'How', 'Hi {report link}'],
+		['report', 'Pickup: {place}, {date}', 'Hi {first name} on {date} {report link}'],
 		['booked-scheduled', 'Booked: {place}', 'Hi {first name}. {shift}\n{sheets line}\n[a note]'],
 		['lost-link', 'Link', 'Hi {first name} {your link}'],
 		['lost-link', 'Link', 'Hi {first name}'],
@@ -460,12 +486,16 @@ describe('emailsPlan', () => {
 		expect(byKey['reminder:3'].mail).toEqual({
 			to: 'alex@example.com',
 			subject: 'See you tomorrow at Made-up Market',
-			body: `Hi Alex. See you tomorrow.\n\nFriday, December 11\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYou'll be with Max.\n\nPlans changed? Tap here: ${LINK}-2`
+			body: `Hi Alex. See you tomorrow.\n\nFriday, December 11th\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYou'll be with Max.\n\nPlans changed? Tap here: ${LINK}-2`
 		});
 		expect(byKey['report:5'].mail).toEqual({
 			to: 'sam@example.com',
-			subject: 'How did it go at Made-up Market?',
-			body: `Hi Sam. Thank you for going to Made-up Market on Wednesday.\n\nHow did it go? ${LINK}`
+			subject: 'Signed sheets pickup and quick report: Made-up Market, December 9th',
+			body:
+				'Hi Sam,\n\nThank you for petitioning at Made-up Market on December 9th.\n\n' +
+				`Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n${LINK}\n\n` +
+				"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
+				'Thanks,\nMade-up Group'
 		});
 	});
 
@@ -490,8 +520,8 @@ describe('emailsPlan', () => {
 		const p = plan({ shifts: confirmedLater(), now: now(TODAY, '09:00') });
 		expect(p.steps[0].mail).toEqual({
 			to: 'sam@example.com',
-			subject: "You're booked: Made-up Market, Dec 12",
-			body: `Hi Sam. You're booked.\n\nSaturday, December 12\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYour shifts, any time: ${LINK}`
+			subject: "You're booked: Made-up Market, December 12th",
+			body: `Hi Sam. You're booked.\n\nSaturday, December 12th\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYour shifts, any time: ${LINK}`
 		});
 	});
 
@@ -865,7 +895,7 @@ describe('Main.js', () => {
 		f.ctx.runEmails();
 		f.ctx.runEmails();
 		expect(f.gmail).toHaveLength(1);
-		expect(f.gmail[0]).toMatchObject({ kind: 'draft', to: 'alex@example.com', subject: "You're booked: Made-up Market, Dec 12" });
+		expect(f.gmail[0]).toMatchObject({ kind: 'draft', to: 'alex@example.com', subject: "You're booked: Made-up Market, December 12th" });
 		expect(f.gmail[0].body).not.toContain('[');
 		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
 		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10' }]);
