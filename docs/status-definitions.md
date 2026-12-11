@@ -9,6 +9,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 | Value | Meaning | Who sets it | What moves a row there | Email |
 |---|---|---|---|---|
 | New Onboarding Signup | Came in on the Onboarding Form. Not called yet. | The Onboarding Form copy script | A new person arrives on the form. | None |
+| Re-submitted onboarding form | Was already on People, not onboarded yet, and sent the Onboarding Form again. Call them. People colors the row pink, like New Onboarding Signup. | The Onboarding Form copy script | A form answer matches a People row whose Status is blank, Left message, Maybe or No. Onboarding call done, Onboarded already, New Onboarding Signup and an earlier re-submit keep their Status. | None |
 | Left message | Called, no answer; left a voicemail or text. Call again. | Lea or Dennis, by hand | A call that reached no one. | None |
 | Onboarding call done | Talked with them and set them up. | Lea or Dennis, by hand | The onboarding call happened. | The Welcome email, once Web app link is filled |
 | Onboarded already, no Welcome email | Already set up, for example a volunteer from before. Skip the Welcome email. | Lea or Dennis, by hand | The person needs no onboarding. | None. The Welcome script skips every Status except Onboarding call done. |
