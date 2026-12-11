@@ -86,6 +86,16 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - The app writes People's Buddy column (falling back to Shifts' Buddy column only on older workbooks without People Buddy). It never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
 - Any other word, such as an old Yes, No, "Wants one" or a name, is listed on Problems as an unknown Buddy word and reads as not asked.
 
+## 5b. Going with a friend (Shifts column Q, added 2026-12-11)
+
+| Value | Meaning | Who sets it | Email |
+|---|---|---|---|
+| Yes | The volunteer is bringing their own friend to this shift. | The volunteer on **Your shifts** ("Going with a friend?" Yes/No), or Lea by hand | None |
+| No | The volunteer is not bringing a friend to this shift. | The volunteer on **Your shifts**, or Lea by hand | None |
+| Blank | Not answered. | Nobody | None |
+
+- Separate from People **Buddy** (campaign pairing). Lives per shift on Shifts column Q as a strict `Yes` / `No` chip dropdown, cleared when an open row is filled by a new booking.
+
 ## 6. Columns that send an email
 
 Editing these can send an email. Their headers get the "sends email" fill. The fill is the "sends email" color in the workbook's color key (Dom approved it, 2026-12-09).

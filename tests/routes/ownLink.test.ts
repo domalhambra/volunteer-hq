@@ -316,7 +316,8 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(t).toContain('Change to another shift');
 		expect(t).toContain("I can't make it");
 		expect(t).toContain('Book more shifts');
-		expect(body).not.toContain('Going with a friend?');
+		expect(body).toContain('Going with a friend?');
+		expect(body).toContain('action="?/friend"');
 		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
 	});

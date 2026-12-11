@@ -11,7 +11,7 @@ import { forOrg } from '../db/scope';
 import { isBlank } from '../../workbook/cells';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { BUDDY_COLUMN, ID_HEADER, TABS } from '../../workbook/shape';
+import { BUDDY_COLUMN, GOING_WITH_FRIEND_HEADER, ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -177,10 +177,15 @@ async function store(
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
-			// A workbook without Buddy on its tab leaves the app's answer as it is (2026-12-07 call; moved to People 2026-12-10).
+			// A workbook without Buddy or Going with a friend on its tab leaves the app's answer as it is.
 			const hasShiftBuddy = result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined;
+			const hasShiftFriend = result.columns[TABS.shifts.name]?.[GOING_WITH_FRIEND_HEADER] !== undefined;
 			const hasPersonBuddy = result.columns[TABS.people.name]?.[BUDDY_COLUMN] !== undefined;
-			const alsoKept: string[] = table === schema.booking && !hasShiftBuddy ? ['wants_buddy'] : [];
+			const alsoKept: string[] = [];
+			if (table === schema.booking) {
+				if (!hasShiftBuddy) alsoKept.push('wants_buddy');
+				if (!hasShiftFriend) alsoKept.push('going_with_friend');
+			}
 			// People's Requested buddy left in phase 4 (2026-12-08): a request is the app's, and a read keeps it.
 			// People's Buddy holds Wants Buddy or No Buddy Wanted (2026-12-10).
 			if (table === schema.person) {
@@ -908,6 +913,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				notes: b.notes,
 				wants_buddy: b.wantsBuddy,
+				going_with_friend: b.goingWithFriend,
 				stack_sheet_id: b.stackId
 			}))
 		),

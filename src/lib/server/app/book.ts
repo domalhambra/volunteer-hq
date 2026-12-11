@@ -13,11 +13,12 @@ import { writesWorkbook } from './mode';
 import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
 import { rowKey } from '../../workbook/keys';
-import { EMAILS_SENT_HEADER, ID_HEADER } from '../../workbook/shape';
+import { EMAILS_SENT_HEADER, GOING_WITH_FRIEND_HEADER, ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
 import { buddyColumn, peopleBuddyColumn, queuePersonBuddyCell, queueWantsBuddyCell } from '../sync/buddyCell';
+import { queueGoingWithFriendCell } from '../sync/friendCell';
 import { markPending } from '../sync/watch';
 import { checkRow, newSheetId, type Cells } from '../sync/sheets';
 import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
@@ -272,6 +273,8 @@ async function fillOpenRow(
 	const cells: Cells = { Volunteer: volunteer, Status: status };
 	// Emails sent belongs to the row's last person: cleared, so old chips never block the new person's emails (2026-12-09).
 	if (await shiftsHas(t, orgId, EMAILS_SENT_HEADER)) cells[EMAILS_SENT_HEADER] = '';
+	// Going with a friend belongs to the row's last person: cleared on an open row (2026-12-11).
+	if (await shiftsHas(t, orgId, GOING_WITH_FRIEND_HEADER)) cells[GOING_WITH_FRIEND_HEADER] = '';
 	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells, expect: { Volunteer: '' } } };
 }
 
@@ -691,6 +694,7 @@ export async function answer(
 				state: 'booked',
 				plus_one: b.plus_one,
 				wants_buddy: b.wants_buddy,
+				going_with_friend: b.going_with_friend,
 				source: b.source,
 				changed_by: who.as
 			});
@@ -702,6 +706,7 @@ export async function answer(
 			// The new row carries the plan's Stack ID, as the cancelled row did.
 			await queuePlanCells(t, orgId, filled.key);
 			if (!(await peopleBuddyColumn(t, orgId))) await queueWantsBuddyCell(t, orgId, filled.key);
+			await queueGoingWithFriendCell(t, orgId, filled.key);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
 		}
@@ -782,9 +787,47 @@ export async function movePerson(
 			shift_key: to.source_key,
 			state: 'booked',
 			plus_one: b.plus_one,
+			going_with_friend: b.going_with_friend,
 			source: 'move',
 			changed_by: 'organizer'
 		});
 		return { ok: true, words: `Saved. ${words}`, change, bookingKey: key, personKey: b.person_key, shiftKey: to.source_key };
 	});
+}
+
+/**
+ * Saves a volunteer's per-shift "Going with a friend?" Yes/No answer (2026-12-11),
+ * separate from People's Buddy (campaign pairing). Safe on a repeat press (A7):
+ * no duplicate history or outbox write when the answer is already saved.
+ */
+export async function saveGoingWithFriend(
+	db: Db,
+	orgId: string,
+	zone: string,
+	personKey: string,
+	bookingKey: string,
+	going: boolean,
+	by: string,
+	now: Date = new Date(),
+	writer?: Writer
+): Promise<{ ok: true; changed: boolean; words: string } | { ok: false; why: string }> {
+	let queued = false;
+	const result = await inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+		if (!b || b.person_key !== personKey || !HOLDS_SPOT.includes(b.state)) {
+			return { ok: false as const, why: 'That shift is not yours.' };
+		}
+		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+		const name = (await personName(t, orgId, b.person_key)) ?? 'Someone';
+		const at = s ? await shiftWords(t, orgId, s, zone, now) : 'that shift';
+		const words = going ? 'Saved. You are down as going with a friend.' : 'Saved. You are down as going solo.';
+		if (b.going_with_friend === going) return { ok: true as const, changed: false, words };
+		const histWords = going ? `${name} is going with a friend to ${at}.` : `${name} is not going with a friend to ${at}.`;
+		await updateTracked(t, orgId, { by, words: histWords }, 'booking', bookingKey, { going_with_friend: going });
+		queued = await queueGoingWithFriendCell(t, orgId, bookingKey);
+		return { ok: true as const, changed: true, words };
+	});
+	if (queued) await flush(db, orgId, now, writer);
+	return result;
 }
