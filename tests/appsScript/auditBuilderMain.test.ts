@@ -213,6 +213,7 @@ function fakes(opts: {
 	const logs: string[] = [];
 	const deletedFiles: string[] = [];
 	const liveWrites: string[] = [];
+	const copySources: { srcId: string; copyId: string }[] = [];
 	let copyCount = 0;
 
 	const props: Record<string, string> = {
@@ -427,24 +428,27 @@ function fakes(opts: {
 		makeCopy: (nameOrFolder: string | { getId(): string }, maybeFolder?: { getId(): string }) => {
 			copyCount++;
 			const newId = `copy-wb-${copyCount}`;
+			copySources.push({ srcId: f.id, copyId: newId });
 			const folderId = typeof nameOrFolder === 'string' ? maybeFolder?.getId() ?? null : nameOrFolder.getId();
 			const name = typeof nameOrFolder === 'string' ? nameOrFolder : f.name;
 			const src = spreadsheets.get(f.id)!;
 			let copyFormUrl: string | null = null;
-			if (opts.copyHasLinkedForm !== false && liveForm) {
+			const srcFormMatch = src.formUrl ? /\/d\/([^/]+)/.exec(src.formUrl) : null;
+			const srcForm = srcFormMatch ? forms.get(srcFormMatch[1]) : undefined;
+			if (opts.copyHasLinkedForm !== false && srcForm) {
 				const formCopyId = `copy-form-${copyCount}`;
 				const copiedForm: FakeFormDef = {
 					id: formCopyId,
-					title: liveForm.title,
+					title: srcForm.title,
 					destinationId: newId,
-					accepting: liveForm.accepting,
-					responses: liveForm.responses,
-					items: [...(liveForm.items ?? [])]
+					accepting: true,
+					responses: srcForm.responses,
+					items: [...(srcForm.items ?? [])]
 				};
 				forms.set(formCopyId, copiedForm);
 				files.set(formCopyId, {
 					id: formCopyId,
-					name: liveForm.title,
+					name: srcForm.title,
 					folderId,
 					owner: SEND_AS
 				});
@@ -560,6 +564,7 @@ function fakes(opts: {
 		spreadsheets,
 		liveWrites,
 		deletedFiles,
+		copySources,
 		copyCount: () => copyCount
 	};
 }
@@ -604,6 +609,42 @@ describe('audit builder Main.js', () => {
 		expect(f.files.get('old-in-folder')!.name).toBe('Volunteer HQ (audit, old 2026-12-11)');
 		expect(f.files.get('outside-folder')!.name).toBe('Volunteer HQ (audit)');
 		expect(f.props.auditCopyId).toBe(res.copyId);
+	});
+
+	test('build makes a second copy of the cleaned copy, renames the first to unclean without deleting, and closes both copies forms', () => {
+		const f = fakes();
+		const res = f.ctx.build();
+
+		expect(res.ok).toBe(true);
+		expect(f.copyCount()).toBe(2);
+		expect(f.copySources).toEqual([
+			{ srcId: LIVE_ID, copyId: 'copy-wb-1' },
+			{ srcId: 'copy-wb-1', copyId: 'copy-wb-2' }
+		]);
+		expect(res.copyId).toBe('copy-wb-2');
+		expect(f.props.auditCopyId).toBe('copy-wb-2');
+		expect(f.deletedFiles).toEqual([]);
+
+		expect(f.files.get('copy-wb-1')!.name).toBe('Volunteer HQ (audit, unclean 2026-12-11)');
+		expect(f.files.get('copy-wb-1')!.folderId).toBe(FOLDER_ID);
+		expect(f.files.get('copy-wb-2')!.name).toBe('Volunteer HQ (audit)');
+		expect(f.files.get('copy-wb-2')!.folderId).toBe(FOLDER_ID);
+
+		const form1 = f.forms.get('copy-form-1')!;
+		const form2 = f.forms.get('copy-form-2')!;
+		expect(form1.title).toBe('Onboarding form (audit)');
+		expect(f.files.get('copy-form-1')!.name).toBe('Onboarding form (audit)');
+		expect(form1.accepting).toBe(false);
+		expect(form1.responses).toBe(0);
+
+		expect(form2.title).toBe('Onboarding form (audit)');
+		expect(f.files.get('copy-form-2')!.name).toBe('Onboarding form (audit)');
+		expect(form2.accepting).toBe(false);
+		expect(form2.responses).toBe(0);
+		expect(res.formId).toBe('copy-form-2');
+
+		expect(f.logs.join('\n').toLowerCase()).toContain('delete');
+		expect(f.logs.join('\n').toLowerCase()).toContain('unclean');
 	});
 
 	test('build stops before makeCopy when live has an unknown tab', () => {

@@ -558,6 +558,18 @@ function previewClean() {
 	return { plan: plan, keptFailures: verdict.failures };
 }
 
+function auditCloseCopyForms_(copySs, copyId, liveFormId) {
+	var copyFormUrl = auditLinkedFormUrl_(copySs);
+	if (!copyFormUrl) throw new Error('no linked form');
+	var copyForm = FormApp.openByUrl(copyFormUrl);
+	auditForm_(copyForm, copyId, liveFormId);
+	copyForm.setTitle(AUDIT_FORM_NAME);
+	auditFile_(copyForm.getId()).setName(AUDIT_FORM_NAME);
+	copyForm.setAcceptingResponses(false);
+	copyForm.deleteAllResponses();
+	return copyForm.getId();
+}
+
 /**
  * Builds a fresh Volunteer HQ (audit) copy from live, cleans real data, fills
  * made-up rows, configures templates and Audit settings, and runs checkSafety.
@@ -585,23 +597,13 @@ function build() {
 	auditRenameOldCopies_(folderId, sendAs, today);
 
 	var folder = DriveApp.getFolderById(folderId);
-	var copyFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
-	var copyId = copyFile.getId();
-	props.setProperty(AUDIT_PROP_COPY_ID, copyId);
-
-	var copySs = auditTarget_(copyId);
-	var copyFormUrl = auditLinkedFormUrl_(copySs);
-	if (!copyFormUrl) throw new Error('no linked form');
-	var copyForm = FormApp.openByUrl(copyFormUrl);
-	auditForm_(copyForm, copyId, liveFormId);
-	copyForm.setTitle(AUDIT_FORM_NAME);
-	auditFile_(copyForm.getId()).setName(AUDIT_FORM_NAME);
-	copyForm.setAcceptingResponses(false);
-	copyForm.deleteAllResponses();
-	var copyFormId = copyForm.getId();
+	var firstFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
+	var firstId = firstFile.getId();
+	var firstSs = auditTarget_(firstId);
+	auditCloseCopyForms_(firstSs, firstId, liveFormId);
 
 	plan.clean.forEach(function (tabName) {
-		var sheet = copySs.getSheetByName(tabName);
+		var sheet = firstSs.getSheetByName(tabName);
 		if (!sheet) return;
 		var data = auditReadSheetData_(sheet);
 		if (data.values.length < 2 && data.notes.length < 2) return;
@@ -610,18 +612,27 @@ function build() {
 		if (targets.length) auditClearBatches_(sheet, targets);
 	});
 
-	auditUpdateTemplates_(copySs, sendAs);
-	auditWriteSettingsTab_(copySs, recipient, sendAs);
-	auditFillTabs_(copySs, todaySerial, recipient);
+	auditUpdateTemplates_(firstSs, sendAs);
+	auditWriteSettingsTab_(firstSs, recipient, sendAs);
+	auditFillTabs_(firstSs, todaySerial, recipient);
 	SpreadsheetApp.flush();
 
+	var copyFile = auditFile_(firstId).makeCopy(AUDIT_COPY_NAME, folder);
+	var copyId = copyFile.getId();
+	auditFile_(firstId).setName('Volunteer HQ (audit, unclean ' + today + ')');
+	props.setProperty(AUDIT_PROP_COPY_ID, copyId);
+
+	var copySs = auditTarget_(copyId);
+	var copyFormId = auditCloseCopyForms_(copySs, copyId, liveFormId);
+
 	var ok = auditRunSafety_(true);
+	console.log('build: delete the unclean copy by hand (id=' + firstId + ').');
 	console.log(
 		'build: copyId=' + copyId +
 		', formId=' + copyFormId +
 		', status=' + (ok ? 'checkSafety ok' : 'unsafe')
 	);
-	return { ok: ok, copyId: copyId, formId: copyFormId };
+	return { ok: ok, copyId: copyId, formId: copyFormId, uncleanCopyId: firstId };
 }
 
 /**
