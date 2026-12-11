@@ -178,7 +178,7 @@ A merge to `main` deploys to Netlify. The first deploy is `runbooks/first-deploy
 
 ## Change the priority star on the volunteer pages
 
-- The design is `docs/superpowers/specs/2026-12-09-volunteer-priority-star-design.md`. Only the Places Priority tick counts for volunteers: `placePriority` on each open spot (`publicShift` in `src/lib/server/app/volunteer.ts`), never `priority`.
-- The words and order are in `src/lib/schedule/priorities.ts` (`PRIORITY_LEGEND`, `PRIORITY_LABEL`, `isPriorityPlace`, `compareVolunteerSpots`). The star and legend are `src/lib/components/PriorityStar.svelte` and `src/lib/components/PriorityLegend.svelte`.
+- The design is `docs/superpowers/specs/2026-12-10-priority-shift-prominence-design.md` (building on `docs/superpowers/specs/2026-12-09-volunteer-priority-star-design.md`). Only the Places Priority tick counts for volunteers: `placePriority` on each open spot (`publicShift` in `src/lib/server/app/volunteer.ts`), never `priority`.
+- The words and order are in `src/lib/schedule/priorities.ts` (`PRIORITY_LEGEND`, `PRIORITY_BADGE`, `isPriorityPlace`, `compareVolunteerSpots`). The badge and legend are `src/lib/components/PriorityStar.svelte` and `src/lib/components/PriorityLegend.svelte`.
 - The sign-up page's list is `src/lib/components/OpenSpots.svelte`. The scheduling link's day rows are `dayRows` in `src/lib/schedule/ownLink.ts`, its calendar days `monthDays` in `src/lib/schedule/calendarMonth.ts`, drawn by `src/lib/components/ShiftCalendar.svelte` and `src/routes/(public)/v/[token]/+page.svelte`.
 - The tests are `tests/schedule/priorities.test.ts`, `tests/app/sendVolunteers.test.ts`, `tests/components/openSpotsNames.test.ts`, `tests/components/shiftCalendar.test.ts`, `tests/schedule/calendarMonth.test.ts`, `tests/routes/join.test.ts` and `tests/routes/ownLink.test.ts`.
