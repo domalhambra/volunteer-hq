@@ -55,10 +55,11 @@
 {/snippet}
 
 {#snippet where(r: { place: { title: string; note: string; confirm: boolean }; address: string | null; priority?: boolean }, maps = true)}
+	{#if r.priority}<PriorityStar />{/if}
 	{#if r.place.confirm}
-		{#if r.priority}<PriorityStar />{/if}<span class="tag tbc">{r.place.title}</span><span class="quiet">{r.place.note}</span>
+		<span class="tag tbc">{r.place.title}</span><span class="quiet">{r.place.note}</span>
 	{:else}
-		<strong>{#if r.priority}<PriorityStar />{/if}{r.place.title}</strong>
+		<strong>{r.place.title}</strong>
 		{#if r.place.note || r.address}<span class="quiet">{r.place.note}{#if maps && r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a>{/if}</span>{/if}
 	{/if}
 {/snippet}
@@ -75,7 +76,7 @@
 				<p class="legend"><span><Marks booked={1} pencilled={0} open={0} sm /> taken</span><span><Marks booked={0} pencilled={0} open={1} sm /> open, yours to pick</span></p>
 				<ul class="shift-rows">
 					{#each data.rows as r (r.key)}
-						<li class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'}>
+						<li class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
 							{@render when(r.from, r.to ? `to ${r.to}` : '')}
 							<div class="what">
 								{@render where(r)}
@@ -492,6 +493,13 @@
 										{/if}
 									{/if}
 								</div>
+								<!-- Going with a friend? (2026-12-11): per-shift Yes/No chip written to Shifts "Going with a friend", separate from People Buddy. -->
+								<form method="POST" action="?/friend" class="friend-row" aria-label="Going with a friend?">
+									<input type="hidden" name="booking" value={m.bookingKey} />
+									<span class="friend-label">Going with a friend?</span>
+									<button class="key key-row friend-btn" class:chosen={m.goingWithFriend === true} name="going" value="yes" aria-pressed={m.goingWithFriend === true}>Yes</button>
+									<button class="key key-row friend-btn" class:chosen={m.goingWithFriend === false} name="going" value="no" aria-pressed={m.goingWithFriend === false}>No</button>
+								</form>
 							{/if}
 						</div>
 					</li>
@@ -608,6 +616,22 @@
 	}
 	.buttons form {
 		display: contents;
+	}
+	.friend-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+	}
+	.friend-label {
+		color: var(--text-muted);
+	}
+	.friend-btn.chosen {
+		background: var(--azurite-wash);
+		border-color: var(--accent-fill);
+		color: var(--link-hover);
+		font-weight: 700;
 	}
 	.pad {
 		padding: var(--pad-card);
@@ -797,6 +821,11 @@
 		gap: var(--space-4);
 		order: -1;
 	}
+	.cal-col {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
 	/* Phone: no day is chosen until one is tapped; the desktop's first day shows plain. */
 	@media (max-width: 767px) {
 		.cal-col.auto :global(.d.sel .n) {
@@ -831,14 +860,19 @@
 			display: block;
 		}
 	}
+	.day {
+		flex-shrink: 0;
+		overflow: hidden;
+	}
 	.pri-legend {
-		padding: var(--space-2) var(--pad-card) 0;
+		padding: var(--space-2) var(--space-4) 0;
 	}
 	.legend {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-1) var(--space-4);
-		padding: var(--space-2) var(--pad-card) 0;
+		padding: var(--space-2) var(--space-4);
+		border-bottom: 1px solid var(--rule);
 		color: var(--text-muted);
 	}
 	.legend span {
@@ -873,8 +907,27 @@
 	.shift-rows li.full {
 		opacity: 0.6;
 	}
+	.shift-rows li.is-priority:not(.is-clash) {
+		background: var(--limonite-wash);
+		border-left: 6px solid var(--limonite-fill);
+		border-bottom: 1px solid var(--limonite-fill);
+	}
+	.shift-rows li.is-priority:not(.is-clash):last-child {
+		border-bottom: 0;
+	}
+	.shift-rows li.is-priority:not(.is-clash) + li {
+		border-top: 0;
+	}
 	.shift-rows li.is-picked {
 		background: var(--azurite-wash);
+	}
+	.shift-rows li.is-priority.is-picked {
+		background: var(--azurite-wash);
+		border-left-color: var(--accent-fill);
+		border-bottom-color: var(--accent-fill);
+	}
+	.shift-rows li.is-priority:not(.is-picked):not(.is-clash) .tag.tbc {
+		background: var(--paper);
 	}
 	.t {
 		font-weight: 700;

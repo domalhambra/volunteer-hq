@@ -35,7 +35,7 @@ Every email starts **Off**. Nothing is drafted or sent until you switch one on.
 ## Who does what
 
 - **Dom does steps 1 to 3**, from Dom's own account: the Email templates rows, the script files, and the menu line.
-- **Dennis does step 4**, signed in as **dennis@jainfordc.com**: running the install once. The script sends as whoever does step 4, and the `send as` row must match.
+- **Step 4 (triggers):** If the Welcome email triggers (`runWelcome` and `onEditWelcome`) are already installed as **dennis@jainfordc.com**, Dennis does not need to open Apps Script or run `installEmailTriggers`. `WelcomeMain` runs the shift emails through those two existing triggers under his Dec 8 authorization, and the first run auto-baselines `Shifts` before sending anything (keep the live `appsscript.json` untouched so no re-authorization is prompted; only clicking the interactive `Copy lost-link email` modal needs `script.container.ui`). Run `installEmailTriggers` in step 4 only on a fresh workbook that does not have the Welcome triggers yet.
 - **Step 5**, switching one email to Draft, then Send, is Dennis or Lea.
 
 ## Step 1. Add the rows to Email templates (Dom)
@@ -84,7 +84,11 @@ The Volunteer HQ menu is made by `onOpen` in the workbook's own script. A projec
 
 Reload the workbook. The Volunteer HQ menu now ends with a line and **Copy lost-link email for this person**.
 
-## Step 4. Turn it on (Dennis)
+## Step 4. Turn it on (automatic via Welcome triggers, or Dennis on a fresh workbook)
+
+**If Dennis already installed the Welcome triggers (`runWelcome` and `onEditWelcome`):** skip this manual run. Within five minutes of pushing `WelcomeMain`, `EmailsCore`, and `EmailsMain` (with `appsscript.json` unchanged), `runWelcome` automatically runs the one-time baseline: it runs the confirmation move, stamps every currently due shift `not sent, baseline` on `Shifts.Emails sent` (sending and drafting nothing, even if a mode were on), flushes the sheet, and saves `emailsBaselineDone`. Real drafting or sending begins only on subsequent runs once you switch a mode from `Off`.
+
+**On a fresh workbook without the Welcome triggers (Dennis):**
 
 1. Sign in as dennis@jainfordc.com, open the workbook, then **Extensions**, then **Apps Script**.
 2. Open `EmailsMain`, pick `installEmailTriggers` in the function list, and select **Run**.
@@ -106,7 +110,9 @@ Then do the same for each of the others, one at a time. For a volunteer who lost
 
 ## How to stop it
 
-Set that email's mode to `Off`. It stops at once. Remember that Off means skip: what comes due while it is Off gets its chip with `not sent, Off` and is not sent later, unless you clear the chip. To take the whole script out, delete `onEditEmails` and `runEmails` under **Triggers**.
+Set that email's mode to `Off`. It stops at once. Remember that Off means skip: what comes due while it is Off gets its chip with `not sent, Off` and is not sent later, unless you clear the chip.
+
+If the script is piggybacking on the Welcome triggers, rolling back `WelcomeMain` stops the shift emails from running without touching Dennis's triggers (leave `runWelcome` and `onEditWelcome` in place if you want Welcome emails to continue). Note that `emailsBaselineDone` persists in Script Properties across a `clasp` rollback: before re-pushing after a rollback, make sure `booked mode`, `reminder mode`, and `report mode` are `Off` (or delete `emailsBaselineDone` in Script Properties) so shifts created during the gap are not emailed unexpectedly. If you installed standalone triggers via `installEmailTriggers`, delete `onEditEmails` and `runEmails` under **Triggers**.
 
 ## When something goes wrong
 

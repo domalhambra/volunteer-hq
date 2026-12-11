@@ -72,8 +72,8 @@ export function comparePrioritySpots(
 
 /** Legend line shown on the volunteer pages when a priority spot is open. */
 export const PRIORITY_LEGEND = '★ Priority shift: please consider these first.';
-/** Accessible name of the star on a priority spot. */
-export const PRIORITY_LABEL = 'Priority';
+/** Pill badge label shown on a priority shift row. */
+export const PRIORITY_BADGE = 'Priority shift';
 
 /** Volunteer pages: a place is a priority only when Places.Priority is ticked. */
 export function isPriorityPlace(source: PrioritySource, placeName: string | null | undefined): boolean {

@@ -41,24 +41,69 @@ describe('the priority star on the open-spots list', () => {
 		pri('d', '09:00', 'Another Place', { priority: 'star' })
 	]);
 	const text = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+	const rowFor = (html: string, value: string) => html.split('<li ').find((p) => p.includes(`value="${value}"`))!;
+
 	it('lists ticked places first, then by start and place', () => {
 		const order = [...body.matchAll(/name="shift" value="(\w)"/g)].map((m) => m[1]);
 		expect(order).toEqual(['c', 'b', 'd', 'a']);
 	});
-	it('stars each ticked-place spot, with Priority as its name', () => {
-		expect(body.match(/role="img" aria-label="Priority"[^>]*>★</g)).toHaveLength(2);
+	it('renders the solid Priority shift badge before <strong> on each ticked-place row with is-priority', () => {
+		expect(body.match(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/g)).toHaveLength(2);
+		for (const val of ['b', 'c']) {
+			const row = rowFor(body, val);
+			expect(row).toMatch(/class="[^"]*is-priority/);
+			const badgeAt = row.search(/<span class="priority-badge[^"]*">/);
+			const strongAt = row.indexOf('<strong');
+			expect(badgeAt).toBeGreaterThan(-1);
+			expect(badgeAt).toBeLessThan(strongAt);
+			expect(row).not.toMatch(/<strong[^>]*>[^<]*<span class="priority-badge/);
+		}
+		expect(body).not.toContain('role="img" aria-label="Priority"');
 	});
-	it('a Priority data star alone does not lift a spot or draw a star', () => {
-		const dRow = body.split('<li').find((p) => p.includes('value="d"'))!;
+	it('a Priority data star alone does not lift a spot or draw a badge or is-priority', () => {
+		const dRow = rowFor(body, 'd');
 		expect(dRow).not.toContain('★');
+		expect(dRow).not.toContain('priority-badge');
+		expect(dRow).not.toContain('is-priority');
+	});
+	it('a clashing priority spot gets both clash and is-priority and retains priority-badge', () => {
+		const clashBody = render(OpenSpots as never, {
+			props: {
+				spots: [pri('p1', '14:00', 'Test Plaza', { placePriority: true })],
+				total: 1,
+				held: [{ start: new Date('2026-12-10T14:00:00Z'), end: new Date('2026-12-10T16:00:00Z') }],
+				query: { when: '2w', tod: 'any', part: null },
+				action: '?/take'
+			} as never
+		}).body;
+		const row = clashBody.split('<li ').find((p) => p.includes('Test Plaza'))!;
+		expect(row).toMatch(/class="[^"]*clash/);
+		expect(row).toMatch(/class="[^"]*is-priority/);
+		expect(row).toContain('priority-badge');
+	});
+	it('spots past day 4 inside <details class="later"> also render is-priority and priority-badge identically', () => {
+		const daySpot = (key: string, date: string, where: string, extra: object = {}) =>
+			({ key, date, start: '10:00', end: '12:00', where, address: null, part: null, open: 1, ...extra }) as never;
+		const manyBody = renderSpots([
+			daySpot('d1', '2026-12-10', 'Example Market'),
+			daySpot('d2', '2026-12-11', 'Example Market'),
+			daySpot('d3', '2026-12-12', 'Example Market'),
+			daySpot('d4', '2026-12-13', 'Example Market'),
+			daySpot('d5', '2026-12-14', 'Test Plaza', { placePriority: true })
+		]);
+		const laterSection = manyBody.split('<details class="later">')[1]!;
+		const laterRow = laterSection.split('<li ').find((p) => p.includes('value="d5"'))!;
+		expect(laterRow).toMatch(/class="[^"]*is-priority/);
+		expect(laterRow).toContain('priority-badge');
 	});
 	it('shows the legend once, above the list', () => {
 		expect(text.split(LEGEND).length).toBe(2);
 		expect(body.indexOf('priority-legend')).toBeLessThan(body.indexOf('class="spots'));
 	});
-	it('no ticked spot: no legend and no star', () => {
+	it('no ticked spot: no legend and no badge', () => {
 		const other = renderSpots([pri('a', '10:00', 'Example Market', {}), pri('d', '09:00', 'Another Place', { priority: 'star' })]);
 		expect(other).not.toContain('Priority shift');
+		expect(other).not.toContain('priority-badge');
 		expect(other).not.toContain('aria-label="Priority"');
 	});
 });

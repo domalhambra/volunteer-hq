@@ -474,6 +474,7 @@ describe('Main.js', () => {
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const props: Record<string, string> = {};
+		let lockCalls = 0;
 		let quota = opts.quota ?? 100;
 		const sheets: Record<string, Sheet> = {
 			'Email templates': { name: 'Email templates', values: opts.templates },
@@ -518,7 +519,15 @@ describe('Main.js', () => {
 		};
 		const globals = {
 			console: { log: (s: string) => logs.push(s) },
-			LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+			LockService: {
+				getScriptLock: () => ({
+					tryLock: () => {
+						lockCalls++;
+						return true;
+					},
+					releaseLock: () => {}
+				})
+			},
 			SpreadsheetApp: {
 				getActiveSpreadsheet: () => ss,
 				flush: () => {},
@@ -572,7 +581,7 @@ describe('Main.js', () => {
 				migrateEmailStatusDryRun(): void;
 				migrateEmailStatus(): void;
 			};
-		return { ctx, writes, noteWrites, validations, gmail, mailed, logs, sheets };
+		return { ctx, writes, noteWrites, validations, gmail, mailed, logs, sheets, lockCalls: () => lockCalls };
 	}
 
 	const templates = (mode: string, over: Record<string, string> = {}) =>
@@ -701,6 +710,18 @@ describe('Main.js', () => {
 		f.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Shifts' }) } });
 		expect(f.gmail).toEqual([]);
 		f.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'People' }) } });
+		expect(f.gmail).toHaveLength(1);
+	});
+
+	test('standalone WelcomeMain.js without EmailsMain.js succeeds on runWelcome and ignores Shifts, Sheet log, Places, and missing e without acquiring ScriptLock', () => {
+		const f = fakes({ templates: templates('Draft'), people: people() });
+		expect(() => f.ctx.onEditWelcome(undefined)).not.toThrow();
+		expect(() => f.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Shifts' }) } })).not.toThrow();
+		expect(() => f.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Sheet log' }) } })).not.toThrow();
+		expect(() => f.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'Places' }) } })).not.toThrow();
+		expect(f.lockCalls()).toBe(0);
+		expect(() => f.ctx.runWelcome()).not.toThrow();
+		expect(f.lockCalls()).toBe(1);
 		expect(f.gmail).toHaveLength(1);
 	});
 

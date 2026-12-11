@@ -42,6 +42,8 @@ export type BookingRecord = {
 	wantsToPetitionNear: string | null;
 	/** Shifts' Buddy: true for Yes (or a legacy word), false for No, null when blank or the column is missing. */
 	wantsBuddy: boolean | null;
+	/** Shifts' Going with a friend: true for Yes, false for No, null when blank or the column is missing. */
+	goingWithFriend: boolean | null;
 	/** Shifts' Stack ID: the Sheet log ID of the stack the shift's signatures go on. */
 	stackId: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
@@ -141,6 +143,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			notes: row.notes,
 			wantsToPetitionNear: row.wantsToPetitionNear,
 			wantsBuddy: row.wantsBuddy,
+			goingWithFriend: row.goingWithFriend,
 			stackId: row.stackId,
 			attendance: row.attendance,
 			...(row.sheetId ? { sheetId: row.sheetId } : {})

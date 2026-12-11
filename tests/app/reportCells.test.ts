@@ -311,7 +311,7 @@ describe('the Excel export uses the workbook headers of today', () => {
 		expect(headers('People')).toContain('Buddy');
 		expect(headers('Shifts')).toEqual([
 			'Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'Notes',
-			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Stack ID'
+			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Stack ID', 'Caller', 'Going with a friend'
 		]);
 		expect(headers('Sheet log')).toEqual([
 			'ID', 'Status', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivery instructions', 'Delivered on', 'Collection scheduled',

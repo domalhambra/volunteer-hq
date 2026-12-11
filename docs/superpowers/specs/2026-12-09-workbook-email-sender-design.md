@@ -6,6 +6,8 @@ Changed on 2026-12-09 by the Shifts Status build (`2026-12-09-shifts-status-buil
 
 Changed on 2026-12-10 (`../../decisions.md`, 2026-12-10): A spot opened up (`ask`) is gone and the lost-link email (`lost-link`) takes its place on the menu, shown to copy and never sent; People's Email Status records the Welcome email only, so this script writes nothing to People; the reminder's starting words drop "Can you still make it?".
 
+Changed on 2026-12-10 (`2026-12-10-piggyback-emails-on-welcome-triggers-design.md`): the shift emails can run through Dennis's existing Welcome triggers (`runWelcome` and `onEditWelcome`) via `emailsRunLocked_(fromEdit)` with an automatic one-time baseline (flushed before saving `emailsBaselineDone`), needing zero new triggers or OAuth permissions from Dennis; `emailsAddressRun_()` runs on timed ticks only (`fromEdit = false`). Confirmation was also split into `booked` and `booked-scheduled`, reminders became confirmed-only, and `link` was retired (`../../decisions.md`, 2026-12-10).
+
 ## Why
 
 Dennis and Lea work only in the workbook. They do not open the app's Messages page. Every volunteer email's words already live on the workbook's **Email templates** tab, but only the Welcome email is sent by a script; every other email is copied into Gmail by hand. This script sends four more from the same tab, and fills in a fifth to copy, from the same campaign Gmail, the way the Welcome script does.

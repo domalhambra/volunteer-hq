@@ -329,14 +329,18 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 	const loadAt = async (query = '') => signup.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new${query}`, signedOut: true }));
 	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 
-	test('a ticked place is starred and the legend shows; an evening filter leaves no priority spot and no legend', async () => {
+	test('a ticked place has the priority badge and is-priority and the legend shows; an evening filter leaves no priority spot and no legend', async () => {
 		await move();
 		await db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
-		const all = text(html(await loadAt('?when=2w'), null));
-		expect(html(await loadAt('?when=2w'), null)).toMatch(/aria-label="Priority"[^>]*>★/);
+		const allHtml = html(await loadAt('?when=2w'), null);
+		const all = text(allHtml);
+		expect(allHtml).toMatch(/class="[^"]*priority-badge/);
+		expect(allHtml).toMatch(/class="[^"]*is-priority/);
+		expect(all).toContain('Priority shift');
 		expect(all).toContain('★ Priority shift: please consider these first.');
 		const eve = html(await loadAt('?when=2w&tod=eve'), null);
-		expect(eve).not.toContain('aria-label="Priority"');
+		expect(eve).not.toContain('priority-badge');
+		expect(eve).not.toContain('is-priority');
 		expect(text(eve)).not.toContain('Priority shift');
 	});
 
