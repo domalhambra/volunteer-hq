@@ -88,7 +88,21 @@ describe('time of day', () => {
 		['Any time', '06:00', true],
 		['Weekends', '19:00', true],
 		['', '10:00', true],
-		['after work', '10:00', true]
+		['after work', '10:00', true],
+		['Morning', '09:30', true],
+		['Morning', '11:59', true],
+		['Morning', '12:00', false],
+		['Afternoon', '11:59', false],
+		['Afternoon', '12:00', true],
+		['Afternoon', '16:59', true],
+		['Afternoon', '17:00', false],
+		['Evening', '16:59', false],
+		['Evening', '17:00', true],
+		['Morning, 2pm–6pm', '09:30', true],
+		['Morning, 2pm–6pm', '15:00', true],
+		['Morning, 2pm–6pm', '13:00', false],
+		['Midday', '12:00', true],
+		['Morning, Midday', '13:00', false]
 	])('timesFit(%s, %s) is %s', (times, start, want) => expect(timesFit(times, start)).toBe(want));
 });
 

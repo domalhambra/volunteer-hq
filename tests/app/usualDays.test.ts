@@ -48,17 +48,41 @@ describe('the Usual days and Usual times chips (pure)', () => {
 		expect(readUsualTimes('10am–2pm, 6pm or later')).toEqual(['10am–2pm', '6pm or later']);
 		// A hyphen typed for the en dash still reads.
 		expect(readUsualTimes('10am-2pm')).toEqual(['10am–2pm']);
+		// Phase 1: new words read too, case-insensitively, and mixed cells keep fixed order.
+		expect(readUsualTimes('Morning, Afternoon, Evening')).toEqual(['Morning', 'Afternoon', 'Evening']);
+		expect(readUsualTimes('evening, 10am–2pm, morning')).toEqual(['10am–2pm', 'Morning', 'Evening']);
+		// Unknown words (and plural "Mornings") are ignored by readUsualTimes.
 		expect(readUsualTimes('Mornings')).toEqual([]);
+		expect(readUsualTimes('Midday, Overnight')).toEqual([]);
+		expect(readUsualTimes('Morning, Midday')).toEqual(['Morning']);
 	});
 
 	test('a start fits the slots picked; text with no slot falls back to the old rule', () => {
 		expect(slotsFit('10am–2pm', '11:00')).toBe(true);
 		expect(slotsFit('10am–2pm', '14:00')).toBe(false);
 		expect(slotsFit('10am–2pm, 6pm or later', '19:30')).toBe(true);
+		// New words and hour boundaries: Morning [0, 12), Afternoon [12, 17), Evening [17, 24).
+		expect(slotsFit('Morning', '09:30')).toBe(true);
+		expect(slotsFit('Morning', '11:59')).toBe(true);
+		expect(slotsFit('Morning', '12:00')).toBe(false);
+		expect(slotsFit('Afternoon', '11:59')).toBe(false);
+		expect(slotsFit('Afternoon', '12:00')).toBe(true);
+		expect(slotsFit('Afternoon', '16:59')).toBe(true);
+		expect(slotsFit('Afternoon', '17:00')).toBe(false);
+		expect(slotsFit('Evening', '16:59')).toBe(false);
+		expect(slotsFit('Evening', '17:00')).toBe(true);
+		// Mixed old and new words in one cell.
+		expect(slotsFit('Morning, 2pm–6pm', '09:30')).toBe(true);
+		expect(slotsFit('Morning, 2pm–6pm', '15:00')).toBe(true);
+		expect(slotsFit('Morning, 2pm–6pm', '13:00')).toBe(false);
+		// Unknown words fall back to null.
 		expect(slotsFit('Mornings', '09:00')).toBeNull();
+		expect(slotsFit('Midday', '12:00')).toBeNull();
 		expect(timesFit('7am–10am', '09:00')).toBe(true);
 		expect(timesFit('7am–10am', '13:00')).toBe(false);
 		expect(timesFit('Mornings', '09:00')).toBe(true);
+		expect(timesFit('Morning', '09:30')).toBe(true);
+		expect(timesFit('Morning', '13:00')).toBe(false);
 	});
 });
 
@@ -152,5 +176,15 @@ describe('My usual days in a synced group: People H and I through the outbox', (
 		expect(await saveUsualDays(db, { id: orgId, mode: 'moved' }, BLAKE, { days: ['Sun'], times: [] }, 'x')).toEqual({ changed: true });
 		expect((await person()).usual_days).toBe('Sun');
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(0);
+	});
+
+	test('phase 1: a cell holding Morning is kept when saved with no time chips ticked', async () => {
+		await forOrg(db, orgId).update(schema.person, { usual_days: 'Sat', usual_times: 'Morning' }, eq(schema.person.source_key, BLAKE));
+		expect(await save(['Sat'], [])).toEqual({ changed: false });
+		expect((await person()).usual_times).toBe('Morning');
+		expect(await save(['Sat', 'Mon'], [])).toEqual({ changed: true });
+		expect(await person()).toMatchObject({ usual_days: 'Mon, Sat', usual_times: 'Morning' });
+		expect(await save(['Sat', 'Mon'], ['10am–2pm'])).toEqual({ changed: true });
+		expect(await person()).toMatchObject({ usual_days: 'Mon, Sat', usual_times: '10am–2pm, Morning' });
 	});
 });
