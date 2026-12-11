@@ -100,6 +100,8 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(t, mode).toContain(WORDS.intro);
 			expect(t, mode).toContain('Your phone number or email');
 			expect(t, mode).toContain('Continue');
+			expect(t, mode).toContain('New here? Open the volunteer sign-up form');
+			expect(controls(body).find((c) => c.text === 'Open the volunteer sign-up form')?.attrs.href, mode).toBe(SETUP);
 			expect(primaries(body), mode).toBe(1);
 			expect(body.match(/<form /g), mode).toHaveLength(1);
 			expect(body.match(/<input(?![^>]*type="hidden")(?![^>]*name="website")[^>]*>/g), mode).toHaveLength(1);
@@ -209,9 +211,13 @@ describe('the sign-up link finds the person, then sends them to their own link (
 	test('a moved group with no volunteer sign-up form address points new people to its own sign-up form; a synced one says to ask', async () => {
 		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
 		await setMode('moved');
+		const movedFind = finderHtml(await loadFinder(), null);
+		expect(movedFind).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the volunteer sign-up form</a>`));
 		const moved = finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' })));
 		expect(moved).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the volunteer sign-up form</a>`));
 		await setMode('synced');
+		const syncedFind = finderHtml(await loadFinder(), null);
+		expect(text(syncedFind)).not.toContain('Open the volunteer sign-up form');
 		const synced = text(finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' }))));
 		expect(synced).toContain('Ask your organizer for the volunteer sign-up form.');
 		expect(synced).not.toContain('Open the volunteer sign-up form');

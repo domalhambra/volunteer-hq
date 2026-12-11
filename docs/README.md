@@ -20,6 +20,8 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `decisions.md` | You want to know why something is the way it is, or you are recording a decision. |
 | `superpowers/specs/2026-12-03-volunteer-scheduling-design.md` | You are building or changing behavior. It is the design for version 1. |
 | `superpowers/specs/2026-12-09-shifts-status-build-design.md` | You are changing the Shifts Status words, Shifts Emails sent, the Sheet log columns and steps, the confirmation a Sheet log date sets off, the merged day-before email, or Places Start time and End time. Draft for Dom's yes. |
+| `superpowers/specs/2026-12-11-highlights-redesign-design.md` | You are redesigning the Highlights tab as a leadership progress board, updating its seven sections, or adding Show and Order controls in Home Settings. Approved; its plan is `superpowers/plans/2026-12-11-highlights-redesign.md`. |
+| `superpowers/plans/2026-12-11-highlights-redesign.md` | You are implementing or validating the Highlights redesign: Code.js moveRows, highlights.test.mjs, workbook apply script, and docs updates. |
 | `superpowers/plans/2026-12-09-shifts-status-build.md` | You are building or shipping the Shifts Status build: who builds what, and the live workbook steps in order. |
 | `superpowers/specs/2026-12-04-two-way-sync-and-self-scheduler-design.md` | You are working on two-way sync with the workbook, the self-scheduler, check-ins or sheet tracking. It revises sections 8 to 10 of the version 1 design. |
 | `superpowers/specs/2026-12-04-home-tab-parity-design.md` | You are planning dashboards or tracking views: what the workbook's Home tab has that the app lacks, and a phased plan to bring it over. Built. |

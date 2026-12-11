@@ -26,7 +26,7 @@ const setupLink = (group: Group, slug: string) => group.setup_form_url ?? (appEd
 export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(getDb(), event.params.slug);
 	if (!group) error(404, 'This sign-up page is not open.');
-	return { group: group.name, slug: event.params.slug };
+	return { group: group.name, slug: event.params.slug, setupUrl: setupLink(group, event.params.slug) };
 };
 
 export const actions: Actions = {
