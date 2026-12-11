@@ -76,6 +76,7 @@ function loadMain(extra: Record<string, unknown>) {
 		previewClean(): unknown;
 		build(): { ok: boolean; copyId: string; formId: string };
 		checkSafety(afterBuild?: boolean | { afterBuild?: boolean }): boolean;
+		checkSafetyAfterCase(): boolean;
 		checkDrift(): { liveOnly: string[]; copyOnly: string[] };
 	};
 }
@@ -779,6 +780,11 @@ describe('audit builder Main.js', () => {
 		people.values[2][emailCol] = RECIPIENT;
 		expect(f.ctx.checkSafety()).toBe(false);
 		expect(f.ctx.checkSafety(false)).toBe(true);
+		expect(f.ctx.checkSafetyAfterCase()).toBe(true);
+
+		const places = copy.sheets.find((s) => s.name === 'Places')!;
+		places.notes[1][0] = 'leaked@realperson.org';
+		expect(f.ctx.checkSafetyAfterCase()).toBe(false);
 
 		const livePeople = f.spreadsheets.get(LIVE_ID)!.sheets.find((s) => s.name === 'People')!;
 		livePeople.values[0][0] = 'Volunteer Full Name';

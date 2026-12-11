@@ -649,6 +649,13 @@ function checkSafety(afterBuild) {
 	return auditRunSafety_(isAfterBuild);
 }
 
+/**
+ * Zero-argument wrapper for the Apps Script editor Run button after a test case.
+ */
+function checkSafetyAfterCase() {
+	return checkSafety(false);
+}
+
 /** Compares live and the current audit copy's structure and logs the drift report. */
 function checkDrift() {
 	var liveId = auditProp_(AUDIT_PROP_LIVE_ID, true);
