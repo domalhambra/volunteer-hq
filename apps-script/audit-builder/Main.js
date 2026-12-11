@@ -303,7 +303,7 @@ function auditUpdateTemplates_(copySs, sendAs) {
 function auditWriteSettingsTab_(copySs, recipient, sendAs) {
 	var sheet = copySs.getSheetByName('Audit settings');
 	if (!sheet) {
-		sheet = copySs.insertSheet('Audit settings');
+		sheet = copySs.insertSheet('Audit settings', copySs.getNumSheets());
 	} else {
 		sheet.clearContents();
 	}

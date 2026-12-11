@@ -216,6 +216,7 @@ function fakes(opts: {
 	const deletedFiles: string[] = [];
 	const liveWrites: string[] = [];
 	const copySources: { srcId: string; copyId: string }[] = [];
+	const insertSheetCalls: { ssId: string; name: string; index: number | undefined }[] = [];
 	let copyCount = 0;
 
 	const props: Record<string, string> = {
@@ -409,15 +410,18 @@ function fakes(opts: {
 	const makeSpreadsheetApi = (ss: StoredSpreadsheet) => ({
 		getId: () => ss.id,
 		getFormUrl: () => ss.formUrl,
+		getNumSheets: () => ss.sheets.length,
 		getSheets: () => ss.sheets.map((s) => makeSheetApi(ss.id, s)),
 		getSheetByName: (name: string) => {
 			const found = ss.sheets.find((s) => s.name === name);
 			return found ? makeSheetApi(ss.id, found) : null;
 		},
-		insertSheet: (name: string) => {
+		insertSheet: (name: string, index?: number) => {
 			if (ss.id === LIVE_ID) liveWrites.push(`insertSheet:${name}`);
+			insertSheetCalls.push({ ssId: ss.id, name, index });
 			const s: StoredSheet = { name, hidden: false, formUrl: null, values: [['']], formulas: [['']], notes: [['']] };
-			ss.sheets.push(s);
+			const at = index === undefined ? Math.min(1, ss.sheets.length) : index;
+			ss.sheets.splice(at, 0, s);
 			return makeSheetApi(ss.id, s);
 		},
 		getProtections: () => [],
@@ -588,6 +592,7 @@ function fakes(opts: {
 		liveWrites,
 		deletedFiles,
 		copySources,
+		insertSheetCalls,
 		copyCount: () => copyCount
 	};
 }
@@ -911,5 +916,25 @@ describe('audit builder Main.js', () => {
 		for (const marker of ['live-app.example.org', 'second.live.org', LIVE_ID, 'live-form-id']) {
 			expect(allLogs).not.toContain(marker);
 		}
+	});
+
+	test('build inserts Audit settings at the end using getNumSheets so tab indexes do not drift', () => {
+		const f = fakes();
+		const liveCount = defaultLiveSheets().length;
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+
+		expect(f.insertSheetCalls).toContainEqual({
+			ssId: 'copy-wb-1',
+			name: 'Audit settings',
+			index: liveCount
+		});
+
+		const copy = f.spreadsheets.get(res.copyId)!;
+		expect(copy.sheets[copy.sheets.length - 1].name).toBe('Audit settings');
+
+		const drift = f.ctx.checkDrift();
+		expect([...drift.liveOnly]).toEqual([]);
+		expect([...drift.copyOnly]).toEqual([]);
 	});
 });
