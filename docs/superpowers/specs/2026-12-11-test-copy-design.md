@@ -54,6 +54,7 @@ Dom wants one safe place, **Volunteer HQ (audit)**, where he can:
 | D6 | Claude runs the build checklist (section 5.3), except the Google permission screens. |
 | D7 | The copied Onboarding form is renamed "(audit)" and accepts answers only from Dom's account. |
 | D8 | (Relayed from the parent session.) The repair runbook runs from a Claude Code cloud session or a scheduled task, with its own sheet key issued after the exposed key is rotated (due 2026-12-14). It diagnoses and drafts the repair; Dom approves before any write to live. Claude Duet does not run it. |
+| D9 | (2026-12-11, after the spec.) The test environment lives underneath what already exists: the same Google Cloud project, Neon project and Netlify team as live, each with its own separate piece (section 8). |
 
 ## 4. Approaches
 
@@ -100,7 +101,7 @@ The builder cannot install triggers, connect the app, click Allow, or name a ver
 7. Share the copy with the test app's service account as an editor, with "Notify people" off.
 8. In the test app, connect the copy and turn on sync (section 8.3).
 9. Wait for the app to fill in Web app links. Run checkSafety again.
-10. Name a second version, `clean + app <date>`, and take the matching Neon snapshot (section 9).
+10. Name a second version, `clean + app <date>`, and note the time in the build log for the Neon restore (section 9).
 11. Record the build in the build log.
 
 ### 5.4 The drift check
@@ -190,20 +191,22 @@ Before each audit session Claude reads the copy's live triggers and Script Prope
 
 ## 8. The test app
 
-### 8.1 The site
+### 8.1 The site (built 2026-12-11)
 
-- A second Netlify site, built from this repo, on a `netlify.app` address only (no custom domain). Production context, so its scheduled function runs and its migrations run on build.
-- It deploys from a branch Dom names (a `claude/*` branch while proving a change; `main` otherwise). It is never linked to the live site's domain or Blobs.
+- Netlify site `plateworks-volunteer-hq-audit`, in the same team as live, at `https://plateworks-volunteer-hq-audit.netlify.app` (no custom domain). Linked to this repo, building `main`, production context, so its scheduled function runs and its migrations run on build. Its Blobs stores are its own.
+- To prove an app change before it goes to live, point the site's production branch at the `claude/*` branch for that change, then back to `main`.
 
 ### 8.2 Its environment (names from `.env.example`; values in that site's Netlify settings and the macOS login Keychain, never in a file)
 
-| Name | Value |
-|---|---|
-| `DATABASE_URL`, `DATABASE_URL_DIRECT` | A separate Neon project (not a branch of live's project, which would copy live's data). Empty at first; the build's migrations make the tables. |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | A new service account in a Google Cloud project Dom owns, used only for the audit copy. It never depends on the shared key due for rotation on 2026-12-14. It is never shared on live, and live's account is never shared on the copy. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | A new OAuth client in that same project, with the test site's sign-in redirect. |
-| `OPERATOR_EMAILS` | Dom's address only. |
-| `ORIGIN` | The test site's address. Web app links the test app writes point here, so the one test volunteer's emails open the test app, never live. |
+| Name | Value | Keychain item |
+|---|---|---|
+| `DATABASE_URL`, `DATABASE_URL_DIRECT` | Neon project `volunteer-hq`, branch `audit`, made schema-only from `production` (no live rows), database `vhq_audit`, which is empty apart from the tables its own migrations made. | `vhq-audit-database-url`, `vhq-audit-database-url-direct` |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | A new service account, `vhq-audit`, in the live Google Cloud project `volunteer-hq`, with its own key. It does not depend on the shared key due for rotation on 2026-12-14. It is never shared on live, and live's accounts are never shared on the copy. | `vhq-audit-service-account-json` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Live's sign-in client, "Volunteer HQ web", with the test site's `/sign-in/callback` added as a third redirect address. | `vhq-google-client-id`, `vhq-google-client-secret` (live's) |
+| `OPERATOR_EMAILS` | The same as live: Dom. | none |
+| `ORIGIN` | The test site's address. Web app links the test app writes point here, so the one test volunteer's emails open the test app, never live. | none |
+
+Secret values are set as Netlify secrets in the production, deploy-preview and branch-deploy contexts.
 
 ### 8.3 Connecting
 
@@ -217,7 +220,7 @@ Many cases break the copy on purpose (a sorted tab, a pasted-over formula, a ren
 
 1. Pause the test app's reads: on the test site, stop the group's sync if the case touched the app; otherwise skip.
 2. Restore the named version `clean + app <date>` from version history (whole file: tabs, formulas, validation, formatting). Triggers survive, because they belong to the script project.
-3. Reset the test Neon database to its snapshot of the same name (Neon branch restore).
+3. Restore the Neon `audit` branch to the time the `clean + app` version was saved (Neon restore from the branch's own history). Never restore it from its parent: the parent is live's `production` branch, and that would copy live rows into the test database.
 4. Delete the copy's Script Properties written during the case (the baseline flag, `addressCheckOn` and the address-check cache stay), confirm the test site's `sync-watch` Blobs keys clear themselves on the next check (or clear them), delete any drafts and test emails in Dom's mailboxes, and run checkSafety.
 
 A full rebuild (section 5) is needed only when checkDrift says live changed.
@@ -299,11 +302,11 @@ Each case starts from the `clean + app` version, does one edit, waits at most on
 - The trigger check is a manual checklist step (5.3 step 6), not part of checkSafety, because a standalone script cannot see another project's triggers.
 - Form cases answer with made-up `example.com` addresses; a case that needs the Welcome email after a form answer uses Dom's HEY address, which checkSafety allows on the form tabs.
 - The address check is switched on in the copy, so its cases can be tested.
-- The test app uses a separate Neon project, not a branch, and a new Google Cloud project for its service account and sign-in client.
+- The test environment sits inside live's existing projects (D9): a schema-only Neon branch with its own empty database, a new service account in live's Google Cloud project, and live's sign-in client with one more redirect address.
 - The recipient guard lives in the shared email scripts and is rolled out to live later, property first, code second.
 
-## 15. Open items for Dom
+## 15. Open items
 
-- Make the test service account and OAuth client in a Google Cloud project he owns (Claude can walk him through it; Dom creates keys and clicks the consent screens).
-- Create the Neon project and the Netlify site, or approve Claude doing so through their consoles.
-- Later, approve the live rollout of the recipient guard (6.2), in that order.
+- Built 2026-12-11: the Neon branch and database, the service account and key, the redirect address, and the Netlify site with its settings. The site built and ran all migrations; the database has tables and no rows.
+- Next: the plan, then the builder, the recipient guard and checkSafety, then the first audit copy and the checklist (section 5.3).
+- Later, Dom approves the live rollout of the recipient guard (6.2), in that order.
