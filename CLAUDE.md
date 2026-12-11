@@ -48,3 +48,5 @@ This file routes. It does not restate. The index of every document is `docs/READ
 ## Session logging
 
 Log each session to `plateworks-session-log`. Its convention file is self-contained. A cloud session that cloned only this repo clones that one too.
+
+Before writing the entry, scan the session for anything Dennis or Lea could trip on in the workbook (an action that sets off a script, a quiet failure, an email that can't be taken back) and add it, with how to tell and how to undo, to the Google Doc [Volunteer HQ workbook: pitfalls and undo (working list)](https://docs.google.com/document/d/1EUwiVsmZ39EuKekHShcnHzJLLGecK3HtbO3oPJyhmYs/edit). Say in the entry what was added, or that nothing was.
