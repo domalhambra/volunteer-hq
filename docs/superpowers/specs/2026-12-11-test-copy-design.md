@@ -163,7 +163,7 @@ Both email scripts get one check, in one helper both use, called immediately bef
 
 checkSafety reads every cell of every tab of the copy and passes only if:
 
-- every email-shaped value is at `example.com`, except Dom's HEY address and Dom's personal Gmail. The HEY address may appear only in People's Email column, the Onboarding form responses tab, the Onboarding form log and `Audit settings`; right after a build it appears exactly once, on People. The Gmail may appear only in `send as` and on `Audit settings`. (A form case may add the HEY address again through a test answer; that is allowed. Form cases otherwise answer with made-up `example.com` addresses.)
+- every email-shaped value is at `example.com`, except Dom's HEY address and Dom's personal Gmail. The HEY address may appear only in People's Email column, the Onboarding form responses tab, the Onboarding form log and `Audit settings`; right after a build it appears exactly once, on People. The Gmail may appear only in `send as`, on `Audit settings`, on Priority data (the workbook script writes the editor's email to "Ticked by") and on the Onboarding form log (the form copy writes the running account). Dom approved the last two on 2026-12-11. (A form case may add the HEY address again through a test answer; that is allowed. Form cases otherwise answer with made-up `example.com` addresses.)
 - every phone-shaped value is in the 555-01xx range;
 - no People name matches a name on live's People tab. The comparison uses SHA-256 hashes of the trimmed, lowercased names, held only in memory;
 - the Onboarding form responses tab and Onboarding form log have only made-up rows (same rules);

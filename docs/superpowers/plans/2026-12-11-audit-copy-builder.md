@@ -206,7 +206,7 @@
 
   **Where each address may appear:**
   - `recipient` may appear only in People's email columns (`emailColumns.People`), and anywhere on `Onboarding form responses`, `Onboarding form log` and `Audit settings`. Right after a build (`afterBuild: true`) it must appear exactly once, on People.
-  - `sendAs` may appear only on `Email templates`, `Audit settings`, `Priority data` and `Onboarding form log`. The workbook script writes the editor's email to Priority data "Ticked by", and the form copy writes the running account to the form log. This widens spec 6.3, and Dom is to confirm it.
+  - `sendAs` may appear only on `Email templates`, `Audit settings`, `Priority data` and `Onboarding form log`. The workbook script writes the editor's email to Priority data "Ticked by", and the form copy writes the running account to the form log. Dom approved this widening of spec 6.3 on 2026-12-11.
   - Both addresses count as `allowed`. Any other address not at `example.com` counts as `refused`.
 
   **Failure kinds:** `email-domain`, `recipient-place`, `recipient-count`, `send-as-place`, `phone`, `name-match`, `import-formula` (any `IMPORTRANGE(`, `IMPORTDATA(`, `IMPORTXML(`, `IMPORTHTML(` or `IMPORTFEED(` formula) and `shared` (sharing access not `PRIVATE`, or a person not on the allowed list; reported with `tab: ''` and `row: 0`).
