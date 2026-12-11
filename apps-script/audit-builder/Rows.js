@@ -10,19 +10,11 @@
 
 var AUDIT_BLANK_HEADERS = {
 	People: ['ID', 'Web app link', 'Email Status'],
-	Shifts: ['ID', 'Time', 'Spots', 'Emails sent'],
+	Shifts: ['ID', 'Time', 'Spots', 'Emails sent', 'Stack ID'],
 	Places: ['ID', 'Shifts placed'],
 	Availability: ['ID', 'Placed that week'],
 	'Sheet log': ['ID', 'Status', 'Reported on shifts']
 };
-
-/**
- * Live's Sheet log ID formula output for a 0-based data row index.
- * Confirmed against live in Task 9 step 3.
- */
-function stackIdFor(sheetLogIndex) {
-	return 'SL-' + (sheetLogIndex + 1);
-}
 
 var AUDIT_FIRST_NAMES_ = [
 	'Sam', 'Avery', 'Blake', 'Casey', 'Devon', 'Emerson', 'Finley', 'Gray', 'Harper', 'Indigo',
@@ -217,26 +209,26 @@ function madeUpRows(headers, opts) {
 
 	// Recipient volunteer: 4 shifts across past, tomorrow, and upcoming weeks
 	var recipientName = peopleRecords[0].Name;
-	addShiftRecord({ Date: today - 2, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Stack ID': stackIdFor(0), 'Signatures reported': 18, 'Worth going back': 'Yes', 'Report note': 'Steady foot traffic', Buddy: 'Wants Buddy', 'Going with a friend': 'No' });
-	addShiftRecord({ Date: today + 1, Start: '10:00 AM', End: '12:00 PM', Location: 'Sample Library', Volunteer: recipientName, Status: 'Confirmed, sheets scheduled', 'Stack ID': stackIdFor(1), Buddy: 'Wants Buddy', 'Going with a friend': 'Yes' });
-	addShiftRecord({ Date: today + 4, Start: '12:00 PM', End: '2:00 PM', Location: 'Test Plaza', Volunteer: recipientName, Status: 'Tentative', 'Stack ID': stackIdFor(2), Buddy: 'No Buddy Wanted', 'Going with a friend': 'No' });
-	addShiftRecord({ Date: today + 7, Start: '2:00 PM', End: '4:00 PM', Location: 'Fixture Park', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Stack ID': stackIdFor(3) });
+	addShiftRecord({ Date: today - 2, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Signatures reported': 18, 'Worth going back': 'Yes', 'Report note': 'Steady foot traffic', Buddy: 'Wants Buddy', 'Going with a friend': 'No' });
+	addShiftRecord({ Date: today + 1, Start: '10:00 AM', End: '12:00 PM', Location: 'Sample Library', Volunteer: recipientName, Status: 'Confirmed, sheets scheduled', Buddy: 'Wants Buddy', 'Going with a friend': 'Yes' });
+	addShiftRecord({ Date: today + 4, Start: '12:00 PM', End: '2:00 PM', Location: 'Test Plaza', Volunteer: recipientName, Status: 'Tentative', Buddy: 'No Buddy Wanted', 'Going with a friend': 'No' });
+	addShiftRecord({ Date: today + 7, Start: '2:00 PM', End: '4:00 PM', Location: 'Fixture Park', Volunteer: recipientName, Status: 'Confirmed with sheets' });
 
 	// One shift that is full (2 of 2 spots)
-	addShiftRecord({ Date: today + 3, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: peopleRecords[1].Name, Status: 'Confirmed with sheets', 'Stack ID': stackIdFor(4) });
-	addShiftRecord({ Date: today + 3, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: peopleRecords[2].Name, Status: 'Tentative', 'Stack ID': stackIdFor(5) });
+	addShiftRecord({ Date: today + 3, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: peopleRecords[1].Name, Status: 'Confirmed with sheets' });
+	addShiftRecord({ Date: today + 3, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: peopleRecords[2].Name, Status: 'Tentative' });
 
 	// One shift that is over-full (3 active bookings for 2 spots -> over-spots)
-	addShiftRecord({ Date: today + 5, Start: '12:00 PM', End: '2:00 PM', Location: 'Sample Library', Volunteer: peopleRecords[3].Name, Status: 'Confirmed with sheets', 'Stack ID': stackIdFor(6) });
-	addShiftRecord({ Date: today + 5, Start: '12:00 PM', End: '2:00 PM', Location: 'Sample Library', Volunteer: peopleRecords[4].Name, Status: 'Tentative', 'Stack ID': stackIdFor(7) });
-	addShiftRecord({ Date: today + 5, Start: '12:00 PM', End: '2:00 PM', Location: 'Sample Library', Volunteer: peopleRecords[5].Name, Status: 'Confirmed with sheets', 'Stack ID': stackIdFor(8) });
+	addShiftRecord({ Date: today + 5, Start: '12:00 PM', End: '2:00 PM', Location: 'Sample Library', Volunteer: peopleRecords[3].Name, Status: 'Confirmed with sheets' });
+	addShiftRecord({ Date: today + 5, Start: '12:00 PM', End: '2:00 PM', Location: 'Sample Library', Volunteer: peopleRecords[4].Name, Status: 'Tentative' });
+	addShiftRecord({ Date: today + 5, Start: '12:00 PM', End: '2:00 PM', Location: 'Sample Library', Volunteer: peopleRecords[5].Name, Status: 'Confirmed with sheets' });
 
 	// One person double-booked at overlapping times on one date (-> double-booked on both)
-	addShiftRecord({ Date: today + 6, Start: '2:00 PM', End: '4:00 PM', Location: 'Test Plaza', Volunteer: peopleRecords[6].Name, Status: 'Confirmed with sheets', 'Stack ID': stackIdFor(9) });
-	addShiftRecord({ Date: today + 6, Start: '3:00 PM', End: '5:00 PM', Location: 'Fixture Park', Volunteer: peopleRecords[6].Name, Status: 'Tentative', 'Stack ID': stackIdFor(0) });
+	addShiftRecord({ Date: today + 6, Start: '2:00 PM', End: '4:00 PM', Location: 'Test Plaza', Volunteer: peopleRecords[6].Name, Status: 'Confirmed with sheets' });
+	addShiftRecord({ Date: today + 6, Start: '3:00 PM', End: '5:00 PM', Location: 'Fixture Park', Volunteer: peopleRecords[6].Name, Status: 'Tentative' });
 
 	// One shift naming the shared-name volunteer (-> same-name-twice)
-	addShiftRecord({ Date: today + 8, Start: '10:00 AM', End: '12:00 PM', Location: 'Specimen Square', Volunteer: peopleRecords[38].Name, Status: 'Tentative', 'Stack ID': stackIdFor(1) });
+	addShiftRecord({ Date: today + 8, Start: '10:00 AM', End: '12:00 PM', Location: 'Specimen Square', Volunteer: peopleRecords[38].Name, Status: 'Tentative' });
 
 	// Remaining 48 shifts from today - 7 to today + 21 (mix of booked, past, events, and open spots)
 	var activeLocs = ['Example Market', 'Sample Library', 'Test Plaza', 'Fixture Park', 'Specimen Square'];
@@ -323,7 +315,6 @@ function madeUpRows(headers, opts) {
 			Location: loc,
 			Volunteer: chosen.Name,
 			Status: shiftStatus,
-			'Stack ID': stackIdFor(k % 10),
 			'Signatures reported': sigs,
 			'Worth going back': worth,
 			'Report note': rNote,

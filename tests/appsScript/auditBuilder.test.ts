@@ -58,7 +58,6 @@ type Core = {
 };
 type RowsApi = Core & {
 	AUDIT_BLANK_HEADERS: Record<string, string[]>;
-	stackIdFor(sheetLogIndex: number): string;
 	madeUpRows(headers: Record<string, string[]>, opts: { today: number; recipient: string }): Record<string, Cell[][]>;
 };
 
@@ -451,7 +450,7 @@ describe('madeUpRows (Rows.js)', () => {
 	 * blank so readWorkbook() can read madeUpRows the way it reads live:
 	 * - Shifts.Time is built from Start and End (e.g. "10am–12pm").
 	 * - Shifts.Spots uses 2 spots per shift ("1 of 2") so full (2) and over-full (3) shifts match live.
-	 * - Sheet log.ID uses stackIdFor(index).
+	 * - Sheet log.ID uses a synthetic hidden ID (S0001..S0010).
 	 */
 	function withComputed(rows: Record<string, Cell[][]>): Record<string, Cell[][]> {
 		const toShort = (s: Cell) => String(s ?? '').replace(/:00\s*/i, '').replace(/\s+/g, '').toLowerCase();
@@ -470,7 +469,7 @@ describe('madeUpRows (Rows.js)', () => {
 			}),
 			'Sheet log': rows['Sheet log'].map((r, i) => {
 				const copy = r.slice();
-				copy[idCol] = api.stackIdFor(i);
+				copy[idCol] = `S${String(i + 1).padStart(4, '0')}`;
 				return copy;
 			})
 		};
@@ -583,19 +582,15 @@ describe('madeUpRows (Rows.js)', () => {
 		expect(out.People.filter((r) => String(r[formCol] ?? '').toLowerCase() === 'yes')).toHaveLength(38);
 		expect(out.People.filter((r) => r[formCol] === null || r[formCol] === '')).toHaveLength(2);
 
-		// Cross-references: Shifts Volunteer -> People Name; Shifts Stack ID -> stackIdFor(0..9)
+		// Cross-references: Shifts Volunteer -> People Name; Shifts Stack ID is left blank
 		const volCol = colIndex('Shifts', 'Volunteer');
 		const stackCol = colIndex('Shifts', 'Stack ID');
-		const validStackIds = new Set(Array.from({ length: 10 }, (_, i) => api.stackIdFor(i)));
-		let stackCount = 0;
+		expect((api as Record<string, unknown>).stackIdFor).toBeUndefined();
+		expect(api.AUDIT_BLANK_HEADERS.Shifts).toContain('Stack ID');
 		for (const row of out.Shifts) {
 			if (row[volCol]) expect(uniqueNames.has(String(row[volCol]))).toBe(true);
-			if (row[stackCol]) {
-				expect(validStackIds.has(String(row[stackCol]))).toBe(true);
-				stackCount++;
-			}
+			expect(row[stackCol] === null || row[stackCol] === undefined || row[stackCol] === '').toBe(true);
 		}
-		expect(stackCount).toBeGreaterThan(0);
 
 		// Places coverage: both types, ticked/unticked Send volunteers, Suggested & Done, Priority, Name last saved
 		const pName = colIndex('Places', 'Name');
