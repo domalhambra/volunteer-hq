@@ -61,6 +61,11 @@ export const EMAILS_SENT_HEADER = 'Emails sent';
  */
 export const WORTH_GOING_BACK_HEADER = 'Worth going back';
 export const REPORT_NOTE_HEADER = 'Report note';
+/**
+ * Shifts' optional "Went instead to" column (2026-12-11): the place name when
+ * the volunteer's after-shift report says "Yes, at a different place".
+ */
+export const WENT_INSTEAD_TO_HEADER = 'Went instead to';
 
 /** Sheet log's step columns, renamed to match Lea's step words (2026-12-09, spec section 4). */
 export const SCHEDULED_HEADER = 'Drop-off/pickup scheduled';
@@ -180,7 +185,7 @@ export const TABS = {
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		// Emails sent is the script's record of Shifts emails (2026-12-09).
 		// Going with a friend is Yes or No per shift (2026-12-11).
-		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, GOING_WITH_FRIEND_HEADER]
+		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, GOING_WITH_FRIEND_HEADER, WENT_INSTEAD_TO_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

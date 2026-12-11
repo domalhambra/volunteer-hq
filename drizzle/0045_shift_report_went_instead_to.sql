@@ -1,0 +1,1 @@
+ALTER TABLE "shift_report" ADD COLUMN "went_instead_to" text;

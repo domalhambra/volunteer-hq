@@ -7,20 +7,22 @@
 	import Button from '../../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
+	import { OTHER_PLACE } from '../../../../../lib/schedule/followUp';
 	let { data, form }: PageProps = $props();
 	const titles: Record<string, string> = {
 		went: 'Did you go',
-		sheets: 'Sheets',
+		sheets: 'Signed sheets',
 		place: 'The place',
 		check: 'Check and send',
 		thanks: 'Thanks',
-		locked: 'How it went'
+		locked: 'Shift report'
 	};
 	const self = $derived(data.off ? '' : `/v/${data.token}/report`);
 	const thanksAction = (name: string) => (data.off ? '' : `?/${name}&booking=${encodeURIComponent(data.bookingKey)}`);
 	const WENT = [
 		['yes', 'Yes, as planned'],
-		['changed', 'Yes, but at a different time or place'],
+		['time', 'Yes, at a different time'],
+		['place', 'Yes, at a different place'],
 		['no', "No, I couldn't go"]
 	] as const;
 	const PLACE = [
@@ -87,6 +89,18 @@
 		{:else if data.step === 'thanks'}
 			<h1>Thanks, {data.first}</h1>
 			{#each data.lines as line (line)}<p>{line}</p>{/each}
+			<section class="card next-steps">
+				<h2>Next steps</h2>
+				<ul>
+					{#if data.hasSignedSheets}
+						<li>Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.</li>
+					{/if}
+					<li>Book another shift when you are ready.</li>
+					{#if data.petitionOn}
+						<li>Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.</li>
+					{/if}
+				</ul>
+			</section>
 			<div class="row">
 				<Button variant="primary" href={`/v/${data.token}`}>Book another shift</Button>
 				{#if data.moreHref}<Button variant="row" href={data.moreHref}>I need more sheets</Button>{/if}
@@ -125,17 +139,42 @@
 				{#if data.step === 'went'}
 					<h1 id="q-went">Did you go to your shift?</h1>
 					<p class="quiet">{data.when}</p>
+					{#if data.petitionOn}
+						<p>Answer a few quick questions so we can schedule pickup of your signed sheets and log your shift.</p>
+					{/if}
 					{@render choices('went', WENT, data.draft.went, 'q-went')}
-					{#if data.draft.went === 'changed'}
+					{#if data.draft.went === 'time'}
 						<div class="field">
-							<label for="what">What was different? <span class="quiet">(you can skip this)</span></label>
-							<input id="what" name="what" type="text" maxlength="500" value={data.draft.what ?? ''} />
+							<label for="what">What time did you go? <span class="quiet">(you can skip this)</span></label>
+							<input id="what" name="what" type="text" maxlength="500" placeholder="For example: 2 pm to 4 pm" value={data.draft.what ?? ''} />
+						</div>
+					{:else if data.draft.went === 'place'}
+						<div class="field">
+							<label for="instead">Where did you go?</label>
+							<select id="instead" name="instead">
+								<option value="" selected={!data.draft.instead}>Pick a place</option>
+								{#each data.placeChoices as placeName (placeName)}
+									<option value={placeName} selected={data.draft.instead === placeName}>{placeName}</option>
+								{/each}
+								<option value={OTHER_PLACE} selected={data.draft.instead === OTHER_PLACE}>Somewhere not on the list</option>
+							</select>
+						</div>
+						<div class="field">
+							<label for="insteadOther">Type the place you went</label>
+							<input
+								id="insteadOther"
+								name="insteadOther"
+								type="text"
+								maxlength="500"
+								placeholder="Name of the spot, Metro stop, or intersection"
+								value={data.draft.insteadOther ?? ''}
+							/>
 						</div>
 					{/if}
 				{:else if data.step === 'sheets'}
-					<h1>Sheets</h1>
+					<h1>Signed sheets and pickup</h1>
 					<div class="field">
-						<label for="sig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine.</span></label>
+						<label for="sig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine. (Each sheet holds up to 10 signatures.)</span></label>
 						<input id="sig" name="sig" type="number" inputmode="numeric" min="0" max="10000" value={data.draft.sig ?? ''} />
 					</div>
 					<fieldset class="field">
@@ -261,10 +300,22 @@
 		margin-bottom: var(--space-2);
 	}
 	.field input[type='text'],
+	.field select,
 	.field textarea {
 		width: 100%;
 		max-width: 28rem;
 		box-sizing: border-box;
+	}
+	.next-steps h2 {
+		margin: 0;
+		font-size: var(--fs-h2);
+	}
+	.next-steps ul {
+		margin: 0;
+		padding-left: var(--space-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 	.field input[type='number'] {
 		width: 7rem;

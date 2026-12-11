@@ -11,12 +11,13 @@ import { lockedWords, saveReport, sendReport } from '../../../../../lib/server/a
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
-import { dayMonthWords, timeWords } from '../../../../../lib/schedule/dates';
+import { dayMonthWords, monthDayOrdinal, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
 import {
 	applySet,
 	draftQuery,
 	gapOf,
 	nextStep,
+	OTHER_PLACE,
 	prevStep,
 	problemAt,
 	readDraft,
@@ -63,8 +64,13 @@ async function ground(token: string, key: string | null, now: Date) {
 	const own = await ownBooking(link, key);
 	if (!own) error(404, canChange(link.group.mode) ? NOT_YOURS : 'We could not find this page.');
 	const ahead = (await myShifts(getDb(), link.group, link.person.source_key, now)).filter((m) => m.state !== 'cancelled' && m.bookingKey !== own.booking.source_key);
+	const places = (await forOrg(getDb(), link.group.id).select(schema.place, eq(schema.place.archived, false)))
+		.filter((p) => !p.to_confirm && p.name.trim() !== '')
+		.map((p) => p.name.trim())
+		.filter((name, i, all) => all.indexOf(name) === i)
+		.sort((a, b) => a.localeCompare(b));
 	const shape: Shape = { petitionOn: link.group.petition_on, nextShift: false };
-	return { link, ...own, ahead, shape };
+	return { link, ...own, ahead, places, shape };
 }
 
 /** A step's address: the booking, every answer so far, and the step. */
@@ -72,12 +78,17 @@ const addressOf = (token: string, key: string, d: Draft, step: FuStep) =>
 	`/v/${token}/report?${[`booking=${encodeURIComponent(key)}`, draftQuery(d), `step=${step}`].filter(Boolean).join('&')}`;
 
 /** The answers each step asks with its own fields; the rest ride along as hidden fields. */
-const OWN: Record<FuStep, (keyof Draft)[]> = { went: ['what'], sheets: ['sig', 'back', 'n', 'how'], place: ['time', 'note'], check: [] };
+const OWN: Record<FuStep, (keyof Draft)[]> = { went: ['what', 'instead', 'insteadOther'], sheets: ['sig', 'back', 'n', 'how'], place: ['time', 'note'], check: [] };
 
-const WENT_WORDS = { yes: 'Yes, as planned', changed: 'Yes, but at a different time or place', no: "No, I couldn't go" } as const;
+const WENT_WORDS = {
+	yes: 'Yes, as planned',
+	time: 'Yes, at a different time',
+	place: 'Yes, at a different place',
+	no: "No, I couldn't go"
+} as const;
 const PLACE_WORDS = { good: 'Busy. Worth going back.', time: 'Worth going back, at a different time', no: 'Not worth going back' } as const;
 const BACK_WORDS = { pickup: 'Please pick them up from me', bring: "I'll bring them to you" } as const;
-const STEP_WORDS = { went: 'Did you go', sheets: 'Sheets', place: 'The place', check: 'Check and send' } as const;
+const STEP_WORDS = { went: 'Did you go', sheets: 'Signed sheets', place: 'The place', check: 'Check and send' } as const;
 
 /** Words, then the note as its own sentence: one full stop between, never two ("Busy. Worth going back.. note"). */
 const withNote = (words: string, note: string | null | undefined) =>
@@ -87,7 +98,9 @@ const withNote = (words: string, note: string | null | undefined) =>
 function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuStep) => string) {
 	const rows: { label: string; words: string; href: string }[] = [];
 	if (!d.went) return rows;
-	rows.push({ label: 'Did you go', words: WENT_WORDS[d.went] + (d.what ? `: ${d.what}` : ''), href: at('went') });
+	const wentDetail =
+		d.went === 'time' ? d.what : d.went === 'place' ? (d.instead === OTHER_PLACE ? d.insteadOther : d.instead) : null;
+	rows.push({ label: 'Did you go', words: WENT_WORDS[d.went] + (wentDetail ? `: ${wentDetail}` : ''), href: at('went') });
 	if (d.went === 'no') return rows;
 	if (shape.petitionOn && d.sig !== null) {
 		rows.push({ label: 'Signatures', words: plural(d.sig, 'signature', 'signatures') + (d.sig > 0 && d.back ? `. ${BACK_WORDS[d.back]}.` : ''), href: at('sheets') });
@@ -110,7 +123,7 @@ export const load: PageServerLoad = async (event) => {
 	const token = event.params.token;
 	const found = await ground(token, q.get('booking'), now);
 	if (!found) return await linkProblem(getDb(), token);
-	const { link, booking, shift, ahead, shape } = found;
+	const { link, booking, shift, ahead, places, shape } = found;
 	const { group, person } = link;
 	const db = getDb();
 	const view = await describeShiftByKey(db, group.id, shift.source_key, group.time_zone);
@@ -119,9 +132,10 @@ export const load: PageServerLoad = async (event) => {
 	const base = {
 		token,
 		group: group.name,
+		petitionOn: group.petition_on,
 		bookingKey: booking.source_key,
 		where,
-		when: `${dayMonthWords(shift.date, true)}, ${timeWords(view.start, view.end)}, ${where}`,
+		when: `${weekdayWords(shift.date)}, ${monthDayOrdinal(shift.date)}, ${timeWords(view.start, view.end)}, ${where}`,
 		first: firstOf(person.name) || 'there'
 	};
 
@@ -143,17 +157,18 @@ export const load: PageServerLoad = async (event) => {
 				? ['Thanks for telling us.', group.petition_on ? 'Keep any blank sheets for your next shift.' : null]
 				: [
 						// The mockup's count line; a count of 0 leaves it out (D1 fix round 1).
-						sig !== null && sig > 0 ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
-						sig !== null && sig > 0 ? "You'll hear from us soon to schedule getting the signed sheets back." : null,
+						sig !== null && sig > 0 ? `We have you down for ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
+						sig !== null && sig > 0 ? "You'll hear from the team soon to schedule getting your signed sheets back." : null,
 						ask
 							? `We'll get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone calls you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
 							: null,
-						report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
+						!report.went_instead_to && report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];
 		return {
 			...base,
 			step: 'thanks' as const,
 			lines: lines.filter((l): l is string => !!l),
+			hasSignedSheets: sig !== null && sig > 0,
 			// "I need more sheets" shows unless this Send just asked for them (spec 6).
 			moreHref: group.petition_on && !ask ? `/v/${token}/more` : null,
 			places: report.places ?? '',
@@ -161,7 +176,7 @@ export const load: PageServerLoad = async (event) => {
 		};
 	}
 
-	let draft = readDraft(q, shape);
+	let draft = readDraft(q, shape, places);
 	const set = q.get('set');
 	if (set !== null) {
 		draft = applySet(draft, set);
@@ -185,6 +200,7 @@ export const load: PageServerLoad = async (event) => {
 		step,
 		steps: stepsOf(draft, shape).map((s) => ({ key: s, words: STEP_WORDS[s] })),
 		draft,
+		placeChoices: places,
 		hidden,
 		problem,
 		backHref: back ? at(back) : `/v/${token}`,
@@ -203,8 +219,8 @@ export const actions: Actions = {
 		const now = new Date();
 		const found = await ground(token, q.get('booking'), now);
 		if (!found) error(404, 'We could not find this page.');
-		const { link, booking, shape } = found;
-		const draft = readDraft(q, shape);
+		const { link, booking, places, shape } = found;
+		const draft = readDraft(q, shape, places);
 		const answers = toFollowUp(draft, shape);
 		if (!answers) redirect(303, `${addressOf(token, booking.source_key, draft, gapOf(draft, shape))}&go=next`);
 		const done = await sendReport(getDb(), link.group, link.person.source_key, booking.source_key, answers, now);

@@ -802,6 +802,7 @@ export const shift_report = pgTable(
 		busy: text('busy', { enum: ['busy', 'some', 'quiet'] }),
 		go_back: text('go_back', { enum: ['yes', 'maybe', 'no'] }),
 		note: text('note'),
+		went_instead_to: text('went_instead_to'),
 		return_how: text('return_how').$type<ReportReturn>(),
 		return_where: text('return_where'),
 		return_who_key: text('return_who_key'),

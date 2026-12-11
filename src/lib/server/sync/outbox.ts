@@ -7,7 +7,7 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
@@ -298,8 +298,8 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 /** Why `queueOwnRow` wrote nothing to a cell. */
 export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cleared' | 'typed-by-hand' | 'retrieved' | 'no-column' };
 
-/** The report's place cells on Shifts (2026-12-09): optional headers, written only when the latest read saw them. */
-const PLACE_CELLS: readonly string[] = [WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER];
+/** The report's place cells on Shifts: optional headers, written only when the latest read saw them. */
+const PLACE_CELLS: readonly string[] = [WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER];
 
 /** Whether the latest good read found a header on Shifts. */
 export async function shiftsHas(t: Db, orgId: string, header: string): Promise<boolean> {
@@ -354,7 +354,13 @@ export async function queueOwnRow(
 	t: Db,
 	orgId: string,
 	bookingKey: string,
-	cells: { 'Signatures reported'?: string; Status?: 'Went' | 'No-show'; 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string }
+	cells: {
+		'Signatures reported'?: string;
+		Status?: 'Went' | 'No-show';
+		'Worth going back'?: 'Yes' | 'No';
+		'Report note'?: string;
+		'Went instead to'?: string;
+	}
 ): Promise<{ queued: string[]; skipped: OwnRowSkip[] }> {
 	const headers = Object.keys(cells);
 	const none = (why: OwnRowSkip['why']) => ({ queued: [], skipped: headers.map((header) => ({ header, why })) });

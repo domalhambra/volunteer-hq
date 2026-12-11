@@ -8,15 +8,18 @@
 import { MAX_ASK } from './moreWords';
 import { COUNT_MAX } from './counts';
 
-export type Went = 'yes' | 'changed' | 'no';
+export type Went = 'yes' | 'time' | 'place' | 'no';
 export type Back = 'pickup' | 'bring';
 export type PlaceAnswer = 'good' | 'time' | 'no';
 export type GetHow = 'pickup' | 'dropoff';
+
+export const OTHER_PLACE = '__other__';
 
 /** What Send saves (spec 6). Each answer is null when its question was not asked. */
 export type FollowUp = {
 	went: Went;
 	what: string | null;
+	instead?: string | null;
 	signatures: number | null;
 	back: Back | null;
 	blank: 'enough' | { count: number; how: GetHow } | null;
@@ -29,6 +32,8 @@ export type FollowUp = {
 export type Draft = {
 	went: Went | null;
 	what: string | null;
+	instead: string | null;
+	insteadOther: string | null;
 	sig: number | null;
 	back: Back | null;
 	blank: 'enough' | 'more' | null;
@@ -50,6 +55,8 @@ export type FuStep = 'went' | 'sheets' | 'place' | 'check';
 /** What a step says when a question is not answered: the mockup's words, shared with Send's own checks. */
 export const MISSING = {
 	went: 'Pick one answer.',
+	instead: 'Pick where you went, or choose "Somewhere not on the list".',
+	insteadOther: 'Type the name of the place you went.',
 	signatures: 'Type how many signatures you got. A guess is fine.',
 	back: 'Pick how the signed sheets get back to us.',
 	blank: 'Say whether you have blank sheets left.',
@@ -61,7 +68,7 @@ export const MISSING = {
 /** The longest free text kept from the address. */
 export const MAX_TEXT = 500;
 
-const WENT = ['yes', 'changed', 'no'] as const;
+const WENT = ['yes', 'time', 'place', 'no'] as const;
 const BACK = ['pickup', 'bring'] as const;
 const BLANK = ['enough', 'more'] as const;
 const HOW = ['pickup', 'dropoff'] as const;
@@ -83,7 +90,12 @@ const whole = (v: string | null, min: number, max: number) => {
 /** Drops every answer that does not fit the answers before it, or the shape. */
 function tidy(d: Draft, shape: Shape): Draft {
 	const out = { ...d };
-	if (out.went !== 'changed') out.what = null;
+	if (out.went !== 'time') out.what = null;
+	if (out.went !== 'place') {
+		out.instead = null;
+		out.insteadOther = null;
+	}
+	if (out.instead !== OTHER_PLACE) out.insteadOther = null;
 	const sheets = out.went !== null && out.went !== 'no' && shape.petitionOn;
 	if (!sheets) Object.assign(out, { sig: null, back: null, blank: null });
 	if (out.sig === null || out.sig === 0) out.back = null;
@@ -95,11 +107,20 @@ function tidy(d: Draft, shape: Shape): Draft {
 }
 
 /** The answers from the address. A value that is not one of the answers, or out of range, reads as unanswered. */
-export function readDraft(q: URLSearchParams, shape: Shape): Draft {
+export function readDraft(q: URLSearchParams, shape: Shape, places?: readonly string[]): Draft {
+	const rawInstead = words(q.get('instead'));
+	const instead =
+		rawInstead === null
+			? null
+			: rawInstead === OTHER_PLACE || !places || places.includes(rawInstead)
+				? rawInstead
+				: null;
 	return tidy(
 		{
 			went: one(WENT, q.get('went')),
 			what: words(q.get('what')),
+			instead,
+			insteadOther: words(q.get('insteadOther')),
 			sig: whole(q.get('sig'), 0, COUNT_MAX),
 			back: one(BACK, q.get('back')),
 			blank: one(BLANK, q.get('blank')),
@@ -128,7 +149,14 @@ export function stepsOf(d: Draft, shape: Shape): FuStep[] {
 
 /** What is missing on a step, in the mockup's words, or null when it is answered. */
 export function problemAt(step: FuStep, d: Draft, shape: Shape): string | null {
-	if (step === 'went') return d.went ? null : MISSING.went;
+	if (step === 'went') {
+		if (!d.went) return MISSING.went;
+		if (d.went === 'place') {
+			if (!d.instead) return MISSING.instead;
+			if (d.instead === OTHER_PLACE && !d.insteadOther) return MISSING.insteadOther;
+		}
+		return null;
+	}
 	if (step === 'sheets') {
 		if (d.sig === null) return MISSING.signatures;
 		if (d.sig > 0 && !d.back) return MISSING.back;
@@ -170,14 +198,20 @@ export function prevStep(step: FuStep, d: Draft, shape: Shape): FuStep | null {
 }
 
 /**
- * A choice pressed on a step (`went:changed`, `blank:more`, `place:time`),
+ * A choice pressed on a step (`went:time`, `went:place`, `blank:more`, `place:time`),
  * with what hung off the old choice cleared. Anything else changes nothing.
  */
 export function applySet(d: Draft, set: string | null): Draft {
 	const [k, v] = (set ?? '').split(':');
 	if (k === 'went' && one(WENT, v)) {
 		const went = v as Went;
-		const out = { ...d, went, what: went === 'changed' ? d.what : null };
+		const out = {
+			...d,
+			went,
+			what: went === 'time' ? d.what : null,
+			instead: went === 'place' ? d.instead : null,
+			insteadOther: went === 'place' ? d.insteadOther : null
+		};
 		return went === 'no' ? { ...out, sig: null, back: null, blank: null, n: null, how: null, place: null, time: null, note: null } : out;
 	}
 	if (k === 'blank' && one(BLANK, v)) return v === 'enough' ? { ...d, blank: 'enough', n: null, how: null } : { ...d, blank: 'more' };
@@ -188,10 +222,11 @@ export function applySet(d: Draft, set: string | null): Draft {
 /** The answers Send takes, or null while any asked question is unanswered. */
 export function toFollowUp(d: Draft, shape: Shape): FollowUp | null {
 	if (!d.went || gapOf(d, shape) !== 'check') return null;
-	if (d.went === 'no') return { went: 'no', what: null, signatures: null, back: null, blank: null, place: null, time: null, note: null };
+	if (d.went === 'no') return { went: 'no', what: null, instead: null, signatures: null, back: null, blank: null, place: null, time: null, note: null };
 	return {
 		went: d.went,
 		what: d.what,
+		instead: d.went === 'place' ? (d.instead === OTHER_PLACE ? d.insteadOther : d.instead) : null,
 		signatures: d.sig,
 		back: d.back,
 		blank: d.blank === 'enough' ? 'enough' : d.blank === 'more' && d.n !== null && d.how ? { count: d.n, how: d.how } : null,
