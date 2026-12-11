@@ -735,6 +735,9 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-05');
 		const rowsHtml = dayRowsHtml(body);
+		expect(rowsHtml).toContain('Test Plaza');
+		expect(rowsHtml).toContain('Full');
+		expect(rowsHtml).toContain("You're booked");
 		expect(rowsHtml).not.toContain('is-priority');
 		expect(rowsHtml).not.toContain('priority-badge');
 	});
@@ -743,15 +746,18 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		// Check and book screen
 		const checkBody = (await page(token, `?pick=${encodeURIComponent(PLAZA_FRI)}&step=check`)).body;
+		expect(checkBody).toContain('Test Plaza');
 		expect(checkBody).not.toContain('is-priority');
 		expect(checkBody).not.toContain('priority-badge');
 		// Booked screen + Your shifts on calendar screen
 		await book(token, { pick: PLAZA_FRI, have: '1' });
 		const bookedBody = (await page(token, `?done=${encodeURIComponent(PLAZA_FRI)}`)).body;
+		expect(bookedBody).toContain('Test Plaza');
 		expect(bookedBody).not.toContain('is-priority');
 		expect(bookedBody).not.toContain('priority-badge');
 		const mineBody = (await page(token)).body;
 		const mineList = mineBody.split(/<ul class="shift-rows mine[^"]*">/)[1]?.split('</ul>')[0] ?? '';
+		expect(mineList).toContain('Test Plaza');
 		expect(mineList).not.toContain('is-priority');
 		expect(mineList).not.toContain('priority-badge');
 	});
