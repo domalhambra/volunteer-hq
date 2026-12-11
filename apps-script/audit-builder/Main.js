@@ -17,6 +17,7 @@ var AUDIT_PROP_SEND_AS = 'auditSendAs';
 var AUDIT_PROP_RECIPIENT = 'auditRecipient';
 var AUDIT_PROP_SERVICE_ACCOUNT = 'auditServiceAccount';
 var AUDIT_PROP_COPY_ID = 'auditCopyId';
+var AUDIT_PROP_LIVE_MARKERS = 'liveMarkers';
 
 var AUDIT_COPY_NAME = 'Volunteer HQ (audit)';
 var AUDIT_FORM_NAME = 'Onboarding form (audit)';
@@ -183,6 +184,29 @@ function auditLiveHashes_(liveSs) {
 		}
 	}
 	return hashes;
+}
+
+function auditLiveMarkers_(liveSs) {
+	var markers = [];
+	var seen = {};
+	function add(m) {
+		var s = String(m == null ? '' : m).trim().toLowerCase();
+		if (s && !seen[s]) {
+			seen[s] = true;
+			markers.push(s);
+		}
+	}
+	add(liveSs.getId());
+	auditOpenUniqueForms_(liveSs).forEach(function (fm) {
+		add(fm.getId());
+	});
+	var prop = auditProp_(AUDIT_PROP_LIVE_MARKERS, false);
+	if (prop) {
+		prop.split(',').forEach(function (part) {
+			add(part);
+		});
+	}
+	return markers;
 }
 
 function auditReadSharing_(file) {
@@ -360,6 +384,7 @@ function auditRunSafety_(afterBuild) {
 	var copySs = auditTarget_(copyId);
 	var copyFile = auditFile_(copyId);
 	var liveHashes = auditLiveHashes_(liveSs);
+	var liveMarkers = auditLiveMarkers_(liveSs);
 	var sharing = auditReadSharing_(copyFile);
 	var formSharings = auditOpenUniqueForms_(copySs).map(function (fm) {
 		return auditReadSharing_(auditFile_(fm.getId()));
@@ -379,6 +404,7 @@ function auditRunSafety_(afterBuild) {
 		sharing: sharing,
 		allowedSharers: [sendAs, serviceAccount],
 		formSharings: formSharings,
+		liveMarkers: liveMarkers,
 		afterBuild: Boolean(afterBuild)
 	});
 
@@ -583,6 +609,7 @@ function previewClean() {
 		hash: auditHash_,
 		sharing: { access: 'PRIVATE', people: [sendAs] },
 		allowedSharers: [sendAs, serviceAccount],
+		liveMarkers: auditLiveMarkers_(liveSs),
 		afterBuild: false
 	});
 	verdict.failures.forEach(function (f) {

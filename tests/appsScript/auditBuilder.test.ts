@@ -27,6 +27,7 @@ type SafetyInput = {
 	sharing: { access: string; people: string[] };
 	allowedSharers: string[];
 	formSharings?: { access: string; people: string[] }[];
+	liveMarkers?: string[];
 	afterBuild: boolean;
 };
 type SafetyResult = {
@@ -373,9 +374,35 @@ describe('audit builder Core.js', () => {
 			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: '', row: 0, kind: 'form-shared' }]);
 		});
 
+		test('value, note, or formula containing a liveMarker fails with live-url while example.com link passes', () => {
+			const markers = ['live-app.example.org', 'live-wb-id-123'];
+
+			const inputOk = baseInput({ liveMarkers: markers });
+			inputOk.tabs.Places.values[1][1] = 'https://audit-app.example.com/v/abc';
+			expect(core.safetyVerdict(inputOk).ok).toBe(true);
+
+			const inputVal = baseInput({ liveMarkers: markers });
+			inputVal.tabs.Places.values[1][1] = 'https://live-app.example.org/v/abc';
+			const resVal = core.safetyVerdict(inputVal);
+			expect(resVal.ok).toBe(false);
+			expect(resVal.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'live-url' }]);
+
+			const inputNote = baseInput({ liveMarkers: markers });
+			inputNote.tabs.Shifts.notes[1][1] = 'copied from LIVE-WB-ID-123';
+			const resNote = core.safetyVerdict(inputNote);
+			expect(resNote.ok).toBe(false);
+			expect(resNote.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'live-url' }]);
+
+			const inputFormula = baseInput({ liveMarkers: markers });
+			inputFormula.tabs.Places.formulas[1][0] = '=HYPERLINK("https://LIVE-APP.EXAMPLE.ORG/v/1", "link")';
+			const resFormula = core.safetyVerdict(inputFormula);
+			expect(resFormula.ok).toBe(false);
+			expect(resFormula.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'live-url' }]);
+		});
+
 		test('JSON.stringify(verdict) never contains any cell value or note from input', () => {
-			const input = baseInput();
-			input.tabs.Places.values[1][1] = 'secret-value-xyz real@person.org 202-555-9999';
+			const input = baseInput({ liveMarkers: ['secret-live-host.org'] });
+			input.tabs.Places.values[1][1] = 'secret-value-xyz real@person.org 202-555-9999 https://secret-live-host.org/v/1';
 			input.tabs.Shifts.notes[1][1] = 'secret-note-abc Live Person';
 			const verdict = core.safetyVerdict(input);
 			const serialized = JSON.stringify(verdict);
@@ -384,6 +411,7 @@ describe('audit builder Core.js', () => {
 				'real@person.org',
 				'202-555-9999',
 				'secret-note-abc',
+				'secret-live-host.org',
 				'Live Person',
 				'Avery Example',
 				'blake@example.com',

@@ -221,6 +221,15 @@ function auditHasImportFormula_(formula) {
 	return false;
 }
 
+function auditHasLiveMarker_(text, liveMarkers) {
+	if (!liveMarkers.length || text === '' || text === null || text === undefined) return false;
+	var lower = String(text).toLowerCase();
+	for (var i = 0; i < liveMarkers.length; i++) {
+		if (lower.indexOf(liveMarkers[i]) >= 0) return true;
+	}
+	return false;
+}
+
 /**
  * Checks an entire workbook snapshot for real volunteer data, misplaced
  * operational addresses, import formulas, and unsafe Drive sharing.
@@ -237,6 +246,9 @@ function safetyVerdict(input) {
 	var allowedSharers = ((input && input.allowedSharers) || []).map(function (s) {
 		return nameKey(s);
 	});
+	var liveMarkers = ((input && input.liveMarkers) || [])
+		.map(function (m) { return String(m == null ? '' : m).trim().toLowerCase(); })
+		.filter(function (m) { return m !== ''; });
 	var afterBuild = Boolean(input && input.afterBuild);
 
 	var counts = {
@@ -316,6 +328,13 @@ function safetyVerdict(input) {
 				}
 				if (auditHasImportFormula_(formula)) {
 					failures.push({ tab: tabName, row: r + 1, kind: 'import-formula' });
+				}
+				if (
+					auditHasLiveMarker_(val, liveMarkers) ||
+					auditHasLiveMarker_(note, liveMarkers) ||
+					auditHasLiveMarker_(formula, liveMarkers)
+				) {
+					failures.push({ tab: tabName, row: r + 1, kind: 'live-url' });
 				}
 			}
 		}

@@ -877,4 +877,39 @@ describe('audit builder Main.js', () => {
 		expect(f3.ctx.checkSafety()).toBe(false);
 		expect(f3.logs.join('\n')).toContain('checkSafety failure: tab=, row=0, kind=form-shared');
 	});
+
+	test('checkSafety catches liveMarkers property, live workbook ID, and live form ID without logging markers', () => {
+		const f = fakes({ props: { liveMarkers: 'live-app.example.org, second.live.org' } });
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+
+		const copy = f.spreadsheets.get(res.copyId)!;
+		const places = copy.sheets.find((s) => s.name === 'Places')!;
+		// Made-up example.com link passes
+		places.values[1][1] = 'https://audit.example.com/v/123';
+		expect(f.ctx.checkSafety()).toBe(true);
+
+		// Marker from Script Property fails
+		places.values[1][1] = 'https://live-app.example.org/v/123';
+		expect(f.ctx.checkSafety()).toBe(false);
+		expect(f.logs.join('\n')).toContain('checkSafety failure: tab=Places, row=2, kind=live-url');
+
+		// Live spreadsheet ID in a formula fails
+		places.values[1][1] = '';
+		places.formulas[1][1] = `=HYPERLINK("https://docs.google.com/spreadsheets/d/${LIVE_ID}/edit","live")`;
+		expect(f.ctx.checkSafety()).toBe(false);
+
+		// Live form ID in a note fails (even when liveMarkers property is unset)
+		const fNoProp = fakes();
+		const res2 = fNoProp.ctx.build();
+		const copy2 = fNoProp.spreadsheets.get(res2.copyId)!;
+		copy2.sheets.find((s) => s.name === 'Shifts')!.notes[1][0] = 'form live-form-id';
+		expect(fNoProp.ctx.checkSafety()).toBe(false);
+		expect(fNoProp.logs.join('\n')).toContain('checkSafety failure: tab=Shifts, row=2, kind=live-url');
+
+		const allLogs = [...f.logs, ...fNoProp.logs].join('\n');
+		for (const marker of ['live-app.example.org', 'second.live.org', LIVE_ID, 'live-form-id']) {
+			expect(allLogs).not.toContain(marker);
+		}
+	});
 });
