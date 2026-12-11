@@ -1,6 +1,6 @@
 # Volunteer HQ (audit): a test copy of the workbook and the app
 
-Status: approved design, 2026-12-11. No plan yet.
+Status: approved design, 2026-12-11. Its plan is `docs/superpowers/plans/2026-12-11-audit-copy-builder.md`.
 
 Sources: the 2026-12-11 design session with Dom; the cleanup of 2026-12-11 (test rows cleaned out of the live workbook by hand, around a real onboarding signup); the 2026-12-09 incident (a test Welcome draft reached Dennis's inbox); `docs/runbooks/rehearse-a-workbook.md`, `docs/runbooks/welcome-email-script.md`, `docs/runbooks/workbook-email-sender.md`; the workbook script backup at `~/Backups/volunteer-hq/script`. Real volunteer data appears nowhere in this document.
 
@@ -308,5 +308,5 @@ Each case starts from the `clean + app` version, does one edit, waits at most on
 ## 15. Open items
 
 - Built 2026-12-11: the Neon branch and database, the service account and key, the redirect address, and the Netlify site with its settings. The site built and ran all migrations; the database has tables and no rows.
-- Next: the plan, then the builder, the recipient guard and checkSafety, then the first audit copy and the checklist (section 5.3).
+- Next: the builder, the recipient guard and checkSafety, then the first audit copy and the checklist (section 5.3).
 - Later, Dom approves the live rollout of the recipient guard (6.2), in that order.
