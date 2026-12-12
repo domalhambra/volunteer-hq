@@ -1462,4 +1462,258 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		const [stackChange] = (await t.scoped.select(schema.change, eq(schema.change.record_key, keptStack.id))).filter((c) => !c.undoes);
 		expect(stackChange.batch).toBe(newestBatch);
 	});
+
+	test('newest way-back answer wins on a pickup Sheet log row: pickup then handover, handover then pickup, pickup then drop-off, typed Who collects kept, and single report has no second sentence', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+
+		// Part 1: pickup then handover (member) on the same pickup-only row, then handover then pickup back to pickup cells.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			const [dana] = await t.scoped.insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+
+			// Saturday asks for pickup -> creates pickup-only row id.
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBeNull();
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+
+			// Thursday links to the same row via count, then answers handover to Dana Organizer (newer).
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: satSecs(10), writer: t.g.writer });
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'handover', where: null, when: null, whoKey: dana.id, laterBooking: null },
+				{ now: satSecs(20), writer: t.g.writer }
+			);
+
+			// Handover wins: Who collects = Dana Organizer, Collect at cleared, Notes exact with second sentence, both shifts stay linked.
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Dana Organizer');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-06). Earlier pickup request no longer needed.');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+			// Handover then pickup: Thursday switches back to pickup (newer) -> back to pickup cells, Who collects cleared.
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '500 Oak Ave NE', when: 'Monday evening', whoKey: null, laterBooking: null },
+				{ now: satSecs(30), writer: t.g.writer }
+			);
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('500 Oak Ave NE, Monday evening');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+		}
+
+		// Part 2: pickup then drop-off (drop spot with keeper) on the same row.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await t.scoped.insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+			await t.db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: DANA }] }).where(eq(schema.org.id, t.orgId));
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: satSecs(10), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'dropoff', where: SPOT, when: 'Tuesday', whoKey: null, laterBooking: null },
+				{ now: satSecs(20), writer: t.g.writer }
+			);
+
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Volunteer drops off');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe(SPOT);
+			expect(t.logCell(id, 'Notes')).toBe(`Volunteer will drop off sheets at ${SPOT} (2025-12-06). Earlier pickup request no longer needed.`);
+		}
+
+		// Part 3: typed-by-hand Who collects is never overwritten or cleared when the volunteer changes answer.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			const [dana] = await t.scoped.insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			// Organizer types Who collects by hand (e.g. from a phone call) and a read sees it.
+			t.setLogCell(id, WHO_COLLECTS_HEADER, 'Alex Sample');
+			expect(await t.readAt(new Date(Date.now() + 1000))).toEqual({ ok: true });
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: satSecs(10), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'handover', where: null, when: null, whoKey: dana.id, laterBooking: null },
+				{ now: satSecs(20), writer: t.g.writer }
+			);
+
+			// Hand-typed Who collects is kept; app-written Collect at is cleared and app-written Notes updates.
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Alex Sample');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-06). Earlier pickup request no longer needed.');
+		}
+
+		// Part 4: single handover or drop-off report with no earlier pickup gets no second sentence.
+		{
+			const t = await setupGroup({ caseyRows: [{ ID: 'S0070' }] });
+			const [dana] = await t.scoped.insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+			await t.db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: DANA }] }).where(eq(schema.org.id, t.orgId));
+			await saveSheetPlan(
+				t.db,
+				t.orgId,
+				DANA,
+				[CASEY_THU],
+				{ has: 'dropoff', sheets: 40, deliverTo: '300 Example St NE', wantBy: null, pickupAt: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			await markAssigned(t.db, t.orgId, DANA, CASEY_THU, { kind: 'spot', who: SPOT, day: '2025-12-03' }, { now: FRI, writer: t.g.writer });
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'handover', where: null, when: null, whoKey: dana.id, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+
+			expect(t.logCell('S0070', WHO_COLLECTS_HEADER)).toBe('Dana Organizer');
+			expect(t.logCell('S0070', COLLECT_AT_HEADER)).toBeNull();
+			expect(t.logCell('S0070', 'Notes')).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-05).');
+
+			// Switching that single report to drop-off also gets no second sentence.
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'dropoff', where: SPOT, when: null, whoKey: null, laterBooking: null },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(t.logCell('S0070', WHO_COLLECTS_HEADER)).toBe('Volunteer drops off');
+			expect(t.logCell('S0070', COLLECT_AT_HEADER)).toBe(SPOT);
+			expect(t.logCell('S0070', 'Notes')).toBe(`Volunteer will drop off sheets at ${SPOT} (2025-12-05).`);
+		}
+
+		// Part 5: two separate shifts on the same row: earlier handover, then newer pickup clears Who collects and restores pickup cells.
+		{
+			const t = await setupGroup({ caseyRows: [{ ID: 'S0070' }] });
+			const [dana] = await t.scoped.insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+			await saveSheetPlan(
+				t.db,
+				t.orgId,
+				DANA,
+				[CASEY_THU, CASEY_SAT],
+				{ has: 'dropoff', sheets: 40, deliverTo: '300 Example St NE', wantBy: null, pickupAt: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			await markAssigned(t.db, t.orgId, DANA, CASEY_THU, { kind: 'spot', who: SPOT, day: '2025-12-03' }, { now: FRI, writer: t.g.writer });
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'handover', where: null, when: null, whoKey: dana.id, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			expect(t.logCell('S0070', WHO_COLLECTS_HEADER)).toBe('Dana Organizer');
+			expect(t.logCell('S0070', 'Notes')).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-05).');
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '500 Oak Ave NE', when: 'Sunday evening', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			expect(t.logCell('S0070', WHO_COLLECTS_HEADER)).toBe('');
+			expect(t.logCell('S0070', COLLECT_AT_HEADER)).toBe('500 Oak Ave NE, Sunday evening');
+			expect(t.logCell('S0070', 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+		}
+
+		// Part 6: pickup creator undone while newer handover survives -> row keeps handover with no second sentence.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			const [dana] = await t.scoped.insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+			expect(await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, SAT_AFTER, { writer: t.g.writer })).toEqual({ ok: true, next: 'thanks' });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: satSecs(10), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'handover', where: null, when: null, whoKey: dana.id, laterBooking: null },
+				{ now: satSecs(20), writer: t.g.writer }
+			);
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-06). Earlier pickup request no longer needed.');
+
+			const [thuRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+			const [thuLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, thuLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(30));
+
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Dana Organizer');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-06).');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+		}
+	});
 });

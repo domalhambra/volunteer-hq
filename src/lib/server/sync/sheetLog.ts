@@ -548,19 +548,52 @@ function pickupNote(reportDate: string | null): string {
 	return reportDate ? `Volunteer asked for pickup (${reportDate})` : 'Volunteer asked for pickup';
 }
 
+/** Notes text for a volunteer's handover or drop-off answer from an after-shift report (2026-12-12). */
+function collectorNote(r: StackReport, earlierPickup: boolean): string | null {
+	const date = r.reportDate ? ` (${r.reportDate})` : '';
+	let base: string | null = null;
+	if (r.returnHow === 'handover' && filled(r.handoverName)) {
+		base = `Volunteer will hand sheets to ${r.handoverName!.trim()}${date}.`;
+	} else if (r.returnHow === 'dropoff' && filled(r.keeperName) && filled(r.returnWhere)) {
+		base = `Volunteer will drop off sheets at ${r.returnWhere!.trim()}${date}.`;
+	}
+	if (!base) return null;
+	return earlierPickup ? `${base} Earlier pickup request no longer needed.` : base;
+}
+
 /** Adds the collector cells (the latest report's, else the newest plan's) and Collection scheduled to a stack's cells. */
 function withCollector(s: StackFacts, out: SheetLogCells): SheetLogCells {
 	const latest = latestWayReport(s.reports);
 	const byPlan = [...s.plans].sort(newestCollector);
-	const collector = (latest && reportCollector(latest)) ?? byPlan.map(planCollector).find((c) => c !== null) ?? null;
-	if (collector) {
-		Object.assign(out, collector);
-	} else {
-		const pickup = latestReport(s.reports.filter((r) => r.returnHow === 'pickup'));
-		if (pickup) {
-			const at = pickupCollectAt(pickup);
+	const fromReport = latest ? reportCollector(latest) : null;
+	if (fromReport) {
+		Object.assign(out, fromReport);
+		if (!filled(out.Notes)) {
+			const earlierPickup = s.reports.some((r) => r !== latest && r.returnHow === 'pickup');
+			const note = collectorNote(latest!, earlierPickup);
+			if (note) out.Notes = note;
+		}
+	} else if (latest?.returnHow === 'pickup') {
+		const named = byPlan.find((p) => filled(p.collectorName));
+		const namedCollector = named ? planCollector(named) : null;
+		if (namedCollector) {
+			Object.assign(out, namedCollector);
+		} else {
+			const at = pickupCollectAt(latest);
 			if (at) out[COLLECT_AT_HEADER] = at;
-			if (!filled(out.Notes)) out.Notes = pickupNote(pickup.reportDate);
+			if (!filled(out.Notes)) out.Notes = pickupNote(latest.reportDate);
+		}
+	} else {
+		const fromPlan = byPlan.map(planCollector).find((c) => c !== null) ?? null;
+		if (fromPlan) {
+			Object.assign(out, fromPlan);
+		} else {
+			const pickup = latestReport(s.reports.filter((r) => r.returnHow === 'pickup'));
+			if (pickup) {
+				const at = pickupCollectAt(pickup);
+				if (at) out[COLLECT_AT_HEADER] = at;
+				if (!filled(out.Notes)) out.Notes = pickupNote(pickup.reportDate);
+			}
 		}
 	}
 	const due = byPlan.find((p) => filled(p.collectOn));
@@ -598,32 +631,53 @@ function ownStackCells(s: StackFacts): SheetLogCells | null {
 }
 
 /**
- * A stack with no delivery plan where any report asks for a pickup (audit
- * case V-3): carries Circulator, Collect at (where and when) and Notes
- * ("Volunteer asked for pickup (<date>)") from the newest pickup report, plus
- * For shift when the stack was created for a pickup. When no report asks for a
- * pickup, carries a drop-off or handover collector if one names a keeper or
- * team member.
+ * A stack with no delivery plan (audit case V-3, 2026-12-12): the newest
+ * way-back answer wins for the whole row (matching `withCollector`). A pickup
+ * carries Collect at and pickup Notes (with Who collects blank); a handover or
+ * drop-off collector carries `reportCollector` cells and plain Notes (adding
+ * "Earlier pickup request no longer needed." when an earlier report on the row
+ * asked for pickup). When the newest way-back answer names neither a pickup nor
+ * a collector, falls back to any surviving pickup report on the row.
  */
 function pickupStackCells(s: StackFacts): SheetLogCells | null {
-	const pickup = latestReport(s.reports.filter((r) => r.returnHow === 'pickup'));
-	if (pickup) {
-		const out = clean({
-			Circulator: s.name,
-			Sheets: s.sheets,
-			[COLLECT_AT_HEADER]: pickupCollectAt(pickup),
-			Notes: pickupNote(pickup.reportDate)
-		});
-		if (s.pickupOnly && s.forShiftColumn && filled(s.forShift)) out[FOR_SHIFT_HEADER] = s.forShift!.trim();
-		return out;
-	}
 	const latest = latestWayReport(s.reports);
 	if (!latest) return null;
-	const collector = reportCollector(latest);
-	if (collector) {
-		const out = clean({ Circulator: s.name, Sheets: s.sheets, ...collector });
+	const withForShift = (out: SheetLogCells) => {
 		if (s.pickupOnly && s.forShiftColumn && filled(s.forShift)) out[FOR_SHIFT_HEADER] = s.forShift!.trim();
 		return out;
+	};
+	if (latest.returnHow === 'pickup') {
+		return withForShift(
+			clean({
+				Circulator: s.name,
+				Sheets: s.sheets,
+				[COLLECT_AT_HEADER]: pickupCollectAt(latest),
+				Notes: pickupNote(latest.reportDate)
+			})
+		);
+	}
+	const collector = reportCollector(latest);
+	if (collector) {
+		const earlierPickup = s.reports.some((r) => r !== latest && r.returnHow === 'pickup');
+		return withForShift(
+			clean({
+				Circulator: s.name,
+				Sheets: s.sheets,
+				...collector,
+				Notes: collectorNote(latest, earlierPickup)
+			})
+		);
+	}
+	const pickup = latestReport(s.reports.filter((r) => r.returnHow === 'pickup'));
+	if (pickup) {
+		return withForShift(
+			clean({
+				Circulator: s.name,
+				Sheets: s.sheets,
+				[COLLECT_AT_HEADER]: pickupCollectAt(pickup),
+				Notes: pickupNote(pickup.reportDate)
+			})
+		);
 	}
 	return null;
 }
@@ -831,7 +885,8 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 		const ownerKey =
 			rows.find((p) => pickupKeys.has(p.booking_key))?.booking_key ??
 			latestReport(reports.filter((r) => r.returnHow === 'pickup'))?.bookingKey ??
-			rows[0]?.booking_key;
+			rows[0]?.booking_key ??
+			latestWayReport(reports)?.bookingKey;
 		if (ownerKey) {
 			const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, ownerKey));
 			forShift = b ? rowIdOf(b) : null;
@@ -982,14 +1037,15 @@ export async function syncStack(
 		} else {
 			const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId));
 			if (facts.pickupOnly && after?.sheet_log_id && !after.closed_at) {
-				const pickupBookings = new Set(facts.reports.filter((r) => r.returnHow === 'pickup').map((r) => r.bookingKey));
-				if (pickupBookings.size > 0) {
+				const keepsRow = (r: StackReport) => r.returnHow === 'pickup' || reportCollector(r) !== null;
+				const keepingBookings = new Set(facts.reports.filter(keepsRow).map((r) => r.bookingKey));
+				if (keepingBookings.size > 0) {
 					const reportByKey = new Map(facts.reports.map((r) => [r.bookingKey, r]));
-					// Release only bookings whose report is gone (undone) or answered a way back other than pickup;
-					// a booking with no way-back answer yet stays linked (2026-12-09 count-joins-open-stack rule).
+					// Release only bookings whose report is gone (undone) or answered a way back that neither asks for
+					// pickup nor names a collector; a booking with no way-back answer yet stays linked (2026-12-09).
 					const released = (key: string) => {
 						const rep = reportByKey.get(key);
-						return !rep || (rep.returnHow !== null && rep.returnHow !== 'pickup');
+						return !rep || (rep.returnHow !== null && !keepsRow(rep));
 					};
 					const linked = await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, after.sheet_log_id));
 					const allKeys = new Set([...plans.map((p) => p.booking_key), ...linked.map((b) => b.source_key)]);
@@ -1497,13 +1553,18 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 							gone.bookingKeys.length > 0
 								? await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, gone.bookingKeys))
 								: [];
-						const surviving = allReports.filter((r) => r.return_how === 'pickup');
+						const { team, keeperOf } = await namer(t, orgId);
+						const keepsPickupRow = (r: typeof schema.shift_report.$inferSelect) =>
+							r.return_how === 'pickup' ||
+							(r.return_how === 'handover' && !!r.return_who_key && team.some((m) => m.id === r.return_who_key)) ||
+							(r.return_how === 'dropoff' && filled(keeperOf(r.return_where)));
+						const surviving = allReports.filter(keepsPickupRow);
 						if (surviving.length > 0) {
 							if (!gone.stack.closed_at) {
 								const reportByKey = new Map(allReports.map((r) => [r.booking_key, r]));
 								for (const key of gone.bookingKeys) {
 									const rep = reportByKey.get(key);
-									if (!rep || (rep.return_how !== null && rep.return_how !== 'pickup')) {
+									if (!rep || (rep.return_how !== null && !keepsPickupRow(rep))) {
 										await clearStackId(t, orgId, key, sheetId);
 									}
 								}
