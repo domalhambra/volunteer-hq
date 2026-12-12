@@ -439,6 +439,21 @@ describe('the confirmation move', () => {
 		expect(core.emailsConfirmMoves(read(rows), stacks(), now(TODAY, '09:00'))).toEqual([]);
 	});
 
+	test('a Sheet log row with Sheets 0 never moves its shift, even with a date and a deliverer still filled', () => {
+		const zero = core.emailsReadStacks({
+			values: [
+				['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'],
+				['S-1', '0', '2026-12-11', 'Kit Runner', 'the market gate', ''],
+				['S-2', ' 00 ', '2026-12-11', '', '', '']
+			]
+		});
+		const rows = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1'),
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Tentative', 'S-2')
+		];
+		expect(core.emailsConfirmMoves(read(rows), zero, now(TODAY, '09:00'))).toEqual([]);
+	});
+
 	test('the old header Plan to deliver no longer reads (changeover over, D9-36)', () => {
 		const old = core.emailsReadStacks({ values: [['ID', 'Plan to deliver'], ['S-1', '2026-12-11']] });
 		const rows = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1')];
@@ -628,6 +643,17 @@ describe('emailsPlan', () => {
 		stacks['S-7'].delivered = '2026-12-10';
 		const after = plan({ shifts: r, now: now(TODAY, '18:00'), stacks });
 		expect(after.steps[0].mail.body).not.toContain('drops off');
+	});
+
+	test('a Sheet log row with Sheets 0 gives no sheets line, though Who delivers is kept for telling the giver', () => {
+		const header = ['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
+		const stacks = core.emailsReadStacks({ values: [header, ['S-7', '0', '2026-12-10', 'Kit Runner', 'the market gate', '']] });
+		const shift = { stackId: 'S-7' };
+		expect(core.emailsSheetsLine(shift, stacks)).toBeNull();
+		stacks['S-7'].who = 'Volunteer picks up';
+		expect(core.emailsSheetsLine(shift, stacks)).toBeNull();
+		stacks['S-7'].who = '';
+		expect(core.emailsSheetsLine(shift, stacks)).toBeNull();
 	});
 });
 
