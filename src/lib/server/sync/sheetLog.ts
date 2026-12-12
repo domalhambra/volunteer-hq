@@ -1,4 +1,4 @@
-import { queuePlanCells, repointStackId } from './planCells';
+import { clearStackId, openSheetLogRows, queuePlanCells, repointStackId } from './planCells';
 import { rowIdOf } from './shiftCells';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
@@ -6,7 +6,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type GiverKind, type ReportReturn, type ReturnHow, type SheetHas } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
-import { inGroup, logChange, undo, updateTracked, type ChangeRow, type UndoResult } from '../app/history';
+import { inGroup, insertTracked, logChange, undo, updateTracked, type ChangeRow, type UndoResult } from '../app/history';
 import { firstOf } from '../app/signupNote';
 import { parseDate } from '../../workbook/cells';
 import { norm } from '../../workbook/keys';
@@ -14,6 +14,7 @@ import {
 	COLLECT_AT_HEADER,
 	COLLECTED_HEADER,
 	COLLECTION_HEADER,
+	COMPUTED,
 	DELIVERY_INSTRUCTIONS_HEADER,
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
@@ -172,7 +173,7 @@ export async function queueSheetLog(
 	orgId: string,
 	stackId: string,
 	cells: Partial<Record<SheetLogHeader, string>>,
-	opts: { clear?: boolean } = {}
+	opts: { clear?: boolean; allowBlankSheets?: boolean } = {}
 ): Promise<{ sheetId: string | null; queued: SheetLogHeader[]; skipped: SheetLogSkip[] }> {
 	const refused = Object.keys(cells).filter((h) => !WRITABLE.has(h));
 	if (refused.length > 0) throw new Error(`the app does not write ${refused.length === 1 ? 'that Sheet log column' : 'those Sheet log columns'}`);
@@ -194,7 +195,7 @@ async function queueRow(
 	orgId: string,
 	stack: typeof schema.sheet_stack.$inferSelect,
 	cells: Partial<Record<SheetLogHeader, string>>,
-	opts: { clear?: boolean }
+	opts: { clear?: boolean; allowBlankSheets?: boolean }
 ): Promise<{ sheetId: string | null; queued: SheetLogHeader[]; skipped: SheetLogSkip[] }> {
 	const none = (why: SheetLogSkip['why'], sheetId: string | null = null) => ({ sheetId, queued: [], skipped: [{ header: null, why }] });
 	const stackId = stack.id;
@@ -211,7 +212,7 @@ async function queueRow(
 	if (!sheetId) {
 		sheetId = await linkable(t, orgId, stackId, stack.person_key);
 		if (!sheetId) {
-			if (!names(cells.Circulator, name) || !filled(cells.Sheets)) return none('no-circulator');
+			if (!names(cells.Circulator, name) || (!opts.allowBlankSheets && !filled(cells.Sheets))) return none('no-circulator');
 			sheetId = await openRow(t, orgId, stackId);
 			claiming = true;
 			if (!sheetId) {
@@ -338,14 +339,20 @@ export type StackReport = {
 	signatures: number | null;
 	/** The day the report was made, in the group's zone. */
 	reportDate: string | null;
+	/** Exact timestamp the report was saved or finished, for ordering reports on the same day. */
+	reportAt?: Date | null;
 	/** W2 skipped this count on With circulator, so Signatures reported skips it too (W10, PF7). */
 	w2Skipped: boolean;
 	returnHow: ReportReturn | null;
 	returnWhere: string | null;
+	/** Optional free-text time from the report's way back ("after 5 pm", "Sunday morning"). */
+	returnWhen?: string | null;
 	/** The keeper of the drop spot the way back names, by display name. */
 	keeperName: string | null;
 	/** For a handover: the member's display name; null for anyone else (PF6). */
 	handoverName: string | null;
+	/** For a handover to someone who is not a team member: the name the volunteer typed (2026-12-12). */
+	handoverTyped?: string | null;
 };
 
 /** What the app knows of one stack: the person, the plans, the reports and the known Delivered on. */
@@ -366,6 +373,8 @@ export type StackFacts = {
 	topUpNote?: string | null;
 	/** Prior requested sheet count when a linked, undelivered request switched to own sheets (2026-12-11). */
 	askedNotNeeded?: number | null;
+	/** True when the stack was created solely for a volunteer's after-shift pickup request (audit case V-3). */
+	pickupOnly?: boolean;
 };
 
 type SheetLogCells = Partial<Record<SheetLogHeader, string>>;
@@ -382,6 +391,9 @@ function reportCollector(r: StackReport): SheetLogCells | null {
 		return clean({ [WHO_COLLECTS_HEADER]: VOLUNTEER_DROPS_OFF, [COLLECT_AT_HEADER]: r.returnWhere });
 	}
 	if (r.returnHow === 'handover' && filled(r.handoverName)) return clean({ [WHO_COLLECTS_HEADER]: r.handoverName });
+	// A typed name still answers the way back (newest answer wins, 2026-12-12), but Who collects is a strict
+	// dropdown of team names, so it stays blank and Notes carries the name (`collectorNote`).
+	if (r.returnHow === 'handover' && filled(r.handoverTyped)) return {};
 	return null;
 }
 
@@ -471,7 +483,7 @@ function requestCells(s: StackFacts): SheetLogCells | null {
 	const giver = given[0];
 	if (!giver) {
 		const answered = answerCells(s);
-		return answered ? withTopUp(s, withCollector(s, answered)) : ownStackCells(s);
+		return answered ? withTopUp(s, withCollector(s, answered)) : (ownStackCells(s) ?? pickupStackCells(s));
 	}
 	const pickup = giver.has === 'pickup';
 	const out: SheetLogCells = {
@@ -516,14 +528,80 @@ function answerCells(s: StackFacts): SheetLogCells | null {
 	};
 }
 
+const latestReport = (reports: StackReport[]) =>
+	[...reports].sort(
+		(a, b) =>
+			(b.reportDate ?? '').localeCompare(a.reportDate ?? '') ||
+			(b.reportAt?.getTime() ?? 0) - (a.reportAt?.getTime() ?? 0) ||
+			b.shiftDate.localeCompare(a.shiftDate)
+	)[0];
+
+/** Latest report that answered a way back, falling back to any report. */
+const latestWayReport = (reports: StackReport[]) => {
+	const withWay = reports.filter((r) => r.returnHow !== null);
+	return latestReport(withWay.length > 0 ? withWay : reports);
+};
+
+/** Pickup location and optional time from a report, for Collect at. */
+function pickupCollectAt(r: Pick<StackReport, 'returnWhere' | 'returnWhen'>): string | null {
+	const parts = [r.returnWhere, r.returnWhen].filter(filled).map((v) => v!.trim());
+	return parts.length > 0 ? parts.join(', ') : null;
+}
+
+/** Notes text for a volunteer's pickup request from an after-shift report. */
+function pickupNote(reportDate: string | null): string {
+	return reportDate ? `Volunteer asked for pickup (${reportDate})` : 'Volunteer asked for pickup';
+}
+
+/** Notes text for a volunteer's handover or drop-off answer from an after-shift report (2026-12-12). */
+function collectorNote(r: StackReport, earlierPickup: boolean): string | null {
+	const date = r.reportDate ? ` (${r.reportDate})` : '';
+	let base: string | null = null;
+	const handTo = filled(r.handoverName) ? r.handoverName : r.handoverTyped;
+	if (r.returnHow === 'handover' && filled(handTo)) {
+		base = `Volunteer will hand sheets to ${handTo!.trim()}${date}.`;
+	} else if (r.returnHow === 'dropoff' && filled(r.keeperName) && filled(r.returnWhere)) {
+		base = `Volunteer will drop off sheets at ${r.returnWhere!.trim()}${date}.`;
+	}
+	if (!base) return null;
+	return earlierPickup ? `${base} Earlier pickup request no longer needed.` : base;
+}
+
 /** Adds the collector cells (the latest report's, else the newest plan's) and Collection scheduled to a stack's cells. */
 function withCollector(s: StackFacts, out: SheetLogCells): SheetLogCells {
-	const latest = [...s.reports].sort(
-		(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
-	)[0];
+	const latest = latestWayReport(s.reports);
 	const byPlan = [...s.plans].sort(newestCollector);
-	const collector = (latest && reportCollector(latest)) ?? byPlan.map(planCollector).find((c) => c !== null) ?? null;
-	if (collector) Object.assign(out, collector);
+	const fromReport = latest ? reportCollector(latest) : null;
+	if (fromReport) {
+		Object.assign(out, fromReport);
+		if (!filled(out.Notes)) {
+			const earlierPickup = s.reports.some((r) => r !== latest && r.returnHow === 'pickup');
+			const note = collectorNote(latest!, earlierPickup);
+			if (note) out.Notes = note;
+		}
+	} else if (latest?.returnHow === 'pickup') {
+		const named = byPlan.find((p) => filled(p.collectorName));
+		const namedCollector = named ? planCollector(named) : null;
+		if (namedCollector) {
+			Object.assign(out, namedCollector);
+		} else {
+			const at = pickupCollectAt(latest);
+			if (at) out[COLLECT_AT_HEADER] = at;
+			if (!filled(out.Notes)) out.Notes = pickupNote(latest.reportDate);
+		}
+	} else {
+		const fromPlan = byPlan.map(planCollector).find((c) => c !== null) ?? null;
+		if (fromPlan) {
+			Object.assign(out, fromPlan);
+		} else {
+			const pickup = latestReport(s.reports.filter((r) => r.returnHow === 'pickup'));
+			if (pickup) {
+				const at = pickupCollectAt(pickup);
+				if (at) out[COLLECT_AT_HEADER] = at;
+				if (!filled(out.Notes)) out.Notes = pickupNote(pickup.reportDate);
+			}
+		}
+	}
 	const due = byPlan.find((p) => filled(p.collectOn));
 	if (due) out[COLLECTION_HEADER] = due.collectOn!;
 	return out;
@@ -542,12 +620,70 @@ function ownStackCells(s: StackFacts): SheetLogCells | null {
 	const signed = s.reports.filter((r) => (r.signatures ?? 0) > 0);
 	if (own && signed.length > 0) {
 		const out = clean({ Circulator: s.name, Sheets: s.sheets, Notes: OWN_SHEETS });
-		const latest = [...signed].sort(
-			(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
-		)[0];
+		const latest = latestReport(signed);
 		const collector = reportCollector(latest);
-		if (collector) Object.assign(out, collector);
+		if (collector) {
+			Object.assign(out, collector);
+		} else {
+			const pickup = latestReport(signed.filter((r) => r.returnHow === 'pickup'));
+			if (pickup) {
+				const at = pickupCollectAt(pickup);
+				if (at) out[COLLECT_AT_HEADER] = at;
+			}
+		}
 		return out;
+	}
+	return null;
+}
+
+/**
+ * A stack with no delivery plan (audit case V-3, 2026-12-12): the newest
+ * way-back answer wins for the whole row (matching `withCollector`). A pickup
+ * carries Collect at and pickup Notes (with Who collects blank); a handover or
+ * drop-off collector carries `reportCollector` cells and plain Notes (adding
+ * "Earlier pickup request no longer needed." when an earlier report on the row
+ * asked for pickup). When the newest way-back answer names neither a pickup nor
+ * a collector, falls back to any surviving pickup report on the row.
+ */
+function pickupStackCells(s: StackFacts): SheetLogCells | null {
+	const latest = latestWayReport(s.reports);
+	if (!latest) return null;
+	const withForShift = (out: SheetLogCells) => {
+		if (s.pickupOnly && s.forShiftColumn && filled(s.forShift)) out[FOR_SHIFT_HEADER] = s.forShift!.trim();
+		return out;
+	};
+	if (latest.returnHow === 'pickup') {
+		return withForShift(
+			clean({
+				Circulator: s.name,
+				Sheets: s.sheets,
+				[COLLECT_AT_HEADER]: pickupCollectAt(latest),
+				Notes: pickupNote(latest.reportDate)
+			})
+		);
+	}
+	const collector = reportCollector(latest);
+	if (collector) {
+		const earlierPickup = s.reports.some((r) => r !== latest && r.returnHow === 'pickup');
+		return withForShift(
+			clean({
+				Circulator: s.name,
+				Sheets: s.sheets,
+				...collector,
+				Notes: collectorNote(latest, earlierPickup)
+			})
+		);
+	}
+	const pickup = latestReport(s.reports.filter((r) => r.returnHow === 'pickup'));
+	if (pickup) {
+		return withForShift(
+			clean({
+				Circulator: s.name,
+				Sheets: s.sheets,
+				[COLLECT_AT_HEADER]: pickupCollectAt(pickup),
+				Notes: pickupNote(pickup.reportDate)
+			})
+		);
 	}
 	return null;
 }
@@ -602,6 +738,31 @@ async function namer(t: Db, orgId: string) {
 	const giverOf = async (p: typeof schema.sheet_plan.$inferSelect) =>
 		!p.giver_kind || p.giver_kind === 'own' ? null : p.giver_kind === 'spot' ? p.giver : await whoIs(p.giver);
 	return { zone: group?.zone ?? 'America/New_York', team, personName, whoIs, keeperOf, giverOf };
+}
+
+/**
+ * Whether a stack is pickup-only: no top-up asks, and either all of its plans
+ * have `has` null and no giver, or it has no plans and holds a Sheet log row
+ * the app created for a pickup (Circulator written by the app, never Who
+ * delivers, Handoff location, or Own sheets).
+ */
+async function isPickupOnlyStack(
+	t: Db,
+	orgId: string,
+	stack: typeof schema.sheet_stack.$inferSelect,
+	asks: (typeof schema.sheet_ask.$inferSelect)[],
+	plans: (typeof schema.sheet_plan.$inferSelect)[]
+): Promise<boolean> {
+	if (asks.length > 0) return false;
+	if (plans.length > 0) return plans.every((p) => p.has === null && p.giver_kind === null);
+	const logId = stack.sheet_log_id?.trim();
+	if (!logId) return false;
+	if (!filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, logId, 'Circulator'))) return false;
+	if (filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, logId, 'Who delivers'))) return false;
+	if (filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, logId, HANDOFF_HEADER))) return false;
+	const notes = await lastAppValue(t, orgId, SHEET_LOG_TAB, logId, 'Notes');
+	if (notes !== null && same(notes, OWN_SHEETS)) return false;
+	return true;
 }
 
 /** Reads a stack's facts from the records: its person, plans with their names, its bookings' reports and the known Delivered on. */
@@ -696,6 +857,8 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 		}
 	}
 
+	const pickupOnly = await isPickupOnlyStack(t, orgId, stack, asks, rows);
+
 	const sr = schema.shift_report;
 	// The stack's bookings: each plan's, and each booking whose Stack ID names the stack's row (a report linked to
 	// the person's open stack, 2026-12-09, or an ID typed in the workbook).
@@ -714,12 +877,27 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			shiftDate: shift?.date ?? '',
 			signatures: r.signatures,
 			reportDate: at ? todayIn(zone, at) : null,
+			reportAt: at ?? null,
 			w2Skipped: r.w2_skipped,
 			returnHow: r.return_how,
 			returnWhere: r.return_where,
+			returnWhen: r.return_when,
 			keeperName: r.return_how === 'dropoff' ? keeperOf(r.return_where) : null,
-			handoverName: member ? teamName(member) : null
+			handoverName: member ? teamName(member) : null,
+			handoverTyped: r.return_how === 'handover' && !member ? r.return_where?.trim() || null : null
 		});
+	}
+	if (pickupOnly && !forShift) {
+		const pickupKeys = new Set(reports.filter((r) => r.returnHow === 'pickup').map((r) => r.bookingKey));
+		const ownerKey =
+			rows.find((p) => pickupKeys.has(p.booking_key))?.booking_key ??
+			latestReport(reports.filter((r) => r.returnHow === 'pickup'))?.bookingKey ??
+			rows[0]?.booking_key ??
+			latestWayReport(reports)?.bookingKey;
+		if (ownerKey) {
+			const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, ownerKey));
+			forShift = b ? rowIdOf(b) : null;
+		}
 	}
 
 	const deliveredOn = stack.sheet_log_id ? isoDay(await knownCell(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on')) : null;
@@ -763,7 +941,7 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	}
 	const instructionsColumn = await sheetLogHas(t, orgId, DELIVERY_INSTRUCTIONS_HEADER);
 	const forShiftColumn = await sheetLogHas(t, orgId, FOR_SHIFT_HEADER);
-	return { name: (await personName(stack.person_key)) ?? '', sheets: stack.sheets, plans, reports, deliveredOn, instructionsColumn, forShift, forShiftColumn, topUpNote, askedNotNeeded };
+	return { name: (await personName(stack.person_key)) ?? '', sheets: stack.sheets, plans, reports, deliveredOn, instructionsColumn, forShift, forShiftColumn, topUpNote, askedNotNeeded, pickupOnly };
 }
 
 /** Whether the group's latest good read found a header on the Sheet log, under its name or an old one. */
@@ -773,6 +951,42 @@ export async function sheetLogHas(t: Db, orgId: string, header: string): Promise
 	);
 	const columns = runs[0]?.columns?.[SHEET_LOG_TAB];
 	return !!columns && columnOf(columns, header, SHEET_LOG_TAB) !== undefined;
+}
+
+/** Whether any non-computed cell of a Sheet log row holds words the app did not write. */
+async function hasTypedCell(t: Db, orgId: string, sheetId: string): Promise<boolean> {
+	const computed = new Set<string>(COMPUTED.sheetLog ?? []);
+	const headers = [...TABS.sheetLog.headers, ...TABS.sheetLog.optional].filter((h) => !computed.has(h));
+	const known = await knownCells(t, orgId, SHEET_LOG_TAB, sheetId, headers);
+	for (const h of headers) {
+		const v = known[h] ?? '';
+		if (!filled(v)) continue;
+		const last = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, h);
+		if (last === null || !same(v, last)) return true;
+	}
+	return false;
+}
+
+/**
+ * Clears app-written Shifts Stack ID cells for a pickup-only stack whose Sheet
+ * log row was just cleared and released, then closes the stack (keeping its
+ * plan and stack row so Undo of the original pickup report still works).
+ */
+async function releasePickupStack(t: Db, orgId: string, stackId: string, releasedSheetId: string): Promise<boolean> {
+	const scoped = forOrg(t, orgId);
+	const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId));
+	const linked = await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, releasedSheetId));
+	const keys = new Set([...plans.map((p) => p.booking_key), ...linked.map((b) => b.source_key)]);
+	let shiftsQueued = false;
+	for (const key of keys) {
+		if (await clearStackId(t, orgId, key, releasedSheetId)) shiftsQueued = true;
+	}
+	await scoped.update(
+		schema.sheet_stack,
+		{ closed_at: new Date() },
+		and(eq(schema.sheet_stack.id, stackId), isNull(schema.sheet_stack.closed_at))
+	);
+	return shiftsQueued;
 }
 
 /**
@@ -785,14 +999,23 @@ export async function sheetLogHas(t: Db, orgId: string, header: string): Promise
  * one typed in the workbook. Null when there is nothing to write. In the caller's transaction; the caller
  * drains after it commits.
  */
-export async function syncStack(t: Db, orgId: string, stackId: string): Promise<Awaited<ReturnType<typeof queueSheetLog>> | null> {
+export async function syncStack(
+	t: Db,
+	orgId: string,
+	stackId: string
+): Promise<(Awaited<ReturnType<typeof queueSheetLog>> & { shiftsQueued?: boolean }) | null> {
 	const st = schema.sheet_stack;
-	const [stack] = await forOrg(t, orgId).select(st, eq(st.id, stackId));
+	const scoped = forOrg(t, orgId);
+	const [stack] = await scoped.select(st, eq(st.id, stackId));
 	if (!stack) throw new Error('no such stack');
 	const facts = await stackFacts(t, orgId, stack);
 	const rawCells = stackCells(facts);
 	// A delivered stack whose volunteer later switched to own sheets must keep its delivered Sheet log row untouched.
 	if (!rawCells && facts.deliveredOn && facts.plans.some((p) => p.has === 'have')) return null;
+	// A row created only for a pickup request is never cleared once anyone typed into it.
+	if (!rawCells && facts.pickupOnly && stack.sheet_log_id && (await hasTypedCell(t, orgId, stack.sheet_log_id))) {
+		return { sheetId: stack.sheet_log_id, queued: [], skipped: [{ header: null, why: 'typed-by-hand' }] };
+	}
 	const cells: SheetLogCells = { ...(rawCells ?? {}) };
 	let clear = false;
 	if (stack.sheet_log_id) {
@@ -805,15 +1028,57 @@ export async function syncStack(t: Db, orgId: string, stackId: string): Promise<
 		}
 	}
 	if (Object.keys(cells).length === 0) return null;
-	const out = await queueSheetLog(t, orgId, stackId, cells, clear ? { clear } : {});
+	const out = await queueSheetLog(t, orgId, stackId, cells, {
+		...(clear ? { clear } : {}),
+		...(facts.pickupOnly ? { allowBlankSheets: true } : {})
+	});
 	// Once linked, each booking of the stack carries the row's ID in Shifts Stack ID (R1, 2026-12-08); a booking
-	// that no longer holds its spot keeps the ID it had (`queuePlanCells`, 2026-12-10).
+	// that no longer holds its spot keeps the ID it had (`queuePlanCells`, 2026-12-10). When the app clears and
+	// lets go of a row it created for a pickup, clear its app-written Shifts Stack IDs and close the stack. When
+	// another shift on the pickup-only stack still asks for pickup, release only shifts whose report no longer asks.
+	let shiftsQueued = false;
 	if (out.sheetId) {
-		for (const p of await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId))) {
-			await queuePlanCells(t, orgId, p.booking_key);
+		const [after] = await scoped.select(st, eq(st.id, stackId));
+		if (clear && !rawCells && facts.pickupOnly && after && !after.sheet_log_id) {
+			if (await releasePickupStack(t, orgId, stackId, out.sheetId)) shiftsQueued = true;
+		} else {
+			const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId));
+			if (facts.pickupOnly && after?.sheet_log_id && !after.closed_at) {
+				const keepsRow = (r: StackReport) => r.returnHow === 'pickup' || reportCollector(r) !== null;
+				const keepingBookings = new Set(facts.reports.filter(keepsRow).map((r) => r.bookingKey));
+				if (keepingBookings.size > 0) {
+					const reportByKey = new Map(facts.reports.map((r) => [r.bookingKey, r]));
+					// Release only bookings whose report is gone (undone) or answered a way back that neither asks for
+					// pickup nor names a collector; a booking with no way-back answer yet stays linked (2026-12-09).
+					const released = (key: string) => {
+						const rep = reportByKey.get(key);
+						return !rep || (rep.returnHow !== null && !keepsRow(rep));
+					};
+					const linked = await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, after.sheet_log_id));
+					const allKeys = new Set([...plans.map((p) => p.booking_key), ...linked.map((b) => b.source_key)]);
+					for (const key of allKeys) {
+						if (released(key) && (await clearStackId(t, orgId, key, after.sheet_log_id))) {
+							shiftsQueued = true;
+						}
+					}
+					for (const p of plans) {
+						if (!released(p.booking_key) && (await queuePlanCells(t, orgId, p.booking_key)).length > 0) {
+							shiftsQueued = true;
+						}
+					}
+				} else {
+					for (const p of plans) {
+						if ((await queuePlanCells(t, orgId, p.booking_key)).length > 0) shiftsQueued = true;
+					}
+				}
+			} else {
+				for (const p of plans) {
+					if ((await queuePlanCells(t, orgId, p.booking_key)).length > 0) shiftsQueued = true;
+				}
+			}
 		}
 	}
-	return out;
+	return shiftsQueued ? { ...out, shiftsQueued } : out;
 }
 
 /**
@@ -1168,8 +1433,18 @@ async function stacksOf(t: Db, orgId: string, lines: ChangeRow[]): Promise<strin
 		}
 	}
 	if (bookings.size > 0) {
-		const sp = schema.sheet_plan;
-		for (const p of await forOrg(t, orgId).select(sp, inArray(sp.booking_key, [...bookings]))) add(p.stack_id);
+		const scoped = forOrg(t, orgId);
+		const keys = [...bookings];
+		const [plans, bookingRows] = await Promise.all([
+			scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, keys)),
+			scoped.select(schema.booking, inArray(schema.booking.source_key, keys))
+		]);
+		for (const p of plans) add(p.stack_id);
+		const sheetIds = bookingRows.map((b) => (b.stack_sheet_id ?? '').trim()).filter((id) => id !== '');
+		if (sheetIds.length > 0) {
+			const st = schema.sheet_stack;
+			for (const s of await scoped.select(st, and(inArray(st.sheet_log_id, sheetIds), isNull(st.closed_at), isNull(st.unlinked_at)))) add(s.id);
+		}
 	}
 	return [...ids];
 }
@@ -1190,14 +1465,31 @@ async function reportStacks(db: Db, orgId: string, changeId: string): Promise<st
 	if (ids.length === 0) return [];
 	const reports = await scoped.select(schema.shift_report, inArray(schema.shift_report.id, ids));
 	if (reports.length === 0) return [];
-	const sp = schema.sheet_plan;
-	const plans = await scoped.select(sp, inArray(sp.booking_key, reports.map((r) => r.booking_key)));
-	return plans.map((p) => p.stack_id).filter((s): s is string => !!s);
+	const bookingKeys = reports.map((r) => r.booking_key);
+	const [plans, bookings] = await Promise.all([
+		scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, bookingKeys)),
+		scoped.select(schema.booking, inArray(schema.booking.source_key, bookingKeys))
+	]);
+	const stackIds = new Set(plans.map((p) => p.stack_id).filter((s): s is string => !!s));
+	const sheetIds = bookings.map((b) => (b.stack_sheet_id ?? '').trim()).filter((id) => id !== '');
+	if (sheetIds.length > 0) {
+		const st = schema.sheet_stack;
+		for (const s of await scoped.select(st, and(inArray(st.sheet_log_id, sheetIds), isNull(st.closed_at), isNull(st.unlinked_at)))) {
+			stackIds.add(s.id);
+		}
+	}
+	return [...stackIds];
 }
 
+type LinkedBefore = {
+	stack: typeof schema.sheet_stack.$inferSelect;
+	pickupOnly: boolean;
+	bookingKeys: string[];
+};
+
 /** The stacks a line's batch touches that hold a Sheet log row, read before the Undo, which may remove them. */
-async function linkedStacks(db: Db, orgId: string, changeId: string): Promise<Map<string, typeof schema.sheet_stack.$inferSelect>> {
-	const out = new Map<string, typeof schema.sheet_stack.$inferSelect>();
+async function linkedStacks(db: Db, orgId: string, changeId: string): Promise<Map<string, LinkedBefore>> {
+	const out = new Map<string, LinkedBefore>();
 	if (!UUID.test(changeId)) return out;
 	const scoped = forOrg(db, orgId);
 	const ch = schema.change;
@@ -1207,7 +1499,17 @@ async function linkedStacks(db: Db, orgId: string, changeId: string): Promise<Ma
 	const ids = (await stacksOf(db, orgId, lines)).filter((k) => UUID.test(k));
 	if (ids.length === 0) return out;
 	const st = schema.sheet_stack;
-	for (const s of await scoped.select(st, and(inArray(st.id, ids), isNotNull(st.sheet_log_id)))) out.set(s.id, s);
+	const stacks = await scoped.select(st, and(inArray(st.id, ids), isNotNull(st.sheet_log_id)));
+	for (const s of stacks) {
+		const [asks, plans, linked] = await Promise.all([
+			scoped.select(schema.sheet_ask, eq(schema.sheet_ask.stack_id, s.id)),
+			scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, s.id)),
+			scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, s.sheet_log_id!))
+		]);
+		const pickupOnly = await isPickupOnlyStack(db, orgId, s, asks, plans);
+		const bookingKeys = [...new Set([...plans.map((p) => p.booking_key), ...linked.map((b) => b.source_key)])];
+		out.set(s.id, { stack: s, pickupOnly, bookingKeys });
+	}
 	return out;
 }
 
@@ -1250,7 +1552,76 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 				if (!stack) {
 					// The Undo removed a stack that already holds a row (a first answer, 2026-12-09): clear what the app wrote there.
 					const gone = linkedBefore.get(id);
-					if (gone && keptAny(await clearGone(t, orgId, gone))) kept = true;
+					if (!gone) continue;
+					const sheetId = gone.stack.sheet_log_id!;
+					if (gone.pickupOnly) {
+						const scoped = forOrg(t, orgId);
+						const allReports =
+							gone.bookingKeys.length > 0
+								? await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, gone.bookingKeys))
+								: [];
+						const { team, keeperOf } = await namer(t, orgId);
+						const keepsPickupRow = (r: typeof schema.shift_report.$inferSelect) =>
+							r.return_how === 'pickup' ||
+							(r.return_how === 'handover' && !!r.return_who_key && team.some((m) => m.id === r.return_who_key)) ||
+							(r.return_how === 'dropoff' && filled(keeperOf(r.return_where)));
+						const surviving = allReports.filter(keepsPickupRow);
+						if (surviving.length > 0) {
+							if (!gone.stack.closed_at) {
+								const reportByKey = new Map(allReports.map((r) => [r.booking_key, r]));
+								for (const key of gone.bookingKeys) {
+									const rep = reportByKey.get(key);
+									if (!rep || (rep.return_how !== null && !keepsPickupRow(rep))) {
+										await clearStackId(t, orgId, key, sheetId);
+									}
+								}
+							}
+							const first = await firstNameOf(t, orgId, gone.stack.person_key);
+							let batch: string | undefined;
+							if (surviving.length === 1) {
+								const repLines = await scoped.select(
+									schema.change,
+									and(
+										eq(schema.change.table_name, 'shift_report'),
+										eq(schema.change.record_key, surviving[0].id),
+										isNull(schema.change.undoes),
+										isNull(schema.change.undone_at)
+									)
+								);
+								const finishing = repLines.filter((l) => l.after?.finished_at != null);
+								const repLine = (finishing.length > 0 ? finishing : repLines).sort(
+									(a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id)
+								)[0];
+								if (repLine?.batch) batch = repLine.batch;
+							}
+							const made = await insertTracked(
+								t,
+								orgId,
+								{ by, ...(batch ? { batch } : {}), words: `A stack of sheets for ${first}.` },
+								'sheet_stack',
+								{
+									person_key: gone.stack.person_key,
+									sheet_log_id: sheetId,
+									sheets: gone.stack.sheets,
+									opened_at: gone.stack.opened_at,
+									...(gone.stack.closed_at ? { closed_at: gone.stack.closed_at } : {})
+								}
+							);
+							const keptStack = made.row as typeof schema.sheet_stack.$inferSelect;
+							if (keptAny(await syncStack(t, orgId, keptStack.id))) kept = true;
+							continue;
+						}
+						if (await hasTypedCell(t, orgId, sheetId)) {
+							kept = true;
+							continue;
+						}
+						if (keptAny(await clearGone(t, orgId, gone.stack))) kept = true;
+						if (await holdsNothingElse(t, orgId, sheetId)) {
+							for (const key of gone.bookingKeys) await clearStackId(t, orgId, key, sheetId);
+						}
+						continue;
+					}
+					if (keptAny(await clearGone(t, orgId, gone.stack))) kept = true;
 					continue;
 				}
 				if (keptAny(await syncStack(t, orgId, id))) kept = true;
@@ -1351,4 +1722,52 @@ export async function keptUndos(db: Db, orgId: string, since: Date): Promise<Cha
 	if (!(await synced(db, orgId))) return [];
 	const ch = schema.change;
 	return forOrg(db, orgId).select(ch, and(eq(ch.sheet_log_kept, true), gte(ch.at, since)));
+}
+
+export type AmbiguousPickup = {
+	bookingKey: string;
+	personKey: string;
+	openCount: number;
+	at: Date;
+};
+
+/**
+ * Pickup requests from after-shift reports whose booking has no stack and no
+ * Stack ID while the volunteer has two or more open Sheet log rows (audit case
+ * V-3): the app never guesses which row to write to, so Updates lists them for
+ * the organizer. Empty unless the group writes its workbook.
+ */
+export async function ambiguousPickups(db: Db, orgId: string): Promise<AmbiguousPickup[]> {
+	if (!(await synced(db, orgId))) return [];
+	const scoped = forOrg(db, orgId);
+	const pickups = await scoped.select(schema.shift_report, eq(schema.shift_report.return_how, 'pickup'));
+	if (pickups.length === 0) return [];
+	const keys = pickups.map((r) => r.booking_key);
+	const [bookings, plans] = await Promise.all([
+		scoped.select(schema.booking, inArray(schema.booking.source_key, keys)),
+		scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, keys))
+	]);
+	const bookingOf = new Map(bookings.map((b) => [b.source_key, b]));
+	const planOf = new Map(plans.map((p) => [p.booking_key, p]));
+	const openCountByPerson = new Map<string, number>();
+	const out: AmbiguousPickup[] = [];
+	for (const r of pickups) {
+		const b = bookingOf.get(r.booking_key);
+		if (!b || !HOLDS_SPOT.includes(b.state)) continue;
+		if (filled(b.retriever) || b.in_field_hands !== null || b.validated !== null) continue;
+		if (planOf.get(r.booking_key)?.stack_id || filled(b.stack_sheet_id)) continue;
+		let count = openCountByPerson.get(r.person_key);
+		if (count === undefined) {
+			count = (await openSheetLogRows(db, orgId, r.person_key)).length;
+			openCountByPerson.set(r.person_key, count);
+		}
+		if (count < 2) continue;
+		out.push({
+			bookingKey: r.booking_key,
+			personKey: r.person_key,
+			openCount: count,
+			at: r.finished_at ?? r.started_at ?? new Date()
+		});
+	}
+	return out;
 }

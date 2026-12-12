@@ -11,7 +11,7 @@ import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { rowIdOf } from '../sync/shiftCells';
 import { syncStack } from '../sync/sheetLog';
-import { linkToOpenStack, queuePlanCells } from '../sync/planCells';
+import { linkPickupToOpenRow, linkToOpenStack, openSheetLogRows, queuePlanCells } from '../sync/planCells';
 import { moveBookingKey } from './bookingKey';
 import { followBookingKey } from '../../workbook/keys';
 import { flush } from './book';
@@ -300,7 +300,7 @@ async function putCount(t: Db, group: Group, booking: Booking, signatures: numbe
 		}
 		if (stackId) {
 			const log = await syncStack(t, orgId, stackId);
-			if (log && log.queued.length > 0) queued = true;
+			if (log && (log.queued.length > 0 || !!log.shiftsQueued)) queued = true;
 		}
 	}
 	return queued;
@@ -597,12 +597,47 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 		const set = { return_how: how, return_where: how === 'handover' ? null : row.return_where, return_answered_at: now };
 		if (track) await updateTracked(t, group.id, { by: track.by, batch: track.batch, words: `Way back for ${track.short}: ${returnLine(how, set.return_where)}.` }, 'sheet_plan', plan.id, set);
 		else await scoped.update(schema.sheet_plan, set, eq(schema.sheet_plan.id, plan.id));
-		if ((await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
+		if ((plan.has !== null || plan.giver_kind !== null) && (await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
 	}
-	const stackId = plan?.stack_id ?? (await linkedStackOf(t, group.id, booking.source_key));
+	let stackId = plan?.stack_id ?? (await linkedStackOf(t, group.id, booking.source_key));
+	if (!stackId && row.return_how === 'pickup') {
+		const open = await openSheetLogRows(t, group.id, booking.person_key);
+		if (open.length === 1) {
+			const linked = await linkPickupToOpenRow(t, group.id, booking.source_key, now);
+			stackId = linked.stackId;
+			if (linked.queued) queued = true;
+		} else if (open.length === 0) {
+			const rep = await reportFor(t, group.id, booking.source_key);
+			const stackFields = { person_key: booking.person_key, sheets: rep?.sheets ?? null, opened_at: now };
+			if (track) {
+				const made = await insertTracked(t, group.id, { by: track.by, batch: track.batch, words: `A stack of sheets for ${track.short}.` }, 'sheet_stack', stackFields);
+				stackId = (made.row as typeof schema.sheet_stack.$inferSelect).id;
+			} else {
+				const [made] = await scoped.insert(schema.sheet_stack, stackFields);
+				stackId = made.id;
+			}
+			const planFields = {
+				stack_id: stackId,
+				return_how: 'pickup' as const,
+				return_where: row.return_where,
+				return_answered_at: now,
+				answered_at: now,
+				answered_by: by
+			};
+			if (plan) {
+				if (track) await updateTracked(t, group.id, { by: track.by, batch: track.batch, words: `Way back for ${track.short}: ${returnLine('pickup', row.return_where)}.` }, 'sheet_plan', plan.id, planFields);
+				else await scoped.update(schema.sheet_plan, planFields, eq(schema.sheet_plan.id, plan.id));
+			} else {
+				const insertPlan = { ...planFields, booking_key: booking.source_key, person_key: booking.person_key, shift_key: booking.shift_key, has: null, sheets: rep?.sheets ?? null };
+				if (track) await insertTracked(t, group.id, { by: track.by, batch: track.batch, words: `Way back for ${track.short}: ${returnLine('pickup', row.return_where)}.` }, 'sheet_plan', insertPlan);
+				else await scoped.insert(schema.sheet_plan, insertPlan);
+			}
+		}
+		// open.length >= 2: write nothing new (never guess); ambiguousPickups surfaces it on Updates.
+	}
 	if (!stackId) return queued;
 	const log = await syncStack(t, group.id, stackId);
-	return (!!log && log.queued.length > 0) || queued;
+	return (!!log && (log.queued.length > 0 || !!log.shiftsQueued)) || queued;
 }
 
 /**
@@ -1040,7 +1075,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 		if (!change) throw new Error('naming a collector wrote no history line');
 		if (writesWorkbook(group.mode) && plan?.stack_id) {
 			const log = await syncStack(t, orgId, plan.stack_id);
-			if (log && log.queued.length > 0) sent.queued = true;
+			if (log && (log.queued.length > 0 || !!log.shiftsQueued)) sent.queued = true;
 		}
 		return { ok: true, words: `Saved. ${words}`, change };
 	});

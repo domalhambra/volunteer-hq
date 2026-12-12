@@ -733,6 +733,105 @@ describe('a stack\'s cells (W3, W8)', () => {
 		)!;
 		expect(cells['Who collects']).toBe('Casey Placeholder');
 	});
+
+	test('newest way-back answer wins on pickup-only and delivered stacks, with plain Notes (2026-12-12)', () => {
+		const pickupEarly = report({
+			bookingKey: 'row:made-up-1',
+			shiftDate: '2025-12-05',
+			reportDate: '2025-12-05',
+			reportAt: new Date('2025-12-05T18:00:00Z'),
+			returnHow: 'pickup',
+			returnWhere: '300 Example St NE',
+			returnWhen: 'Sunday morning'
+		});
+		const handoverLater = report({
+			bookingKey: 'row:made-up-2',
+			shiftDate: '2025-12-06',
+			reportDate: '2025-12-06',
+			reportAt: new Date('2025-12-06T18:00:00Z'),
+			returnHow: 'handover',
+			handoverName: 'Dana Organizer'
+		});
+		const dropoffLater = report({
+			bookingKey: 'row:made-up-2',
+			shiftDate: '2025-12-06',
+			reportDate: '2025-12-06',
+			reportAt: new Date('2025-12-06T18:00:00Z'),
+			returnHow: 'dropoff',
+			returnWhere: 'Office front desk',
+			keeperName: 'Dana Organizer'
+		});
+		const pickupLatest = report({
+			bookingKey: 'row:made-up-3',
+			shiftDate: '2025-12-07',
+			reportDate: '2025-12-07',
+			reportAt: new Date('2025-12-07T18:00:00Z'),
+			returnHow: 'pickup',
+			returnWhere: '500 Oak Ave NE',
+			returnWhen: 'Monday evening'
+		});
+
+		// Pickup-only stack (no delivery plan): pickup then handover -> handover wins, Collect at absent, Notes includes second sentence.
+		const pThenH = stackCells(facts({ plans: [], sheets: null, pickupOnly: true, reports: [pickupEarly, handoverLater] }))!;
+		expect(pThenH).toEqual({
+			Circulator: 'Rowan Example',
+			'Who collects': 'Dana Organizer',
+			Notes: 'Volunteer will hand sheets to Dana Organizer (2025-12-06). Earlier pickup request no longer needed.'
+		});
+
+		// Pickup-only stack: handover then pickup -> pickup wins, Who collects absent, Notes is pickupNote.
+		const hThenP = stackCells(facts({ plans: [], sheets: null, pickupOnly: true, reports: [handoverLater, pickupLatest] }))!;
+		expect(hThenP).toEqual({
+			Circulator: 'Rowan Example',
+			'Collect at': '500 Oak Ave NE, Monday evening',
+			Notes: 'Volunteer asked for pickup (2025-12-07)'
+		});
+
+		// Pickup-only stack: pickup then drop-off -> drop-off wins with second sentence.
+		const pThenD = stackCells(facts({ plans: [], sheets: null, pickupOnly: true, reports: [pickupEarly, dropoffLater] }))!;
+		expect(pThenD).toEqual({
+			Circulator: 'Rowan Example',
+			'Who collects': 'Volunteer drops off',
+			'Collect at': 'Office front desk',
+			Notes: 'Volunteer will drop off sheets at Office front desk (2025-12-06). Earlier pickup request no longer needed.'
+		});
+
+		// Single handover / single drop-off with no earlier pickup -> no second sentence.
+		const singleH = stackCells(facts({ plans: [], sheets: null, pickupOnly: true, reports: [handoverLater] }))!;
+		expect(singleH).toEqual({
+			Circulator: 'Rowan Example',
+			'Who collects': 'Dana Organizer',
+			Notes: 'Volunteer will hand sheets to Dana Organizer (2025-12-06).'
+		});
+		const singleD = stackCells(facts({ plans: [], sheets: null, pickupOnly: true, reports: [dropoffLater] }))!;
+		expect(singleD).toEqual({
+			Circulator: 'Rowan Example',
+			'Who collects': 'Volunteer drops off',
+			'Collect at': 'Office front desk',
+			Notes: 'Volunteer will drop off sheets at Office front desk (2025-12-06).'
+		});
+
+		// Delivered stack (withCollector): same Notes wording, and newer pickup beats older report's drop-off copied onto the plan.
+		const delivPThenH = stackCells(facts({ plans: [plan()], reports: [pickupEarly, handoverLater] }))!;
+		expect(delivPThenH['Who collects']).toBe('Dana Organizer');
+		expect('Collect at' in delivPThenH).toBe(false);
+		expect(delivPThenH.Notes).toBe('Volunteer will hand sheets to Dana Organizer (2025-12-06). Earlier pickup request no longer needed.');
+
+		const delivSingleD = stackCells(facts({ plans: [plan()], reports: [dropoffLater] }))!;
+		expect(delivSingleD['Who collects']).toBe('Volunteer drops off');
+		expect(delivSingleD['Collect at']).toBe('Office front desk');
+		expect(delivSingleD.Notes).toBe('Volunteer will drop off sheets at Office front desk (2025-12-06).');
+
+		const delivDThenP = stackCells(
+			facts({
+				plans: [plan({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })],
+				reports: [dropoffLater, pickupLatest]
+			})
+		)!;
+		expect('Who collects' in delivDThenP).toBe(false);
+		expect(delivDThenP['Collect at']).toBe('500 Oak Ave NE, Monday evening');
+		expect(delivDThenP.Notes).toBe('Volunteer asked for pickup (2025-12-07)');
+	});
 });
 
 describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () => {
