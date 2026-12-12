@@ -322,7 +322,7 @@ function emailsReadTemplates(grid) {
 		var s = value(k + ' subject');
 		var b = value(k + ' email');
 		var modeCell = value(k + ' mode');
-		if (k === 'booked-scheduled' && modeCell === undefined) modeCell = value('booked mode');
+		if (k === 'booked-scheduled' && (modeCell === undefined || emailsBlank_(modeCell))) modeCell = value('booked mode');
 		emails[k] = {
 			subject: emailsText_(s),
 			body: emailsText_(b),
@@ -876,6 +876,8 @@ function emailsPlan(input) {
 			s.outcome = 'not sent, baseline';
 			return s;
 		}
+		if (!input.sendAsOk) return hold(s, 'send-as');
+		if (input.fromAddressOk === false) return hold(s, 'from-address');
 		if (t.emails[key].modeFound === false) return hold(s, 'missing-mode');
 		if (forceMark || markAs || t.emails[key].mode === 'off') {
 			s.act = 'mark';
@@ -883,8 +885,6 @@ function emailsPlan(input) {
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
-		if (!input.sendAsOk) return hold(s, 'send-as');
-		if (input.fromAddressOk === false) return hold(s, 'from-address');
 		var person = emailsFindPerson(input.people, shift.volunteer);
 		if (!person.ok) return hold(s, person.why);
 		s.person = person;

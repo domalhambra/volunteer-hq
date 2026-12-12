@@ -334,3 +334,139 @@ describe('row 5: missing mode row is a config error (cases E-1, E-2)', () => {
 		expect(f.props.emailsFailureMailedOn).toBeUndefined();
 	});
 });
+
+describe('row 6: send-as/from-address before Off stamps, and blank booked-scheduled fallback (EM-3, EM-4, EM-11, EM-14)', () => {
+	test('emailsPlan checks sendAsOk before stamping not sent, Off or late markers', () => {
+		const shifts = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS),
+			shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation'),
+			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
+		];
+		const noteGrid = [
+			Array(SHIFTS_HEADER.length).fill(''),
+			Array(SHIFTS_HEADER.length).fill(''),
+			Array.from({ length: SHIFTS_HEADER.length }, (_, i) => (i === SENT_COL - 1 ? 'Confirmation sent 2026-12-10 09:00' : '')),
+			Array(SHIFTS_HEADER.length).fill('')
+		];
+		const p = plan({
+			shifts,
+			now: now(TODAY, '18:00'),
+			modes: { booked: 'Draft', reminder: 'Off', report: 'Off' },
+			sendAsOk: false,
+			shiftNotes: noteGrid
+		});
+		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.why])).toEqual([
+			['booked', 2, 'hold', 'send-as'],
+			['reminder', 3, 'hold', 'send-as'],
+			['report', 4, 'hold', 'send-as']
+		]);
+	});
+
+	test('emailsPlan checks fromAddressOk before stamping not sent, Off', () => {
+		const shifts = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS),
+			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
+		];
+		const p = plan({
+			shifts,
+			now: now(TODAY, '10:00'),
+			modes: { booked: 'Send', reminder: 'Off', report: 'Off' },
+			fromAddressOk: false
+		});
+		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.why])).toEqual([
+			['booked', 2, 'hold', 'from-address'],
+			['report', 3, 'hold', 'from-address']
+		]);
+		expect(p.problems.map((x: any) => x.kind)).toEqual(['from-address']);
+	});
+
+	test('Main.js: bad send-as while any mode is on writes no Off chips and alerts once', () => {
+		const shifts = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS),
+			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
+		];
+		const f = fakes({
+			templates: templateGrid({ booked: 'Send', reminder: 'Off', report: 'Off' }),
+			shifts,
+			now: `${TODAY} 10:00`,
+			me: 'wrong-account@example.org'
+		});
+		f.ctx.runEmails();
+		expect(f.gmail).toEqual([]);
+		expect(f.writes).toEqual([]);
+		expect(f.sentCell(2)).toBe('');
+		expect(f.sentCell(3)).toBe('');
+		expect(f.mailed).toHaveLength(1);
+		expect(f.mailed[0].body).toContain('send as');
+	});
+
+	test('Main.js: bad from address while any mode is on writes no Off chips and alerts once without leaking the address', () => {
+		const shifts = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS),
+			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
+		];
+		const f = fakes({
+			templates: templateGrid({ booked: 'Draft', reminder: 'Off', report: 'Off' }, { 'from address': 'bad-alias@example.com' }),
+			shifts,
+			now: `${TODAY} 10:00`,
+			aliases: []
+		});
+		f.ctx.runEmails();
+		expect(f.gmail).toEqual([]);
+		expect(f.writes).toEqual([]);
+		expect(f.sentCell(2)).toBe('');
+		expect(f.sentCell(3)).toBe('');
+		expect(f.mailed).toHaveLength(1);
+		expect(f.mailed[0].body).toContain('from address');
+		expect(f.mailed[0].body).not.toContain('bad-alias@example.com');
+	});
+
+	test('blank booked-scheduled mode row falls back to booked mode (Draft, Send, Off, and missing)', () => {
+		const draft = core.emailsReadTemplates(templateGrid({ booked: 'Draft', 'booked-scheduled': '' }));
+		expect(draft.emails['booked-scheduled'].mode).toBe('draft');
+		expect(draft.emails['booked-scheduled'].modeFound).toBe(true);
+
+		const spaces = core.emailsReadTemplates(templateGrid({ booked: 'Send', 'booked-scheduled': '   ' }));
+		expect(spaces.emails['booked-scheduled'].mode).toBe('send');
+		expect(spaces.emails['booked-scheduled'].modeFound).toBe(true);
+
+		const off = core.emailsReadTemplates(templateGrid({ booked: 'Off', 'booked-scheduled': '' }));
+		expect(off.emails['booked-scheduled'].mode).toBe('off');
+		expect(off.emails['booked-scheduled'].modeFound).toBe(true);
+
+		const explicitOff = core.emailsReadTemplates(templateGrid({ booked: 'Send', 'booked-scheduled': 'Off' }));
+		expect(explicitOff.emails['booked-scheduled'].mode).toBe('off');
+		expect(explicitOff.emails['booked-scheduled'].modeFound).toBe(true);
+
+		const missingBase = core.emailsReadTemplates(templateGrid({ booked: undefined, 'booked-scheduled': '' }));
+		expect(missingBase.emails['booked-scheduled'].modeFound).toBe(false);
+	});
+
+	test('Main.js: blank booked-scheduled mode drafts/sends Confirmed, sheets scheduled using booked mode', () => {
+		const shifts = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED, 'S-1')];
+		const sheetLog = [
+			['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'],
+			['S-1', '10', '2026-12-11', 'Volunteer picks up', 'Library steps', '']
+		];
+		const fDraft = fakes({
+			templates: templateGrid({ booked: 'Draft', 'booked-scheduled': '' }),
+			shifts,
+			sheetLog
+		});
+		fDraft.ctx.runEmails();
+		expect(fDraft.gmail).toHaveLength(1);
+		expect(fDraft.gmail[0].kind).toBe('draft');
+		expect(fDraft.gmail[0].body).toContain('Your sheet pickup is scheduled for Friday at Library steps.');
+		expect(fDraft.sentCell(2)).toBe('Confirmation');
+
+		const fSend = fakes({
+			templates: templateGrid({ booked: 'Send', 'booked-scheduled': '   ' }),
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED, 'S-1')],
+			sheetLog
+		});
+		fSend.ctx.runEmails();
+		expect(fSend.gmail).toHaveLength(1);
+		expect(fSend.gmail[0].kind).toBe('sent');
+		expect(fSend.sentCell(2)).toBe('Confirmation');
+	});
+});
