@@ -9,6 +9,7 @@ import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
 import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
+import { parseReadError } from '../../words';
 import { appendRow, checkRow, IDENTITY, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
@@ -57,6 +58,7 @@ async function groupOf(db: Db, orgId: string) {
 			mode: schema.org.mode,
 			workbookId: schema.org.workbook_id,
 			lastMatchedAt: schema.org.last_matched_at,
+			lastReadError: schema.org.last_read_error,
 			syncSince: schema.org.sync_since
 		})
 		.from(schema.org)
@@ -539,6 +541,9 @@ export async function drainWrites(
 ): Promise<{ written: number; failed: number }> {
 	const group = await groupOf(db, orgId);
 	if (!group || !writesWorkbook(group.mode) || !group.workbookId) return { written: 0, failed: 0 };
+	if (group.lastReadError && parseReadError(group.lastReadError).kind === 'people-sorted') {
+		return { written: 0, failed: 0 };
+	}
 	const lease = await db
 		.update(schema.org)
 		.set({ drain_until: new Date(now.getTime() + DRAIN_LEASE_MS) })

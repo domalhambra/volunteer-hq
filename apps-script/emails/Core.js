@@ -99,7 +99,7 @@ var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
  * the old names after it.
  */
 var EMAILS_HEADERS = {
-	people: { name: 'Name', email: 'Email', link: 'Web app link' },
+	people: { name: 'Name', email: 'Email', link: 'Web app link', id: 'ID' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
 	sheetLog: {
@@ -458,10 +458,10 @@ function emailsColumns_(headerRow, wanted) {
 	return out;
 }
 
-/** People's columns. `missing` lists the headers not found. */
+/** People's columns. `id` is optional; `missing` lists the required headers not found. */
 function emailsPeopleColumns(headerRow) {
 	var c = emailsColumns_(headerRow, EMAILS_HEADERS.people);
-	c.missing = Object.keys(EMAILS_HEADERS.people)
+	c.missing = ['name', 'email', 'link']
 		.filter(function (k) { return c[k] < 0; })
 		.map(function (k) { return EMAILS_HEADERS.people[k]; });
 	return c;
@@ -1167,4 +1167,156 @@ function emailsAddressSheetRows(flags) {
 			return [f.row, f.problem];
 		})
 	);
+}
+
+/* ---------- People one-column sort guard ---------- */
+
+/**
+ * Suspected one-column sort of the People tab: among rows whose hidden ID is
+ * unchanged and whose Email is unchanged, hold all emails when at least this
+ * many rows AND at least this share of those rows changed Name. One or two
+ * genuine renames stay under `minRows` and still go through.
+ */
+var EMAILS_SORT_GUARD = { minRows: 3, minShare: 0.1 };
+
+/** Alert words used when the People sort guard holds a run. */
+var EMAILS_SORT_HOLD_WORDS =
+	'Volunteer emails held: People names look sorted on their own (names moved but IDs and emails stayed). Undo the sort, or sort whole rows only. Nothing was sent.';
+
+/** Script Properties prefix for chunked People fingerprints. */
+var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
+
+/** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
+var EMAILS_PEOPLE_FP_CHUNK = 7500;
+
+/**
+ * Short 6-char lowercase hex hash (FNV-1a 32-bit folded to 24 bits). Pure JS
+ * so Core.js needs no Apps Script calls; used only for change detection.
+ */
+function emailsShortHash_(text) {
+	var h = 2166136261;
+	var s = String(text == null ? '' : text);
+	for (var i = 0; i < s.length; i++) {
+		h ^= s.charCodeAt(i);
+		h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+	}
+	var hex = ((h ^ (h >>> 24)) & 0xffffff).toString(16);
+	while (hex.length < 6) hex = '0' + hex;
+	return hex;
+}
+
+/**
+ * Compact fingerprint of People: `{ [id]: "<nameHash>.<emailHash>" }` (or
+ * `"<nameHash>"` when Email is blank). Accepts `emailsReadPeople(grid)` or a
+ * raw People grid. Rows without an ID, with a duplicate ID, or with a blank
+ * Name are skipped. Holds no names or email addresses.
+ */
+function emailsPeopleFingerprint(peopleOrGrid) {
+	var people = Array.isArray(peopleOrGrid) ? emailsReadPeople(peopleOrGrid) : peopleOrGrid;
+	var out = {};
+	if (!people || !people.columns || people.columns.id < 0 || people.columns.name < 0 || people.columns.email < 0) return out;
+	var values = people.values || [];
+	var c = people.columns;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var seenId = emailsTrim_((values[i] || [])[c.id]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	for (i = 1; i < values.length; i++) {
+		var row = values[i] || [];
+		var id = emailsTrim_(row[c.id]);
+		if (!id || idCount[id] !== 1) continue;
+		var name = emailsKey_(row[c.name]);
+		if (!name) continue;
+		var email = emailsNorm_(row[c.email]);
+		var nameHash = emailsShortHash_(id + '\n' + name);
+		var emailHash = email ? emailsShortHash_(id + '\n' + email) : '';
+		out[id] = emailHash ? nameHash + '.' + emailHash : nameHash;
+	}
+	return out;
+}
+
+/** Splits a fingerprint map into Script Property chunks each at most `maxBytes` characters. */
+function emailsPackFingerprint(fp, maxBytes) {
+	var limit = maxBytes || EMAILS_PEOPLE_FP_CHUNK;
+	var keys = Object.keys(fp || {}).sort();
+	var out = {};
+	if (!keys.length) return out;
+	var chunk = {};
+	var chunkLen = 2;
+	var chunkCount = 0;
+	var index = 0;
+	for (var i = 0; i < keys.length; i++) {
+		var k = keys[i];
+		var entry = JSON.stringify(k) + ':' + JSON.stringify(fp[k]);
+		var add = (chunkCount > 0 ? 1 : 0) + entry.length;
+		if (chunkCount > 0 && chunkLen + add > limit) {
+			out[EMAILS_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+			index++;
+			chunk = {};
+			chunkLen = 2;
+			chunkCount = 0;
+			add = entry.length;
+		}
+		chunk[k] = fp[k];
+		chunkLen += add;
+		chunkCount++;
+	}
+	if (chunkCount > 0) out[EMAILS_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+	return out;
+}
+
+/** Reads chunked fingerprint properties back into one map, or null when none are stored yet. */
+function emailsUnpackFingerprint(props) {
+	var all = props || {};
+	var chunkKeys = Object.keys(all)
+		.filter(function (k) { return k.indexOf(EMAILS_PEOPLE_FP_PREFIX) === 0; })
+		.sort();
+	if (!chunkKeys.length) return null;
+	var out = {};
+	var parsedAny = false;
+	for (var i = 0; i < chunkKeys.length; i++) {
+		try {
+			var parsed = JSON.parse(all[chunkKeys[i]]);
+			if (parsed && typeof parsed === 'object') {
+				parsedAny = true;
+				Object.keys(parsed).forEach(function (id) {
+					if (typeof parsed[id] === 'string') out[id] = parsed[id];
+				});
+			}
+		} catch (_err) {
+			// Skip a corrupt chunk; if nothing parses, treat as first run.
+		}
+	}
+	return parsedAny ? out : null;
+}
+
+/**
+ * Compares the stored fingerprint against the current read's fingerprint.
+ * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
+ * Otherwise checks rows whose ID and non-blank Email hash stayed the same and
+ * holds when Name hash changed on at least `EMAILS_SORT_GUARD.minRows` rows AND
+ * at least `EMAILS_SORT_GUARD.minShare` of those rows.
+ */
+function emailsCheckPeopleSort(storedFp, currentFp) {
+	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
+	var cur = currentFp || {};
+	var anchored = 0;
+	var changed = 0;
+	Object.keys(cur).forEach(function (id) {
+		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
+		var oldParts = String(storedFp[id] || '').split('.');
+		var newParts = String(cur[id] || '').split('.');
+		var oldEmail = oldParts[1] || '';
+		var newEmail = newParts[1] || '';
+		if (!oldEmail || !newEmail || oldEmail !== newEmail) return;
+		anchored++;
+		if (oldParts[0] !== newParts[0]) changed++;
+	});
+	var hold =
+		changed >= EMAILS_SORT_GUARD.minRows &&
+		anchored > 0 &&
+		changed / anchored >= EMAILS_SORT_GUARD.minShare;
+	return { hold: hold, firstRun: false, changed: changed, anchored: anchored };
 }

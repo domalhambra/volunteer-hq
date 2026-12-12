@@ -1,0 +1,212 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { runRead } from '../../src/lib/server/mirror/run';
+import { drainWrites, queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
+import { readErrorWords } from '../../src/lib/words';
+import { makeWorkbook, PEOPLE_HEADERS } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { cellValues, fakeGoogle, SHEET_ID, token } from './google';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const LATER = new Date('2025-12-07T12:05:00Z');
+const AFTER = new Date('2025-12-07T12:10:00Z');
+const options = { token };
+
+afterEach(() => vi.restoreAllMocks());
+
+type FakePerson = { id: string; name: string; email: string; phone: string };
+
+/** Twenty made-up volunteers with stable hidden IDs, emails, and phones. */
+function twentyPeople(count = 20, opts: { phoneOnly?: boolean } = {}): FakePerson[] {
+	const firsts = ['Avery', 'Blake', 'Casey', 'Devon', 'Ellis', 'Finley', 'Gale', 'Harper', 'Indigo', 'Jordan', 'Kai', 'Logan', 'Morgan', 'Noel', 'Oakley', 'Parker', 'Quinn', 'Rowan', 'Sage', 'Taylor'];
+	const lasts = ['Alvarez', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Flores', 'Grant', 'Hayes', 'Ibarra', 'Jones', 'Kim', 'Lopez', 'Mills', 'Nguyen', 'Ortiz', 'Park', 'Quinn', 'Rivera', 'Singh', 'Torres'];
+	return Array.from({ length: count }, (_, i) => {
+		const n = i + 1;
+		const suffix = n > 20 ? ` ${n}` : '';
+		return {
+			id: `p-${String(n).padStart(3, '0')}`,
+			name: `${firsts[i % firsts.length]} ${lasts[i % lasts.length]}${suffix}`,
+			email: opts.phoneOnly ? '' : `person${n}@example.org`,
+			phone: `202-555-${String(1000 + n)}`
+		};
+	});
+}
+
+function workbookWithPeople(people: FakePerson[]) {
+	const wb = makeWorkbook();
+	const headers = [...PEOPLE_HEADERS, 'ID'];
+	const rows = people.map((p) =>
+		headers.map((h) => {
+			if (h === 'Name') return p.name;
+			if (h === 'Email') return p.email;
+			if (h === 'Phone') return p.phone;
+			if (h === 'ID') return p.id;
+			if (h === 'Status') return 'Active';
+			return null;
+		})
+	);
+	// Clear dependent tabs' volunteer names that referenced default fixture names so reads stay clean.
+	return {
+		...wb,
+		People: [headers, ...rows],
+		Shifts: [wb['Shifts'][0]],
+		'Sheet log': [wb['Sheet log'][0]]
+	};
+}
+
+async function linkedOrg(mode: 'mirror' | 'synced' = 'synced') {
+	const db = await testDb();
+	const orgId = await makeOrg(db, 'Sort Guard Group');
+	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode }).where(eq(schema.org.id, orgId));
+	return { db, orgId };
+}
+
+const getOrg = async (db: Awaited<ReturnType<typeof testDb>>, id: string) =>
+	(await db.select().from(schema.org).where(eq(schema.org.id, id)))[0];
+
+describe('People one-column sort guard (app)', () => {
+	test('5 of 20 names rotated with IDs and emails in place: read fails with people-sorted, nothing stored, writes held, no cell values logged, and undo recovers', async () => {
+		const { db, orgId } = await linkedOrg('synced');
+		const lines: string[] = [];
+		for (const method of ['log', 'info', 'warn', 'error'] as const) {
+			vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+				lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+			});
+		}
+
+		const original = twentyPeople(20);
+		const wb1 = workbookWithPeople(original);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(wb1), options)).toEqual({ ok: true });
+
+		const scoped = forOrg(db, orgId);
+		const beforePeople = await scoped.select(schema.person);
+		const beforeImportRows = await scoped.select(schema.import_row);
+		expect(beforePeople).toHaveLength(20);
+
+		// Queue an outbox write to verify writes are held while people-sorted is active.
+		await queueWrite(db, orgId, {
+			tab: 'People',
+			sheetId: 'p-001',
+			kind: 'update',
+			recordKey: 'email:person1@example.org',
+			cells: { 'Usual days': 'Mon, Tue' }
+		});
+
+		// Rotate the first 5 names while IDs, emails, and phones stay on their original rows.
+		const sorted = original.map((p, i) => (i < 5 ? { ...p, name: original[(i + 1) % 5].name } : p));
+		const wbSorted = workbookWithPeople(sorted);
+		const failed = await runRead(db, orgId, LATER, fakeGoogle(wbSorted), options);
+
+		expect(failed.ok).toBe(false);
+		expect(failed.kind).toBe('people-sorted');
+
+		const group = await getOrg(db, orgId);
+		expect(group.last_matched_at).toEqual(NOW);
+		expect(group.last_read_error).toMatch(/^people-sorted/);
+
+		// Mirror stays on the last good read.
+		expect(await scoped.select(schema.person)).toEqual(beforePeople);
+		expect(await scoped.select(schema.import_row)).toEqual(beforeImportRows);
+
+		// Failed import_run is recorded alongside the prior good run.
+		const runs = await scoped.select(schema.import_run);
+		expect(runs.map((r) => [r.ok, r.error_kind]).sort()).toEqual(
+			[
+				[false, 'people-sorted'],
+				[true, null]
+			].sort()
+		);
+
+		// Outbox writes are held (writer is never called, write stays pending).
+		const writeSpy = vi.fn(async () => ({ ok: true as const }));
+		const writer: Writer = { writeRow: writeSpy, appendRow: vi.fn(async () => ({ ok: true as const })) };
+		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(writeSpy).not.toHaveBeenCalled();
+
+		// Logs carry error kind and counts only, never a name, email, or cell value.
+		expect(lines.some((l) => l.includes('people-sorted') && l.includes('5') && l.includes('20'))).toBe(true);
+		for (const secret of cellValues(wb1)) {
+			for (const line of lines) expect(line).not.toContain(secret);
+		}
+
+		// Undoing the sort lets the next read succeed, clears the error, and lets writes drain.
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(wb1), options)).toEqual({ ok: true });
+		const recovered = await getOrg(db, orgId);
+		expect(recovered.last_read_error).toBeNull();
+		expect(recovered.last_matched_at).toEqual(AFTER);
+		expect(await drainWrites(db, orgId, AFTER, writer)).toEqual({ written: 1, failed: 0 });
+		expect(writeSpy).toHaveBeenCalledTimes(1);
+	});
+
+	test('1 or 2 genuine renames still succeed', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		// 1 person renamed.
+		const oneRenamed = original.map((p, i) => (i === 0 ? { ...p, name: 'Avery Alvarez-Smith' } : p));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(oneRenamed)), options)).toEqual({ ok: true });
+		const afterOne = await forOrg(db, orgId).select(schema.person);
+		expect(afterOne.find((p) => p.sheet_id === 'p-001')?.name).toBe('Avery Alvarez-Smith');
+
+		// 2 people renamed in one read.
+		const twoRenamed = oneRenamed.map((p, i) =>
+			i === 1 ? { ...p, name: 'Blake Brooks-Lee' } : i === 2 ? { ...p, name: 'Casey Chen-Wu' } : p
+		);
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(workbookWithPeople(twoRenamed)), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+	});
+
+	test('3 renames out of 40 rows (below 10%) still succeed', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = twentyPeople(40);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const threeRenamed = original.map((p, i) => (i < 3 ? { ...p, name: `${p.name} Jr` } : p));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(threeRenamed)), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+	});
+
+	test('phone-only rows with 5 of 20 names rotated also trigger people-sorted', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = twentyPeople(20, { phoneOnly: true });
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const rotated = original.map((p, i) => (i < 5 ? { ...p, name: original[(i + 1) % 5].name } : p));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(rotated)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('people-sorted');
+	});
+
+	test('whole-row sort (ID, name, email, phone move together) succeeds and renames nobody', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const wholeSorted = [...original].reverse();
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(wholeSorted)), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+
+		const stored = await forOrg(db, orgId).select(schema.person);
+		for (const p of original) {
+			expect(stored.find((row) => row.sheet_id === p.id)?.name).toBe(p.name);
+		}
+	});
+
+	test('organizer-facing words for people-sorted match exact wording', () => {
+		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
+			'People names look sorted on their own: names moved but IDs and emails stayed. Undo the sort (Ctrl+Z or Version history), or sort whole rows only. The app is holding its changes until then.'
+		);
+	});
+});

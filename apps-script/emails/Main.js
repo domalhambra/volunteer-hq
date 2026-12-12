@@ -18,9 +18,9 @@
  * per email, sent or not), Shifts' Status cells moved by the confirmation move,
  * and its own hidden Address check tab. It never writes to People: People's
  * Email Status records the Welcome email only (2026-12-10), which the Welcome
- * script writes. Script Properties hold only the
- * baseline date, the failure email's date and the address check's cache. The
- * address check reads People's Home address and never writes to People. Logs
+ * script writes. Script Properties hold only the baseline date, the failure
+ * email's date, the hashed People fingerprint and the address check's cache.
+ * The address check reads People's Home address and never writes to People. Logs
  * carry row numbers and counts, never a name, an email, an address or a link.
  */
 
@@ -50,13 +50,14 @@ function emailsRunLocked_(fromEdit) {
 		return;
 	}
 	if (ranBaseline) return;
+	var ok = true;
 	try {
 		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-		emailsRun_(false);
+		ok = emailsRun_(false) !== false;
 	} catch (err) {
 		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
 	}
-	if (!fromEdit) emailsAddressRun_();
+	if (!fromEdit && ok) emailsAddressRun_();
 }
 
 /** Run by the standalone timed trigger. One run at a time (the Welcome script shares the lock). */
@@ -267,6 +268,16 @@ function emailsRun_(baseline) {
 		emailsFail_(tzError);
 		return;
 	}
+	var props = PropertiesService.getScriptProperties();
+	var currentFp = emailsPeopleFingerprint(data.people);
+	var storedFp = emailsReadPeopleFp_(props);
+	var sortCheck = emailsCheckPeopleSort(storedFp, currentFp);
+	if (sortCheck.hold) {
+		console.log('Volunteer emails: People sort guard triggered (' + sortCheck.changed + ' of ' + sortCheck.anchored + ' rows); holding all emails.');
+		if (baseline) throw emailsSafeError_(EMAILS_SORT_HOLD_WORDS);
+		emailsFail_(EMAILS_SORT_HOLD_WORDS);
+		return false;
+	}
 	var t = data.templates;
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
@@ -365,6 +376,29 @@ function emailsRun_(baseline) {
 	if (failedRows.length) report.push('Gmail refused emails for Shifts rows ' + failedRows.join(', ') + '. Check the email address of the volunteer on those rows.');
 	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
 	if (report.length) emailsFail_(report.join('\n'));
+	if (Object.keys(currentFp).length > 0) emailsWritePeopleFp_(props, currentFp);
+	return true;
+}
+
+/** Reads the stored People fingerprint from Script Properties, or null on the first run. */
+function emailsReadPeopleFp_(props) {
+	return emailsUnpackFingerprint(props.getProperties());
+}
+
+/** Stores the People fingerprint across chunked Script Properties, removing any stale extra chunks. */
+function emailsWritePeopleFp_(props, fp) {
+	var packed = emailsPackFingerprint(fp);
+	var keys = Object.keys(packed);
+	if (!keys.length) return;
+	keys.forEach(function (k) {
+		props.setProperty(k, packed[k]);
+	});
+	var existing = props.getProperties();
+	Object.keys(existing).forEach(function (k) {
+		if (k.indexOf(EMAILS_PEOPLE_FP_PREFIX) === 0 && !Object.prototype.hasOwnProperty.call(packed, k)) {
+			props.deleteProperty(k);
+		}
+	});
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */

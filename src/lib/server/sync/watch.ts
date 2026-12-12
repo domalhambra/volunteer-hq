@@ -156,7 +156,7 @@ export async function recordSeen(orgId: string, modified: string | null, keep?: 
  * does not wake Neon every minute. Every other failure (timeout, google-error,
  * store-failed, not-configured, changed, crashed, any new kind) is tried again.
  */
-const LASTING_KINDS = new Set(['missing-tab', 'missing-header', 'read-failed', 'not-shared', 'not-found', 'no-workbook', 'moved']);
+const LASTING_KINDS = new Set(['missing-tab', 'missing-header', 'read-failed', 'not-shared', 'not-found', 'no-workbook', 'moved', 'people-sorted']);
 
 /** Whether a read's outcome means this modified time need not be read again. */
 export const settled = (r: RunResult) => r.ok || LASTING_KINDS.has(r.kind ?? '');

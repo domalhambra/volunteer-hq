@@ -156,6 +156,9 @@ describe('the minute check', () => {
 		keep.data.delete(`seen:${orgId}`);
 		await run('not-shared');
 		expect(keep.data.get(`seen:${orgId}`)).toBe(T2);
+		keep.data.delete(`seen:${orgId}`);
+		await run('people-sorted');
+		expect(keep.data.get(`seen:${orgId}`)).toBe(T2);
 	});
 
 	test('no list of synced groups: nothing happens and the database is not opened', async () => {

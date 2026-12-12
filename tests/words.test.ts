@@ -73,6 +73,12 @@ describe('readErrorWords', () => {
 		);
 	});
 
+	test('a suspected one-column People sort has its own plain-language guidance', () => {
+		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
+			'People names look sorted on their own: names moved but IDs and emails stayed. Undo the sort (Ctrl+Z or Version history), or sort whole rows only. The app is holding its changes until then.'
+		);
+	});
+
 	test('anything else gets the fallback', () => {
 		const fallback = 'The app could not read the workbook. It will try again in a few minutes.';
 		for (const kind of ['store-failed', 'crashed', 'read-failed', 'who-knows']) {

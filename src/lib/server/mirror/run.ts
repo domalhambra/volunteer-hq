@@ -10,6 +10,7 @@ import {
 	applyRead,
 	GroupMovedError,
 	NewerReadError,
+	PeopleSortedError,
 	rowsMissingIds,
 	StoreError,
 	WorkbookChangedError,
@@ -134,6 +135,9 @@ export async function runRead(
 		if (error instanceof GroupMovedError) return { ok: false, kind: 'moved' };
 		if (error instanceof WorkbookChangedError || error instanceof NewerReadError) {
 			return { ok: false, kind: 'changed' };
+		}
+		if (error instanceof PeopleSortedError) {
+			return fail('people-sorted', `${error.changed} of ${error.anchored}`);
 		}
 		if (error instanceof StoreError) return fail('store-failed', error.code);
 		return fail('store-failed');

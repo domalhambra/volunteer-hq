@@ -62,6 +62,8 @@ export function readErrorWords(kind: string, detail?: string): string {
 			if (!detail || at < 0) return 'The app could not find a column.';
 			return `On the ${detail.slice(0, at)} tab, the app could not find the column named ${detail.slice(at + 2)}.`;
 		}
+		case 'people-sorted':
+			return 'People names look sorted on their own: names moved but IDs and emails stayed. Undo the sort (Ctrl+Z or Version history), or sort whole rows only. The app is holding its changes until then.';
 		default:
 			return FALLBACK_READ;
 	}

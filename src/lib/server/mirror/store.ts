@@ -19,6 +19,9 @@ import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending }
 import { rowIdOf } from '../sync/shiftCells';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
+import { detectPeopleSort, PeopleSortedError } from './peopleSortGuard';
+
+export { PeopleSortedError };
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -119,7 +122,8 @@ export async function applyRead(
 		if (
 			error instanceof GroupMovedError ||
 			error instanceof WorkbookChangedError ||
-			error instanceof NewerReadError
+			error instanceof NewerReadError ||
+			error instanceof PeopleSortedError
 		)
 			throw error;
 		throw new StoreError(postgresCode(error));
@@ -166,6 +170,8 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
+		const sortCheck = detectPeopleSort(await scoped.select(schema.person), result.people);
+		if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
 		await rekeyPeople(t, orgId, result);
 		const synced = writesWorkbook(group.mode);
 		const stuck = synced ? await captureStuckBookings(t, orgId) : [];
