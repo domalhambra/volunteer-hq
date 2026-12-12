@@ -14,8 +14,10 @@ import {
 import { runRead } from '../../../lib/server/mirror/run';
 import { newestCounts, readGroup } from '../../../lib/server/mirror/screens';
 import { GroupMovedError } from '../../../lib/server/mirror/store';
-import { keepsReading } from '../../../lib/server/app/mode';
+import { keepsReading, writesWorkbook } from '../../../lib/server/app/mode';
 import { stopReading } from '../../../lib/server/mirror/stop';
+import { workbookChangedAt } from '../../../lib/server/sync/sheets';
+import { recordSeen } from '../../../lib/server/sync/watch';
 import {
 	lastMatchedWords,
 	NOT_CONFIGURED,
@@ -85,8 +87,14 @@ export const actions: Actions = {
 	},
 
 	check: async (event) => {
-		const { org } = await guard(event, true);
-		await runRead(getDb(), org.id, new Date(), fetch, { timeoutMs: INTERACTIVE_TIMEOUT_MS });
+		const { org, group } = await guard(event, true);
+		const synced = writesWorkbook(group.mode) && Boolean(group.workbook_id);
+		// Take Drive's time before the read so an edit landing after the fetch is still seen next minute.
+		const modified = synced
+			? await workbookChangedAt(group.workbook_id!, { timeoutMs: INTERACTIVE_TIMEOUT_MS }).catch(() => null)
+			: null;
+		const result = await runRead(getDb(), org.id, new Date(), fetch, { timeoutMs: INTERACTIVE_TIMEOUT_MS });
+		if (result.ok && synced) await recordSeen(org.id, modified);
 		return { checked: true };
 	},
 
