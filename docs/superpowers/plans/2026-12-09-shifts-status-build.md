@@ -1,5 +1,7 @@
 # Shifts Status build: plan
 
+_Historical record (2026-12-09): superseded in part on 2026-12-11: the workbook `Problems` tab became `Needs Attention` and the `Volunteer HQ` menu (including `Repeat last week`) was removed (see `docs/decisions.md`)._
+
 Spec: `docs/superpowers/specs/2026-12-09-shifts-status-build-design.md`. Branch: `claude/status-build-563e18`, based on PR #85's branch `claude/pi-vhqgran-areafirst`. The Apps Script is a separate project, pushed with clasp; its repo is outside this one.
 
 **Gate:** passed. Dom approved the spec on 2026-12-09, with K and L renamed.

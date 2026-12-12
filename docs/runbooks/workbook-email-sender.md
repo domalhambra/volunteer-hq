@@ -60,7 +60,7 @@ About the words, the same as for every email on the tab:
 
 - Fill-ins in curly braces are filled in for each volunteer. The ones each email can use are listed beside it on the tab.
 - There is one Day-before reminder, for confirmed bookings only (Tentative gets none, 2026-12-10). Its starting words end "Plans changed? Tap here: {your link}" and do not ask "Can you still make it?": a date on the Sheet log confirms a shift now. It may still use `{yes or no link}`; neither link is required.
-- `{your link}`, `{yes or no link}` and `{report link}` all become the volunteer's scheduling link (People, Web app link), which opens their Volunteer Scheduling Page. That page has their yes or no for the next shift and, from the day after a shift, "Tell us how it went".
+- `{your link}`, `{yes or no link}` and `{report link}` all become the volunteer's scheduling link (People, Web app link), which opens their Volunteer Scheduling Page. That page has their yes or no for the next shift and, once a shift ends, "Schedule sheet pickup and send report".
 - A whole line in [square brackets] is left out of the email.
 - If an email's words have a mistake the app would flag, the script sends none of that email and emails you about it. The other emails go on.
 - If a volunteer has no Web app link yet, an email that uses a link waits until the app fills it in.

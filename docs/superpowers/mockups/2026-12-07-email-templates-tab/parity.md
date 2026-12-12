@@ -1,5 +1,7 @@
 # Parity: the Email templates tab
 
+_Historical record (2026-12-07): the workbook `Problems` tab was renamed `Needs Attention` on 2026-12-11 (see `docs/decisions.md`)._
+
 Mockup: `index.html`, published as the private artifact "Proposed: Email templates tab" (https://claude.ai/artifact/4penbCS6fiu6KUtcdDJN1R). Rules: `docs/mockup-parity.md`. Every person, place and link in it is made up.
 
 Source: Dom, 2026-12-07. Dennis will rely on the workbook more, so every email the web app writes is kept as a whole template on a workbook tab that Dennis edits as he likes, and the app builds each email from it. Look and feel from the Volunteer HQ review call, 6 December 2026: Dennis found the app "too busy", and Home already teaches "type only in the yellow typing area" and "click a number to jump to its section".

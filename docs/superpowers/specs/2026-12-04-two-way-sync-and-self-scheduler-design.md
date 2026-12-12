@@ -1,5 +1,7 @@
 # Two-way sync and the self-scheduler: design
 
+_Historical record (2026-12-04): the workbook Problems tab was renamed Needs Attention on 2026-12-11 (see `docs/decisions.md`)._
+
 Status: approved by Dom, 2026-12-04; brought up to date with the day's rulings the same day (sections 5.4, 6a, 8, 10 and 10a).
 Revises: `2026-12-03-volunteer-scheduling-design.md`, sections 8, 9 and 10. Where the two disagree, this document wins.
 Sources: Dom's brainstorm in the "Volunteer HQ Web App" session, 2026-12-03 and 04; Dom's Granola notes of the Dec 3 call with Lea ("Dennis & Lea: Spreadsheet Updates"); the workbook as built by the "VolunteerHQ Sheet Edits" session.

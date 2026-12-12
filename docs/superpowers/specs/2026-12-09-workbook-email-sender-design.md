@@ -8,6 +8,8 @@ Changed on 2026-12-10 (`../../decisions.md`, 2026-12-10): A spot opened up (`ask
 
 Changed on 2026-12-10 (`2026-12-10-piggyback-emails-on-welcome-triggers-design.md`): the shift emails can run through Dennis's existing Welcome triggers (`runWelcome` and `onEditWelcome`) via `emailsRunLocked_(fromEdit)` with an automatic one-time baseline (flushed before saving `emailsBaselineDone`), needing zero new triggers or OAuth permissions from Dennis; `emailsAddressRun_()` runs on timed ticks only (`fromEdit = false`). Confirmation was also split into `booked` and `booked-scheduled`, reminders became confirmed-only, and `link` was retired (`../../decisions.md`, 2026-12-10).
 
+Changed on 2026-12-11 (`../../decisions.md`, 2026-12-11): `lost-link` and the workbook's `Volunteer HQ` menu (`emailsMenuItems_`) were removed; `How did it go?` goes at shift end (or start + 3 hours) on the shift's day with `report time` on days 2 to 5; day-before reminders skip bookings made under 24 hours before shift start (`Day-before not sent, booked late`); `{date}` reads like `"December 12th"`; and `Email templates` adds an optional `from address` row.
+
 ## Why
 
 Dennis and Lea work only in the workbook. They do not open the app's Messages page. Every volunteer email's words already live on the workbook's **Email templates** tab, but only the Welcome email is sent by a script; every other email is copied into Gmail by hand. This script sends four more from the same tab, and fills in a fifth to copy, from the same campaign Gmail, the way the Welcome script does.

@@ -55,7 +55,7 @@ The formula picks the furthest step reached. Listed here from the furthest back.
 
 Email: none of these steps sends one by itself. Column E sends one indirectly, through the confirmation (section 2).
 
-- **Delivery instructions** (column H, after G Handoff location) comes from People: the volunteer's Drop-off instructions. The app copies them in when it writes the row (spec section 4).
+- **Delivery instructions** (column H, after G Handoff location) comes from the drop-off note typed on the sheets question or top-up form, or People's Drop-off instructions. **For shift** holds the Shifts row ID that a top-up row serves (or `No shift` for a manual row outside a shift).
 
 ## 4. Emails sent chips (Shifts column I)
 
@@ -64,8 +64,8 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 | Chip | Meaning | Who sets it | Due when |
 |---|---|---|---|
 | Confirmation | You're booked (`booked` for Confirmed with sheets, or `booked-scheduled` for Confirmed, sheets scheduled) is done. | The script, or Lea by hand | A confirmed value, on a shift that has not started |
-| Day-before | The day-before reminder is done. | The script, or Lea by hand | A confirmed value (Tentative gets none, 2026-12-10), the day before, from the reminder time |
-| After-shift | How did it go? is done. | The script, or Lea by hand | Any held value, from the report time the day after, through day 5 |
+| Day-before | The day-before reminder is done. | The script, or Lea by hand | A confirmed value (Tentative gets none, 2026-12-10), the day before, from the reminder time, when booked at least 24 hours before the shift starts (late bookings get the chip with `Day-before not sent, booked late`) |
+| After-shift | How did it go? is done. | The script, or Lea by hand | Any held value, once the shift ends on its own day (start plus 3 hours if no End time), and from the report time on days 2 to 5 |
 
 - **To send a Shifts email by hand:** clear its chip in the row's Emails sent cell. The next script run sends it if it is still due. If it is no longer due (for example, the shift has started), nothing goes.
 - Each chip the script adds also adds a dated line to the cell's note, such as "Confirmation sent 2026-12-10".
@@ -84,7 +84,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 
 - The Volunteer Scheduling Page asks "If somebody is available, would you like to be paired with a buddy?" with **Yes** / **No** buttons and pre-fills from People's Buddy cell (2026-12-10). The workbook dropdown keeps Wants Buddy / No Buddy Wanted.
 - The app writes People's Buddy column (falling back to Shifts' Buddy column only on older workbooks without People Buddy). It never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
-- Any other word, such as an old Yes, No, "Wants one" or a name, is listed on Problems as an unknown Buddy word and reads as not asked.
+- Any other word, such as an old Yes, No, "Wants one" or a name, is listed on the app's Problems screen as an unknown Buddy word and reads as not asked.
 
 ## 5b. Going with a friend (Shifts column J, added 2026-12-11)
 
@@ -115,7 +115,7 @@ The words in curly brackets that an email template on the Email templates tab ma
 - `{first name}`: the volunteer's first name.
 - `{shift}`: the shift on its own lines: place, date and time. Body only.
 - `{place}`: the place or event name.
-- `{date}`: the shift's date, short.
+- `{date}`: the shift's date, ordinal month and day (such as "December 12th").
 - `{long date}`: the shift's date, written out.
 - `{day}`: the shift's day of the week.
 - `{time}`: the shift's start and end time.
@@ -133,4 +133,4 @@ The words in curly brackets that an email template on the Email templates tab ma
 - `{week}`: the week, in the staff week email.
 - `{schedule}`: the week's schedule, in the staff week email. Body only.
 
-A fill-in an email does not allow, or a misspelled one, makes the app use its own words for that email until it is fixed (Problems: template-unknown, template-unfit).
+A fill-in an email does not allow, or a misspelled one, makes the app use its own words for that email until it is fixed (app Problems screen: template-unknown, template-unfit).

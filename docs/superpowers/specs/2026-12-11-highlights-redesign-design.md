@@ -1,6 +1,6 @@
 # Highlights tab redesign: campaign leadership progress board
 
-Status: approved design (incorporating pre-implementation audit findings), 2026-12-11. Execution plan: `docs/superpowers/plans/2026-12-11-highlights-redesign.md`.
+Status: approved design (incorporating pre-implementation audit findings), 2026-12-11. Execution plan: `docs/superpowers/plans/2026-12-11-highlights-redesign.md`. Note: later on 2026-12-11 the workbook's `Problems` tab was renamed `Needs Attention` and `Refresh Highlights` left the removed `Volunteer HQ` menu (`vhqApplyHighlights_` stays in Apps Script; `docs/decisions.md`).
 
 Sources: Dec 3 call (`Dennis & Lea: Spreadsheet Updates`), Dec 6 review call (`Volunteer HQ review`), `docs/superpowers/specs/2026-12-07-workbook-review-changes-design.md` (D14), the live workbook snapshot (`2026-12-10_214828_after-dec10-cleanup-and-dec19-20`), and the 2026-12-11 design session and audit sign-off with Dom. Real volunteer data appears nowhere in this document.
 

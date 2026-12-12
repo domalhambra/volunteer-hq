@@ -1,5 +1,7 @@
 # The Email templates tab
 
+_Historical record (2026-12-07): the workbook Problems tab was renamed Needs Attention on 2026-12-11 (see `docs/decisions.md`)._
+
 Status: approved by Dom, 2026-12-07. Layout and clicks: the mockup `docs/superpowers/mockups/2026-12-07-email-templates-tab/` (parity notes beside it). This spec owns the rules and the words.
 
 ## Intent

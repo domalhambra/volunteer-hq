@@ -1,5 +1,7 @@
 # Volunteer HQ (audit): builder, recipient guard and safety check, implementation plan
 
+_Historical record (2026-12-11): later on 2026-12-11 the workbook `Problems` tab was renamed `Needs Attention` (see `docs/decisions.md`)._
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build everything needed to make the first Volunteer HQ (audit) copy safely: the recipient guard in both email scripts, a standalone builder script (build, previewClean, checkSafety, checkDrift), the runbook and the empty audit table. Then make the first copy.

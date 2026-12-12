@@ -1,5 +1,7 @@
 # Highlights Redesign Implementation Plan & Validator Playbook
 
+_Historical record (2026-12-11): later on 2026-12-11 the workbook `Problems` tab was renamed `Needs Attention` and `Refresh Highlights` left the removed `Volunteer HQ` menu (see `docs/decisions.md`)._
+
 Status: ready for implementation sign-off, 2026-12-11.
 Design spec: `docs/superpowers/specs/2026-12-11-highlights-redesign-design.md`.
 Branch: `claude/highlights-redesign` (off `origin/main`).

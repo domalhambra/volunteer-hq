@@ -124,7 +124,7 @@ Do these in order, all of them, before any audit case.
 
 9. **Install the triggers as Dom's account.**
    1. In the copy's Apps Script, run `installTriggers` (in WelcomeMain). **Dom: Allow.** Before installing anything, it runs the Welcome baseline: every People row already at Onboarding call done is marked as onboarded, so no Welcome goes to those rows.
-   2. From the copy's Volunteer HQ menu, turn on the Onboarding form copy (`scMenuTurnOn`). **Dom: Allow** if asked.
+   2. From the Apps Script editor, run the onboarding form trigger installer (`installSetupFormTrigger` in `SetupCopyRun`). The Volunteer HQ menu was removed on 2026-12-11 (`scMenuTurnOn` is gone). **Dom: Allow** if asked.
    3. Do not run `installEmailTriggers`. The Welcome triggers already run the shift emails.
 10. **The triggers are Dom's.** Every trigger on the Triggers page must be owned by Dom's account. The builder can't see another project's triggers, so this is checked by hand.
 11. **Wait for the first timed run,** within five minutes. It baselines the shift emails (`emailsBaselineDone`): every shift email already due is recorded "not sent, baseline", so nothing goes out for those rows.
@@ -148,7 +148,7 @@ Do these in order, all of them, before any audit case.
     2. Name a version: File, then Version history, then Name current version, `clean + app <date>`.
     3. Write the time in the build log. Every reset restores Neon's `audit` branch to this time.
 18. **Check chips by eye.** Chip and multiple-selection settings on dropdowns can't be read by a script. Compare a few dropdown columns on People and Shifts with live.
-19. **Check the formula tabs by eye.** Home, Highlights, Problems and Priority data should show the made-up edge cases: the double booking, the over-full shift, the shared name, and the two people with no Onboarding form on file.
+19. **Check the formula tabs by eye.** Home, Highlights, Needs Attention (Problems in copies built before 2026-12-11) and Priority data should show the made-up edge cases: the double booking, the over-full shift, the shared name, and the two people with no Onboarding form on file.
 
 ### Prove the guard
 
