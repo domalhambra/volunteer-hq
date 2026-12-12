@@ -33,15 +33,21 @@ describe('the Email templates tab', () => {
 		expect(readEmailTemplates(grid)[0]).toMatchObject({ subject: 'Hi', body: 'One\nTwo\n{form link}' });
 	});
 
-	test('a grid missing lost-link email reads all but that one', () => {
-		const grid = templatesGrid().filter((r) => r[0] !== 'lost-link email');
+	test('a grid missing welcome email reads all but that one', () => {
+		const grid = templatesGrid().filter((r) => r[0] !== 'welcome email');
 		const read = readEmailTemplates(grid);
 		expect(read).toHaveLength(KEYS.length - 1);
-		expect(read.some((r) => r.key === 'lost-link')).toBe(false);
+		expect(read.some((r) => r.key === 'welcome')).toBe(false);
 	});
 
-	test('a leftover ask row (A spot opened up, gone 2026-12-10) is not read', () => {
-		const grid = [...templatesGrid(), ['ask subject', '', 'Made-up'], ['ask email', '', 'Made-up {yes or no link}']];
+	test('leftover ask and lost-link rows are not read', () => {
+		const grid = [
+			...templatesGrid(),
+			['ask subject', '', 'Made-up'],
+			['ask email', '', 'Made-up {yes or no link}'],
+			['lost-link subject', '', 'Made-up'],
+			['lost-link email', '', 'Made-up {your link}']
+		];
 		expect(readEmailTemplates(grid).map((r) => r.key)).toEqual(KEYS);
 	});
 

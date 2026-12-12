@@ -101,22 +101,23 @@ describe('messages', () => {
 describe('the report, sheets and Onboarding form messages', () => {
 	const link = 'https://example.org/v/abc';
 
-	test("the report message carries the volunteer's report link", () => {
+	test("the report message carries the volunteer's report link and ordinal date", () => {
 		const m = howDidItGo({ ...base, link });
 		expect(m).toMatchObject({ about: 'report:b1', kind: 'report', to: ['avery@example.org'], bcc: false, personKey: 'p1', toName: 'Avery' });
-		expect(m.subject).toBe('How did it go at Example Market?');
-		expect(m.body).toContain('Hi Avery. Thank you for going to Example Market today.');
-		expect(m.body).toContain(`How did it go? The link opens a short 3-question check-in: ${link}/report?booking=b1`);
-		expect(m.body).toContain("We'll ask about how many signatures you got and how the signed sheets get back to us.");
+		expect(m.subject).toBe('Signed sheets pickup and quick report: Example Market, December 4th');
+		expect(m.body).toContain('Hi Avery,\n\nThank you for petitioning at Example Market on December 4th.');
+		expect(m.body).toContain(`Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n${link}/report?booking=b1`);
+		expect(m.body).toContain("We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.");
 		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
 	});
 
-	test('the report ask says today only for today\'s shift; otherwise the shift\'s day (B16)', () => {
-		expect(howDidItGo({ ...base, link, today: '2025-12-04' }).body).toContain('Thank you for going to Example Market today.');
-		expect(howDidItGo({ ...base, link, today: '2025-12-05' }).body).toContain('Thank you for going to Example Market on Thursday.');
-		expect(howDidItGo({ ...base, link, today: '2025-12-07' }).body).toContain('Thank you for going to Example Market on Thursday.');
-		expect(howDidItGo({ ...base, link, today: '2025-12-12' }).body).toContain('Thank you for going to Example Market on Dec 4.');
-		expect(howDidItGo({ ...base, link, today: '2025-12-07' }).body).not.toContain('today');
+	test('a report template using {when} says today only for today\'s shift; otherwise the shift\'s day (B16)', () => {
+		const template = { subject: 'How did it go at {place}?', body: 'Hi {first name}. Thank you for going to {place} {when}.\n\n{report link}' };
+		expect(howDidItGo({ ...base, link, today: '2025-12-04', template }).body).toContain('Thank you for going to Example Market today.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-05', template }).body).toContain('Thank you for going to Example Market on Thursday.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-07', template }).body).toContain('Thank you for going to Example Market on Thursday.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-12', template }).body).toContain('Thank you for going to Example Market on Dec 4.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-07', template }).body).not.toContain('today');
 	});
 
 	test('in mirror the report message asks for a reply and carries no link', () => {

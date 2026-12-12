@@ -161,13 +161,15 @@ describe('a changed template changes the email', () => {
 	test('every email has a case, except workbook-only emails', () =>
 		expect([...seen].sort()).toEqual(
 			Object.keys(EMAILS)
-				.filter((k) => !['welcome', 'lost-link', 'booked-scheduled', 'generic-link'].includes(k))
+				.filter((k) => !['welcome', 'booked-scheduled', 'generic-link'].includes(k))
 				.sort()
 		));
 
-	test('A spot opened up is gone (2026-12-10)', () => {
-		expect('ask' in D).toBe(false);
-		expect('ask' in EMAILS).toBe(false);
+	test('A spot opened up and Lost link are gone', () => {
+		for (const key of ['ask', 'lost-link']) {
+			expect(key in D).toBe(false);
+			expect(key in EMAILS).toBe(false);
+		}
 	});
 });
 

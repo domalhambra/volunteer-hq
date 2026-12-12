@@ -119,7 +119,7 @@ function emailsBaseline_() {
  * is no longer Tentative.
  */
 function emailsApplyConfirmMoves_(ss) {
-	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts);
+	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, true);
 	var sheetLog = emailsGrid_(ss, EMAILS_TABS.sheetLog);
 	if (!shiftsGrid || !sheetLog) return 0;
 	var c = emailsShiftColumns(shiftsGrid.values[0]);
@@ -166,16 +166,6 @@ function installEmailTriggers() {
 	console.log('Volunteer emails: 2 triggers installed.');
 }
 
-/**
- * The menu item, for the workbook's own onOpen to add to its Volunteer HQ
- * menu: `emailsMenuItems_(menu)` before `.addToUi()`.
- */
-function emailsMenuItems_(menu) {
-	return menu
-		.addSeparator()
-		.addItem('Copy lost-link email for this person', 'emailsLostLinkSelected');
-}
-
 /** Now in the script's time zone: { date: 'yyyy-MM-dd', minutes }. */
 function emailsNow_() {
 	var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
@@ -183,8 +173,8 @@ function emailsNow_() {
 	return { date: stamp.slice(0, 10), minutes: hm[0] * 60 + hm[1] };
 }
 
-/** A tab's values (each date as yyyy-MM-dd) and what each cell shows; null when the tab is missing. */
-function emailsGrid_(ss, name) {
+/** A tab's values (each date as yyyy-MM-dd), display, and optionally notes; null when missing. */
+function emailsGrid_(ss, name, withNotes) {
 	var sheet = ss.getSheetByName(name);
 	if (!sheet) return null;
 	var range = sheet.getDataRange();
@@ -194,7 +184,12 @@ function emailsGrid_(ss, name) {
 			return Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, zone, 'yyyy-MM-dd') : v;
 		});
 	});
-	return { sheet: sheet, values: values, display: range.getDisplayValues() };
+	return {
+		sheet: sheet,
+		values: values,
+		display: range.getDisplayValues(),
+		notes: withNotes && typeof range.getNotes === 'function' ? range.getNotes() : null
+	};
 }
 
 /** Returns the recipient guard gate, failing closed when WelcomeMain is absent. */
@@ -209,6 +204,14 @@ function emailsSendAsOk_(templates) {
 	return !!templates.sendAs && templates.sendAs.toLowerCase() === me;
 }
 
+/** True when from address is blank, matches the running account, or is a Gmail alias. */
+function emailsFromAddressOk_(templates) {
+	if (!templates.fromAddress) return true;
+	var me = String(Session.getEffectiveUser().getEmail() || '').trim();
+	var aliases = typeof GmailApp.getAliases === 'function' ? GmailApp.getAliases() : [];
+	return emailsFromOk(templates.fromAddress, me, aliases);
+}
+
 /**
  * Reads every tab a run needs. Returns { error } with words that hold no cell
  * value, or the read tabs.
@@ -221,7 +224,7 @@ function emailsLoad_(ss) {
 	if (!peopleSheet) return { error: 'The People tab is missing.' };
 	var people = emailsReadPeople(peopleSheet.getDataRange().getValues());
 	if (people.columns.missing.length) return { error: 'People is missing these columns: ' + people.columns.missing.join(', ') + '.' };
-	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts);
+	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, true);
 	if (!shiftsGrid) return { error: 'The Shifts tab is missing.' };
 	var shiftColumns = emailsShiftColumns(shiftsGrid.values[0]);
 	if (shiftColumns.missing.length) return { error: 'Shifts is missing these columns: ' + shiftColumns.missing.join(', ') + '.' };
@@ -267,6 +270,7 @@ function emailsRun_(baseline) {
 	var t = data.templates;
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
+	var fromAddressOk = !baseline && anyOn && sendAsOk ? emailsFromAddressOk_(t) : true;
 	var now = emailsNow_();
 	var plan = emailsPlan({
 		templates: t,
@@ -276,6 +280,7 @@ function emailsRun_(baseline) {
 		stacks: data.stacks,
 		now: now,
 		sendAsOk: sendAsOk,
+		fromAddressOk: fromAddressOk,
 		baseline: baseline
 	});
 
@@ -309,7 +314,7 @@ function emailsRun_(baseline) {
 				holdStep(s, 'booked-failed');
 				continue;
 			}
-			emailsRecord_(record, s.key, s.outcome, now.date);
+			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now));
 			counts.marked++;
 			continue;
 		}
@@ -327,7 +332,7 @@ function emailsRun_(baseline) {
 		}
 		var outcome;
 		try {
-			outcome = emailsDeliver_(mode, s.mail, gate);
+			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress);
 		} catch (err) {
 			counts.failed++;
 			failedRows.push(s.shiftRow);
@@ -338,7 +343,7 @@ function emailsRun_(baseline) {
 		if (s.key === 'booked' || s.key === 'booked-scheduled') bookedRows[s.shiftRow] = true;
 		try {
 			// The record first, straight after the email, so a run that stops never sends twice.
-			emailsRecord_(record, s.key, outcome, now.date);
+			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now));
 			SpreadsheetApp.flush();
 			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
 		} catch (err) {
@@ -363,64 +368,27 @@ function emailsRun_(baseline) {
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */
-function emailsDeliver_(mode, mail, gate) {
+function emailsDeliver_(mode, mail, gate, fromAddress) {
 	if (!mailAllowed(gate, mail.to)) throw new Error('not allowed');
+	var options = fromAddress ? { from: fromAddress } : null;
 	if (mode === 'send') {
-		GmailApp.sendEmail(mail.to, mail.subject, mail.body);
+		if (options) GmailApp.sendEmail(mail.to, mail.subject, mail.body, options);
+		else GmailApp.sendEmail(mail.to, mail.subject, mail.body);
 		return 'sent';
 	}
-	GmailApp.createDraft(mail.to, mail.subject, mail.body);
+	if (options) GmailApp.createDraft(mail.to, mail.subject, mail.body, options);
+	else GmailApp.createDraft(mail.to, mail.subject, mail.body);
 	return 'drafted';
 }
 
 /**
  * The no-repeat record: adds the email's chip to a Shifts row's Emails sent
- * cell, keeping its other chips, and the note line "<chip> <outcome> <date>".
+ * cell, keeping its other chips, and the note line "<chip> <outcome> <date>"
+ * (Confirmation lines carry the time too: see emailsNoteStamp).
  */
 function emailsRecord_(cell, key, outcome, today) {
 	cell.setValue(addEmailChip(cell.getValue(), EMAILS_KINDS[key].shiftChip));
 	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today)));
-}
-
-/* ---------- The menu ---------- */
-
-/**
- * Menu: Copy lost-link email for this person. Fills the lost-link email for
- * the one selected People row and shows it in a dialog to copy. It sends
- * nothing, drafts nothing and writes nothing.
- */
-function emailsLostLinkSelected() {
-	var ui = SpreadsheetApp.getUi();
-	var name = EMAILS_KINDS['lost-link'].name;
-	var ss = SpreadsheetApp.getActiveSpreadsheet();
-	var range = ss.getActiveRange();
-	if (!range || range.getSheet().getName() !== EMAILS_TABS.people || range.getNumRows() !== 1) {
-		ui.alert(name, 'First select one row on People.', ui.ButtonSet.OK);
-		return;
-	}
-	var templatesSheet = ss.getSheetByName(EMAILS_TABS.templates);
-	if (!templatesSheet) {
-		ui.alert(name, 'The Email templates tab is missing.', ui.ButtonSet.OK);
-		return;
-	}
-	var people = emailsReadPeople(range.getSheet().getDataRange().getValues());
-	if (people.columns.missing.length) {
-		ui.alert(name, 'People is missing these columns: ' + people.columns.missing.join(', ') + '.', ui.ButtonSet.OK);
-		return;
-	}
-	var plan = emailsLostLinkPlan({
-		templates: emailsReadTemplates(templatesSheet.getDataRange().getValues()),
-		people: people,
-		row: range.getRow(),
-		now: emailsNow_()
-	});
-	if (plan.error) {
-		ui.alert(name, plan.error, ui.ButtonSet.OK);
-		return;
-	}
-	var html = HtmlService.createHtmlOutput(emailsLostLinkHtml(plan.mail)).setWidth(520).setHeight(480);
-	ui.showModalDialog(html, name + ' email');
-	console.log('Volunteer emails: lost-link email shown for People row ' + range.getRow() + '.');
 }
 
 /* ---------- The address check: read and flag only ---------- */
