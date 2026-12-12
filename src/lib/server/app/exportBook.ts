@@ -12,6 +12,7 @@ import {
 	COLLECTED_HEADER,
 	COLLECTION_HEADER,
 	DELIVERY_INSTRUCTIONS_HEADER,
+	FOR_SHIFT_HEADER,
 	FRIEND_NO,
 	FRIEND_YES,
 	GOING_WITH_FRIEND_HEADER,
@@ -534,6 +535,8 @@ export type SheetLogReadCells = {
 	collection: string | null;
 	/** Delivery instructions; null when blank or the tab has no such column. */
 	instructions: string | null;
+	/** For shift; null when blank or the tab has no such column. */
+	forShift: string | null;
 };
 
 /**
@@ -554,7 +557,12 @@ export async function sheetLogReadCells(db: Db, orgId: string): Promise<Map<stri
 	const idCol = columnOf(columns, ID_HEADER);
 	if (idCol === undefined) return out;
 	const at = (h: string) => columnOf(columns, h, SHEET_LOG_TAB);
-	const [scheduledCol, collectionCol, instructionsCol] = [at(SCHEDULED_HEADER), at(COLLECTION_HEADER), at(DELIVERY_INSTRUCTIONS_HEADER)];
+	const [scheduledCol, collectionCol, instructionsCol, forShiftCol] = [
+		at(SCHEDULED_HEADER),
+		at(COLLECTION_HEADER),
+		at(DELIVERY_INSTRUCTIONS_HEADER),
+		at(FOR_SHIFT_HEADER)
+	];
 	const day = (c: number | undefined, cells: (typeof schema.import_row.$inferSelect)['cells']) => {
 		if (c === undefined) return null;
 		const v = cells[c];
@@ -569,7 +577,8 @@ export async function sheetLogReadCells(db: Db, orgId: string): Promise<Map<stri
 		out.set(id, {
 			scheduled: day(scheduledCol, r.cells),
 			collection: day(collectionCol, r.cells),
-			instructions: instructionsCol === undefined ? null : parseText(r.cells[instructionsCol])
+			instructions: instructionsCol === undefined ? null : parseText(r.cells[instructionsCol]),
+			forShift: forShiftCol === undefined ? null : parseText(r.cells[forShiftCol])
 		});
 	}
 	return out;

@@ -18,8 +18,10 @@
 	];
 	/** The color each stage carries; the stage's own words always say it too. */
 	const STATE: Record<Stage, string> = {
+		Cancelled: 'state-done',
 		'Need sheets': 'state-ask',
 		'Drop-off/pickup scheduled': 'state-ready',
+		'Shift cancelled, sheets out': 'state-act',
 		'In use': 'state-ready',
 		'Due for pickup': 'state-act',
 		'Collection scheduled': 'state-ready',
@@ -31,7 +33,7 @@
 	const total = $derived(data.columns.reduce((n, c) => n + c.cards.length, 0) || 1);
 	// As DELIVER_STAGES and COLLECT_STAGES in stages.ts (a server module, so not imported here).
 	const deliver = (s: Stage) => s === 'Need sheets' || s === 'Drop-off/pickup scheduled';
-	const pickup = (s: Stage) => s === 'In use' || s === 'Due for pickup' || s === 'Collection scheduled';
+	const pickup = (s: Stage) => s === 'In use' || s === 'Due for pickup' || s === 'Collection scheduled' || s === 'Shift cancelled, sheets out';
 	const next = (c: StackCard) =>
 		deliver(c.stage)
 			? { label: 'Plan a delivery', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(c.personKey)}` }

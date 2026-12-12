@@ -3,7 +3,7 @@ import { rowIdOf } from './shiftCells';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
-import type { GiverKind, ReportReturn, ReturnHow, SheetHas } from '../db/schema';
+import { HOLDS_SPOT, type GiverKind, type ReportReturn, type ReturnHow, type SheetHas } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { inGroup, logChange, undo, updateTracked, type ChangeRow, type UndoResult } from '../app/history';
@@ -364,6 +364,8 @@ export type StackFacts = {
 	forShiftColumn?: boolean;
 	/** Top-up Notes cell (`Top-up for <Sat Dec 13>, <place>`). */
 	topUpNote?: string | null;
+	/** Prior requested sheet count when a linked, undelivered request switched to own sheets (2026-12-11). */
+	askedNotNeeded?: number | null;
 };
 
 type SheetLogCells = Partial<Record<SheetLogHeader, string>>;
@@ -455,6 +457,16 @@ function clean(cells: Record<string, string | number | null | undefined>): Sheet
  * skipped (W10), and Reported on is the latest of their dates. Pure.
  */
 export function stackCells(s: StackFacts): SheetLogCells | null {
+	const cells = requestCells(s);
+	// A request not yet delivered that switched to own sheets (2026-12-11): the row keeps its other cells, Who delivers
+	// included, so the giver can be told, and reads Sheets 0 with the count asked for in Notes.
+	if (!s.deliveredOn && (s.askedNotNeeded ?? 0) > 0 && s.plans.some((p) => p.has === 'have')) {
+		return { ...(cells ?? clean({ Circulator: s.name })), Sheets: '0', Notes: `Asked for ${s.askedNotNeeded}, not needed: has sheets` };
+	}
+	return cells;
+}
+
+function requestCells(s: StackFacts): SheetLogCells | null {
 	const given = s.plans.filter(givesSheets).sort((a, b) => timeOf(b.assignedAt) - timeOf(a.assignedAt));
 	const giver = given[0];
 	if (!giver) {
@@ -528,14 +540,16 @@ export const OWN_SHEETS = 'Own sheets';
 function ownStackCells(s: StackFacts): SheetLogCells | null {
 	const own = s.plans.some((p) => p.has === 'have' || p.giverKind === 'own');
 	const signed = s.reports.filter((r) => (r.signatures ?? 0) > 0);
-	if (!own || signed.length === 0) return null;
-	const out = clean({ Circulator: s.name, Sheets: s.sheets, Notes: OWN_SHEETS });
-	const latest = [...signed].sort(
-		(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
-	)[0];
-	const collector = reportCollector(latest);
-	if (collector) Object.assign(out, collector);
-	return out;
+	if (own && signed.length > 0) {
+		const out = clean({ Circulator: s.name, Sheets: s.sheets, Notes: OWN_SHEETS });
+		const latest = [...signed].sort(
+			(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
+		)[0];
+		const collector = reportCollector(latest);
+		if (collector) Object.assign(out, collector);
+		return out;
+	}
+	return null;
 }
 
 /** What the team calls a member: the name, else the part of the email before the @ (as `memberName` in Settings; kept here so the writer imports no app module that books). */
@@ -709,9 +723,47 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	}
 
 	const deliveredOn = stack.sheet_log_id ? isoDay(await knownCell(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on')) : null;
+	let askedNotNeeded: number | null = null;
+	if (stack.sheet_log_id && !deliveredOn && asks.length === 0 && rows.length > 0) {
+		const bookingRows = await scoped.select(
+			schema.booking,
+			inArray(schema.booking.source_key, rows.map((p) => p.booking_key))
+		);
+		const liveKeys = new Set(bookingRows.filter((b) => HOLDS_SPOT.includes(b.state)).map((b) => b.source_key));
+		const livePlans = rows.filter((p) => liveKeys.has(p.booking_key));
+		const anyLiveNeed = livePlans.some((p) => p.has === 'pickup' || p.has === 'dropoff');
+		const anyHave = (livePlans.length > 0 ? livePlans : rows).some((p) => p.has === 'have');
+		if (!anyLiveNeed && anyHave) {
+			const switched = lines
+				.filter(
+					(l) =>
+						!l.undone_at &&
+						l.after?.has === 'have' &&
+						(l.before?.has === 'pickup' || l.before?.has === 'dropoff') &&
+						typeof l.before?.sheets === 'number' &&
+						l.before.sheets > 0
+				)
+				.sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+			if (switched) {
+				askedNotNeeded = switched.before!.sheets as number;
+			} else {
+				const noteMatch = /^Asked for (\d+), not needed: has sheets$/.exec(
+					await knownCell(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Notes')
+				);
+				if (noteMatch) {
+					askedNotNeeded = Number(noteMatch[1]);
+				} else {
+					const lastSheets = await lastAppValue(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Sheets');
+					if (lastSheets && /^\d+$/.test(lastSheets.trim()) && Number(lastSheets.trim()) > 0) {
+						askedNotNeeded = Number(lastSheets.trim());
+					}
+				}
+			}
+		}
+	}
 	const instructionsColumn = await sheetLogHas(t, orgId, DELIVERY_INSTRUCTIONS_HEADER);
 	const forShiftColumn = await sheetLogHas(t, orgId, FOR_SHIFT_HEADER);
-	return { name: (await personName(stack.person_key)) ?? '', sheets: stack.sheets, plans, reports, deliveredOn, instructionsColumn, forShift, forShiftColumn, topUpNote };
+	return { name: (await personName(stack.person_key)) ?? '', sheets: stack.sheets, plans, reports, deliveredOn, instructionsColumn, forShift, forShiftColumn, topUpNote, askedNotNeeded };
 }
 
 /** Whether the group's latest good read found a header on the Sheet log, under its name or an old one. */
@@ -737,7 +789,11 @@ export async function syncStack(t: Db, orgId: string, stackId: string): Promise<
 	const st = schema.sheet_stack;
 	const [stack] = await forOrg(t, orgId).select(st, eq(st.id, stackId));
 	if (!stack) throw new Error('no such stack');
-	const cells: SheetLogCells = { ...(stackCells(await stackFacts(t, orgId, stack)) ?? {}) };
+	const facts = await stackFacts(t, orgId, stack);
+	const rawCells = stackCells(facts);
+	// A delivered stack whose volunteer later switched to own sheets must keep its delivered Sheet log row untouched.
+	if (!rawCells && facts.deliveredOn && facts.plans.some((p) => p.has === 'have')) return null;
+	const cells: SheetLogCells = { ...(rawCells ?? {}) };
 	let clear = false;
 	if (stack.sheet_log_id) {
 		for (const h of SHEET_LOG_WRITES) {

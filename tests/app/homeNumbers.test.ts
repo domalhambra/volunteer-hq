@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { blankSheets, blankWords, collectList, groupSettings, homeNumbers, stillOut, DEFAULT_OVERDUE_DAYS } from '../../src/lib/server/app/homeNumbers';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { runsAhead, stackCards, stageOf, STAGES } from '../../src/lib/server/app/stages';
+import { COLLECT_STAGES, DELIVER_STAGES, runsAhead, stackCards, stageOf, STAGES } from '../../src/lib/server/app/stages';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU } from '../helpers/seed';
 import { makeWorkbook, withExtraColumn, withRenamedHeader } from '../fixtures/workbook';
@@ -294,10 +294,29 @@ describe('the collect list (9, C2, C5)', () => {
 describe('the Sheet log stages', () => {
 	const line = { planToDeliver: null, deliveredOn: null, dueBack: null, pickedUpOn: null, signaturesCounted: null, signaturesVerified: null };
 	test("the workbook's Status words (2026-12-09), furthest first", () => {
-		expect(STAGES).toEqual(['Verified', 'Counted', 'Collected', 'Collection scheduled', 'Due for pickup', 'In use', 'Drop-off/pickup scheduled', 'Need sheets']);
+		expect(STAGES).toEqual([
+			'Verified',
+			'Counted',
+			'Collected',
+			'Collection scheduled',
+			'Due for pickup',
+			'In use',
+			'Shift cancelled, sheets out',
+			'Drop-off/pickup scheduled',
+			'Need sheets',
+			'Cancelled'
+		]);
 		expect(stageOf(line, THU, 7).stage).toBe('Need sheets');
 		expect(stageOf({ ...line, planToDeliver: '2025-12-08' }, THU, 7).stage).toBe('Drop-off/pickup scheduled');
+		expect(stageOf({ ...line, sheets: 0 }, THU, 7).stage).toBe('Cancelled');
+		expect(stageOf({ ...line, planToDeliver: '2025-12-08', sheets: 0 }, THU, 7).stage).toBe('Cancelled');
+		expect(stageOf({ ...line, planToDeliver: '2025-12-08', shiftsOff: true }, THU, 7).stage).toBe('Cancelled');
 		expect(stageOf({ ...line, deliveredOn: '2025-12-01' }, THU, 7)).toEqual({ stage: 'In use', due: '2025-12-08' });
+		expect(stageOf({ ...line, deliveredOn: '2025-12-01', shiftsOff: true }, THU, 7).stage).toBe('Shift cancelled, sheets out');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', dueBack: '2025-12-10', shiftsOff: true }, THU, 7).stage).toBe('Shift cancelled, sheets out');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01', shiftsOff: true }, THU, 7).stage).toBe('Collected');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01', signaturesCounted: 5, shiftsOff: true }, THU, 7).stage).toBe('Counted');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', pickedUpOn: '2025-12-01', signaturesVerified: 5, shiftsOff: true }, THU, 7).stage).toBe('Verified');
 		// Due for pickup from the due day on: today, and after it.
 		expect(stageOf({ ...line, deliveredOn: '2025-11-27' }, THU, 7)).toEqual({ stage: 'Due for pickup', due: THU });
 		expect(stageOf({ ...line, deliveredOn: '2025-11-20' }, THU, 7).stage).toBe('Due for pickup');
@@ -402,6 +421,47 @@ describe('the Sheet log stages', () => {
 		await readWithStackIds('Cancelled');
 		const cards = await stackCards(db, orgId, MON, 7);
 		expect(cards.find((c) => c.key === 'S0003')).toMatchObject({ stage: 'Due for pickup', due: '2025-12-05' });
+	});
+
+	test('stackCards marks rows whose shifts are all off as Cancelled or Shift cancelled, sheets out (via Stack ID or For shift), and Sheets = 0 as Cancelled', async () => {
+		expect(DELIVER_STAGES).not.toContain('Cancelled');
+		expect(COLLECT_STAGES).toContain('Shift cancelled, sheets out');
+
+		await readWithStackIds('Cancelled', (wb) => {
+			// Give Shifts an ID column and add For shift to Sheet log so S0004 names shift id4 (Casey, Thu).
+			wb = withExtraColumn(wb, 'Shifts', 'ID', wb.Shifts[0].length);
+			const idCol = wb.Shifts[0].indexOf('ID');
+			const statusCol = wb.Shifts[0].indexOf('Status');
+			wb.Shifts[3][idCol] = 'id3';
+			wb.Shifts[3][statusCol] = 'Cancelled';
+			wb.Shifts[4][idCol] = 'id4';
+			wb.Shifts[4][statusCol] = 'No-show';
+			wb.Shifts[7][idCol] = 'id7';
+			wb.Shifts[7][statusCol] = 'Rescheduled';
+
+			wb = withExtraColumn(wb, 'Sheet log', 'For shift', wb['Sheet log'][0].length);
+			const log = wb['Sheet log'];
+			const h = log[0] as string[];
+			// S0004 (undelivered, Drop-off/pickup scheduled filled) names id4 via For shift -> Cancelled.
+			const s4 = log.find((r) => r[h.indexOf('ID')] === 'S0004')!;
+			s4[h.indexOf('For shift')] = 'id4';
+			// Add S0005 with Sheets = 0, undelivered -> Cancelled.
+			log.push(h.map((col) => (col === 'ID' ? 'S0005' : col === 'Circulator' ? 'Devon Testwell' : col === 'Sheets' ? 0 : null)));
+			return wb;
+		});
+
+		const cards = await stackCards(db, orgId, MON, 7);
+		const of = (id: string) => cards.find((c) => c.key === id)!;
+		// S0003 is delivered and both its shifts (id3 Cancelled, id7 Rescheduled) are off -> Shift cancelled, sheets out.
+		expect(of('S0003')).toMatchObject({ stage: 'Shift cancelled, sheets out', notAssigned: true });
+		// S0004 is undelivered and For shift id4 is No-show -> Cancelled, not in runsAhead.
+		expect(of('S0004')).toMatchObject({ stage: 'Cancelled', notAssigned: false });
+		// S0005 has Sheets = 0 and undelivered -> Cancelled.
+		expect(of('S0005')).toMatchObject({ stage: 'Cancelled', notAssigned: false });
+		const ahead = runsAhead(cards, MON).map((c) => c.key);
+		expect(ahead).toContain('S0003');
+		expect(ahead).not.toContain('S0004');
+		expect(ahead).not.toContain('S0005');
 	});
 
 	test('since the changeover cleanup (D9-36), a Sheet log under its old header names does not read', async () => {
