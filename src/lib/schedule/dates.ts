@@ -80,6 +80,19 @@ export const dayWords = (iso: string) =>
 /** "December 4". */
 export const monthDayWords = (iso: string) => formatUtc(iso, { month: 'long', day: 'numeric' });
 
+function ordinal(n: number): string {
+	const mod100 = n % 100;
+	if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+	if (n % 10 === 1) return `${n}st`;
+	if (n % 10 === 2) return `${n}nd`;
+	if (n % 10 === 3) return `${n}rd`;
+	return `${n}th`;
+}
+
+/** "December 10th". */
+export const monthDayOrdinal = (iso: string) =>
+	`${formatUtc(iso, { month: 'long' })} ${ordinal(Number(iso.slice(8, 10)))}`;
+
 /** "Thursday". */
 export const weekdayWords = (iso: string) => formatUtc(iso, { weekday: 'long' });
 

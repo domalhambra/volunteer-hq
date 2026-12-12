@@ -20,6 +20,7 @@ import {
 	SCHEDULED_HEADER,
 	BUDDY_NO,
 	BUDDY_YES,
+	WENT_INSTEAD_TO_HEADER,
 	WHO_COLLECTS_HEADER
 } from '../../workbook/shape';
 import { parseDate, parseText } from '../../workbook/cells';
@@ -116,8 +117,12 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('Notes', (b) => b.notes),
 		col<B>('Signatures reported', (b) => b.with_circulator ?? b.signatures),
 		col<B>('ID', (b) => rowIdOf(b)),
-		col<B>('Worth going back', (b) => GO_BACK[reportOf.get(b.source_key)?.go_back ?? ''] ?? null),
+		col<B>('Worth going back', (b) => {
+			const r = reportOf.get(b.source_key);
+			return r?.went_instead_to ? null : (GO_BACK[r?.go_back ?? ''] ?? null);
+		}),
 		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
+		col<B>(WENT_INSTEAD_TO_HEADER, (b) => reportOf.get(b.source_key)?.went_instead_to ?? null),
 		col<B>('Stack ID', (b) => b.stack_sheet_id),
 		col<B>('Caller', () => null),
 		col<B>(GOING_WITH_FRIEND_HEADER, (b) => (b.going_with_friend === null ? null : b.going_with_friend ? FRIEND_YES : FRIEND_NO))

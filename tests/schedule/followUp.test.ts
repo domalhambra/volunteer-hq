@@ -3,7 +3,9 @@ import {
 	applySet,
 	draftQuery,
 	gapOf,
+	MISSING,
 	nextStep,
+	OTHER_PLACE,
 	prevStep,
 	problemAt,
 	readDraft,
@@ -20,16 +22,62 @@ const full = 'went=yes&sig=34&back=pickup&blank=more&n=3&how=dropoff&place=time&
 describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 	test('a full answer reads back the same, and writes the same address', () => {
 		const d = readDraft(q(full), ON);
-		expect(d).toEqual({ went: 'yes', what: null, sig: 34, back: 'pickup', blank: 'more', n: 3, how: 'dropoff', place: 'time', time: 'evenings', note: 'By the doors' });
+		expect(d).toEqual({
+			went: 'yes',
+			what: null,
+			instead: null,
+			insteadOther: null,
+			sig: 34,
+			back: 'pickup',
+			blank: 'more',
+			n: 3,
+			how: 'dropoff',
+			place: 'time',
+			time: 'evenings',
+			note: 'By the doors'
+		});
 		expect(readDraft(new URLSearchParams(draftQuery(d)), ON)).toEqual(d);
 	});
 
 	test('an answer that does not fit the question before it is dropped', () => {
-		// "What was different?" only with the second Yes; the better time only with "at a different time".
-		expect(readDraft(q('went=yes&what=x&place=good&time=y'), ON)).toMatchObject({ what: null, time: null });
-		expect(readDraft(q('went=changed&what=Later+start&place=time&time=Mornings'), ON)).toMatchObject({ what: 'Later start', time: 'Mornings' });
+		// "What time did you go?" only with "at a different time"; instead only with "at a different place".
+		expect(readDraft(q(`went=yes&what=x&instead=Test+Plaza&insteadOther=Metro&place=good&time=y`), ON)).toMatchObject({
+			what: null,
+			instead: null,
+			insteadOther: null,
+			time: null
+		});
+		expect(readDraft(q('went=time&what=2+pm+to+4+pm&instead=Test+Plaza&place=time&time=Mornings'), ON)).toMatchObject({
+			what: '2 pm to 4 pm',
+			instead: null,
+			time: 'Mornings'
+		});
+		expect(readDraft(q('went=place&what=2+pm&instead=Test+Plaza&insteadOther=Metro'), ON, ['Test Plaza'])).toMatchObject({
+			what: null,
+			instead: 'Test Plaza',
+			insteadOther: null
+		});
+		expect(readDraft(q(`went=place&instead=${OTHER_PLACE}&insteadOther=Metro+Center`), ON, ['Test Plaza'])).toMatchObject({
+			instead: OTHER_PLACE,
+			insteadOther: 'Metro Center'
+		});
+		// Place not in the group's list is dropped when places are checked.
+		expect(readDraft(q('went=place&instead=Unknown+Place'), ON, ['Test Plaza']).instead).toBeNull();
 		// No: nothing past Did you go.
-		expect(readDraft(q(`went=no&${full.slice('went=yes&'.length)}`), ON)).toEqual({ went: 'no', what: null, sig: null, back: null, blank: null, n: null, how: null, place: null, time: null, note: null });
+		expect(readDraft(q(`went=no&${full.slice('went=yes&'.length)}`), ON)).toEqual({
+			went: 'no',
+			what: null,
+			instead: null,
+			insteadOther: null,
+			sig: null,
+			back: null,
+			blank: null,
+			n: null,
+			how: null,
+			place: null,
+			time: null,
+			note: null
+		});
 		// No signatures: no way back. Enough sheets: no count.
 		expect(readDraft(q('went=yes&sig=0&back=pickup&blank=enough&n=3&how=pickup'), ON)).toMatchObject({ sig: 0, back: null, blank: 'enough', n: null, how: null });
 		// No other shift ahead: no blank-sheets question. Petition off: no Sheets step at all.
@@ -76,7 +124,11 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 	test("each step's problem is the mockup's words", () => {
 		const at = (step: Parameters<typeof problemAt>[0], s: string, shape = ON) => problemAt(step, readDraft(q(s), shape), shape);
 		expect(at('went', '')).toBe('Pick one answer.');
-		expect(at('went', 'went=changed')).toBeNull();
+		expect(at('went', 'went=time')).toBeNull();
+		expect(at('went', 'went=place')).toBe(MISSING.instead);
+		expect(at('went', `went=place&instead=${OTHER_PLACE}`)).toBe(MISSING.insteadOther);
+		expect(at('went', 'went=place&instead=Test+Plaza')).toBeNull();
+		expect(at('went', `went=place&instead=${OTHER_PLACE}&insteadOther=Metro+Center`)).toBeNull();
 		expect(at('sheets', 'went=yes')).toBe('Type how many signatures you got. A guess is fine.');
 		expect(at('sheets', 'went=yes&sig=3')).toBe('Pick how the signed sheets get back to us.');
 		expect(at('sheets', 'went=yes&sig=0')).toBe('Say whether you have blank sheets left.');
@@ -89,9 +141,11 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 	});
 
 	test('a choice clears what hung off the old one', () => {
-		const d = readDraft(q('went=changed&what=Later&sig=3&back=bring&blank=more&n=2&how=pickup&place=time&time=Noon'), ON);
+		const d = readDraft(q('went=time&what=Later&sig=3&back=bring&blank=more&n=2&how=pickup&place=time&time=Noon'), ON);
 		expect(applySet(d, 'went:yes')).toMatchObject({ went: 'yes', what: null, sig: 3 });
 		expect(applySet(d, 'went:no')).toMatchObject({ went: 'no', sig: null, back: null, blank: null, place: null });
+		const dp = readDraft(q(`went=place&instead=${OTHER_PLACE}&insteadOther=Metro&sig=3`), ON);
+		expect(applySet(dp, 'went:time')).toMatchObject({ went: 'time', instead: null, insteadOther: null, sig: 3 });
 		expect(applySet(d, 'blank:enough')).toMatchObject({ blank: 'enough', n: null, how: null });
 		expect(applySet(d, 'place:good')).toMatchObject({ place: 'good', time: null });
 		// Anything else changes nothing.
@@ -104,6 +158,7 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 		expect(toFollowUp(readDraft(q(full), ON), ON)).toEqual({
 			went: 'yes',
 			what: null,
+			instead: null,
 			signatures: 34,
 			back: 'pickup',
 			blank: { count: 3, how: 'dropoff' },
@@ -111,7 +166,21 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 			time: 'evenings',
 			note: 'By the doors'
 		});
-		expect(toFollowUp(readDraft(q('went=no&sig=3'), ON), ON)).toEqual({ went: 'no', what: null, signatures: null, back: null, blank: null, place: null, time: null, note: null });
+		expect(toFollowUp(readDraft(q(`went=place&instead=${OTHER_PLACE}&insteadOther=Metro+Center&sig=5&back=bring&blank=enough&place=good`), ON), ON)).toMatchObject({
+			went: 'place',
+			instead: 'Metro Center'
+		});
+		expect(toFollowUp(readDraft(q('went=no&sig=3'), ON), ON)).toEqual({
+			went: 'no',
+			what: null,
+			instead: null,
+			signatures: null,
+			back: null,
+			blank: null,
+			place: null,
+			time: null,
+			note: null
+		});
 		expect(toFollowUp(readDraft(q('went=yes&sig=0&blank=enough&place=no'), ON), ON)).toMatchObject({ signatures: 0, back: null, blank: 'enough' });
 		expect(toFollowUp(readDraft(q('went=yes&sig=3&back=bring&blank=enough'), ON), ON)).toBeNull();
 		expect(toFollowUp(readDraft(q('went=yes&place=good'), { petitionOn: false, nextShift: false }), { petitionOn: false, nextShift: false })).toMatchObject({ signatures: null, place: 'good' });

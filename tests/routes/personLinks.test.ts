@@ -821,22 +821,51 @@ describe('the volunteer sheets screens after sign-up', () => {
 		const reportRow = async (key: string) => (await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key)))[0];
 		const FULL = 'went=yes&sig=34&back=pickup&place=good';
 
-		test('the own link opens with the band from the day after the shift, until a report is sent', async () => {
+		test('the own link opens with the band once the shift ends on its own day, until a report is sent', async () => {
 			await setup();
 			const { token, key } = await devon();
-			vi.setSystemTime(new Date('2025-12-05T20:00:00Z'));
-			// The shift is over, but it is still its day.
+			// Friday 11 am to 2 pm EST (16:00 to 19:00 UTC): 1:59 pm is before shift end -> no band.
+			vi.setSystemTime(new Date('2025-12-05T18:59:00Z'));
 			expect((await ownPage(token)).data.report).toBeNull();
+			// 2:01 pm on the shift's own day -> band shows and the report page accepts it.
+			vi.setSystemTime(new Date('2025-12-05T19:01:00Z'));
+			const sameDay = await ownPage(token);
+			expect(sameDay.data.report).toMatchObject({
+				bookingKey: key,
+				question: 'How did it go at Test Plaza on December 5th?',
+				line: '11 am to 2 pm. Schedule pickup for your signed sheets and send a short shift report.'
+			});
+			expect((await go(token, rbase(token, key))).data.step).toBe('went');
+			// Also still shows the day after with exact W6a-W6c copy, until Send.
 			dayAfter();
 			const { data, body } = await ownPage(token);
-			expect(data.report).toMatchObject({ bookingKey: key, question: 'How did Friday 5 Dec go?', line: '11 am to 2 pm at Test Plaza. Three quick questions.' });
+			expect(data.report).toMatchObject({
+				bookingKey: key,
+				question: 'How did it go at Test Plaza on December 5th?',
+				line: '11 am to 2 pm. Schedule pickup for your signed sheets and send a short shift report.'
+			});
 			const t = text(body);
 			expect(body).toMatch(/class="fu-band[ "]/);
-			expect(t).toContain('Tell us how it went');
+			expect(body).toContain('aria-label="Signed sheets pickup and shift report"');
+			expect(t).toContain('Schedule sheet pickup and send report');
 			expect(body).toContain(`href="/v/${token}/report?booking=${encodeURIComponent(key)}"`);
-			expect(body.indexOf('Tell us how it went')).toBeLessThan(body.indexOf('Your shifts'));
+			expect(body.indexOf('Schedule sheet pickup and send report')).toBeLessThan(body.indexOf('Your shifts'));
 			expect(await sendAt(token, `${rbase(token, key)}&${FULL}`)).toMatchObject({ thrown: { status: 303 } });
 			expect((await ownPage(token)).data.report).toBeNull();
+		});
+
+		test('a shift with no end time shows the band 3 hours after start on its own day', async () => {
+			await setup();
+			const { token } = await devon();
+			// Devon's Friday shift starts at 11:00 EST (16:00Z). Clear end_time so start + 3 hours is 14:00 EST (19:00Z).
+			await db.update(schema.shift).set({ end_time: '' }).where(eq(schema.shift.source_key, PLAZA_FRI));
+			vi.setSystemTime(new Date('2025-12-05T18:59:00Z'));
+			expect((await ownPage(token)).data.report).toBeNull();
+			vi.setSystemTime(new Date('2025-12-05T19:01:00Z'));
+			expect((await ownPage(token)).data.report).toMatchObject({
+				question: 'How did it go at Test Plaza on December 5th?',
+				line: '11 am. Schedule pickup for your signed sheets and send a short shift report.'
+			});
 		});
 
 		test('a page opened before the Shifts row got its ID still works after the read re-keys the booking', async () => {
@@ -869,44 +898,123 @@ describe('the volunteer sheets screens after sign-up', () => {
 			let p = await go(token, rbase(token, key));
 			expect(p.data.step).toBe('went');
 			let t = text(p.body);
-			for (const w of ['Did you go', 'Sheets', 'The place', 'Check and send', 'Did you go to your shift?', 'Friday 5 December, 11 am to 2 pm, Test Plaza', 'Yes, as planned', 'Yes, but at a different time or place', "No, I couldn't go", 'Next', 'Back']) expect(t).toContain(w);
+			for (const w of [
+				'Did you go',
+				'Signed sheets',
+				'The place',
+				'Check and send',
+				'Did you go to your shift?',
+				'Friday, December 5th, 11 am to 2 pm, Test Plaza',
+				'Answer a few quick questions so we can schedule pickup of your signed sheets and log your shift.',
+				'Yes, as planned',
+				'Yes, at a different time',
+				'Yes, at a different place',
+				"No, I couldn't go",
+				'Next',
+				'Back'
+			])
+				expect(t).toContain(w);
 			expect(primaries(p.body)).toBe(1);
-			// A choice comes back to the same step, with "What was different?" under it.
-			p = await go(token, `${rbase(token, key)}&step=went&set=went:changed`);
-			expect(p.at).toBe(`${rbase(token, key)}&went=changed&step=went`);
-			expect(text(p.body)).toContain('What was different? (you can skip this)');
-			expect(p.body).toMatch(/aria-pressed="true"[^>]*>Yes, but at a different time or place|value="went:changed" aria-pressed="true"/);
-			// Next goes to Sheets.
-			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&step=went&go=next`);
+			// A choice comes back to the same step, with "What time did you go?" under it.
+			p = await go(token, `${rbase(token, key)}&step=went&set=went:time`);
+			expect(p.at).toBe(`${rbase(token, key)}&went=time&step=went`);
+			expect(text(p.body)).toContain('What time did you go? (you can skip this)');
+			expect(p.body).toContain('placeholder="For example: 2 pm to 4 pm"');
+			expect(p.body).toMatch(/aria-pressed="true"[^>]*>Yes, at a different time|value="went:time" aria-pressed="true"/);
+			// Next goes to Signed sheets.
+			p = await go(token, `${rbase(token, key)}&went=time&what=Came+at+noon&step=went&go=next`);
 			expect(p.data.step).toBe('sheets');
 			t = text(p.body);
-			for (const w of ['How many signatures did you get?', 'A guess is fine.', 'Signed sheets are precious. How should they get back to us?', 'Please pick them up from me', "I'll bring them to you", "You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets."]) expect(t).toContain(w);
+			for (const w of [
+				'Signed sheets and pickup',
+				'How many signatures did you get?',
+				'A guess is fine.',
+				'(Each sheet holds up to 10 signatures.)',
+				'Signed sheets are precious. How should they get back to us?',
+				'Please pick them up from me',
+				"I'll bring them to you",
+				"You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets."
+			])
+				expect(t).toContain(w);
 			// No other shift ahead: no blank-sheets question.
 			expect(t).not.toContain('Do you have blank sheets left');
 			// Next with nothing typed says what is missing, on the same step.
-			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&step=sheets&go=next`);
+			p = await go(token, `${rbase(token, key)}&went=time&what=Came+at+noon&step=sheets&go=next`);
 			expect(p.data.step).toBe('sheets');
 			expect(text(p.body)).toContain('Type how many signatures you got. A guess is fine.');
-			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&sig=34&back=bring&step=sheets&go=next`);
+			p = await go(token, `${rbase(token, key)}&went=time&what=Came+at+noon&sig=34&back=bring&step=sheets&go=next`);
 			expect(p.data.step).toBe('place');
 			t = text(p.body);
 			for (const w of ['What was the place like?', 'This tells us whether to schedule it again, and when.', 'Busy. Worth going back.', 'Worth going back, at a different time', 'Not worth going back', 'Anything else about the place? (you can skip this)']) expect(t).toContain(w);
-			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&sig=34&back=bring&step=place&set=place:time`);
+			p = await go(token, `${rbase(token, key)}&went=time&what=Came+at+noon&sig=34&back=bring&step=place&set=place:time`);
 			expect(text(p.body)).toContain('What time would be better? (you can skip this)');
 			p = await go(token, `${p.at.replace('&step=place', '')}&time=Evenings&note=Shady&step=place&go=next`);
 			expect(p.data.step).toBe('check');
 			t = text(p.body);
-			for (const w of ['Check and send', 'Nothing is sent until you press the blue button.', 'Yes, but at a different time or place: Came at noon', "34 signatures. I'll bring them to you.", 'Worth going back, at a different time (Evenings). Shady', 'Change', 'Send']) expect(t).toContain(w);
+			for (const w of ['Check and send', 'Nothing is sent until you press the blue button.', 'Yes, at a different time: Came at noon', "34 signatures. I'll bring them to you.", 'Worth going back, at a different time (Evenings). Shady', 'Change', 'Send']) expect(t).toContain(w);
 			expect(primaries(p.body)).toBe(1);
+			// Blank what renders plain "Yes, at a different time" on Check and send.
+			const blankWhat = text((await go(token, `${rbase(token, key)}&went=time&sig=34&back=bring&place=good&step=check`)).body);
+			expect(blankWhat).toContain('Yes, at a different time');
+			expect(blankWhat).not.toContain('Yes, at a different time:');
 			// Send, then Thanks.
 			const sent = await sendAt(token, p.at);
 			expect(sent.thrown).toMatchObject({ status: 303, location: rbase(token, key) });
 			p = await go(token, rbase(token, key));
 			expect(p.data.step).toBe('thanks');
 			t = text(p.body);
-			for (const w of ['Thanks, Devon', 'We have your 34 signatures from Test Plaza.', "You'll hear from us soon to schedule getting the signed sheets back.", 'Your answer about Test Plaza helps us time the next shift there.', 'Book another shift', 'I need more sheets', 'Know a good place to petition? (you can skip this)']) expect(t).toContain(w);
+			for (const w of [
+				'Thanks, Devon',
+				'We have you down for 34 signatures from Test Plaza.',
+				"You'll hear from the team soon to schedule getting your signed sheets back.",
+				'Next steps',
+				"Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.",
+				'Book another shift when you are ready.',
+				'Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.',
+				'Your answer about Test Plaza helps us time the next shift there.',
+				'Book another shift',
+				'I need more sheets',
+				'Know a good place to petition? (you can skip this)'
+			])
+				expect(t).toContain(w);
 			expect(primaries(p.body)).toBe(1);
 			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, return_how: 'handover', go_back: 'yes', note: 'What was different: Came at noon · Better time: Evenings · Shady' });
+		});
+
+		test('Yes, at a different place: Places list, Somewhere not on the list, validation, and Check and send', async () => {
+			await setup('synced');
+			const { token, key } = await devon();
+			dayAfter();
+			// Clicking Yes, at a different place opens the select with Places + Somewhere not on the list, and the non-JS text box.
+			let p = await go(token, `${rbase(token, key)}&step=went&set=went:place`);
+			expect(p.at).toBe(`${rbase(token, key)}&went=place&step=went`);
+			let t = text(p.body);
+			for (const w of ['Where did you go?', 'Pick a place', 'Example Market', 'Sample Library', 'Test Plaza', 'Somewhere not on the list', 'Type the place you went']) expect(t).toContain(w);
+			expect(p.body).toContain('placeholder="Name of the spot, Metro stop, or intersection"');
+
+			// Next with no place picked shows its validation message.
+			p = await go(token, `${rbase(token, key)}&went=place&step=went&go=next`);
+			expect(p.data.step).toBe('went');
+			expect(text(p.body)).toContain('Pick where you went, or choose "Somewhere not on the list".');
+
+			// Next with "Somewhere not on the list" and blank box shows its validation message.
+			p = await go(token, `${rbase(token, key)}&went=place&instead=__other__&step=went&go=next`);
+			expect(p.data.step).toBe('went');
+			expect(text(p.body)).toContain('Type the name of the place you went.');
+
+			// Choosing a listed place carries to Check and send.
+			p = await go(token, `${rbase(token, key)}&went=place&instead=Example+Market&sig=12&back=pickup&place=good&step=check`);
+			expect(p.data.step).toBe('check');
+			expect(text(p.body)).toContain('Yes, at a different place: Example Market');
+
+			// Choosing "Somewhere not on the list" with a typed name shows it on Check and send, saves Went instead to, and keeps Status Went.
+			p = await go(token, `${rbase(token, key)}&went=place&instead=__other__&insteadOther=Columbia+Heights+Metro&sig=12&back=pickup&place=good&step=check`);
+			expect(p.data.step).toBe('check');
+			expect(text(p.body)).toContain('Yes, at a different place: Columbia Heights Metro');
+			expect((await sendAt(token, p.at)).thrown).toMatchObject({ status: 303 });
+			expect(await reportRow(key)).toMatchObject({ went: 'yes', went_instead_to: 'Columbia Heights Metro', signatures: 12 });
+			const writes = await db.select().from(schema.sheet_write);
+			expect(writes.some((w) => w.cells.Status === 'Went' && w.cells['Signatures reported'] === '12')).toBe(true);
 		});
 
 		test('opening any step writes nothing; only Send does', async () => {
@@ -1038,7 +1146,9 @@ describe('the volunteer sheets screens after sign-up', () => {
 			const { token, key } = await devon();
 			await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
 			dayAfter();
-			expect((await ownPage(token)).data.report?.line).toBe('11 am to 2 pm at Test Plaza. Two quick questions.');
+			const own = await ownPage(token);
+			expect(own.data.report?.line).toBe('11 am to 2 pm. Send a short shift report.');
+			expect(text(own.body)).toContain('Send shift report');
 			const p = await go(token, `${rbase(token, key)}&went=yes&step=went&go=next`);
 			expect(p.data.step).toBe('place');
 			await sendAt(token, `${rbase(token, key)}&went=yes&place=no&step=check`);
@@ -1081,7 +1191,8 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await sendAt(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&place=no&step=check`);
 			const t = text((await go(token, rbase(token, key))).body);
 			expect(t).not.toContain('0 signatures');
-			expect(t).not.toContain("You'll hear from us soon to schedule getting the signed sheets back.");
+			expect(t).not.toContain("You'll hear from the team soon to schedule getting your signed sheets back.");
+			expect(t).not.toContain('Schedule your signed sheets back:');
 			expect(t).toContain('Your answer about Test Plaza helps us time the next shift there.');
 		});
 
