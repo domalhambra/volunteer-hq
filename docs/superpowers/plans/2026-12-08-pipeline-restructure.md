@@ -1,5 +1,7 @@
 # Pipeline restructure: change list
 
+_Historical record (2026-12-08): superseded in part on 2026-12-11: the workbook `Problems` tab became `Needs Attention`, `Usual times` switched to `Morning`, `Afternoon` and `Evening` only, and `lost-link` plus the `Volunteer HQ` menu were removed (see `docs/decisions.md`)._
+
 ## 1. Purpose and source
 
 Every workbook, Apps Script, app and docs change the Dec 8 pipeline decisions call for, ordered so the live workbook and the app keep reading at every step.

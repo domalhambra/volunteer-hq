@@ -1,5 +1,7 @@
 # Workbook changes from the Dec 6 review: intake, People, Places, Shifts, Home
 
+_Historical record (2026-12-07): the workbook Problems tab was renamed Needs Attention and Usual times switched to Morning, Afternoon and Evening only on 2026-12-11 (see `docs/decisions.md`)._
+
 Status: for Dom's approval, 2026-12-07. Nothing here is built. No live workbook change happens before Dom approves this document, and every live change is preceded by a backup copy in Drive named "Volunteer HQ BACKUP before <change>, <date>".
 
 Sources: the Dec 6 review call with Dennis and Lea (Granola note `not_2vv647r35fqng1`); Lea's "Todo" doc and the Volunteer Onboarding Form in her Volunteers folder; the live workbook "Volunteer HQ (Ankit campaign, real data)" as read on 2026-12-07; the brainstorm with Dom on 2026-12-07 (this session). Real volunteer data appears nowhere in this document.

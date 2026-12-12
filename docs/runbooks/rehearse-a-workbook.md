@@ -15,7 +15,7 @@ Use this runbook once, after `first-deploy.md`, before the organizer connects th
 
 The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a copy" copies the script's code. It does not copy its triggers or its saved settings: a test copy had 0 triggers. The app reads through the Sheets API as a viewer, and that runs no script. The risk is you, working inside the copy:
 
-- Do not use the "Volunteer HQ" menu in the copy. "Set up the sign-up form" builds an older form that sends email.
+- Do not use the "Volunteer HQ" menu if an older copy still has one (the menu was removed from live on 2026-12-11). "Set up the sign-up form" builds an older form that sends email.
 - Do not run any function in the Apps Script editor of the copy.
 - If Google shows "Authorization required" in the copy, select "Cancel". The prompt means script code is about to run as you.
 - Count without editing. Scroll and read; do not type in a cell. A script can run on an edit, as you.

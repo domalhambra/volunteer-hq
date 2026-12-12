@@ -1,5 +1,7 @@
 # Email templates tab Implementation Plan
 
+_Historical record (2026-12-07): the workbook `Problems` tab was renamed `Needs Attention` on 2026-12-11 (see `docs/decisions.md`)._
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every email the app writes is built from the workbook's Email templates tab when it is there and checks out, and from the app's own words otherwise.

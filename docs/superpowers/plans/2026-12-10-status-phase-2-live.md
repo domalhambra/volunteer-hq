@@ -1,5 +1,7 @@
 # Status phase 2: the live workbook steps
 
+_Historical record (2026-12-10): the `Volunteer HQ` menu (including `Refresh Highlights`) was removed on 2026-12-11; `vhqApplyHighlights_` stays runnable from the Apps Script editor (see `docs/decisions.md`)._
+
 The changes the second status pull request needs on the live Volunteer HQ workbook. The app code is on `claude/status-phase2`; the workbook script code is on the script folder's branch `claude/p2-script`. A session with workbook access runs these steps; the code workers did not. Each step has a read-back: read the cell, note or range after the write and compare. Logs and notes carry tab names, row numbers and counts only, never a cell value.
 
 ## B. Home text

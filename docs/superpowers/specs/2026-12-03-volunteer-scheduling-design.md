@@ -216,7 +216,9 @@ by email address, ignoring case, and then by phone digits. A match adds to that
 person and overwrites nothing: new answers are stored as sign-up answers for the
 organizer to read. No match makes a new person marked New.
 
-**After a shift**, each booking records showed up, came late, or didn't show.
+**After a shift**, each booking records showed up, came late, or didn't show. On the volunteer's Volunteer Scheduling Page, the after-shift report band and report page open once the shift ends (its End time, or start plus 3 hours when no End time is set), with separate `"Yes, at a different time"` and `"Yes, at a different place"` answers; `"Yes, at a different place"` asks `"Where did you go?"`, keeps Status `Went`, writes `Shifts` **Went instead to**, and leaves **Worth going back** blank for the booked place.
+
+Changed 2026-12-11, see decisions.md.
 
 **Time.** A group has one time zone. The reminder goes at 5 pm in that zone.
 
@@ -279,9 +281,9 @@ says.
 |---|---|---|
 | Your link | One volunteer | They sign up, or the organizer asks for it on the person's page. After the move. |
 | You're booked | One volunteer | They are booked. Never when pencilled in. |
-| Day-before reminder | One volunteer | From 5 pm two days before a shift, on the Messages to send list. |
+| Day-before reminder | One volunteer | From 5 pm two days before a shift, on the Messages to send list. The workbook email script sends to confirmed bookings only and skips any booking made under 24 hours before the shift's start (`Day-before not sent, booked late`). |
 | Shift changed | One volunteer | An organizer moves or removes them. |
-| Can you take this spot | One volunteer | Gone 2026-12-10 (`../../decisions.md`): Refill has no Ask. The lost-link email, copied from the workbook's menu, took its Email templates place. |
+| Can you take this spot | One volunteer | Gone 2026-12-10 (`../../decisions.md`): Refill has no Ask. The `lost-link` email that briefly replaced it and the workbook's `Volunteer HQ` menu were removed on 2026-12-11. |
 | Who is free | Many, in Bcc | Screen 35. One message, addresses in Bcc, a shared link. |
 | The week | Named staff | Screen 19. |
 | Delivery or pickup request | One runner | Screen 28. Petition add-on. |
@@ -292,6 +294,9 @@ says.
 - **In mirror mode a message carries no answer links.** The volunteer replies to the organizer, and the organizer changes the workbook. After the move, a message to one person carries that person's link, and the answer changes the booking.
 - **"The week" recipients** are a saved list of names and addresses that the organizer keeps on screen 19.
 - **Nothing is offered for imported history.** Only future shifts produce messages.
+- **Workbook email script additions (2026-12-11).** `How did it go?` first goes once the shift ends on the shift's own day (End time, or start plus 3 hours), with `report time` (9 am) as the catch-up hour on days 2 to 5; `{date}` reads like `"December 12th"`; and `Email templates` carries an optional `from address` row validated against Gmail Send mail as aliases.
+
+Changed 2026-12-11, see decisions.md.
 
 **Answer links are safe against mail scanners.** Mail software opens links to
 check them. A link in a message therefore only opens a page. The change happens
@@ -362,9 +367,9 @@ find, and tries again at the next read.
 | Events | Events. "Confidential" becomes Private. Read only when the workbook has no Places tab. |
 | Availability | Availability by person and week. |
 | Priorities | Priorities by week. |
-| Sheet log | The petition add-on: one row per stack of sheets, keyed by its ID. The Sheet log replaced Sheets and Sheet handoffs on 2026-12-04; they replaced Petition sheets on 2026-12-03. |
+| Sheet log | The petition add-on: one row per stack of sheets, keyed by its ID. The Sheet log replaced Sheets and Sheet handoffs on 2026-12-04; they replaced Petition sheets on 2026-12-03. Optional **Delivery instructions** and **For shift** (the Shifts row ID a top-up row serves); every row the app creates names a shift. |
 | Signups, Phone & text signups, Form responses (raw) | Each answer goes to its person's page as sign-up answers. A person or booking that is not already there is added. |
-| How to use, Home, Developer Decoded, Calendar, Problems, Form slots, Calendar data, Petition sheets (hidden) | Not read. The app computes these, or they are notes for people. Screen 8 must name them. The mockup names four. |
+| How to use, Home, Developer Decoded, Calendar, Needs Attention, Form slots, Calendar data, Petition sheets (hidden) | Not read (Needs Attention was named Problems until 2026-12-11). The app computes these, or they are notes for people. Screen 8 must name them. The mockup names four. |
 
 Status mapping: Asked becomes Pencilled in. Tentative becomes Booked. Confirmed
 stays Confirmed. Moved and Cancelled stay on the person's history.
@@ -386,14 +391,42 @@ People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
 row; since 2026-12-09 also a reported booking of no stack, to the person's one
 open stack), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
 **Signatures reported** from the report, Shifts **Worth going back** (Yes or
-No, never Maybe) and **Report note** from the report's place answer and note
-(2026-12-09; in the same write as the count and Status, only over a blank cell
-or the app's last value, and skipped when the workbook has no such column), and People **Usual days** and **Usual
-times** from My usual days (the chip words, comma separated). The app's writes
-to Status after the shift sit beside W2 to W13 of the sheets-at-sign-up spec:
-only over Tentative or Confirmed, never over a word typed by hand. The "when are
-you free" page and the "Who is free next week" email are gone; `/free/...`
-redirects to My usual days or the sign-up link.
+No, never Maybe, skipped when **Went instead to** is set), **Report note** from
+the report's place answer and note (2026-12-09; in the same write as the count
+and Status, only over a blank cell or the app's last value, and skipped when the
+workbook has no such column), and **Went instead to** from `"Yes, at a different
+place"` reports, and People **Usual days** and **Usual times** from My usual days
+(the chip words, comma separated; since 2026-12-11 **Usual times** uses only
+**Morning** before 12:00, **Afternoon** 12:00 to before 17:00, and **Evening**
+17:00 or later). The app's writes to Status after the shift sit beside W2 to W13
+of the sheets-at-sign-up spec: only over Tentative or Confirmed, never over a
+word typed by hand. The "when are you free" page and the "Who is free next
+week" email are gone; `/free/...` redirects to My usual days or the sign-up
+link.
+
+**Workbook and volunteer-page updates (2026-12-11).** Workbook **Problems** is
+renamed **Needs Attention**. Live **Home**'s headline and **Places** count
+verified signatures only (everything dated on or before the Home Settings
+**Verified through** cutoff `2026-12-11` counts as verified, estimates included;
+on Places, only single-place stacks count and **Went instead to** rows are
+skipped). Home shows this week's confirmed shifts as a list, eight to-do cards
+in process order (with pink "Administrative updates needed" linking to Needs
+Attention), and all shifts at the bottom, dropping the old priority-spots and
+suggested-places boxes. Workbook cells follow the Developer Decoded colour key
+(heading fills by data source, Sheet log sky/violet phase lines, pink until a
+person acts, yellow for soon/today, red for Needs Attention; headings never
+change text). No row sits above row 1, every new column sits inside its tab's
+filter (`onEdit` flags narrow filters), `People` adds four Yes/No help columns
+(`Collect signatures`, `Fundraising`, `Petition verification`, `Can deliver`),
+and the onboarding form script updates on email match or phone + first name
+(flagging other shared-phone rows on Needs Attention until `"Same household"`
+is noted, and pinking `Name` on a name change). The `Volunteer HQ` menu is
+removed (editor-run tools stay in Apps Script). On the Volunteer Scheduling
+Page, `Finish your booking` replaces `Check and book`, the Booked screen adds
+Google Calendar buttons beside the `.ics` download, and a `Priority places only`
+filter sits above the calendar.
+
+Changed 2026-12-11, see decisions.md.
 
 **Moving over.** One button in Settings, for an organizer. The app reads the
 workbook one last time, shows the counts, and asks for a typed yes. After that
@@ -433,7 +466,8 @@ stored nowhere. This is the one exception to rule 1.
 - A pickup is tied, when it is made, to the drop-off that brought the sheets, and to the shift whose report asked for it (or, with no drop-off, that shift alone), so it never attaches to the wrong shift by its date (Dom, 2026-12-06). Pickups made before this keep the old date rule until a one-time backfill links them.
 - "Left at a drop spot" asks which spot, where exactly, and when.
 - DC resident (Y, N, ?) is a field on the person, shown when the add-on is on.
-- Volunteer words after the walkthrough with Lea (2026-12-09). Buddy legend: "If somebody is available, would you prefer to go with a buddy or alone?", answers "Wants Buddy" and "No Buddy Wanted" (Dom, later on 2026-12-09), with help text under the legend: "If another volunteer is free for the same shift, we'll try to pair you up." Check and book reads "Buddy" with "Wants Buddy, if another volunteer is free." or "No Buddy Wanted." Sheets: "Your shift won't be confirmed until someone calls you to schedule the sheet drop-off." (or pickup; "Your shifts" for more than one); with no coming shift, "You'll hear from us soon to schedule drop-off." Every "You'll hear from us" on a volunteer page reads "hear from us soon". The count box starts empty with a grey 5 and is required; an empty count is refused on the server with "Type how many sheets you would like." (Dom, later on 2026-12-09). A booked shift's sheets button names the switch: **I actually need sheets** (answered I already have sheets; opens the count and the way) or **I actually don't need sheets** (answered I need sheets; saves sheets in hand at once). A second cancel of an already cancelled booking goes to the done page with no error box. Later on 2026-12-09 (Dom): the tag that read "Booked, sheets on the way" reads "Tentative: we'll call about sheets"; and after I need more sheets the "won't be confirmed" line counts only the coming shifts with no sheets in hand, with the no-shift wording when that count is 0.
+- Volunteer words after the walkthrough with Lea (2026-12-09). Buddy legend: "If somebody is available, would you prefer to go with a buddy or alone?", answers "Wants Buddy" and "No Buddy Wanted" (Dom, later on 2026-12-09), with help text under the legend: "If another volunteer is free for the same shift, we'll try to pair you up." Check and book reads "Buddy" with "Wants Buddy, if another volunteer is free." or "No Buddy Wanted." Sheets: "Your shift won't be confirmed until someone calls you to schedule the sheet drop-off." (or pickup; "Your shifts" for more than one); with no coming shift, "You'll hear from us soon to schedule drop-off." Every "You'll hear from us" on a volunteer page reads "hear from us soon". The count box starts empty with a grey 4 ("Most people use 3 to 5 sheets a shift.") and is required; an empty count is refused on the server with "Type how many sheets you would like." (Dom, later on 2026-12-09; updated 2026-12-11). A booked shift's sheets button names the switch: **I actually need sheets** (answered I already have sheets; opens the count and the way) or **I actually don't need sheets** (answered I need sheets; saves sheets in hand at once). A second cancel of an already cancelled booking goes to the done page with no error box. Later on 2026-12-09 (Dom): the tag that read "Booked, sheets on the way" reads "Tentative: we'll call about sheets".
+- Top-up sheets and drop-off notes (2026-12-11): **I need more sheets for this shift** sits on each booked shift card only after that shift's blank sheets are in hand and until the shift ends; before delivery, **Change** adjusts the count on the existing `Sheet log` row. Each top-up opens its own `Sheet log` row tied by **For shift** and **Notes** (`Top-up for ...`), leaving the shift's **Stack ID** on its original stack. On the after-report thank-you screen, **I need more sheets** opens the next booked shift. Choosing `"I will need them dropped off"` shows the address on file and an optional box whose note writes to `Sheet log` **Delivery instructions** (and People `Drop-off instructions` when blank in moved groups only). Changed 2026-12-11, see decisions.md.
 
 ## 12. History and Undo
 

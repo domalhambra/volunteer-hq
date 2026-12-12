@@ -1,5 +1,7 @@
 # Shifts Status build: design
 
+_Historical record (2026-12-09): the workbook Problems tab was renamed Needs Attention and the Volunteer HQ menu (including Repeat last week) was removed on 2026-12-11 (see `docs/decisions.md`)._
+
 Status: approved by Dom (2026-12-09), with K and L renamed. Building.
 
 Source: Dom's walkthrough with Lea on 2026-12-09 and Dom's decisions after it. The meeting notes and the ripple maps live outside the repo, because they quote real volunteers. This spec carries what the build needs. Its plan is `docs/superpowers/plans/2026-12-09-shifts-status-build.md`.

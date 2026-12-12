@@ -1,5 +1,7 @@
 # Foundation and Workbook Reader Implementation Plan
 
+_Historical record (2026-12-03): the workbook `Problems` tab in `NOT_READ` was renamed `Needs Attention` on 2026-12-11 (see `docs/decisions.md`)._
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A deployed, signed-in web app that reads a Volunteer HQ workbook every 5 minutes into its own database and shows, per tab, how many rows it placed and which rows need fixing.
