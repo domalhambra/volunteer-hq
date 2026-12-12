@@ -178,6 +178,13 @@ function welcomeRun_() {
 		welcomeFail_('The script is not running as the send as address on Email templates, so nothing was drafted or sent.');
 		return;
 	}
+	if (t.fromAddress) {
+		var aliases = typeof GmailApp.getAliases === 'function' ? GmailApp.getAliases() : [];
+		if (!welcomeFromOk(t.fromAddress, me, aliases)) {
+			welcomeFail_('The from address on Email templates is not a Gmail Send mail as alias for this account, so nothing was drafted or sent.');
+			return;
+		}
+	}
 
 	var problems = checkTemplate(t.subject, t.body);
 	if (problems.length) {
@@ -238,13 +245,16 @@ function welcomeRun_() {
 			console.log('Welcome email: row ' + rowNumber + ' held: recipient not allowed on this copy.');
 			continue;
 		}
+		var options = t.fromAddress ? { from: t.fromAddress } : null;
 		try {
 			var outcome = t.mode === 'send' ? 'sent' : 'drafted';
 			if (outcome === 'sent') {
-				GmailApp.sendEmail(to, mail.subject, mail.body);
+				if (options) GmailApp.sendEmail(to, mail.subject, mail.body, options);
+				else GmailApp.sendEmail(to, mail.subject, mail.body);
 				counts.sent++;
 			} else {
-				GmailApp.createDraft(to, mail.subject, mail.body);
+				if (options) GmailApp.createDraft(to, mail.subject, mail.body, options);
+				else GmailApp.createDraft(to, mail.subject, mail.body);
 				counts.drafted++;
 			}
 			stampCell.setValue(addEmailChip(stampCell.getValue(), welcomeChipFor(outcome)));

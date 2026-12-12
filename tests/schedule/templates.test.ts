@@ -13,12 +13,10 @@ describe('EMAILS', () => {
 			expect(typeof e.bcc, key).toBe('boolean');
 		}
 		expect(new Set(Object.values(EMAILS).map((e) => e.name)).size).toBe(Object.keys(EMAILS).length);
-		// A spot opened up went 2026-12-10; the lost-link email took its place.
-		expect('ask' in EMAILS).toBe(false);
-		expect(EMAILS['lost-link']).toEqual({ name: 'Lost link', may: ['first name', 'your link'], must: ['your link'], bcc: false });
-		// Dropped 2026-12-09: one reminder for every held booking, and no Runner email.
-		for (const key of ['reminder-confirmed', 'reminder-place', 'runner']) expect(key in EMAILS).toBe(false);
-		expect('free' in EMAILS).toBe(false);
+		// A spot opened up and Lost link are gone.
+		for (const key of ['ask', 'lost-link', 'reminder-confirmed', 'reminder-place', 'runner', 'free']) {
+			expect(key in EMAILS).toBe(false);
+		}
 		expect(EMAILS.link.name).toBe('Your scheduling link');
 		expect(MANY_LINE).toEqual(['shift', 'new shift', 'schedule']);
 		for (const f of LINK_FILL_INS) expect(FILL_INS).toContain(f);
@@ -42,13 +40,13 @@ describe('checkTemplate', () => {
 	it('finds a fill-in that does not fit', () => {
 		expect(checkTemplate('week', t('Hi', '{schedule} {your link}'))).toMatchObject({ kind: 'unfit', fillIn: 'your link' });
 		expect(checkTemplate('week', t('Hi {first name}', '{schedule}'))).toMatchObject({ kind: 'unfit', fillIn: 'first name' });
-		expect(checkTemplate('lost-link', t('Hi', '{shift} {your link}'))).toMatchObject({ kind: 'unfit', fillIn: 'shift' });
+		expect(checkTemplate('welcome', t('Hi', '{shift} {your link}'))).toMatchObject({ kind: 'unfit', fillIn: 'shift' });
 	});
 	it('refuses a many-line fill-in in a subject', () => {
 		expect(checkTemplate('booked', t('At {shift}', 'x'))).toMatchObject({ kind: 'subject-lines', fillIn: 'shift', tone: 'red' });
 	});
 	it('needs the link', () => {
-		expect(checkTemplate('lost-link', t('Hi', 'Hi {first name}'))).toMatchObject({ kind: 'needs', fillIn: 'your link', tone: 'red' });
+		expect(checkTemplate('welcome', t('Hi', 'Hi {first name}'))).toMatchObject({ kind: 'needs', fillIn: 'your link', tone: 'red' });
 	});
 	it('the merged reminder may use either link, and needs neither (2026-12-09)', () => {
 		expect(checkTemplate('reminder', t('Hi', 'Hi {first name}')).tone).toBe('green');
@@ -70,12 +68,8 @@ describe('checkTemplate', () => {
 		expect(checkTemplate('week', t('{shift}', '{frist}')).kind).toBe('unknown');
 	});
 	it('the Runner fill-ins and {long date}, which only A spot opened up used, are gone', () => {
-		expect(checkTemplate('lost-link', t('s', '{sheets} {your link}'))).toMatchObject({ kind: 'unknown', fillIn: 'sheets' });
+		expect(checkTemplate('welcome', t('s', '{sheets} {your link}'))).toMatchObject({ kind: 'unknown', fillIn: 'sheets' });
 		expect(checkTemplate('booked', t('s', '{long date}'))).toMatchObject({ kind: 'unknown', fillIn: 'long date' });
-	});
-	it('the lost-link email takes {first name} and {your link}, and its default is green', () => {
-		expect(checkTemplate('lost-link', t('Your link', 'Hi {first name}. {your link}')).tone).toBe('green');
-		expect(checkTemplate('lost-link', defaultTemplates('Made-up Group')['lost-link'])).toMatchObject({ kind: 'ok', tone: 'green' });
 	});
 	it("the reminder's default keeps Plans changed? and has no yes or no line (2026-12-10)", () => {
 		const r = defaultTemplates('Made-up Group').reminder;
