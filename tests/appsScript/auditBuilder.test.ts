@@ -624,6 +624,28 @@ describe('madeUpRows (Rows.js)', () => {
 		};
 	}
 
+	test('DC Home addresses are real public addresses the geocoder can find, in their quadrant', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const addr = colIndex('People', 'Home address');
+		const quadCol = colIndex('People', 'Home quadrant');
+		const zipCol = colIndex('People', 'ZIP');
+		const invented = /\b(Example|Sample|Fixture|Specimen|Mockingbird|Rehearsal)\b/;
+		out.People.forEach((row, i) => {
+			const a = String(row[addr] ?? '');
+			if (i === 36) {
+				expect(a).toContain('Silver Spring, MD');
+				return;
+			}
+			if (i === 37) {
+				expect(a).toBe('99999 Nowhere Pl NW');
+				return;
+			}
+			expect(a).not.toMatch(invented);
+			expect(a.endsWith(' ' + String(row[quadCol]))).toBe(true);
+			expect(String(row[zipCol])).toMatch(/^20\d{3}$/);
+		});
+	});
+
 	test('row counts and Shifts date window match spec', () => {
 		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
 		expect(out.People).toHaveLength(40);

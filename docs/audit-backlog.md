@@ -27,5 +27,6 @@ Name tabs, columns, rows, counts and error kinds only. Never a cell value, name,
 | 15 | Loss of sharing is detected late and does not recover on its own | W-45, W-46, W-48 | app watcher and connect page | predicted | Faster recovery | Low to medium | Reads stop for hours |
 | 16 | A shared phone binds sign-up to the first match | W-31, W-33 | app volunteer matching | predicted | Right person per household | Low | Wrong person's schedule shown |
 | 17 | Sign-in callback leaves its cookie when access is refused; synced booking flash says to send a message | W-15, W-49, W-50 | app sign-in and book page | predicted | Clean sign-in; accurate words | Low | Confusing screens |
+| 18 | The address check passes any first geocoder result in DC, even an approximate one, so an address that does not exist passes when the geocoder falls back to the city | runbook Part 3 step 12 (no case number yet) | bound script EmailsCore, `emailsAddressVerdict` | confirmed 2026-12-12: People row 39 (`99999 Nowhere Pl NW`) was not flagged on the copy | Lea sees addresses that need fixing | Low: treat `partial_match` and city-level results as not found, with tests | Wrong or missing home addresses stay unflagged |
 
 Cases the predictions mark harmless or already guarded have no row until a run shows otherwise. The A-cases are not applicable: live has no Availability tab (2026-12-12).

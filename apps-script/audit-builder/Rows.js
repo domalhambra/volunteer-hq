@@ -5,7 +5,7 @@
  * Every name, email, phone, and address is made up:
  * - emails use @example.com (except the single recipient row);
  * - phones use 202-555-01xx;
- * - addresses use invented DC street names, plus one MD and one non-existent address.
+ * - addresses use public DC buildings (never a home), plus one MD and one non-existent address.
  */
 
 var AUDIT_BLANK_HEADERS = {
@@ -34,8 +34,18 @@ var AUDIT_LAST_NAMES_ = [
 var AUDIT_ACTIVE_STATUS = 'Onboarding call done';
 var AUDIT_RECIPIENT_START_STATUS = 'Left message';
 var AUDIT_QUADS_ = ['NW', 'NE', 'SE', 'SW'];
-var AUDIT_ZIPS_ = ['20001', '20002', '20003', '20009', '20010', '20019', '20024', '20032'];
-var AUDIT_STREETS_ = ['Example St', 'Sample Ave', 'Fixture Pl', 'Specimen Ct', 'Mockingbird Way', 'Rehearsal Rd'];
+// Public buildings in Washington, DC (libraries, museums, offices), never a
+// home: the address check's geocoder must find a real DC address to pass it.
+// Invented street names fail the check, so they cannot prove a pass.
+var AUDIT_DC_ADDRESSES_ = {
+	NW: [['901 G St NW', '20001'], ['1350 Pennsylvania Ave NW', '20004'], ['441 4th St NW', '20001'],
+		['401 F St NW', '20001'], ['3001 Connecticut Ave NW', '20008'], ['2700 F St NW', '20566']],
+	NE: [['2 Massachusetts Ave NE', '20002'], ['50 Massachusetts Ave NE', '20002'], ['1 First St NE', '20543'],
+		['800 Florida Ave NE', '20002']],
+	SE: [['10 First St SE', '20540'], ['1901 D St SE', '20003'], ['1500 S Capitol St SE', '20003']],
+	SW: [['1100 4th St SW', '20024'], ['600 Independence Ave SW', '20560'], ['1000 Jefferson Dr SW', '20560'],
+		['1101 6th St SW', '20024']]
+};
 
 function auditPad2_(n) {
 	return (n < 10 ? '0' : '') + n;
@@ -86,8 +96,10 @@ function madeUpRows(headers, opts) {
 		var name = AUDIT_FIRST_NAMES_[i] + ' ' + AUDIT_LAST_NAMES_[i];
 		var slug = 'audit' + auditPad2_(i + 1);
 		var quad = AUDIT_QUADS_[i % AUDIT_QUADS_.length];
-		var zip = AUDIT_ZIPS_[i % AUDIT_ZIPS_.length];
-		var address = (100 + i * 11) + ' ' + AUDIT_STREETS_[i % AUDIT_STREETS_.length] + ' ' + quad;
+		var dcList = AUDIT_DC_ADDRESSES_[quad];
+		var dc = dcList[Math.floor(i / AUDIT_QUADS_.length) % dcList.length];
+		var address = dc[0];
+		var zip = dc[1];
 		var dcResident = true;
 		var email = slug + '@example.com';
 		var phone = '202-555-01' + auditPad2_(i);
