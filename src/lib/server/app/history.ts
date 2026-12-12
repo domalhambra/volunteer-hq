@@ -166,16 +166,20 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
  * the whole Undo and reverses nothing. Writes its own lines, which point at the
  * ones they reversed; the lines of one batch's Undo share a new batch.
  *
- * `afterUndo`, when given, runs inside the same transaction once every line is
- * reversed, with the lines it reversed, newest first. The synced Undo step
- * passes it in (`undoWithSheetLog`), so this module imports nothing from sync (PF21).
+ * `beforeUndo`, when given, runs inside the same locked transaction before any
+ * line is reversed; returning a reason refuses the whole Undo without changing
+ * any row. `afterUndo`, when given, runs inside the same transaction once every
+ * line is reversed, with the lines it reversed, newest first. The synced Undo
+ * step passes them in (`undoWithSheetLog`), so this module imports nothing from
+ * sync (PF21).
  */
 export async function undo(
 	db: Db,
 	orgId: string,
 	changeId: string,
 	by: string,
-	afterUndo?: (t: Db, lines: ChangeRow[]) => Promise<void>
+	afterUndo?: (t: Db, lines: ChangeRow[]) => Promise<void>,
+	beforeUndo?: (t: Db, lines: ChangeRow[]) => Promise<string | null>
 ): Promise<UndoResult> {
 	try {
 		return await db.transaction(async (tx) => {
@@ -192,6 +196,10 @@ export async function undo(
 						.sort((a, b) => b.at.getTime() - a.at.getTime())
 				: [line];
 			if (lines.length === 0) return { ok: false, why: 'That change cannot be undone.' } as UndoResult;
+			if (beforeUndo) {
+				const why = await beforeUndo(t, lines);
+				if (why) return { ok: false, why } as UndoResult;
+			}
 			const undoBatch = lines.length > 1 ? newBatch() : null;
 			for (const l of lines) {
 				const why = await whyNot(t, orgId, l);
