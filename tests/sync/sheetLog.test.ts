@@ -479,15 +479,15 @@ describe('the drain and a Sheet log link', () => {
 		expect(s.unlinked_at).toBeNull();
 	});
 
-	test('a failure on another tab is tried again as before', async () => {
+	test('a no-row failure on Shifts is held at once instead of retrying', async () => {
 		const { db, orgId, stack, drain, all } = await logGroup();
 		await stack('Rowan Example');
 		const { queueWrite } = await import('../../src/lib/server/sync/outbox');
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id2', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id2' });
 		await drain(secs(1), scripted([{ ok: false, why: 'no-row' }]));
 		const [w] = await all();
-		expect(w.held_at).toBeNull();
-		expect(w.tries).toBe(1);
+		expect(w.held_at).not.toBeNull();
+		expect(w.tries).toBe(0);
 	});
 });
 

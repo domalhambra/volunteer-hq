@@ -83,10 +83,47 @@ describe('the address check rules', () => {
 
 	const P = 'emailsAddress:';
 
+	test('a match only to the city, a street, or a guessed spot is not found (backlog row 18)', () => {
+		const dcResult = (types: string[], extra: Record<string, unknown> = {}) => ({
+			status: 'OK',
+			results: [{ ...inDc('x').results[0], types, ...extra }]
+		});
+		// The geocoder falls back to the city when the street does not exist.
+		expect(core.emailsAddressVerdict(dcResult(['locality', 'political'], { partial_match: true }))).toBe('none');
+		// A real street, a house number that does not exist on it.
+		expect(core.emailsAddressVerdict(dcResult(['route'], { partial_match: true }))).toBe('none');
+		expect(core.emailsAddressVerdict(dcResult(['postal_code']))).toBe('none');
+		expect(core.emailsAddressVerdict(dcResult(['neighborhood', 'political']))).toBe('none');
+		// A building or a street address is found, even when the spelling was loose.
+		expect(core.emailsAddressVerdict(dcResult(['street_address']))).toBe('ok');
+		expect(core.emailsAddressVerdict(dcResult(['premise'], { partial_match: true }))).toBe('ok');
+		expect(core.emailsAddressVerdict(dcResult(['establishment', 'point_of_interest']))).toBe('ok');
+		// Outside DC stays outside, however rough the match.
+		expect(core.emailsAddressVerdict({ status: 'OK', results: [{ ...inMaryland.results[0], types: ['locality', 'political'] }] })).toBe('outside');
+	});
+
+	test('an ok cached before the street-level rule is checked again; none and outside stay cached', () => {
+		expect(core.emailsAddressCacheValue('ok', '2026-12-12')).toBe('ok|2026-12-12|street');
+		const out = core.emailsAddressPlan({
+			rows: [{ row: 2, key: 'aa' }, { row: 3, key: 'bb' }, { row: 4, key: 'cc' }, { row: 5, key: 'dd' }],
+			cache: {
+				[`${P}aa`]: 'ok|2026-12-01',
+				[`${P}bb`]: 'ok|2026-12-01|street',
+				[`${P}cc`]: 'none|2026-12-01',
+				[`${P}dd`]: 'outside|2026-12-01'
+			},
+			cap: 40,
+			today: TODAY
+		});
+		expect(plain(out.geocode)).toEqual(['aa']);
+		expect(plain(out.flags.map((f: any) => f.row))).toEqual([4, 5]);
+	});
+
+
 	test('a cached address is not geocoded again, and its verdict is flagged from the cache', () => {
 		const out = core.emailsAddressPlan({
 			rows: [{ row: 2, key: 'aa' }, { row: 3, key: 'bb' }, { row: 4, key: 'cc' }],
-			cache: { [`${P}aa`]: 'ok|2026-12-01', [`${P}bb`]: 'outside|2026-12-01', emailsBaselineDone: '2026-12-01' },
+			cache: { [`${P}aa`]: 'ok|2026-12-01|street', [`${P}bb`]: 'outside|2026-12-01', emailsBaselineDone: '2026-12-01' },
 			cap: 40,
 			today: TODAY
 		});
@@ -129,7 +166,7 @@ describe('the address check rules', () => {
 				{ row: 3, problem: 'Home address is outside Washington, DC' },
 				{ row: 6, problem: 'Home address not found in Washington, DC' }
 			],
-			updates: { [`${P}a`]: `none|${TODAY}`, [`${P}b`]: `outside|${TODAY}`, [`${P}c`]: `ok|${TODAY}` },
+			updates: { [`${P}a`]: `none|${TODAY}`, [`${P}b`]: `outside|${TODAY}`, [`${P}c`]: `ok|${TODAY}|street` },
 			stale: [`${P}gone`]
 		});
 	});
@@ -290,7 +327,7 @@ describe('the address check in Main.js', () => {
 				[5, 'Home address not found in Washington, DC']
 			]
 		});
-		expect(f.props[`emailsAddress:${hash('100 example st nw')}`]).toBe(`ok|${TODAY}`);
+		expect(f.props[`emailsAddress:${hash('100 example st nw')}`]).toBe(`ok|${TODAY}|street`);
 		expect(f.props[`emailsAddress:${hash('1 made-up rd, hyattsville, md')}`]).toBe(`outside|${TODAY}`);
 		expect(f.props[`emailsAddress:${hash('nowhere lane 999')}`]).toBe(`none|${TODAY}`);
 		// A second run uses the cache and geocodes nothing.

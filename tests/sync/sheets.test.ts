@@ -110,7 +110,7 @@ describe('writeRow', () => {
 	test('writeRow with expect writes nothing and answers changed with row number when the sheet moved on', async () => {
 		const g = fake({ Shifts: [header, row('a'), row('b', 'Sam', 'Confirmed')] });
 		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: g.fetch, expect: { Status: 'Tentative' } });
-		expect(r).toEqual({ ok: false, why: 'changed', row: 3 });
+		expect(r).toEqual({ ok: false, why: 'changed', row: 3, inPlace: true });
 		expect(g.writes()).toHaveLength(0);
 	});
 
@@ -168,7 +168,7 @@ describe('writeRow', () => {
 		// A sort of part of the columns left Pat's ID on an open row: a clear would "already hold" there.
 		const g = fake({ Shifts: [header, row('a'), row('b')] });
 		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g.fetch, expect: { Volunteer: 'Pat' } });
-		expect(r).toEqual({ ok: false, why: 'changed', row: 3 });
+		expect(r).toEqual({ ok: false, why: 'changed', row: 3, inPlace: true });
 		expect(g.writes()).toHaveLength(0);
 	});
 

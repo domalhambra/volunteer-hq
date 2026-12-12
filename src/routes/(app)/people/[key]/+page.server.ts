@@ -396,9 +396,10 @@ export const actions: Actions = {
 	},
 	newlink: async (event) => {
 		const { org } = linker(event);
-		await replacePersonToken(getDb(), org.id, event.params.key!);
+		const db = getDb();
+		await replacePersonToken(db, org.id, event.params.key!);
 		// People's Web app link column follows at once (synced groups that have it).
-		await queueNewLink(getDb(), org, event.params.key!, event.url.origin);
+		if (await queueNewLink(db, org, event.params.key!, event.url.origin)) await flush(db, org.id, new Date());
 		flash(event.cookies, 'The old link is turned off. Send the new one.');
 		redirect(303, `${back(event.params.key!)}#link`);
 	}

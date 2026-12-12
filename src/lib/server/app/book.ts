@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { shiftEnd } from '../../workbook/cells';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
@@ -20,7 +20,7 @@ import { queuePlanCells } from '../sync/planCells';
 import { buddyColumn, peopleBuddyColumn, queuePersonBuddyCell, queueWantsBuddyCell } from '../sync/buddyCell';
 import { queueGoingWithFriendCell } from '../sync/friendCell';
 import { markPending } from '../sync/watch';
-import { checkRow, newSheetId, type Cells } from '../sync/sheets';
+import { checkRow, newSheetId, same, type Cells } from '../sync/sheets';
 import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
 import { syncStack } from '../sync/sheetLog';
 
@@ -135,7 +135,8 @@ async function verifyOpenRows(
 	personKey: string,
 	shiftKeys: string[],
 	writer: Writer | undefined,
-	rejected: Set<string>
+	rejected: Set<string>,
+	prefer?: string | null
 ): Promise<LiveCheck | null> {
 	if (shiftKeys.length === 0) return null;
 	// `org` has no org_id, so it is read by its id.
@@ -168,7 +169,8 @@ async function verifyOpenRows(
 		const onShift = bookings.filter((b) => b.shift_key === s.source_key);
 		const allFree = freeRows(s, onShift);
 		if (allFree.length === 0) continue;
-		const candidates = allFree.filter((id) => !rejected.has(id));
+		const rawCandidates = allFree.filter((id) => !rejected.has(id));
+		const candidates = prefer && rawCandidates.includes(prefer) ? [prefer, ...rawCandidates.filter((id) => id !== prefer)] : rawCandidates;
 		if (candidates.length === 0) {
 			takenShifts.add(s.source_key);
 			continue;
@@ -277,7 +279,7 @@ async function fillOpenRow(
 	if (await shiftsHas(t, orgId, EMAILS_SENT_HEADER)) cells[EMAILS_SENT_HEADER] = '';
 	// Going with a friend belongs to the row's last person: cleared on an open row (2026-12-11).
 	if (await shiftsHas(t, orgId, GOING_WITH_FRIEND_HEADER)) cells[GOING_WITH_FRIEND_HEADER] = '';
-	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells, expect: { Volunteer: '' } } };
+	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells, expect: { Volunteer: '', Status: '' } } };
 }
 
 
@@ -285,9 +287,9 @@ async function fillOpenRow(
  * A cancelled booking's spot, reopened the way the workbook's own script does it
  * when a person types Cancelled (it never runs for the app's writes): one new open
  * row with the same Date, Start, End and Location, and a new ID, sent once the
- * cancelled row reads Cancelled. The ID joins the
- * shift's open rows at once, so the spot is offered before the next read. The
- * cancelled row stays as the record.
+ * cancelled row reads Cancelled. The ID joins the shift's open rows once the
+ * append lands, so a held or given-up cancel never advertises a phantom spot.
+ * The cancelled row stays as the record.
  */
 async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): Promise<Write | null> {
 	const location = await locationName(t, orgId, s);
@@ -296,12 +298,11 @@ async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): P
 	const cells: Cells = { Date: dateCell(s.date), Start: clockCell(s.start_time) };
 	if (s.end_time) cells.End = clockCell(s.end_time);
 	cells.Location = location;
-	await forOrg(t, orgId).update(schema.shift, { open_sheet_ids: [...(s.open_sheet_ids ?? []), id] }, eq(schema.shift.source_key, s.source_key));
 	// Sent only once the cancelled row reads Cancelled: a held cancel adds no spot.
 	return { tab: 'Shifts', sheetId: id, kind: 'append', recordKey: rowKey(id), cells, expect: { [ID_HEADER]: cancelledId, Status: 'Cancelled' } };
 }
 
-/** The Shifts row ID that `reopenRow` appended for `cancelledId`, or null. */
+/** The Shifts row ID that `reopenRow` appended for `cancelledId` once landed, or null. */
 async function reopenedRowId(t: Db, orgId: string, cancelledId: string | null): Promise<string | null> {
 	if (!cancelledId) return null;
 	const rows = await forOrg(t, orgId).select(
@@ -309,6 +310,7 @@ async function reopenedRowId(t: Db, orgId: string, cancelledId: string | null): 
 		and(
 			eq(schema.sheet_write.tab, 'Shifts'),
 			eq(schema.sheet_write.kind, 'append'),
+			isNotNull(schema.sheet_write.written_at),
 			isNull(schema.sheet_write.held_at),
 			isNull(schema.sheet_write.given_up_at)
 		)
@@ -317,6 +319,64 @@ async function reopenedRowId(t: Db, orgId: string, cancelledId: string | null): 
 		.filter((w) => w.expect?.[ID_HEADER] === cancelledId)
 		.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
 	return match?.sheet_id ?? null;
+}
+
+/**
+ * When a cancelled booking's own cancel write is still unsent, waiting or held
+ * (never landed and not given up) and its reopen append has not landed either,
+ * returns the IDs of those queued writes so undo can remove them and keep the
+ * volunteer on the original row without writing to the sheet.
+ */
+async function unlandedCancelWrites(t: Db, orgId: string, b: Booking): Promise<string[] | null> {
+	const rowId = rowIdOf(b);
+	if (!rowId) return null;
+	const scoped = forOrg(t, orgId);
+	const sw = schema.sheet_write;
+	const rowWrites = (await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, rowId)))).sort(
+		(a, b) => b.created_at.getTime() - a.created_at.getTime()
+	);
+	const cancelWrite = rowWrites.find((w) => w.kind === 'update' && same(w.cells.Status ?? '', 'Cancelled'));
+	if (!cancelWrite || cancelWrite.written_at !== null || cancelWrite.given_up_at !== null) return null;
+	const appends = (
+		await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.kind, 'append')))
+	).filter((w) => w.expect?.[ID_HEADER] === rowId);
+	if (appends.some((w) => w.written_at !== null)) return null;
+	return [cancelWrite.id, ...appends.map((w) => w.id)];
+}
+
+/** The Status a synced putback writes: Confirmed with sheets only when a recorded prior Status was exactly that, else Tentative. */
+async function putbackStatus(t: Db, orgId: string, b: Booking): Promise<BookStatus> {
+	const scoped = forOrg(t, orgId);
+	const rowId = rowIdOf(b);
+	if (rowId) {
+		const sw = schema.sheet_write;
+		const rowWrites = (await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, rowId)))).sort(
+			(a, b) => b.created_at.getTime() - a.created_at.getTime()
+		);
+		const cancelWrite = rowWrites.find(
+			(w) =>
+				w.kind === 'update' &&
+				same(w.cells.Status ?? '', 'Cancelled') &&
+				((typeof w.record?.prior_status === 'string' && w.record.prior_status.trim() !== '') ||
+					(w.expect?.Status !== undefined && w.expect.Status.trim() !== ''))
+		);
+		const recordedPrior =
+			typeof cancelWrite?.record?.prior_status === 'string' && cancelWrite.record.prior_status.trim() !== ''
+				? cancelWrite.record.prior_status
+				: cancelWrite?.expect?.Status !== undefined && cancelWrite.expect.Status.trim() !== ''
+					? cancelWrite.expect.Status
+					: null;
+		if (recordedPrior !== null) {
+			return same(recordedPrior, 'Confirmed with sheets') ? 'Confirmed with sheets' : 'Tentative';
+		}
+		const statusWrite = rowWrites.find(
+			(w) => !w.held_at && !w.given_up_at && w.cells.Status !== undefined && !same(w.cells.Status, 'Cancelled')
+		);
+		if (statusWrite) {
+			return same(statusWrite.cells.Status, 'Confirmed with sheets') ? 'Confirmed with sheets' : 'Tentative';
+		}
+	}
+	return 'Tentative';
 }
 
 const sameSlot = (a: Shift, b: Shift) =>
@@ -703,119 +763,164 @@ export async function answer(
 	now: Date = new Date(),
 	writer?: Writer
 ): Promise<BookResult> {
-	let queued = false;
-	const result = await inGroup(db, orgId, async (t): Promise<BookResult> => {
-		const scoped = forOrg(t, orgId);
-		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
-		if (!b) return { ok: false, why: 'That booking is not on the schedule.' };
-		const synced = await writes(t, orgId);
-		// A confirmed Status in the workbook comes from sheets: in hand, or a drop-off or pickup date (2026-12-09).
-		if (synced && action === 'confirm') return { ok: false, why: CONFIRM_LATER };
-		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
-		if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
-		if (!FROM[action].includes(b.state)) return { ok: false, why: stale(b.state) };
-		const started = zonedInstant(s.date, s.start_time, zone) <= now;
-		if (started && action !== 'plusone' && action !== 'noplusone')
-			return { ok: false, why: 'That shift has already started.' };
-		const name = (await personName(t, orgId, b.person_key)) ?? 'Someone';
-		const at = await shiftWords(t, orgId, s, zone, now);
+	const rejected = new Set<string>();
+	const attempts = action === 'putback' ? 3 : 1;
+	for (let attempt = 0; attempt < attempts; attempt++) {
+		let live: LiveCheck | null = null;
 		if (action === 'putback') {
-			const problem = await check(t, orgId, zone, b.person_key, s, b.source_key, now);
-			if (problem) return { ok: false, why: `The spot is taken now. ${problem === 'This shift is full. Every spot is taken.' ? '' : problem}`.trim() };
-		}
-		const next: Partial<Booking> = { changed_by: who.as };
-		let words = '';
-		switch (action) {
-			case 'yes':
-				Object.assign(next, { state: 'booked', answered_at: now });
-				words = `${name} said yes. ${name} is at ${at}.`;
-				break;
-			case 'no':
-				Object.assign(next, { state: 'declined', answered_at: now });
-				words = `${name} said no to ${at}. The spot is open.`;
-				break;
-			case 'confirm':
-				Object.assign(next, { state: 'confirmed', answered_at: now });
-				words = `${name} is coming to ${at}.`;
-				break;
-			case 'cancel':
-				Object.assign(next, { state: b.state === 'pencilled' ? 'declined' : 'cancelled', answered_at: now });
-				words = `${name} can't make it to ${at}. The spot is open.`;
-				break;
-			case 'putback':
-				Object.assign(next, { state: 'booked', cancel_reason: null });
-				words = `${name} is back on ${at}.`;
-				break;
-			case 'remove':
-				Object.assign(next, { state: 'cancelled' });
-				words = `${name} is off ${at}. The spot is open.`;
-				break;
-			case 'plusone':
-				Object.assign(next, { plus_one: true, changed_by: b.changed_by });
-				words = `${name} is bringing one more person to ${at}.`;
-				break;
-			case 'noplusone':
-				Object.assign(next, { plus_one: false, changed_by: b.changed_by });
-				words = `${name} is coming alone to ${at}.`;
-				break;
-		}
-		if (synced && action === 'putback') {
-			// The cancelled row stays Cancelled, as the record. Put me back fills the open
-			// row the cancel added when it is still free, else any open row of the shift,
-			// as a new booking; with none free, the spot is taken.
-			const prefer = await reopenedRowId(t, orgId, rowIdOf(b));
-			const filled = await fillOpenRow(t, orgId, s, b.person_key, 'Tentative', undefined, prefer);
-			if (!filled.ok) return { ok: false, why: filled.why === NO_OPEN_ROW ? 'The spot is taken now.' : filled.why };
-			const { change } = await insertTracked(t, orgId, { by: who.by, words }, 'booking', {
-				source_key: filled.key,
-				sheet_id: filled.write.sheetId,
-				source_row: 0,
-				person_key: b.person_key,
-				shift_key: s.source_key,
-				state: 'booked',
-				plus_one: b.plus_one,
-				wants_buddy: b.wants_buddy,
-				going_with_friend: b.going_with_friend,
-				source: b.source,
-				changed_by: who.as
-			});
-			// The old booking's plan, report and open top-up asks move to the new key, stack link and all; it is never copied (11).
-			// Re-read the old booking: a row it held may have just given its key up.
-			const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
-			await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
-			const movedAsks = await scoped.select(
-				schema.sheet_ask,
-				and(eq(schema.sheet_ask.booking_key, filled.key), isNull(schema.sheet_ask.closed_at))
-			);
-			for (const ask of movedAsks) {
-				if (ask.stack_id) await syncStack(t, orgId, ask.stack_id);
+			const [existing] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
+			if (existing && existing.state === 'cancelled' && !(await unlandedCancelWrites(db, orgId, existing))) {
+				const prefer = await reopenedRowId(db, orgId, rowIdOf(existing));
+				live = await verifyOpenRows(db, orgId, existing.person_key, [existing.shift_key], writer, rejected, prefer);
 			}
-			await queueWrite(t, orgId, filled.write);
-			// The new row carries the plan's Stack ID, as the cancelled row did.
-			await queuePlanCells(t, orgId, filled.key);
-			if (!(await peopleBuddyColumn(t, orgId))) await queueWantsBuddyCell(t, orgId, filled.key);
-			await queueGoingWithFriendCell(t, orgId, filled.key);
-			queued = true;
-			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
 		}
-		const cells = synced && next.state ? cellsFor(next.state) : null;
-		const rowId = rowIdOf(b);
-		if (cells && !rowId) return { ok: false, why: 'That shift cannot be changed here until the workbook is read again.' };
-		// S11: a cancel flags the delivery that serves the booking (moved groups), in the same batch, so Undo puts both back.
-		const batch = newBatch();
-		if (next.state === 'cancelled') await flagForBooking(t, orgId, { by: who.by, batch }, b, { kind: 'cancelled' }, todayIn(zone, now));
-		const done = await updateTracked(t, orgId, { by: who.by, words, batch }, 'booking', bookingKey, next);
-		if (cells && rowId) {
-			await queueWrite(t, orgId, { tab: 'Shifts', sheetId: rowId, kind: 'update', recordKey: bookingKey, cells });
-			// A Cancelled row leaves Spots, so the spot comes back as a new open row.
-			const reopen = next.state === 'cancelled' ? await reopenRow(t, orgId, s, rowId) : null;
-			if (reopen) await queueWrite(t, orgId, reopen);
-			queued = true;
+		let queued = false;
+		try {
+			const result = await inGroup(db, orgId, async (t): Promise<BookResult> => {
+				const scoped = forOrg(t, orgId);
+				const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+				if (!b) return { ok: false, why: 'That booking is not on the schedule.' };
+				const synced = await writes(t, orgId);
+				// A confirmed Status in the workbook comes from sheets: in hand, or a drop-off or pickup date (2026-12-09).
+				if (synced && action === 'confirm') return { ok: false, why: CONFIRM_LATER };
+				const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+				if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
+				if (!FROM[action].includes(b.state)) return { ok: false, why: stale(b.state) };
+				const started = zonedInstant(s.date, s.start_time, zone) <= now;
+				if (started && action !== 'plusone' && action !== 'noplusone')
+					return { ok: false, why: 'That shift has already started.' };
+				const name = (await personName(t, orgId, b.person_key)) ?? 'Someone';
+				const at = await shiftWords(t, orgId, s, zone, now);
+				if (action === 'putback') {
+					const problem = await check(t, orgId, zone, b.person_key, s, b.source_key, now);
+					if (problem) return { ok: false, why: `The spot is taken now. ${problem === 'This shift is full. Every spot is taken.' ? '' : problem}`.trim() };
+				}
+				const next: Partial<Booking> = { changed_by: who.as };
+				let words = '';
+				switch (action) {
+					case 'yes':
+						Object.assign(next, { state: 'booked', answered_at: now });
+						words = `${name} said yes. ${name} is at ${at}.`;
+						break;
+					case 'no':
+						Object.assign(next, { state: 'declined', answered_at: now });
+						words = `${name} said no to ${at}. The spot is open.`;
+						break;
+					case 'confirm':
+						Object.assign(next, { state: 'confirmed', answered_at: now });
+						words = `${name} is coming to ${at}.`;
+						break;
+					case 'cancel':
+						Object.assign(next, { state: b.state === 'pencilled' ? 'declined' : 'cancelled', answered_at: now });
+						words = `${name} can't make it to ${at}. The spot is open.`;
+						break;
+					case 'putback':
+						Object.assign(next, { state: 'booked', cancel_reason: null });
+						words = `${name} is back on ${at}.`;
+						break;
+					case 'remove':
+						Object.assign(next, { state: 'cancelled' });
+						words = `${name} is off ${at}. The spot is open.`;
+						break;
+					case 'plusone':
+						Object.assign(next, { plus_one: true, changed_by: b.changed_by });
+						words = `${name} is bringing one more person to ${at}.`;
+						break;
+					case 'noplusone':
+						Object.assign(next, { plus_one: false, changed_by: b.changed_by });
+						words = `${name} is coming alone to ${at}.`;
+						break;
+				}
+				if (synced && action === 'putback') {
+					// If the cancel write (and its reopen append) has not landed yet, drop those
+					// queued writes and keep the volunteer on the original row: nothing to write.
+					const unlanded = await unlandedCancelWrites(t, orgId, b);
+					if (unlanded) {
+						await scoped.delete(schema.sheet_write, inArray(schema.sheet_write.id, unlanded));
+						const changes = (
+							await scoped.select(schema.change, and(eq(schema.change.table_name, 'booking'), eq(schema.change.record_key, b.source_key)))
+						).sort((a, b) => b.at.getTime() - a.at.getTime());
+						const cancelChange = changes.find((c) => c.after?.state === 'cancelled');
+						const restoredState: BookingState = cancelChange?.before?.state === 'confirmed' ? 'confirmed' : 'booked';
+						const done = await updateTracked(t, orgId, { by: who.by, words }, 'booking', bookingKey, {
+							state: restoredState,
+							cancel_reason: null,
+							changed_by: who.as
+						});
+						return { ok: true, words: `Saved. ${words}`, change: done!.change, bookingKey, personKey: b.person_key, shiftKey: s.source_key };
+					}
+					// The cancelled row stays Cancelled, as the record. Put me back fills the open
+					// row the cancel added when it is still free, else any open row of the shift,
+					// as a new booking; with none free, the spot is taken.
+					const prefer = await reopenedRowId(t, orgId, rowIdOf(b));
+					const status = await putbackStatus(t, orgId, b);
+					const filled = await fillOpenRow(t, orgId, s, b.person_key, status, live, prefer);
+					if (!filled.ok) return { ok: false, why: filled.why === NO_OPEN_ROW ? 'The spot is taken now.' : filled.why };
+					const { change } = await insertTracked(t, orgId, { by: who.by, words }, 'booking', {
+						source_key: filled.key,
+						sheet_id: filled.write.sheetId,
+						source_row: 0,
+						person_key: b.person_key,
+						shift_key: s.source_key,
+						state: status === 'Confirmed with sheets' ? 'confirmed' : 'booked',
+						plus_one: b.plus_one,
+						wants_buddy: b.wants_buddy,
+						going_with_friend: b.going_with_friend,
+						source: b.source,
+						changed_by: who.as
+					});
+					// The old booking's plan, report and open top-up asks move to the new key, stack link and all; it is never copied (11).
+					// Re-read the old booking: a row it held may have just given its key up.
+					const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+					await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
+					const movedAsks = await scoped.select(
+						schema.sheet_ask,
+						and(eq(schema.sheet_ask.booking_key, filled.key), isNull(schema.sheet_ask.closed_at))
+					);
+					for (const ask of movedAsks) {
+						if (ask.stack_id) await syncStack(t, orgId, ask.stack_id);
+					}
+					await queueWrite(t, orgId, filled.write);
+					// The new row carries the plan's Stack ID, as the cancelled row did.
+					await queuePlanCells(t, orgId, filled.key);
+					if (!(await peopleBuddyColumn(t, orgId))) await queueWantsBuddyCell(t, orgId, filled.key);
+					await queueGoingWithFriendCell(t, orgId, filled.key);
+					queued = true;
+					return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
+				}
+				const cells = synced && next.state ? cellsFor(next.state) : null;
+				const rowId = rowIdOf(b);
+				if (cells && !rowId) return { ok: false, why: 'That shift cannot be changed here until the workbook is read again.' };
+				// S11: a cancel flags the delivery that serves the booking (moved groups), in the same batch, so Undo puts both back.
+				const batch = newBatch();
+				if (next.state === 'cancelled') await flagForBooking(t, orgId, { by: who.by, batch }, b, { kind: 'cancelled' }, todayIn(zone, now));
+				const done = await updateTracked(t, orgId, { by: who.by, words, batch }, 'booking', bookingKey, next);
+				if (cells && rowId) {
+					const priorStatus = next.state === 'cancelled' ? (await knownCells(t, orgId, 'Shifts', rowId, ['Status'])).Status : undefined;
+					await queueWrite(t, orgId, {
+						tab: 'Shifts',
+						sheetId: rowId,
+						kind: 'update',
+						recordKey: bookingKey,
+						cells,
+						...(priorStatus !== undefined ? { priorStatus } : {})
+					});
+					// A Cancelled row leaves Spots, so the spot comes back as a new open row.
+					const reopen = next.state === 'cancelled' ? await reopenRow(t, orgId, s, rowId) : null;
+					if (reopen) await queueWrite(t, orgId, reopen);
+					queued = true;
+				}
+				return { ok: true, words: `Saved. ${words}`, change: done!.change, bookingKey, personKey: b.person_key, shiftKey: s.source_key };
+			});
+			if (queued) await flush(db, orgId, now, writer);
+			return result;
+		} catch (error) {
+			if (error instanceof RetryLiveCheck && attempt < attempts - 1) continue;
+			if (error instanceof RetryLiveCheck) return { ok: false, why: JUST_TAKEN };
+			throw error;
 		}
-		return { ok: true, words: `Saved. ${words}`, change: done!.change, bookingKey, personKey: b.person_key, shiftKey: s.source_key };
-	});
-	if (queued) await flush(db, orgId, now, writer);
-	return result;
+	}
+	return { ok: false, why: JUST_TAKEN };
 }
 
 /** A synced group's answer to "I'm coming": a shift is confirmed once the sheets are sorted out. */

@@ -306,7 +306,7 @@ function emailsTimeRange(text) {
  * its key in column A, its value is in column C, and the first row with a key
  * wins, as in the app. Returns { sendAs, fromAddress, reminderMinutes,
  * reminderTimeBad, reportMinutes, reportTimeBad,
- * emails: { <key>: { subject, body, mode, found } } }.
+ * emails: { <key>: { subject, body, mode, modeFound, found } } }.
  */
 function emailsReadTemplates(grid) {
 	var rows = grid || [];
@@ -322,11 +322,12 @@ function emailsReadTemplates(grid) {
 		var s = value(k + ' subject');
 		var b = value(k + ' email');
 		var modeCell = value(k + ' mode');
-		if (k === 'booked-scheduled' && modeCell === undefined) modeCell = value('booked mode');
+		if (k === 'booked-scheduled' && (modeCell === undefined || emailsBlank_(modeCell))) modeCell = value('booked mode');
 		emails[k] = {
 			subject: emailsText_(s),
 			body: emailsText_(b),
 			mode: emailsMode(modeCell),
+			modeFound: modeCell !== undefined,
 			found: s !== undefined && b !== undefined
 		};
 	});
@@ -747,7 +748,7 @@ function emailsValues(key, person, shift, ctx) {
 		v['yes or no link'] = link;
 		v['your link'] = link;
 	} else if (key === 'report') {
-		v.date = emailsMonthOrdinalWords(shift.date);
+		v.date = emailsDateWords(shift.date);
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
 	}
@@ -829,12 +830,14 @@ function emailsReportDue(shift, now, reportMinutes) {
  * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
- *   Emails sent column), 'template', 'send-as', 'from-address', 'no-person',
- *   'two-people', 'no-email' or 'no-link'.
+ *   Emails sent column), 'missing-mode', 'template', 'send-as', 'from-address',
+ *   'no-person', 'two-people', 'no-email', 'no-link', or 'booked-failed' (a
+ *   reminder whose You're booked was held in the same run). A bad send as or
+ *   from address holds drafts and sends only; marks still go in.
  *
- * Also returns `problems`: one per email whose mode is not Off and whose rows
- * the app would not use, and one when Shifts has no Emails sent column, so the
- * run can report them.
+ * Also returns `problems`: one per email whose mode row is missing, one per
+ * email whose mode is not Off and whose rows the app would not use, and one
+ * when Shifts has no Emails sent column, so the run can report them.
  */
 function emailsPlan(input) {
 	var t = input.templates;
@@ -842,7 +845,12 @@ function emailsPlan(input) {
 	var steps = [];
 	var problems = {};
 	EMAILS_AUTO.forEach(function (k) {
-		if (input.baseline || t.emails[k].mode === 'off') return;
+		if (input.baseline) return;
+		if (t.emails[k].modeFound === false) {
+			problems[k] = { kind: 'missing-mode', words: EMAILS_KINDS[k].name + ': its mode row is missing on Email templates.' };
+			return;
+		}
+		if (t.emails[k].mode === 'off') return;
 		var p = emailsCheckTemplate(k, t.emails[k]);
 		if (p) problems[k] = p;
 	});
@@ -865,9 +873,17 @@ function emailsPlan(input) {
 			noRecord = true;
 			return hold(s, 'no-record');
 		}
-		if (input.baseline || forceMark || markAs || t.emails[key].mode === 'off') {
+		if (input.baseline) {
 			s.act = 'mark';
-			s.outcome = input.baseline ? 'not sent, baseline' : markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
+			s.outcome = 'not sent, baseline';
+			return s;
+		}
+		if (t.emails[key].modeFound === false) return hold(s, 'missing-mode');
+		// Marks go in even while send as or from address is bad, so rows that came
+		// due meanwhile do not all go late once a kind is switched on (audit row 6).
+		if (forceMark || markAs || t.emails[key].mode === 'off') {
+			s.act = 'mark';
+			s.outcome = markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
@@ -892,14 +908,21 @@ function emailsPlan(input) {
 	ctx.shifts.forEach(function (shift) {
 		if (!emailsHeld_(shift)) return;
 		var bookedNow = false;
+		var bookedHeld = false;
 		if (emailsBookedDue(shift, now) && !emailsChipOn_(shift, 'booked')) {
 			var b = step(emailsBookedKey_(shift), shift, false);
 			steps.push(b);
 			bookedNow = b.act === 'email';
+			bookedHeld = b.act === 'hold' && b.why !== 'no-record';
 		}
 		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
-			// A late booking is recorded as "Day-before not sent, booked late", so Lea can see why.
-			steps.push(emailsReminderLate_(shift, now) ? step('reminder', shift, false, 'not sent, booked late') : step('reminder', shift, bookedNow));
+			if (bookedHeld) {
+				// You're booked was held, so the booking time is not known yet: no late mark for good.
+				steps.push(hold({ key: 'reminder', chip: EMAILS_KINDS.reminder.shiftChip, shiftRow: shift.row }, 'booked-failed'));
+			} else {
+				// A late booking is recorded as "Day-before not sent, booked late", so Lea can see why.
+				steps.push(emailsReminderLate_(shift, now) ? step('reminder', shift, false, 'not sent, booked late') : step('reminder', shift, bookedNow));
+			}
 		}
 		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !emailsChipOn_(shift, 'report')) {
 			steps.push(step('report', shift, false));
@@ -920,6 +943,7 @@ function emailsPlan(input) {
 /** The words for a hold or skip reason, for logs. */
 var EMAILS_WHY_WORDS = {
 	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
+	'missing-mode': 'its mode row is missing on Email templates',
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
 	'send-as': 'the script is not running as send as',
@@ -1025,10 +1049,13 @@ function emailsAddressRows(grid) {
 
 /**
  * The verdict on one geocoder response ({ status, results }, as Maps gives
- * it): 'ok' when the first result is in Washington, DC (a state component
- * `DC`, or a formatted address saying Washington, DC), 'outside' when it is
- * somewhere else, 'none' when nothing was found, and null when the geocoder
- * gave no answer (a quota or a refusal), so the address waits for a later run.
+ * it): 'ok' when the first result is a building or street address in
+ * Washington, DC (a state component `DC`, or a formatted address saying
+ * Washington, DC), 'outside' when it is somewhere else, 'none' when nothing
+ * was found or the geocoder only found the city, a street, a ZIP code or a
+ * neighborhood (an address that does not exist comes back that way), and null
+ * when the geocoder gave no answer (a quota or a refusal), so the address
+ * waits for a later run. A result with no types is judged by place alone.
  */
 function emailsAddressVerdict(response) {
 	var status = String((response && response.status) || '');
@@ -1042,18 +1069,36 @@ function emailsAddressVerdict(response) {
 		return types.indexOf('administrative_area_level_1') >= 0 && emailsTrim_(c.short_name).toUpperCase() === 'DC';
 	});
 	if (!inDc) inDc = /washington,\s*dc\b/i.test(String(first.formatted_address || ''));
-	return inDc ? 'ok' : 'outside';
+	if (!inDc) return 'outside';
+	var types = first.types || [];
+	if (!types.length) return 'ok';
+	var street = types.some(function (t) {
+		return EMAILS_ADDRESS_STREET_TYPES.indexOf(t) >= 0;
+	});
+	return street ? 'ok' : 'none';
 }
 
-/** A cache value: the verdict and the date checked, "outside|2026-12-09". */
+/** Geocoder result types that name one building or street address. */
+var EMAILS_ADDRESS_STREET_TYPES = ['street_address', 'premise', 'subpremise', 'establishment', 'point_of_interest'];
+
+/**
+ * The cache mark of an 'ok' judged by the street-level rule. An 'ok' cached
+ * without it came from the older rule, which passed city-only matches, so it
+ * is checked again. 'none' and 'outside' stay true under the newer rule.
+ */
+var EMAILS_ADDRESS_OK_MARK = 'street';
+
+/** A cache value: the verdict and the date checked, "outside|2026-12-09"; an ok carries the street mark. */
 function emailsAddressCacheValue(verdict, isoDate) {
-	return verdict + '|' + isoDate;
+	return verdict + '|' + isoDate + (verdict === 'ok' ? '|' + EMAILS_ADDRESS_OK_MARK : '');
 }
 
-/** The verdict in a cache value, or null when it is not one this script wrote. */
+/** The verdict in a cache value, or null when it is not one this script wrote or is an ok from the older rule. */
 function emailsAddressCached_(value) {
-	var v = String(value == null ? '' : value).split('|')[0];
-	return v === 'ok' || v === 'none' || v === 'outside' ? v : null;
+	var parts = String(value == null ? '' : value).split('|');
+	var v = parts[0];
+	if (v === 'ok') return parts[2] === EMAILS_ADDRESS_OK_MARK ? v : null;
+	return v === 'none' || v === 'outside' ? v : null;
 }
 
 /**

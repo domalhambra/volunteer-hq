@@ -40,14 +40,14 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	}
 	const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
 	const verified = claims.email_verified === true;
+	const db = getDb();
+	await clearSignIn(db, cookies);
 	if (!email || !verified) redirect(303, '/sign-in/not-added');
 
-	const db = getDb();
 	const found = await memberForGoogle(db, { email, email_verified: verified });
 	const operator = isOperator(email);
 	if (!found && !operator) redirect(303, '/sign-in/not-added');
 
-	await clearSignIn(db, cookies);
 	if (operator) {
 		const { token } = await createOperatorSession(db, email);
 		cookies.set(OPERATOR_COOKIE, token, cookieOptions);
