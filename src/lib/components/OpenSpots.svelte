@@ -120,7 +120,7 @@
 					<SwitchBank
 						label="Ward"
 						form={formId}
-						items={bank([{ label: 'All', over: { ward: null }, current: !query.ward }, ...wards.map((w) => ({ label: w, over: { ward: w }, current: query.ward === w }))])}
+						items={bank([{ label: 'Any', over: { ward: null }, current: !query.ward }, ...wards.map((w) => ({ label: w, over: { ward: w }, current: query.ward === w }))])}
 					/>
 				</div>
 			{/if}

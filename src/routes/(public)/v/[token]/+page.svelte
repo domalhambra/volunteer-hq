@@ -95,7 +95,8 @@
 										<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>
 										{@render spots(r)}
 									{:else}
-										{@render spots(r)}
+										<!-- A full shift shows the Full tag alone: a filled mark and "0 of N spots open" beside it read as an error (Dom, 2026-12-12). -->
+										{#if r.kind !== 'full'}{@render spots(r)}{/if}
 										{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
 										{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-noscroll>Never mind, remove this shift</a>
 										{:else if r.kind === 'full'}<span class="tag">Full</span>
@@ -234,7 +235,7 @@
 				{/if}
 			</div>
 			<div class="q"><p class="quiet">Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
-			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
+			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book your next shift</Button></div>
 		</section>
 	{:else if data.screen === 'sheets'}
 		{@render stepBar('sheets', data.steps)}
@@ -431,7 +432,7 @@
 		<section class="fu-band" aria-label="Signed sheets pickup and shift report">
 			<h2>{data.report.question}</h2>
 			<p>{data.report.line}</p>
-			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>{data.petitionOn ? 'Schedule sheet pickup and send report' : 'Send shift report'}</Button></p>
+			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>{data.petitionOn ? 'Send report and schedule pickup' : 'Send shift report'}</Button></p>
 		</section>
 	{/if}
 

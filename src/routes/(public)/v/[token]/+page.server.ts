@@ -10,7 +10,7 @@ import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } fr
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, saveGoingWithFriend, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
-import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneWords, shortDayWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneWords, shortDayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { googleCalendarUrl } from '../../../../lib/schedule/ics';
 import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
@@ -178,13 +178,13 @@ export const load: PageServerLoad = async (event) => {
 		spotsPrimary: key === 'spots',
 		reportPrimary: key === 'report',
 		group: group.name,
-		// The after-shift band (W6a, W6b): "How did it go at <place> on <month day>?", "<time>. Schedule pickup...".
+		// The after-shift band (W6a, W6b; reworded 2026-12-12): "How did your shift at <place> go?", then the day and time in a sentence.
 		report: due
 			? {
 					bookingKey: due.bookingKey,
 					started: due.started,
-					question: `How did it go at ${due.shift.where} on ${monthDayOrdinal(due.shift.date)}?`,
-					line: `${timeWords(due.shift.start, due.shift.end)}. ${group.petition_on ? 'Schedule pickup for your signed sheets and send a short shift report.' : 'Send a short shift report.'}`
+					question: `How did your shift at ${due.shift.where} go?`,
+					line: `It was ${weekdayWords(due.shift.date)}, ${monthDayOrdinal(due.shift.date)}, ${due.shift.end ? 'from' : 'at'} ${timeWords(due.shift.start, due.shift.end)}. ${group.petition_on ? 'Send a short report and schedule a pickup for your signed sheets.' : 'Send a short report.'}`
 				}
 			: null,
 		petitionOn: group.petition_on,
@@ -314,7 +314,7 @@ function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, 
 	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
 	return {
 		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
-		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
+		ward: [{ label: 'Any', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
 	};
 }
 

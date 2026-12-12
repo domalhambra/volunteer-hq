@@ -358,7 +358,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		const body = html(data, null);
 		expect(text(body)).toContain('Pick spots');
 		expect(text(body)).toContain('You can skip this');
-		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Mornings', 'Afternoons', 'Evenings']) expect(text(body)).toContain(w);
+		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Morning', 'Afternoon', 'Evening']) expect(text(body)).toContain(w);
 		// Part of town gave way to Ward (2026-12-09); with no place in a ward, there is no Ward filter.
 		expect(text(body)).not.toContain('Part of town');
 		expect(text(body)).toContain(`Showing ${data.spots.length} of ${data.total} open spots`);
@@ -385,7 +385,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(data.spots.find((s) => s.key === PLAZA_FRI)?.ward).toBe('Ward 6');
 		const body = html(data, null);
 		expect(body).toMatch(/<button[^>]*value="ward:6"[^>]*>Ward 6<\/button>/);
-		expect(body).toMatch(/<button[^>]*value="ward:"[^>]*>All<\/button>/);
+		expect(body).toMatch(/<button[^>]*value="ward:"[^>]*>Any<\/button>/);
 		const six = (await loadAt('?when=2w&ward=6')) as { spots: { key: string }[]; query: { ward: string | null } };
 		expect(six.query.ward).toBe('Ward 6');
 		expect(six.spots.map((s) => s.key)).toEqual([PLAZA_FRI]);

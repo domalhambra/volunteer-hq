@@ -90,7 +90,7 @@ describe('the own link: the calendar first', () => {
 		// Tell us when you are free, the checkbox list, and the Weekdays/Weekends filter are gone.
 		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town', 'Weekdays', 'Weekends', 'All days', 'Priority places only']) expect(t).not.toContain(gone);
 		expect(body).not.toContain('/free/');
-		expect(t).toContain('Time of day Any Mornings Afternoons Evenings');
+		expect(t).toContain('Time of day Any Morning Afternoon Evening');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
@@ -136,13 +136,13 @@ describe('the own link: the calendar first', () => {
 		// Without a pick: report button is primary, I got them is non-primary.
 		const unpicked = await page(token);
 		expect(primaries(unpicked.body)).toBe(1);
-		expect(controls(unpicked.body).find((c) => c.text === 'Schedule sheet pickup and send report')?.attrs.class).toContain('key-primary');
+		expect(controls(unpicked.body).find((c) => c.text === 'Send report and schedule pickup')?.attrs.class).toContain('key-primary');
 		expect(controls(unpicked.body).find((c) => c.text === 'I got them')?.attrs.class).not.toContain('key-primary');
 		// With a pick: tray Next: sheets takes primary; report and I got them drop to non-primary.
 		const picked = await page(token, `?${q(PLAZA_FRI)}`);
 		expect(primaries(picked.body)).toBe(1);
 		expect(controls(picked.body).find((c) => c.text === 'Next: sheets')?.attrs.class).toContain('key-primary');
-		expect(controls(picked.body).find((c) => c.text === 'Schedule sheet pickup and send report')?.attrs.class).not.toContain('key-primary');
+		expect(controls(picked.body).find((c) => c.text === 'Send report and schedule pickup')?.attrs.class).not.toContain('key-primary');
 		expect(controls(picked.body).find((c) => c.text === 'I got them')?.attrs.class).not.toContain('key-primary');
 	});
 
@@ -295,7 +295,7 @@ describe('the own link: steps', () => {
 });
 
 describe('the own link: Book', () => {
-	test('Book books one pick, goes to the Booked screen, and Book another shift lets them book a second', async () => {
+	test('Book books one pick, goes to the Booked screen, and Book your next shift lets them book a second', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await book(token, { pick: [PLAZA_FRI] });
 		expect(r.thrown).toMatchObject({ status: 303 });
@@ -307,10 +307,10 @@ describe('the own link: Book', () => {
 		expect(data.screen).toBe('done');
 		expect(data.booked.map((b) => b.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
-		expect(t).toContain('Book another shift');
+		expect(t).toContain('Book your next shift');
 		expect(t).toContain('Test Plaza');
 		expect(primaries(body)).toBe(1);
-		// Book another shift takes them back to the calendar, where they can book a second shift on its own.
+		// Book your next shift takes them back to the calendar, where they can book a second shift on its own.
 		expect(body).toContain(`href="/v/${token}"`);
 		const r2 = await book(token, { pick: [MARKET_NEXT] });
 		expect(locationOf(r2).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
@@ -630,7 +630,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		expect(t).not.toContain('\u2014');
 	});
 
-	test('Add to Google Calendar is the one primary key, Apple/Outlook downloads the invite file, and Book another shift waits', async () => {
+	test('Add to Google Calendar is the one primary key, Apple/Outlook downloads the invite file, and Book your next shift waits', async () => {
 		const { body, head, data } = await bookedPage();
 		const t = text(body);
 		expect(t).toContain('Add to Google Calendar');
@@ -649,7 +649,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		const appleLink = controls(body).find((c) => c.text === 'Add to Apple or Outlook (downloads invite file)');
 		expect(appleLink?.attrs.class).toContain('key-action');
 		expect(appleLink?.attrs.href).toContain('got=1');
-		expect(body).toMatch(/class="key key-action" href="\/v\/[^"]*">(<!---->)?Book another shift/);
+		expect(body).toMatch(/class="key key-action" href="\/v\/[^"]*">(<!---->)?Book your next shift/);
 		expect((data as unknown as { got: boolean }).got).toBe(false);
 		expect(head).not.toContain('http-equiv="refresh"');
 	});
@@ -672,13 +672,13 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		for (const l of googleLinks) expect(l.attrs).toMatchObject({ target: '_blank', rel: 'noopener' });
 	});
 
-	test('after the file is taken (got=1) the page starts the download, says so, and Book another shift is primary', async () => {
+	test('after the file is taken (got=1) the page starts the download, says so, and Book your next shift is primary', async () => {
 		const { body, head, token } = await bookedPage('&got=1');
 		const t = text(body);
 		expect(t).toContain('Calendar invite file downloaded. Open the file to add your shift to Apple Calendar or Outlook, with a day-before reminder.');
 		expect(head).toMatch(new RegExp(`http-equiv="refresh" content="0;url=/v/${token}/calendar\\.ics\\?b=`));
 		expect(primaries(body)).toBe(1);
-		expect(body).toMatch(/class="key key-primary" href="\/v\/[^"]*">(<!---->)?Book another shift/);
+		expect(body).toMatch(/class="key key-primary" href="\/v\/[^"]*">(<!---->)?Book your next shift/);
 		expect(body).toMatch(/Download the invite file again/);
 		expect(t).not.toContain('Add to Google Calendar');
 		expect(t).not.toContain('Add to Apple or Outlook');
@@ -868,6 +868,11 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(rowsHtml).toContain("You're booked");
 		expect(rowsHtml).not.toContain('is-priority');
 		expect(rowsHtml).not.toContain('priority-badge');
+		// A full row shows the Full tag alone: no marks and no "0 of 1 spots open" (Dom, 2026-12-12).
+		const fullRow = rowsHtml.split('<li ').find((r) => r.includes('3 pm'))!;
+		expect(fullRow).toContain('Full');
+		expect(fullRow).not.toContain('spots open');
+		expect(fullRow).not.toContain('class="spots');
 	});
 	test('non-dayPanel screens (Your shifts, Check and book, Booked) have zero is-priority and zero priority-badge', async () => {
 		await tick('place:test plaza');
@@ -947,8 +952,8 @@ describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 		const f = (data as unknown as FilterData).filters;
 		expect(f).not.toHaveProperty('days');
 		expect(f).not.toHaveProperty('priority');
-		expect(f.tod.map((k) => k.label)).toEqual(['Any', 'Mornings', 'Afternoons', 'Evenings']);
-		expect(f.ward.map((k) => k.label)).toEqual(['All', 'Ward 1', 'Ward 6']);
+		expect(f.tod.map((k) => k.label)).toEqual(['Any', 'Morning', 'Afternoon', 'Evening']);
+		expect(f.ward.map((k) => k.label)).toEqual(['Any', 'Ward 1', 'Ward 6']);
 		expect(f.ward[0].current).toBe(true);
 		const at = (s: string) => body.indexOf(s);
 		expect(at('aria-label="Day"')).toBe(-1);
@@ -990,7 +995,7 @@ describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 		expect(d.rows).toEqual([]);
 		expect(text(body)).toContain('No shifts this day match the filters. Pick another day or change a filter.');
 		// Time of day keys keep the ward; the ward keys keep the time; both keep the day.
-		const mornings = new URL(d.filters.tod.find((k) => k.label === 'Mornings')!.href, 'http://x').searchParams;
+		const mornings = new URL(d.filters.tod.find((k) => k.label === 'Morning')!.href, 'http://x').searchParams;
 		expect([mornings.get('ward'), mornings.get('tod'), mornings.get('day')]).toEqual(['1', 'am', '2025-12-11']);
 		const allWards = new URL(d.filters.ward[0].href, 'http://x').searchParams;
 		expect([allWards.get('ward'), allWards.get('tod')]).toEqual([null, 'eve']);
@@ -1041,8 +1046,8 @@ describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 		expect(openDays).not.toContain('2025-12-11');
 		expect(d.selected).toBe('2025-12-05');
 		expect(d.rows.map((r) => r.key)).toEqual([PLAZA_FRI]);
-		expect(d.filters.ward.map((k) => k.label)).toEqual(['All', 'Ward 6']);
-		const afternoons = new URL(d.filters.tod.find((k) => k.label === 'Afternoons')!.href, 'http://x').searchParams;
+		expect(d.filters.ward.map((k) => k.label)).toEqual(['Any', 'Ward 6']);
+		const afternoons = new URL(d.filters.tod.find((k) => k.label === 'Afternoon')!.href, 'http://x').searchParams;
 		expect([afternoons.get('pri'), afternoons.get('tod')]).toEqual(['1', 'pm']);
 		const allWards = new URL(d.filters.ward[0].href, 'http://x').searchParams;
 		expect(allWards.get('pri')).toBe('1');
