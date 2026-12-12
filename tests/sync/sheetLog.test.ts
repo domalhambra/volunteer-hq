@@ -1581,10 +1581,18 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 			expect(await readAt(secs(3))).toEqual({ ok: true });
 			await scoped.update(schema.person, { can_run_sheets: true }, eq(schema.person.source_key, morgan));
 		}
+		await scoped.insert(schema.shift, { source_key: 'shift:rowan-asked', source_row: 0, place_key: 'place:test plaza', date: '2025-12-13', start_time: '11:00', end_time: '14:00', spots: 3 });
+		await scoped.insert(schema.booking, { source_key: 'row:rowan-asked', sheet_id: 'id-rowan-1', source_row: 0, person_key: rowan, shift_key: 'shift:rowan-asked', state: 'booked', source: 'organizer' });
 		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-		const made = await askMore(db, group, rowan, { count: 7, how: 'dropoff' }, NOW_ASK, h.g.writer);
+		const made = await askMore(db, group, rowan, { bookingKey: 'row:rowan-asked', count: 7, how: 'dropoff' }, NOW_ASK, h.g.writer);
 		const [ask] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
 		expect(await readAt(secs(4))).toEqual({ ok: true });
+		if ((await scoped.select(schema.shift, eq(schema.shift.source_key, 'shift:rowan-asked'))).length === 0) {
+			await scoped.insert(schema.shift, { source_key: 'shift:rowan-asked', source_row: 0, place_key: 'place:test plaza', date: '2025-12-13', start_time: '11:00', end_time: '14:00', spots: 3 });
+		}
+		if ((await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:rowan-asked'))).length === 0) {
+			await scoped.insert(schema.booking, { source_key: 'row:rowan-asked', sheet_id: 'id-rowan-1', source_row: 0, person_key: rowan, shift_key: 'shift:rowan-asked', state: 'booked', source: 'organizer' });
+		}
 		// The read takes the People tab again; Morgan stays a runner.
 		await scoped.update(schema.person, { can_run_sheets: true }, eq(schema.person.source_key, morgan));
 		return { ...h, rowan, morgan, older, ask };
@@ -1665,7 +1673,7 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 		const [firstStack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id!));
 		const writes = (await all()).length;
 		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-		const again = await askMore(db, group, rowan, { count: 4, how: 'pickup' }, new Date('2025-12-02T19:00:00Z'), g.writer);
+		const again = await askMore(db, group, rowan, { bookingKey: 'row:rowan-asked', count: 4, how: 'pickup' }, new Date('2025-12-02T19:00:00Z'), g.writer);
 		expect(again.id).not.toBe(ask.id);
 		// The given ask, its stack and its Sheet log row are as they were.
 		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toEqual(first);
@@ -1683,7 +1691,7 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 		const added = (await all()).slice(writes);
 		expect(added).toHaveLength(1);
 		expect(added[0]).toMatchObject({ sheet_id: secondStack.sheet_log_id, record_key: `stack:${second.stack_id}` });
-		expect(added[0].cells).toEqual({ Circulator: 'Rowan Example', Sheets: '4', 'Who delivers': 'Volunteer picks up' });
+		expect(added[0].cells).toEqual({ Circulator: 'Rowan Example', Sheets: '4', 'Who delivers': 'Volunteer picks up', Notes: 'Top-up for Sat Dec 13, Test Plaza' });
 	});
 
 	test('a later booking\'s plan never joins the ask\'s stack, so Undo of the ask leaves that plan its stack (B1 M6)', async () => {
@@ -1733,7 +1741,7 @@ describe('Change on a booking while an "I need more sheets" ask is open: one req
 		const have = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: secs(1), writer: h.g.writer });
 		expect(have.ok).toBe(true);
 		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-		const made = await askMore(db, group, rowan, { count: 5, how: 'dropoff' }, secs(2), h.g.writer);
+		const made = await askMore(db, group, rowan, { bookingKey: BOOKING, count: 5, how: 'dropoff' }, secs(2), h.g.writer);
 		const [ask] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
 		expect(await read(secs(3))).toEqual({ ok: true });
 		const rows = () => {

@@ -197,7 +197,7 @@ describe('asks for more sheets (B1 carry)', () => {
 		await shift('app:s-avery', '2026-12-17', 'app:place-union');
 		await book('app:b-avery', K.avery, 'app:s-avery');
 		at(NOW.toISOString());
-		await askMore(db, await group(), K.avery, { count: 3, how: 'pickup' }, NOW);
+		await askMore(db, await group(), K.avery, { bookingKey: 'app:b-avery', count: 3, how: 'pickup' }, NOW);
 		const c = await card((x) => x.kind === 'collect');
 		expect(c).toMatchObject({ column: 'need', stop: 2, title: '3 blank sheets for Avery E. to pick up', why: 'Avery E. asked today, on their Volunteer Scheduling Page. Picks them up from someone.' });
 		const give = c!.actions.find((a) => a.kind === 'give');
@@ -221,7 +221,7 @@ describe('asks for more sheets (B1 carry)', () => {
 		await shift('app:s-avery', '2026-12-17', 'app:place-union');
 		await book('app:b-avery', K.avery, 'app:s-avery');
 		at(NOW.toISOString());
-		await askMore(db, await group(), K.avery, { count: 3, how: 'dropoff' }, NOW);
+		await askMore(db, await group(), K.avery, { bookingKey: 'app:b-avery', count: 3, how: 'dropoff' }, NOW);
 		const c = await card((x) => x.kind === 'drop');
 		expect(c).toMatchObject({ id: expect.stringMatching(/^run:/), stop: 2, why: 'Avery E. asked today, on their Volunteer Scheduling Page.', place: { name: 'Union Market' } });
 		expect((await cards()).filter((x) => x.who === 'Avery E.')).toHaveLength(1);
@@ -513,7 +513,7 @@ describe('fix round 1: more card actions (M5)', () => {
 	test('synced: a drop-off ask is given on the ask itself, never on the booking\'s plan (final review C1); with no stack of its own it is read only', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		await avery('dropoff');
-		const made = await askMore(db, await group(), K.avery, { count: 3, how: 'dropoff' }, new Date('2026-12-13T15:00:00Z'));
+		const made = await askMore(db, await group(), K.avery, { bookingKey: 'app:b-avery', count: 3, how: 'dropoff' }, new Date('2026-12-13T15:00:00Z'));
 		const c = await card((x) => x.kind === 'drop');
 		expect(c).toMatchObject({ id: `ask:${made.id}`, stop: 2 });
 		expect(c!.actions.map((a) => a.label)).toEqual(['Give it to']);
@@ -530,8 +530,9 @@ describe('fix round 1: more card actions (M5)', () => {
 		const [a] = await scoped().select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
 		expect(a).toMatchObject({ giver_kind: 'runner', giver: K.rowan, assigned_by: LEA });
 		expect((await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'app:b-avery')))[0]).toEqual(planBefore);
-		// An ask with no booking still has its own stack, so it can be given.
-		await askMore(db, await group(), K.kai, { count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
+		await shift('app:s-kai', '2026-12-18');
+		await book('app:b-kai', K.kai, 'app:s-kai');
+		await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai', count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
 		expect((await card((x) => x.who === 'Kai F.'))!.actions.map((x) => x.label)).toEqual(['Give it to']);
 		// An ask with no stack (none is made outside askMore) is read only.
 		await scoped().insert(schema.sheet_ask, { person_key: K.theo, count: 2, how: 'pickup', asked_at: new Date('2026-12-13T16:00:00Z') });
@@ -540,9 +541,11 @@ describe('fix round 1: more card actions (M5)', () => {
 
 	test('a handoff dated the ask\'s own day never hides it: it may be the morning\'s drop; one dated after its day does (fix round 2, N3)', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		await shift('app:s-kai', '2026-12-18');
+		await book('app:b-kai', K.kai, 'app:s-kai');
 		// Kai got sheets this morning (a handoff dated today), runs short, and asks for 2 more in the afternoon.
 		await scoped().insert(schema.handoff, { source_key: 'h-kai-morning', source_row: 2, person_key: K.kai, date: '2026-12-13', what_happened: 'Blank sheets delivered', sheets: 5 });
-		const made = await askMore(db, await group(), K.kai, { count: 2, how: 'pickup' }, new Date('2026-12-13T19:00:00Z'));
+		const made = await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai', count: 2, how: 'pickup' }, new Date('2026-12-13T19:00:00Z'));
 		const c = await card((x) => x.id === `ask:${made.id}`);
 		expect(c).toBeDefined();
 		expect(c!.actions.map((a) => a.label)).toContain('Give it to');
@@ -557,7 +560,7 @@ describe('fix round 1: more card actions (M5)', () => {
 		await shift('app:s-kai-2', '2026-12-19', 'app:place-union');
 		await book('app:b-kai-1', K.kai, 'app:s-kai-1');
 		await book('app:b-kai-2', K.kai, 'app:s-kai-2');
-		const made = await askMore(db, await group(), K.kai, { count: 2, how: 'pickup' }, new Date('2026-12-13T16:00:00Z'));
+		const made = await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai-1', count: 2, how: 'pickup' }, new Date('2026-12-13T16:00:00Z'));
 		const labels = (c: Card | undefined) => {
 			const g = c?.actions.find((a) => a.kind === 'give');
 			return g && g.kind === 'give' ? g.choices.map((x) => x.label) : [];
@@ -585,8 +588,9 @@ describe('fix round 1: more card actions (M5)', () => {
 		expect(give && give.kind === 'give' ? give.choices : []).toEqual([{ kind: 'member', who: LEA, label: BRING_THEM }]);
 		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'member', who: LEA }, NOW)).toMatchObject({ ok: true });
 		expect(await card((x) => x.id === 'plan:app:b-avery')).toBeUndefined();
-		// A drop-off ask with no shift can be brought too; a drop spot is still refused for a drop-off.
-		const made = await askMore(db, await group(), K.kai, { count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
+		await shift('app:s-kai', '2026-12-18');
+		await book('app:b-kai', K.kai, 'app:s-kai');
+		const made = await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai', count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
 		expect(await giveTo(db, await group(), LEA, `ask:${made.id}`, { kind: 'spot', who: 'Anywhere' }, NOW)).toMatchObject({ ok: false });
 		expect(await giveTo(db, await group(), LEA, `ask:${made.id}`, { kind: 'member', who: LEA }, NOW)).toMatchObject({ ok: true });
 	});

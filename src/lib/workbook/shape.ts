@@ -76,6 +76,8 @@ export const WHO_COLLECTS_HEADER = 'Who collects';
 export const COLLECT_AT_HEADER = 'Collect at';
 /** Sheet log's optional Delivery instructions (2026-12-09): People's Drop-off instructions, after Handoff location. */
 export const DELIVERY_INSTRUCTIONS_HEADER = 'Delivery instructions';
+/** Sheet log's optional For shift (2026-12-11): the Shifts row ID that a top-up request serves. */
+export const FOR_SHIFT_HEADER = 'For shift';
 
 /**
  * Renamed headers, per tab: the new header to its old names. A read or a write
@@ -281,8 +283,8 @@ export const TABS = {
 		],
 		// Status: the workbook fills it; the app works the stage out itself.
 		// Reported on shifts is a formula over Shifts (2026-12-08). Delivery
-		// instructions is new (2026-12-09): a workbook without it still reads.
-		optional: ['Status', 'Reported on shifts', DELIVERY_INSTRUCTIONS_HEADER]
+		// instructions is new (2026-12-09), and For shift is new (2026-12-11): a workbook without either still reads.
+		optional: ['Status', 'Reported on shifts', DELIVERY_INSTRUCTIONS_HEADER, FOR_SHIFT_HEADER]
 	}
 } as const;
 

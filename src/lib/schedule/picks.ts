@@ -4,7 +4,7 @@ import { narrowParams, narrowsNothing, parseSpotNarrow, type SpotNarrow } from '
  * The volunteer's picks, carried in the address until Book. Pure: the page
  * reads them from the query and writes them back with picksQuery.
  */
-export type SheetsPick = { have: true } | { have: false; count: number; how: 'pickup' | 'dropoff' };
+export type SheetsPick = { have: true } | { have: false; count: number; how: 'pickup' | 'dropoff'; instructions?: string | null };
 export type Picks = {
 	shifts: string[];
 	step: 'pick' | 'sheets' | 'check';
@@ -17,6 +17,7 @@ export type Picks = {
 
 const STEPS = ['pick', 'sheets', 'check'] as const;
 const HOW = ['pickup', 'dropoff'] as const;
+const MAX_INSTRUCTIONS = 500;
 
 /** Picks from the address. Keeps at most one open shift (each shift is booked on its own); a key that is empty or not open is dropped; a step with nothing to show falls back to pick. */
 export function readPicks(q: URLSearchParams, open: Set<string>): Picks {
@@ -34,7 +35,8 @@ export function readPicks(q: URLSearchParams, open: Set<string>): Picks {
 		const n = q.get('n');
 		const count = n !== null && /^\d+$/.test(n) ? Number(n) : 0;
 		const how = HOW.find((h) => h === q.get('how'));
-		if (count > 0 && how) sheets = { have: false, count, how };
+		const rawInstructions = q.get('instructions')?.trim().slice(0, MAX_INSTRUCTIONS) || null;
+		if (count > 0 && how) sheets = { have: false, count, how, ...(how === 'dropoff' && rawInstructions ? { instructions: rawInstructions } : {}) };
 	}
 	const filter = parseSpotNarrow(q);
 	return { shifts, step, sheets, swap: q.get('swap') || null, day: q.get('day') || null, ...(narrowsNothing(filter) ? {} : { filter }) };
@@ -50,6 +52,7 @@ export function picksQuery(p: Picks): string {
 		else {
 			q.set('n', String(p.sheets.count));
 			q.set('how', p.sheets.how);
+			if (p.sheets.how === 'dropoff' && p.sheets.instructions) q.set('instructions', p.sheets.instructions);
 		}
 	}
 	if (p.swap) q.set('swap', p.swap);

@@ -478,21 +478,36 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		}
 	});
 
-	test('the Sheets step suggests 4 in grey, and Check and book does not ask for or promise a doorstep drop-off', async () => {
+	test('the Sheets step suggests 4 in grey, shows N7 drop-off details, and saves instructions through booking', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		const sheets = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
-		expect(text(sheets.body)).toContain('Most people use 3 to 5 sheets a shift.');
-		expect(sheets.body).toMatch(/placeholder="4"/);
-		expect(sheets.body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
+		const sheetsNoAddr = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
+		expect(text(sheetsNoAddr.body)).toContain('Most people use 3 to 5 sheets a shift.');
+		expect(sheetsNoAddr.body).toMatch(/placeholder="4"/);
+		expect(sheetsNoAddr.body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
+		expect(text(sheetsNoAddr.body)).toContain("We don't have an address on file for you yet. Type your drop-off address below, or we'll ask for it when we call to schedule drop-off.");
+		expect(text(sheetsNoAddr.body)).toContain('Anything we should know to drop them off? (you can skip this)');
+		expect(sheetsNoAddr.body).toContain('placeholder="Gate code, apartment number, where to leave them, or a different drop-off address"');
+
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
 		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(none.body)).not.toContain("We don't have your address yet.");
-		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: 'Ring twice' }).where(eq(schema.person.source_key, DEVON));
-		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
+		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
+		const sheetsWithAddr = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
+		expect(text(sheetsWithAddr.body)).toContain('Address we have on file: 12 Sample St NE, Apt 2');
+		expect(text(sheetsWithAddr.body)).toContain('If this address changed, let us know in the box below.');
+
+		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff&instructions=Ring+twice`);
 		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(withAddress.body)).not.toContain('We drop them at');
-		const pickup = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=pickup`);
+		expect(withAddress.body).toContain('name="instructions" value="Ring twice"');
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'dropoff', instructions: 'Ring twice' });
+		const b = await bookingOf(DEVON, PLAZA_FRI);
+		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
+		expect(plan.delivery_instructions).toBe('Ring twice');
+		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].drop_off_instructions).toBe('Ring twice');
+
+		const pickup = await page(token, `?${q(MARKET_NEXT)}&step=check&n=3&how=pickup`);
 		expect(text(pickup.body)).toContain("3 sheets, you can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
 	});
 

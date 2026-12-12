@@ -3,6 +3,7 @@ import {
 	COLLECTED_HEADER,
 	COLLECTION_HEADER,
 	DELIVERY_INSTRUCTIONS_HEADER,
+	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
 	SCHEDULED_HEADER,
 	TABS,
@@ -50,6 +51,8 @@ export type SheetLogRow = RowBase & {
 	keeperReceivedOn: string | null;
 	signaturesVerified: number | null;
 	notes: string | null;
+	/** For shift (2026-12-11): the Shifts row ID a top-up row serves; null when blank or missing. */
+	forShift: string | null;
 };
 
 /** Days a stack can be out before its pickup is overdue: the workbook's overdue setting. */
@@ -90,6 +93,7 @@ export function parseSheetLog(grid: Grid, columns: Columns) {
 		petitionKeeper: null,
 		keeperReceivedOn: null,
 		signaturesVerified: r.number('Signatures verified'),
-		notes: r.text('Notes')
+		notes: r.text('Notes'),
+		forShift: r.has(FOR_SHIFT_HEADER) ? r.text(FOR_SHIFT_HEADER) : null
 	}));
 }
