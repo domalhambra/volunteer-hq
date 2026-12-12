@@ -295,7 +295,7 @@ export const USUAL_TIMES_HEADER = 'Usual times';
 /**
  * My usual days on the Volunteer Scheduling Page (2026-12-08): sets the
  * person's usual days and times as the workbook's chips hold them ("Mon, Sat",
- * "10am–2pm, 6pm or later"), with one history line. A synced group queues
+ * "Morning, Evening"), with one history line. A synced group queues
  * People "Usual days" and "Usual times" on the row's hidden ID, each expecting
  * the value the app last knew, so a value someone typed after the read is held,
  * never written over. Answers whether anything changed; null for no such person.

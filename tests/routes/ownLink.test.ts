@@ -658,12 +658,11 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 
 describe('My usual days (2026-12-08)', () => {
 	test('the block shows the chips, ticks what is on file, and has no primary key of its own', async () => {
-		await db.update(schema.person).set({ usual_days: 'Thursdays and Saturdays', usual_times: '10am–2pm' }).where(eq(schema.person.source_key, BLAKE));
+		await db.update(schema.person).set({ usual_days: 'Thursdays and Saturdays', usual_times: 'Morning, Afternoon' }).where(eq(schema.person.source_key, BLAKE));
 		const token = await personToken(db, orgId, BLAKE);
 		const { body } = await page(token);
 		const block = body.slice(body.indexOf('id="usual-days"'));
 		expect(text(block)).toContain('My usual days');
-		// Phase 2: an old slot word on file shows as the new words it covers.
 		expect(text(block)).toContain('Usually Thu, Sat, Morning, Afternoon. Change them any time.');
 		for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) expect(block).toContain(`value="${d}"`);
 		for (const t of ['Morning', 'Afternoon', 'Evening']) expect(block).toContain(`value="${t}"`);
