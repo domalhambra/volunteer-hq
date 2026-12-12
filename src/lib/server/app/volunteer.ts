@@ -234,8 +234,11 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 }
 
 /**
- * Finds a person by email, ignoring case, then by phone digits. No match makes
- * a new person marked New. A match overwrites nothing (spec section 7).
+ * Finds a person by email (ignoring case), or by phone digits plus a unique
+ * first-name match among non-archived people (Dom, 2026-12-11). Phone-only
+ * matching never unarchives an archived person. No match makes a new person
+ * marked New (held for review when from the sign-up page). A match overwrites
+ * nothing (spec section 7).
  * `firstSeenAt` stamps a new person's `first_seen_at`: the time for a volunteer's
  * own sign-up, null for a list import, which would flood the Onboarding form step.
  */
@@ -248,14 +251,25 @@ export async function matchOrAdd(
 ): Promise<{ person: Person; isNew: boolean }> {
 	const scoped = forOrg(t, orgId);
 	const people = await scoped.select(schema.person);
+	const active = people.filter((p) => !p.archived);
 	const email = who.email?.trim().toLowerCase() || null;
-	const digits = (who.phone ?? '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1') || null;
-	const found =
-		(email && people.find((p) => p.email?.trim().toLowerCase() === email)) ||
-		(digits && digits.length >= 10 && people.find((p) => (p.phone ?? '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1') === digits)) ||
-		null;
+	const digits = phoneDigits(who.phone ?? '') || null;
+	const byEmail = email
+		? (active.find((p) => p.email?.trim().toLowerCase() === email) ?? people.find((p) => p.email?.trim().toLowerCase() === email) ?? null)
+		: null;
+	let byPhone: Person | null = null;
+	if (!byEmail && digits && digits.length >= 10) {
+		const samePhone = active.filter((p) => p.phone && phoneDigits(p.phone) === digits);
+		const want = firstWord(who.name);
+		const named = want ? samePhone.filter((p) => firstWord(p.name) === want) : [];
+		if (named.length === 1) byPhone = named[0];
+	}
+	const found = byEmail ?? byPhone;
 	if (found) {
-		if (found.archived) await scoped.update(schema.person, { archived: false }, eq(schema.person.id, found.id));
+		if (found.archived) {
+			await scoped.update(schema.person, { archived: false }, eq(schema.person.id, found.id));
+			return { person: { ...found, archived: false }, isNew: false };
+		}
 		return { person: found, isNew: false };
 	}
 	const [made] = await scoped.insert(schema.person, {
