@@ -72,7 +72,7 @@ describe('the ward in the address', () => {
 	});
 });
 
-describe('the volunteer page filters: day, time, ward, priority', () => {
+describe('the volunteer page filters: time, ward, priority', () => {
 	// 2025-12-02 is a Tuesday; 2025-12-06 a Saturday; 2025-12-07 a Sunday.
 	const spots = [
 		spot('tue-am-6', '2025-12-02', '09:00', '10:00', 'Ward 6', true),
@@ -82,27 +82,24 @@ describe('the volunteer page filters: day, time, ward, priority', () => {
 	];
 	const pass = (q: string) => spots.filter((s) => spotMatches(s, parseSpotNarrow(new URLSearchParams(q)))).map((s) => s.key);
 
-	test('each filter narrows, and they combine', () => {
+	test('each filter narrows, they combine, and old days= params are ignored', () => {
 		expect(pass('')).toEqual(['tue-am-6', 'sat-pm-6', 'sun-eve-2', 'tue-pm-none']);
-		expect(pass('days=we')).toEqual(['sat-pm-6', 'sun-eve-2']);
-		expect(pass('days=wk')).toEqual(['tue-am-6', 'tue-pm-none']);
+		expect(pass('days=we')).toEqual(['tue-am-6', 'sat-pm-6', 'sun-eve-2', 'tue-pm-none']);
+		expect(pass('days=wk')).toEqual(['tue-am-6', 'sat-pm-6', 'sun-eve-2', 'tue-pm-none']);
 		expect(pass('tod=pm')).toEqual(['sat-pm-6', 'tue-pm-none']);
 		expect(pass('ward=6')).toEqual(['tue-am-6', 'sat-pm-6']);
 		expect(pass('pri=1')).toEqual(['tue-am-6', 'sun-eve-2']);
-		expect(pass('days=we&ward=6')).toEqual(['sat-pm-6']);
-		expect(pass('days=we&pri=1')).toEqual(['sun-eve-2']);
 		expect(pass('ward=6&pri=1')).toEqual(['tue-am-6']);
-		expect(pass('days=we&tod=pm&ward=2')).toEqual([]);
-		expect(pass('days=wk&tod=pm')).toEqual(['tue-pm-none']);
-		expect(pass('days=wk&tod=pm&pri=1')).toEqual([]);
+		expect(pass('tod=pm&ward=2')).toEqual([]);
+		expect(pass('tod=pm&pri=1')).toEqual([]);
 	});
 
-	test('unknown values are no filter, and the defaults stay out of the address', () => {
-		expect(parseSpotNarrow(new URLSearchParams('days=zzz&tod=zzz&ward=zzz&pri=0'))).toEqual({ days: 'all', tod: 'any', ward: null, pri: false });
-		expect(narrowsNothing({ days: 'all', tod: 'any', ward: null, pri: false })).toBe(true);
-		expect(narrowsNothing({ days: 'all', tod: 'any', ward: null, pri: true })).toBe(false);
-		expect(narrowParams({ days: 'all', tod: 'any', ward: null, pri: false })).toEqual([]);
-		expect(narrowParams({ days: 'we', tod: 'eve', ward: 'Ward 7', pri: true })).toEqual([['days', 'we'], ['tod', 'eve'], ['ward', '7'], ['pri', '1']]);
+	test('unknown values and old days= are no filter, and the defaults stay out of the address', () => {
+		expect(parseSpotNarrow(new URLSearchParams('days=we&tod=zzz&ward=zzz&pri=0'))).toEqual({ tod: 'any', ward: null, pri: false });
+		expect(narrowsNothing({ tod: 'any', ward: null, pri: false })).toBe(true);
+		expect(narrowsNothing({ tod: 'any', ward: null, pri: true })).toBe(false);
+		expect(narrowParams({ tod: 'any', ward: null, pri: false })).toEqual([]);
+		expect(narrowParams({ tod: 'eve', ward: 'Ward 7', pri: true })).toEqual([['tod', 'eve'], ['ward', '7'], ['pri', '1']]);
 	});
 
 	test('the Ward keys are the wards with an open spot, in Ward 1 to 8 order, plus the chosen one', () => {

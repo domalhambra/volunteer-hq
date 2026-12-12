@@ -13,7 +13,7 @@ export type Picks = {
 	sheets: SheetsPick | null;
 	swap: string | null;
 	day: string | null;
-	/** The booking area's day, time and ward filters (left out when none is set), kept in every link so they stay on. */
+	/** The booking area's time, ward and priority filters (left out when none is set), kept in every link so they stay on. */
 	filter?: SpotNarrow;
 };
 

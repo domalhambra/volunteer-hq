@@ -291,32 +291,34 @@ describe('D2b, D2c, N7: the per-shift request page (/v/<token>/more?shift=...)',
 	});
 });
 
-describe('Item 6: after-report thanks screen I need more sheets link', () => {
-	test('links to next booked shift at #shift-... before delivery, /more?shift=... after delivery, and hides when no next shift is booked', async () => {
+describe('Item 6 & P-9: after-report thanks screen More sheets button names the next shift', () => {
+	test('links to next booked shift at #shift-... before delivery, /more?shift=... after delivery, names the shift day, and hides when no next shift is booked', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
 		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
 		const friKey = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
 		const marketKey = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
 
-		// Report after Friday's shift ends; Saturday shift has no sheets delivered yet -> links to #shift-<marketKey>
+		// Report after Friday's shift ends; Thursday Dec 11 shift has no sheets delivered yet -> links to #shift-<marketKey>
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
 		await outcome(async () => report.actions.send((await ev(token, `/v/${token}/report?booking=${encodeURIComponent(friKey)}&went=no&step=check`, {})) as never));
 		let data = await report.load((await ev(token, `/v/${token}/report?booking=${encodeURIComponent(friKey)}`)) as never);
 		let body = render(reportPage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('I need more sheets');
+		expect(body).toContain('More sheets for Thu Dec 11');
+		expect(body).not.toContain('>I need more sheets<');
 		expect(body).toContain(`href="/v/${token}#shift-${encodeURIComponent(marketKey)}"`);
 
-		// Once sheets reach Devon, the thanks button opens the next shift's top-up page directly.
+		// Once sheets reach Devon, the thanks button opens the next shift's top-up page directly with the same label.
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-06', sheets: 3, done_at: new Date() });
 		data = await report.load((await ev(token, `/v/${token}/report?booking=${encodeURIComponent(friKey)}`)) as never);
 		body = render(reportPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('More sheets for Thu Dec 11');
 		expect(body).toContain(`href="/v/${token}/more?shift=${encodeURIComponent(marketKey)}"`);
 
 		// If the next shift is cancelled, the button hides.
 		await db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.source_key, marketKey));
 		data = await report.load((await ev(token, `/v/${token}/report?booking=${encodeURIComponent(friKey)}`)) as never);
 		body = render(reportPage as never, { props: { data, form: null } as never }).body;
-		expect(text(body)).not.toContain('I need more sheets');
+		expect(text(body)).not.toContain('More sheets for');
 	});
 });

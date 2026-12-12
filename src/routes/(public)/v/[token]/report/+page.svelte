@@ -103,7 +103,7 @@
 			</section>
 			<div class="row">
 				<Button variant="primary" href={`/v/${data.token}`}>Book another shift</Button>
-				{#if data.moreHref}<Button variant="row" href={data.moreHref}>I need more sheets</Button>{/if}
+				{#if data.moreHref && data.moreLabel}<Button variant="row" href={data.moreHref}>{data.moreLabel}</Button>{/if}
 			</div>
 			<form method="POST" action={thanksAction('places')} class="field more-place">
 				<label for="places">Know a good place to petition? <span class="quiet">(you can skip this)</span></label>

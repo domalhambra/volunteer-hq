@@ -423,10 +423,17 @@ and the onboarding form script updates on email match or phone + first name
 is noted, and pinking `Name` on a name change). The `Volunteer HQ` menu is
 removed (editor-run tools stay in Apps Script). On the Volunteer Scheduling
 Page, `Finish your booking` replaces `Check and book`, the Booked screen adds
-Google Calendar buttons beside the `.ics` download, and a `Priority places only`
-filter sits above the calendar.
+Google Calendar buttons beside the `.ics` download, and a priority-only checkbox
+(`Priority shift: please consider these first`) sits beside the star above the
+calendar (doubling as its legend; the Weekdays/Weekends filter is removed). On
+the scheduling page, `Pick this shift` lands on the shift just picked, the tray
+button reads `Next: sheets` and takes primary whenever the tray shows, the
+Sheets step gives the buddy box its own `h2` heading with neither radio checked
+in advance, adds `Tapping 'I already have sheets' books your shift right away.` under the sheet
+buttons, and quotes `I need more sheets for this shift` in its intro line; the
+after-shift thank-you button names the next shift (`More sheets for <day>`).
 
-Changed 2026-12-11, see decisions.md.
+Changed 2026-12-12, see decisions.md.
 
 **Moving over.** One button in Settings, for an organizer. The app reads the
 workbook one last time, shows the counts, and asks for a typed yes. After that

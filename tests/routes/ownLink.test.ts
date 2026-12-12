@@ -17,6 +17,7 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import * as own from '../../src/routes/(public)/v/[token]/+page.server';
 import ownPage from '../../src/routes/(public)/v/[token]/+page.svelte';
+import SheetsStep from '../../src/lib/components/SheetsStep.svelte';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 const ZONE = 'America/New_York';
@@ -86,14 +87,14 @@ describe('the own link: the calendar first', () => {
 		expect(t).toContain('Pick shifts');
 		expect(t).not.toContain('Not booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
-		// Tell us when you are free and the checkbox list are gone (4.1); the day, time and ward filters came back at the top (2026-12-09).
-		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town']) expect(t).not.toContain(gone);
+		// Tell us when you are free, the checkbox list, and the Weekdays/Weekends filter are gone.
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town', 'Weekdays', 'Weekends', 'All days', 'Priority places only']) expect(t).not.toContain(gone);
 		expect(body).not.toContain('/free/');
-		expect(t).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
+		expect(t).toContain('Time of day Any Mornings Afternoons Evenings');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
-	test('a second pick in the query is ignored so only one shift is picked, with its remove link and Finish your booking', async () => {
+	test('a second pick in the query is ignored so only one shift is picked, with its remove link and Next: sheets', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, `?${q(PLAZA_FRI, MARKET_NEXT)}`);
 		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
@@ -101,8 +102,48 @@ describe('the own link: the calendar first', () => {
 		expect(t).toContain('1 shift picked. Not booked yet.');
 		const remove = controls(body).find((c) => c.text === 'Never mind, remove this shift');
 		expect(remove?.attrs.href).toBe(`/v/${token}`);
-		expect(controls(body).some((c) => c.text === 'Finish your booking')).toBe(true);
+		expect(controls(body).some((c) => c.text === 'Next: sheets')).toBe(true);
+		expect(controls(body).some((c) => c.text === 'Finish your booking')).toBe(false);
 		expect(primaries(body)).toBe(1);
+	});
+
+	test('P-3: Pick this shift links to the picked shift anchor, target row has id and tabindex=-1 when picked, and day panel does not block fragment scroll', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const anchor = `pick-${encodeURIComponent(PLAZA_FRI)}`;
+		const before = await page(token, '?day=2025-12-05');
+		const openRow = (before.data.rows as unknown as { key: string; pickHref: string }[]).find((r) => r.key === PLAZA_FRI)!;
+		expect(openRow.pickHref).toMatch(new RegExp(`#${anchor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+		// Day panel section itself does not carry data-sveltekit-noscroll so picking lands on the anchor.
+		expect(before.body).not.toMatch(/<section class="paper panel day"[^>]*data-sveltekit-noscroll/);
+		// Desktop and phone sheet carry distinct ids and anchors so ids never collide.
+		expect(before.body).toContain(`id="${anchor}"`);
+		expect(before.body).toContain(`id="sheet-${anchor}"`);
+		expect(before.body).toContain(`#${anchor}"`);
+		expect(before.body).toContain(`#sheet-${anchor}"`);
+		const after = await page(token, `?${q(PLAZA_FRI)}&day=2025-12-05`);
+		expect(after.body).toMatch(new RegExp(`<li[^>]*id="${anchor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*tabindex="-1"`));
+		expect(after.body).toMatch(new RegExp(`<li[^>]*id="sheet-${anchor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*tabindex="-1"`));
+	});
+
+	test('P-5: when a shift is picked, Next: sheets is the single primary even when a report and I got them are due', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		// Past shift -> report due; delivery due today -> I got them due.
+		const pastKey = 'shift:place:test plaza:2025-12-01:09:00-11:00';
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: pastKey, source_row: 97, place_key: 'place:test plaza', date: '2025-12-01', start_time: '09:00', end_time: '11:00', spots: 2 });
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'booking:past-devon', source_row: 97, shift_key: pastKey, person_key: DEVON, state: 'confirmed' });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Casey Placeholder', runner_key: 'email:casey@example.org', date: '2025-12-02', sheets: 5 });
+		const token = await personToken(db, orgId, DEVON);
+		// Without a pick: report button is primary, I got them is non-primary.
+		const unpicked = await page(token);
+		expect(primaries(unpicked.body)).toBe(1);
+		expect(controls(unpicked.body).find((c) => c.text === 'Schedule sheet pickup and send report')?.attrs.class).toContain('key-primary');
+		expect(controls(unpicked.body).find((c) => c.text === 'I got them')?.attrs.class).not.toContain('key-primary');
+		// With a pick: tray Next: sheets takes primary; report and I got them drop to non-primary.
+		const picked = await page(token, `?${q(PLAZA_FRI)}`);
+		expect(primaries(picked.body)).toBe(1);
+		expect(controls(picked.body).find((c) => c.text === 'Next: sheets')?.attrs.class).toContain('key-primary');
+		expect(controls(picked.body).find((c) => c.text === 'Schedule sheet pickup and send report')?.attrs.class).not.toContain('key-primary');
+		expect(controls(picked.body).find((c) => c.text === 'I got them')?.attrs.class).not.toContain('key-primary');
 	});
 
 	test('with a day open the tray under the sheet is marked hidden on a phone, and the sheet is not modal (final review M7)', async () => {
@@ -162,13 +203,40 @@ describe('the own link: steps', () => {
 		expect(data.screen).toBe('sheets');
 		const t = text(body);
 		expect(t).toContain('Signatures are collected on official petition sheets, so you need them at every shift.');
-		expect(t).toContain('This covers your shift. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.');
+		expect(t).toContain("Tell us below whether you need sheets for this shift. If you run low after they arrive, tap 'I need more sheets for this shift' on that shift on your Volunteer Scheduling Page.");
 		expect(t).toContain('Do you have petition sheets?');
 		expect(body).toMatch(/<h2 id="sheets-have"[^>]*>Do you have petition sheets\?<\/h2>/);
 		expect(body).toMatch(/role="group" aria-labelledby="sheets-have"/);
 		expect(t).toContain('I need sheets');
 		expect(t).toContain('I already have sheets');
+		expect(t).toContain("Tapping 'I already have sheets' books your shift right away.");
+		expect(body.indexOf('I already have sheets')).toBeLessThan(body.indexOf("Tapping 'I already have sheets' books your shift right away."));
 		expect(t).not.toContain('Each sheet has 10 signature rows');
+	});
+
+	test('P-7 & P-8: SheetsStep uses plural copy for several shifts and quotes the live Volunteer Scheduling Page button word for word', async () => {
+		const multi = render(SheetsStep as never, {
+			props: {
+				action: '/v/test',
+				shifts: [PLAZA_FRI, MARKET_NEXT],
+				want: null,
+				buddy: { answer: null },
+				backHref: '/v/test',
+				typed: { n: '', how: '' }
+			} as never
+		}).body;
+		const multiText = text(multi);
+		expect(multiText).toContain("Tell us below whether you need sheets for these 2 shifts. If you run low after they arrive, tap 'I need more sheets for this shift' on that shift on your Volunteer Scheduling Page.");
+		expect(multiText).toContain("Tapping 'I already have sheets' books your shifts right away.");
+		// Drift guard: extract the quoted button text from SheetsStep and compare with the live button on +page.svelte.
+		const quoted = multiText.match(/tap '([^']+)' on that shift/)?.[1];
+		expect(quoted).toBeTruthy();
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Casey Placeholder', date: '2025-12-02', sheets: 3, done_at: new Date() });
+		const live = await page(token);
+		const liveBtn = controls(live.body).find((c) => c.attrs.href?.includes('/more?shift='));
+		expect(liveBtn?.text).toBe(quoted);
 	});
 
 	test('I need sheets asks the count and how, with 4 in grey', async () => {
@@ -742,8 +810,10 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(badgeAt).toBeLessThan(strongAt);
 		expect(row).not.toMatch(/<strong[^>]*>[^<]*<span class="priority-badge/);
 		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
-		// Above the calendar, above the day beside it, and above the day in the phone sheet.
-		expect(legends(body)).toBe(3);
+		// Above the calendar the priority checkbox doubles as the legend (not repeated); above the day beside it and in the phone sheet the legend shows.
+		expect(legends(body)).toBe(2);
+		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"/);
+		expect(text(body)).toContain('Priority shift: please consider these first');
 	});
 	test('a picked priority row has both is-picked and is-priority and keeps priority-badge', async () => {
 		await tick('place:test plaza');
@@ -819,11 +889,13 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(mineList).not.toContain('is-priority');
 		expect(mineList).not.toContain('priority-badge');
 	});
-	test('a day with no priority spot has the calendar legend only and no .pri-legend or is-priority rows', async () => {
+	test('a day with no priority spot has the calendar checkbox-legend only and no .pri-legend or is-priority rows', async () => {
 		await tick('place:test plaza');
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-04');
-		expect(legends(body)).toBe(1);
+		expect(legends(body)).toBe(0);
+		expect(text(body)).toContain('Priority shift: please consider these first');
+		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"/);
 		expect(body).toMatch(/class="[^"]*legend/);
 		expect(body).not.toMatch(/class="[^"]*pri-legend/);
 		expect(dayRowsHtml(body)).not.toContain('is-priority');
@@ -850,9 +922,17 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	});
 });
 
-describe('the own link: day, time, ward and priority filters at the top (2026-12-09)', () => {
+describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 	type Key = { label: string; href: string; current: boolean };
-	type FilterData = Data & { filters: { days: Key[]; tod: Key[]; ward: Key[]; priority: Key[] }; selected: string | null; days: { date: string; state: string; open: number }[]; filteredOut: boolean };
+	type FilterData = Data & {
+		filters: { tod: Key[]; ward: Key[] };
+		hasPriority: boolean;
+		priOnly: boolean;
+		priFields: [string, string][];
+		selected: string | null;
+		days: { date: string; state: string; open: number }[];
+		filteredOut: boolean;
+	};
 	const loadF = async (token: string, query = '') => (await load(token, query)) as unknown as FilterData;
 	// Made-up wards: Test Plaza in Ward 6, Example Market in Ward 1; Sample Library's Area names none.
 	const wards = async () => {
@@ -860,26 +940,28 @@ describe('the own link: day, time, ward and priority filters at the top (2026-12
 			await db.update(schema.place).set({ area }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, name)));
 	};
 
-	test('the filters sit at the top of the booking area in the order day, time, ward, priority, as plain links', async () => {
+	test('the filters sit at the top in the order time, ward (no Day filter, no Priority button); old days= links still load', async () => {
 		await wards();
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token);
 		const f = (data as unknown as FilterData).filters;
-		expect(f.days.map((k) => k.label)).toEqual(['All days', 'Weekdays', 'Weekends']);
+		expect(f).not.toHaveProperty('days');
+		expect(f).not.toHaveProperty('priority');
 		expect(f.tod.map((k) => k.label)).toEqual(['Any', 'Mornings', 'Afternoons', 'Evenings']);
 		expect(f.ward.map((k) => k.label)).toEqual(['All', 'Ward 1', 'Ward 6']);
 		expect(f.ward[0].current).toBe(true);
-		expect(f.priority.map((k) => k.label)).toEqual(['Priority places only']);
-		expect(f.priority[0].current).toBe(false);
-		expect(new URL(f.priority[0].href, 'http://x').searchParams.get('pri')).toBe('1');
 		const at = (s: string) => body.indexOf(s);
-		expect(at('aria-label="Day"')).toBeGreaterThan(at('Book a shift'));
-		expect(at('aria-label="Day"')).toBeLessThan(at('aria-label="Time of day"'));
+		expect(at('aria-label="Day"')).toBe(-1);
+		expect(at('aria-label="Priority places only"')).toBe(-1);
+		expect(at('aria-label="Time of day"')).toBeGreaterThan(at('Book a shift'));
 		expect(at('aria-label="Time of day"')).toBeLessThan(at('aria-label="Ward"'));
-		expect(at('aria-label="Ward"')).toBeLessThan(at('aria-label="Priority places only"'));
-		expect(at('aria-label="Priority places only"')).toBeLessThan(at("Pick a day you're available"));
+		expect(at('aria-label="Ward"')).toBeLessThan(at("Pick a day you're available"));
 		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?ward=6[^"]*"[^>]*>Ward 6`));
-		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?pri=1[^"]*"[^>]*>Priority places only`));
+		// Old link carrying days=we still loads all open shifts and drops days from links.
+		const old = await page(token, '?days=we');
+		expect((old.data as unknown as FilterData).filteredOut).toBe(false);
+		expect((old.data as unknown as FilterData).days.filter((d) => d.state === 'open' && d.open > 0).length).toBeGreaterThan(0);
+		expect(old.body).not.toContain('days=we');
 	});
 
 	test('a ward narrows the calendar and the day, and works from the address alone', async () => {
@@ -900,7 +982,7 @@ describe('the own link: day, time, ward and priority filters at the top (2026-12
 		expect(all.rows.map((r) => r.key).sort()).toEqual([LIBRARY_NEXT, MARKET_NEXT].sort());
 	});
 
-	test('the ward combines with day and time, and every link keeps the filters on', async () => {
+	test('the ward combines with time, and every link keeps the filters on', async () => {
 		await wards();
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, '?ward=1&tod=eve&day=2025-12-11');
@@ -919,26 +1001,41 @@ describe('the own link: day, time, ward and priority filters at the top (2026-12
 		expect(new URL(pickHref, 'http://x').searchParams.get('ward')).toBe('1');
 		expect((am as unknown as { calQuery: string }).calQuery).toContain('ward=1');
 		expect((am as unknown as { calQuery: string }).calQuery).toContain('tod=am');
-		// Weekends: no spot in either month, said plainly.
-		const we = await page(token, '?days=we');
-		expect((we.data as unknown as FilterData).filteredOut).toBe(true);
-		expect(text(we.body)).toContain('No open shifts match these filters.');
+		// Evening + Ward 1: no spot in either month, said plainly.
+		const none = await page(token, '?ward=1&tod=eve');
+		expect((none.data as unknown as FilterData).filteredOut).toBe(true);
+		expect(text(none.body)).toContain('No open shifts match these filters.');
 	});
 
-	test('pri=1 narrows the calendar and day rows to priority places, keeps other filters, and toggles off cleanly', async () => {
+	test('P-2: priority checkbox sits beside the calendar legend in a GET form, narrows with pri=1, keeps other filters, and toggles off cleanly', async () => {
 		await wards();
 		await db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, 'Test Plaza')));
 		const token = await personToken(db, orgId, DEVON);
-		// Off by default: all open days show.
-		const off = await loadF(token);
-		expect(off.filters.priority[0].current).toBe(false);
-		expect(off.days.filter((d) => d.state === 'open' && d.open > 0).map((d) => d.date)).toContain('2025-12-11');
-		// On with pri=1: only Test Plaza (2025-12-05) stays open; other filters keep pri=1; clicking Priority places only again drops pri.
-		const on = await page(token, '?pri=1&days=wk');
+		// Off by default: unchecked checkbox in a GET form with exact label, no Priority places only button, no repeated PriorityLegend above calendar.
+		const off = await page(token);
+		const offData = off.data as unknown as FilterData;
+		expect(offData.priOnly).toBe(false);
+		expect(offData.hasPriority).toBe(true);
+		expect(off.body).not.toContain('Priority places only');
+		const priForm = off.body.match(/<form[^>]*class="[^"]*pri-filter[^"]*"[\s\S]*?<\/form>/)?.[0] ?? '';
+		expect(priForm).toContain('method="GET"');
+		expect(priForm).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"/);
+		expect(priForm).not.toMatch(/<input[^>]*name="pri"[^>]*checked/);
+		expect(priForm).toContain('Priority shift: please consider these first');
+		expect(priForm).toMatch(/<button[^>]*type="submit"/);
+		// Placed inside .cal-col above the calendar, without a second PriorityLegend above the calendar.
+		const calCol = off.body.split('class="cal-col')[1]?.split('class="side')[0] ?? '';
+		expect(calCol).toContain('pri-filter');
+		expect(calCol).not.toContain('priority-legend');
+		expect(offData.days.filter((d) => d.state === 'open' && d.open > 0).map((d) => d.date)).toContain('2025-12-11');
+		// On with pri=1&tod=am: checkbox is checked, hidden fields carry tod=am (not pri), and only Test Plaza stays open.
+		const on = await page(token, '?pri=1&tod=am');
 		const d = on.data as unknown as FilterData;
-		expect(d.filters.priority[0].current).toBe(true);
-		const priCtrl = controls(on.body).find((c) => c.text === 'Priority places only');
-		expect(priCtrl?.attrs['aria-current']).toBe('page');
+		expect(d.priOnly).toBe(true);
+		const onForm = on.body.match(/<form[^>]*class="[^"]*pri-filter[^"]*"[\s\S]*?<\/form>/)?.[0] ?? '';
+		expect(onForm).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"[^>]*checked/);
+		expect(onForm).toContain('<input type="hidden" name="tod" value="am"');
+		expect(onForm).not.toContain('<input type="hidden" name="pri"');
 		const openDays = d.days.filter((day) => day.state === 'open' && day.open > 0).map((day) => day.date);
 		expect(openDays).toEqual(['2025-12-05', '2025-12-12', '2025-12-19', '2025-12-26']);
 		expect(openDays).not.toContain('2025-12-11');
@@ -946,22 +1043,19 @@ describe('the own link: day, time, ward and priority filters at the top (2026-12
 		expect(d.rows.map((r) => r.key)).toEqual([PLAZA_FRI]);
 		expect(d.filters.ward.map((k) => k.label)).toEqual(['All', 'Ward 6']);
 		const afternoons = new URL(d.filters.tod.find((k) => k.label === 'Afternoons')!.href, 'http://x').searchParams;
-		expect([afternoons.get('pri'), afternoons.get('days'), afternoons.get('tod')]).toEqual(['1', 'wk', 'pm']);
-		const weekdays = new URL(d.filters.days.find((k) => k.label === 'Weekdays')!.href, 'http://x').searchParams;
-		expect(weekdays.get('pri')).toBe('1');
+		expect([afternoons.get('pri'), afternoons.get('tod')]).toEqual(['1', 'pm']);
 		const allWards = new URL(d.filters.ward[0].href, 'http://x').searchParams;
 		expect(allWards.get('pri')).toBe('1');
-		const toggleOff = new URL(d.filters.priority[0].href, 'http://x').searchParams;
-		expect([toggleOff.get('pri'), toggleOff.get('days')]).toEqual([null, 'wk']);
 		const pickHref = (d.rows[0] as unknown as { pickHref: string }).pickHref;
 		expect(new URL(pickHref, 'http://x').searchParams.get('pri')).toBe('1');
 		expect((d as unknown as { calQuery: string }).calQuery).toContain('pri=1');
-		// Empty case when pri=1 matches nothing: existing empty wording.
+		// Empty case when pri=1 matches nothing: existing empty wording, and checkbox still renders checked so it can be unchecked.
 		const noneOnDay = await page(token, '?pri=1&day=2025-12-11');
 		expect((noneOnDay.data as unknown as FilterData).rows).toEqual([]);
 		expect(text(noneOnDay.body)).toContain('No shifts this day match the filters. Pick another day or change a filter.');
 		const noneAtAll = await page(token, '?pri=1&tod=eve');
 		expect((noneAtAll.data as unknown as FilterData).filteredOut).toBe(true);
+		expect(noneAtAll.body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"[^>]*checked/);
 		expect(text(noneAtAll.body)).toContain('No open shifts match these filters. Change a filter to see more.');
 	});
 });

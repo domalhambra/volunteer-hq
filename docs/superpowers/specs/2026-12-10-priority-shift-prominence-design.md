@@ -64,8 +64,9 @@ Give pickable priority shift rows Volunteer HQ's established limonite callout tr
   - `.legend { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--rule); }` (`8px` top/bottom, `16px` left/right) so the `● taken` circle sits comfortably away from the left card border and cleanly separated from the amber priority row directly below.
   - `.cal-col { display: flex; flex-direction: column; gap: var(--space-2); }` so the bold legend has clean breathing room above `ShiftCalendar` without modifying `ShiftCalendar.svelte`.
 - **Legend weight (`src/lib/components/PriorityLegend.svelte`):**
-  - Keep `PRIORITY_LEGEND = '★ Priority shift: please consider these first.'` unchanged.
+  - Keep `PRIORITY_LEGEND = '★ Priority shift: please consider these first.'` unchanged for the day panel and `OpenSpots.svelte`.
   - Add `font-weight: 700;` to `.priority-legend`.
+  - Updated 2026-12-12 (P-2): above the calendar on `src/routes/(public)/v/[token]/+page.svelte`, a small GET-form checkbox labelled `Priority shift: please consider these first` (beside the `★`) replaces both the old `Priority places only` button and the standalone calendar `PriorityLegend`, so the checkbox label doubles as the calendar legend line without repeating it.
 
 ### 4. Accessibility, contrast, high contrast, and print
 - Color never stands alone: every priority row carries explicit text (`★ Priority shift`), a `6px` left border, and a bordered pill.

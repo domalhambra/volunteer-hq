@@ -14,6 +14,7 @@
 	import SheetsStep from '../../../../lib/components/SheetsStep.svelte';
 	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
+	import { MORE_SHEETS_BUTTON } from '../../../../lib/schedule/moreWords';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const stateWord = bookingStateWord;
@@ -74,21 +75,24 @@
 	<TurnedOff off={data} />
 {:else}
 <main class="wrap own" class:roomy={data.screen === 'cal' && !runs?.finish}>
-	{#snippet dayPanel()}
-		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`} data-sveltekit-noscroll>
+	{#snippet dayPanel(at: 'side' | 'sheet')}
+		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3). -->
+		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
 			{#if data.rows.length}
 				{#if data.rows.some((r) => r.priority)}<div class="pri-legend"><PriorityLegend /></div>{/if}
 				<p class="legend"><span><Marks booked={1} pencilled={0} open={0} sm /> taken</span><span><Marks booked={0} pencilled={0} open={1} sm /> open, yours to pick</span></p>
 				<ul class="shift-rows">
 					{#each data.rows as r (r.key)}
-						<li class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
+						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${encodeURIComponent(r.key)}`}
+						{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace('#pick-', '#sheet-pick-') : r.pickHref}
+						<li id={rowId} tabindex="-1" class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
 							{@render when(r.from, r.to ? `to ${r.to}` : '')}
 							<div class="what">
 								{@render where(r)}
 								<div class="acts">
 									{#if r.kind === 'open'}
-										<Button variant="action" href={r.pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>
+										<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>
 										{@render spots(r)}
 									{:else}
 										{@render spots(r)}
@@ -507,7 +511,7 @@
 											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
 										{/if}
 									{/if}
-									{#if m.moreHref}<Button variant="row" href={m.moreHref}>I need more sheets for this shift</Button>{/if}
+									{#if m.moreHref}<Button variant="row" href={m.moreHref}>{MORE_SHEETS_BUTTON}</Button>{/if}
 								</div>
 								<!-- Going with a friend? (2026-12-11): per-shift Yes/No chip written to Shifts "Going with a friend", separate from People Buddy. -->
 								<form method="POST" action="?/friend" class="friend-row" aria-label="Going with a friend?">
@@ -532,34 +536,42 @@
 		<!-- The booking area (4.1): its own solid band, so it reads as a separate job from Your shifts. -->
 		<section class="book-area" id="open-spots" aria-label={data.title}>
 			<div class="book-h"><h2>{data.title}</h2></div>
-			<!-- Filters at the top, in the order day, time, ward, priority (2026-12-09, W11). Links read on the server, so they work without script. -->
+			<!-- Filters at the top, in the order time, ward (P-1). Links read on the server, so they work without script. -->
 			<div class="filters" data-sveltekit-noscroll>
-				<div class="filter"><span class="label">Day</span><SwitchBank label="Day" items={data.filters.days} /></div>
 				<div class="filter"><span class="label">Time of day</span><SwitchBank label="Time of day" items={data.filters.tod} /></div>
 				{#if data.filters.ward.length > 1 || !data.filters.ward[0]?.current}
 					<div class="filter"><span class="label">Ward</span><SwitchBank label="Ward" items={data.filters.ward} /></div>
 				{/if}
-				<div class="filter"><span class="label">Priority</span><SwitchBank label="Priority places only" items={data.filters.priority} /></div>
 			</div>
 			{#if data.filteredOut}<p class="quiet" role="status">No open shifts match these filters. Change a filter to see more.</p>{/if}
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
 				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-noscroll>
-					{#if data.days.some((d) => d.priority)}<PriorityLegend />{/if}
+					{#if data.hasPriority || data.priOnly}
+						<form method="GET" action={own} class="pri-filter" data-sveltekit-noscroll>
+							{#each data.priFields as [k, v], i (`${i}:${k}:${v}`)}<input type="hidden" name={k} value={v} />{/each}
+							<label class="choice pri-check">
+								<input type="checkbox" name="pri" value="1" checked={data.priOnly} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+								<span class="pri-star" aria-hidden="true">★</span>
+								<span>Priority shift: please consider these first</span>
+							</label>
+							<noscript><Button variant="row">Apply</Button></noscript>
+						</form>
+					{/if}
 					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
 				<div class="side" class:under-sheet={data.sheetOpen && !!data.selected}>
 					<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
-					{#if data.selected}<div class="day-side">{@render dayPanel()}</div>{/if}
+					{#if data.selected}<div class="day-side">{@render dayPanel('side')}</div>{/if}
 				</div>
 			</div>
 		</section>
 		{#if data.sheetOpen && data.selected}
 			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
 				{#if data.swapping}<p class="swap">Pick the new shift for your {data.swapping.day} spot.</p>{/if}
-				{@render dayPanel()}
+				{@render dayPanel('sheet')}
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 			</DaySheet>
 		{/if}
@@ -873,6 +885,19 @@
 		flex-shrink: 0;
 		overflow: hidden;
 	}
+	.pri-filter {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.pri-check {
+		font-weight: 700;
+		color: var(--limonite-ink);
+	}
+	.pri-star {
+		color: var(--limonite-ink);
+	}
 	.pri-legend {
 		padding: var(--space-2) var(--space-4) 0;
 	}
@@ -901,6 +926,7 @@
 		gap: var(--space-1) var(--space-3);
 		padding: var(--pad-card);
 		border-top: 1px solid var(--rule);
+		scroll-margin-top: var(--space-4);
 	}
 	.shift-rows li:first-child {
 		border-top: 0;
