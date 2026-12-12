@@ -1025,10 +1025,13 @@ function emailsAddressRows(grid) {
 
 /**
  * The verdict on one geocoder response ({ status, results }, as Maps gives
- * it): 'ok' when the first result is in Washington, DC (a state component
- * `DC`, or a formatted address saying Washington, DC), 'outside' when it is
- * somewhere else, 'none' when nothing was found, and null when the geocoder
- * gave no answer (a quota or a refusal), so the address waits for a later run.
+ * it): 'ok' when the first result is a building or street address in
+ * Washington, DC (a state component `DC`, or a formatted address saying
+ * Washington, DC), 'outside' when it is somewhere else, 'none' when nothing
+ * was found or the geocoder only found the city, a street, a ZIP code or a
+ * neighborhood (an address that does not exist comes back that way), and null
+ * when the geocoder gave no answer (a quota or a refusal), so the address
+ * waits for a later run. A result with no types is judged by place alone.
  */
 function emailsAddressVerdict(response) {
 	var status = String((response && response.status) || '');
@@ -1042,18 +1045,36 @@ function emailsAddressVerdict(response) {
 		return types.indexOf('administrative_area_level_1') >= 0 && emailsTrim_(c.short_name).toUpperCase() === 'DC';
 	});
 	if (!inDc) inDc = /washington,\s*dc\b/i.test(String(first.formatted_address || ''));
-	return inDc ? 'ok' : 'outside';
+	if (!inDc) return 'outside';
+	var types = first.types || [];
+	if (!types.length) return 'ok';
+	var street = types.some(function (t) {
+		return EMAILS_ADDRESS_STREET_TYPES.indexOf(t) >= 0;
+	});
+	return street ? 'ok' : 'none';
 }
 
-/** A cache value: the verdict and the date checked, "outside|2026-12-09". */
+/** Geocoder result types that name one building or street address. */
+var EMAILS_ADDRESS_STREET_TYPES = ['street_address', 'premise', 'subpremise', 'establishment', 'point_of_interest'];
+
+/**
+ * The cache mark of an 'ok' judged by the street-level rule. An 'ok' cached
+ * without it came from the older rule, which passed city-only matches, so it
+ * is checked again. 'none' and 'outside' stay true under the newer rule.
+ */
+var EMAILS_ADDRESS_OK_MARK = 'street';
+
+/** A cache value: the verdict and the date checked, "outside|2026-12-09"; an ok carries the street mark. */
 function emailsAddressCacheValue(verdict, isoDate) {
-	return verdict + '|' + isoDate;
+	return verdict + '|' + isoDate + (verdict === 'ok' ? '|' + EMAILS_ADDRESS_OK_MARK : '');
 }
 
-/** The verdict in a cache value, or null when it is not one this script wrote. */
+/** The verdict in a cache value, or null when it is not one this script wrote or is an ok from the older rule. */
 function emailsAddressCached_(value) {
-	var v = String(value == null ? '' : value).split('|')[0];
-	return v === 'ok' || v === 'none' || v === 'outside' ? v : null;
+	var parts = String(value == null ? '' : value).split('|');
+	var v = parts[0];
+	if (v === 'ok') return parts[2] === EMAILS_ADDRESS_OK_MARK ? v : null;
+	return v === 'none' || v === 'outside' ? v : null;
 }
 
 /**
