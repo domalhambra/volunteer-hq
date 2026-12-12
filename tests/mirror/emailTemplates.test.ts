@@ -41,16 +41,16 @@ describe('the Email templates tab, mirrored', () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const grid = templatesGrid();
-		const at = grid.findIndex((r) => r[0] === 'lost-link email');
-		grid[at] = ['lost-link email', '', 'No link here at all.'];
+		const at = grid.findIndex((r) => r[0] === 'welcome email');
+		grid[at] = ['welcome email', '', 'No link here at all.'];
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(grid)), options);
 		const problems = await templateProblems(db, orgId);
 		expect(problems).toHaveLength(1);
 		expect(problems[0].kind).toBe('template-needs');
-		expect(problems[0].column_name).toBe(EMAILS['lost-link'].name);
-		expect(problems[0].row_number).toBe(grid.findIndex((r) => r[0] === 'lost-link subject') + 1);
-		const lost = (await forOrg(db, orgId).select(schema.email_template)).find((r) => r.source_key === 'lost-link')!;
-		expect([lost.tone, lost.check]).toEqual(['red', 'needs']);
+		expect(problems[0].column_name).toBe(EMAILS.welcome.name);
+		expect(problems[0].row_number).toBe(grid.findIndex((r) => r[0] === 'welcome subject') + 1);
+		const welcome = (await forOrg(db, orgId).select(schema.email_template)).find((r) => r.source_key === 'welcome')!;
+		expect([welcome.tone, welcome.check]).toEqual(['red', 'needs']);
 	});
 
 	test('an email missing from the tab is listed on row 1 and has no row', async () => {
@@ -78,7 +78,9 @@ describe('the Email templates tab, mirrored', () => {
 			['runner subject', '', 'Made-up subject'],
 			['runner email', '', 'Made-up words {runs link}'],
 			['ask subject', '', 'Made-up subject'],
-			['ask email', '', 'Made-up words {yes or no link}']
+			['ask email', '', 'Made-up words {yes or no link}'],
+			['lost-link subject', '', 'Made-up subject'],
+			['lost-link email', '', 'Made-up words {your link}']
 		];
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options);
 		expect(await templateProblems(db, orgId)).toEqual([]);

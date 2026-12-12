@@ -4,7 +4,7 @@
  * message to more than one volunteer puts the addresses in Bcc. In mirror mode
  * no message carries an answer link; `link` is passed only after the move.
  */
-import { dateWords, daysBetween, shortDateWords, timeWords, weekdayWords } from './dates';
+import { dateWords, daysBetween, monthDayWords, shortDateWords, timeWords, weekdayWords } from './dates';
 import type { DennisWords, Line } from './dennisWords';
 import type { PlanLike } from './sheets';
 import { renderTemplate, type FillIn, type Template } from './templates';
@@ -356,6 +356,21 @@ function shiftDayWords(date: string, today: string): string {
 	return `on ${shortDateWords(date)}`;
 }
 
+function ordinalDay(n: number): string {
+	const mod100 = n % 100;
+	if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+	const mod10 = n % 10;
+	if (mod10 === 1) return `${n}st`;
+	if (mod10 === 2) return `${n}nd`;
+	if (mod10 === 3) return `${n}rd`;
+	return `${n}th`;
+}
+
+function monthOrdinalWords(iso: string): string {
+	const [month] = monthDayWords(iso).split(' ');
+	return `${month} ${ordinalDay(Number(iso.slice(8, 10)))}`;
+}
+
 /**
  * "How did it go?" (spec 7): one per volunteer per shift, never in Bcc, since
  * each carries its own link. `link` is the volunteer's scheduling link, or null in
@@ -373,25 +388,32 @@ export function howDidItGo(o: {
 	today?: string;
 	template?: Template | null;
 }): Message {
+	const date = monthOrdinalWords(o.shift.date);
 	const t = fromTemplate(o.template, {
 		'first name': first(o.name),
 		place: o.shift.where,
+		date,
 		when: shiftDayWords(o.shift.date, o.today ?? o.shift.date),
 		'report link': o.link ? `${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}` : null
 	});
 	if (t) return templated(howDidItGo({ ...o, template: null }), t);
 	const ask = o.link
-		? `How did it go? The link opens a short 3-question check-in: ${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
+		? `Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
 		: 'How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.';
-	const lines = [`Hi ${first(o.name)}. Thank you for going to ${o.shift.where} ${shiftDayWords(o.shift.date, o.today ?? o.shift.date)}.`, '', ask];
-	if (o.link) lines.push('', "We'll ask about how many signatures you got and how the signed sheets get back to us.");
+	const lines = [`Hi ${first(o.name)},`, '', `Thank you for petitioning at ${o.shift.where} on ${date}.`, '', ask];
+	if (o.link) {
+		lines.push(
+			'',
+			"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back."
+		);
+	}
 	lines.push('', sign(o.group));
 	return {
 		about: `report:${o.bookingKey}`,
 		kind: 'report',
 		to: o.email ? [o.email] : [],
 		bcc: false,
-		subject: `How did it go at ${o.shift.where}?`,
+		subject: `Signed sheets pickup and quick report: ${o.shift.where}, ${date}`,
 		body: lines.join('\n'),
 		personKey: o.personKey,
 		toName: first(o.name)

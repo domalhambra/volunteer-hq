@@ -27,11 +27,8 @@ var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets 
 /**
  * The emails this script handles, by their Email templates key. `may` and
  * `must` are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the
- * Shifts row's Emails sent cell, the no-repeat record; null for an email that
- * goes only when an organizer asks from the menu. People's Email Status records
- * the Welcome email only (2026-12-10), so no email here writes to it.
- * `lost-link` is never sent or drafted: the People menu shows it to copy, and
- * its mode row is not read.
+ * Shifts row's Emails sent cell, the no-repeat record. People's Email Status
+ * records the Welcome email only (2026-12-10), so no email here writes to it.
  */
 var EMAILS_KINDS = {
 	booked: {
@@ -54,15 +51,9 @@ var EMAILS_KINDS = {
 	},
 	report: {
 		name: 'How did it go?',
-		may: ['first name', 'place', 'when', 'report link'],
+		may: ['first name', 'place', 'date', 'when', 'report link'],
 		must: ['report link'],
 		shiftChip: 'After-shift'
-	},
-	'lost-link': {
-		name: 'Lost link',
-		may: ['first name', 'your link'],
-		must: ['your link'],
-		shiftChip: null
 	}
 };
 
@@ -76,9 +67,9 @@ var EMAILS_REPORT_DAYS = 5;
 var EMAILS_DEFAULT_REMINDER_MINUTES = 17 * 60;
 
 /**
- * The report time when the `report time` row is blank or missing: 9 am. How did
- * it go? goes from this time on the morning after the shift, because the
- * volunteer's page shows "Tell us how it went" only from the day after.
+ * The report time when the `report time` row is blank or missing: 9 am.
+ * How did it go? first goes once the shift ends on the shift's own day; on
+ * later days (through day 5), catch-up sends start at this time.
  */
 var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
 
@@ -180,15 +171,32 @@ function emailsDaysBetween(a, b) {
 	return Math.round((emailsUtc_(b).getTime() - emailsUtc_(a).getTime()) / 86400000);
 }
 
+/** "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "31st". */
+function emailsOrdinalDay_(n) {
+	var mod100 = n % 100;
+	if (mod100 >= 11 && mod100 <= 13) return n + 'th';
+	var mod10 = n % 10;
+	if (mod10 === 1) return n + 'st';
+	if (mod10 === 2) return n + 'nd';
+	if (mod10 === 3) return n + 'rd';
+	return n + 'th';
+}
+
+/** "December 10th". */
+function emailsMonthOrdinalWords(iso) {
+	var d = emailsUtc_(iso);
+	return EMAILS_MONTHS[d.getUTCMonth()] + ' ' + emailsOrdinalDay_(d.getUTCDate());
+}
+
 /** "Thursday". */
 function emailsWeekdayWords(iso) {
 	return EMAILS_WEEKDAYS[emailsUtc_(iso).getUTCDay()];
 }
 
-/** "Thursday, December 4". */
+/** "Thursday, December 4th". */
 function emailsDateWords(iso) {
 	var d = emailsUtc_(iso);
-	return EMAILS_WEEKDAYS[d.getUTCDay()] + ', ' + EMAILS_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
+	return EMAILS_WEEKDAYS[d.getUTCDay()] + ', ' + EMAILS_MONTHS[d.getUTCMonth()] + ' ' + emailsOrdinalDay_(d.getUTCDate());
 }
 
 /** "Dec 4". */
@@ -296,7 +304,8 @@ function emailsTimeRange(text) {
 /**
  * The rows this script reads from Email templates' values: a row is found by
  * its key in column A, its value is in column C, and the first row with a key
- * wins, as in the app. Returns { sendAs, reminderMinutes, reminderTimeBad,
+ * wins, as in the app. Returns { sendAs, fromAddress, reminderMinutes,
+ * reminderTimeBad, reportMinutes, reportTimeBad,
  * emails: { <key>: { subject, body, mode, found } } }.
  */
 function emailsReadTemplates(grid) {
@@ -331,12 +340,21 @@ function emailsReadTemplates(grid) {
 	var report = time('report time', EMAILS_DEFAULT_REPORT_MINUTES);
 	return {
 		sendAs: emailsTrim_(value('send as')),
+		fromAddress: emailsTrim_(value('from address')),
 		reminderMinutes: reminder.minutes,
 		reminderTimeBad: reminder.bad,
 		reportMinutes: report.minutes,
 		reportTimeBad: report.bad,
 		emails: emails
 	};
+}
+
+/** True when `fromAddress` is blank, equals `me`, or is one of the account's send-as aliases (Main.js reads them). */
+function emailsFromOk(fromAddress, me, aliases) {
+	var target = emailsNorm_(fromAddress);
+	if (!target) return true;
+	if (me && target === emailsNorm_(me)) return true;
+	return (aliases || []).some(function (a) { return emailsNorm_(a) === target; });
 }
 
 /**
@@ -456,21 +474,27 @@ function emailsShiftColumns(headerRow) {
 }
 
 /**
- * Each Shifts data row as facts. `tab` is { values, display }: values hold each
- * date cell as "yyyy-MM-dd" (Main.js turns dates into that), display holds what
- * each cell shows; both include the header row. A row with no date or no
- * readable start is null. Row numbers are 1-based sheet rows. `sent` lists the
- * chips in Emails sent, read as emailsKey_ reads them, or is null when Shifts
- * has no Emails sent column.
+ * Each Shifts data row as facts. `tab` is { values, display, notes? }: values
+ * hold each date cell as "yyyy-MM-dd" (Main.js turns dates into that), display
+ * holds what each cell shows, and notes (optional) holds cell notes; all
+ * include the header row. A row with no date or no readable start is null. Row
+ * numbers are 1-based sheet rows. `sent` lists the chips in Emails sent, read
+ * as emailsKey_ reads them, or is null when Shifts has no Emails sent column.
+ * `confirmedAt` is when the last Confirmation line in Emails sent's note says
+ * the booking was recorded: { date, minutes }, with minutes null when the line
+ * carries a date only (lines written before the time was added), or null when
+ * there is no such line.
  */
 function emailsReadShifts(tab) {
 	var values = tab.values || [];
 	var display = tab.display || values;
+	var notes = tab.notes || null;
 	var c = emailsShiftColumns(values[0]);
 	var out = [];
 	for (var i = 1; i < values.length; i++) {
 		var v = values[i] || [];
 		var d = display[i] || [];
+		var n = notes && notes[i] ? notes[i] : null;
 		var date = v[c.date];
 		var start = c.start >= 0 ? emailsClock(d[c.start]) : null;
 		var end = c.end >= 0 ? emailsClock(d[c.end]) : null;
@@ -495,10 +519,26 @@ function emailsReadShifts(tab) {
 			volunteer: emailsTrim_(d[c.volunteer]),
 			status: emailsKey_(d[c.status]),
 			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : '',
-			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null
+			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null,
+			confirmedAt: c.sent >= 0 && n ? emailsConfirmedAt_(n[c.sent]) : null
 		});
 	}
 	return out;
+}
+
+/**
+ * When the last Confirmation line in Emails sent's cell note was written:
+ * { date, minutes } for "Confirmation sent 2026-12-10 14:05", { date, minutes:
+ * null } for a line with a date only, or null when there is none.
+ */
+function emailsConfirmedAt_(noteText) {
+	var lines = emailsText_(noteText).split('\n');
+	var found = null;
+	for (var i = 0; i < lines.length; i++) {
+		var m = /^\s*confirmation\b.*?(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}):(\d{2}))?\s*$/i.exec(lines[i]);
+		if (m && emailsIsIso_(m[1])) found = { date: m[1], minutes: m[2] === undefined ? null : Number(m[2]) * 60 + Number(m[3]) };
+	}
+	return found;
 }
 
 /** The chips in a chip cell ("Confirmation, Day-before"), each read as emailsKey_ reads it. */
@@ -683,20 +723,16 @@ function emailsPartners_(shift, shifts) {
 function emailsValues(key, person, shift, ctx) {
 	var link = person.link || null;
 	var v = { 'first name': emailsFirst_(person.name) };
-	if (key === 'lost-link') {
-		v['your link'] = link;
-		return v;
-	}
 	var address = ctx.addresses ? ctx.addresses[emailsKey_(shift.location)] || null : null;
 	v.place = shift.location;
 	v.time = emailsTimeWords(shift.start, shift.end);
 	if (key === 'booked') {
 		v.shift = emailsBlock_(shift, address);
-		v.date = emailsShortDateWords(shift.date);
+		v.date = emailsMonthOrdinalWords(shift.date);
 		v['your link'] = link;
 	} else if (key === 'booked-scheduled') {
 		v.shift = emailsBlock_(shift, address);
-		v.date = emailsShortDateWords(shift.date);
+		v.date = emailsMonthOrdinalWords(shift.date);
 		v['sheets line'] = emailsSheetsLine(shift, ctx.stacks || {});
 		v['your link'] = link;
 	} else if (key === 'reminder') {
@@ -708,6 +744,7 @@ function emailsValues(key, person, shift, ctx) {
 		v['yes or no link'] = link;
 		v['your link'] = link;
 	} else if (key === 'report') {
+		v.date = emailsMonthOrdinalWords(shift.date);
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
 	}
@@ -736,13 +773,36 @@ function emailsReminderDue(shift, now, reminderMinutes) {
 }
 
 /**
- * How did it go?: a held spot (not yet Went or No-show), from the report time on
- * the day after the shift through the 5th day after it.
+ * True when a booking was made less than 24 hours before the shift's start, so
+ * it gets no day-before reminder (Lea, 2026-12-11). The booking time is now
+ * when You're booked has not gone yet (it is being confirmed in this run), or
+ * the time on the Confirmation note line. A line with a date only, or no line,
+ * means the time is unknown, and then the reminder still goes (Dom, 2026-12-11).
+ */
+function emailsReminderLate_(shift, now) {
+	var at;
+	if (!emailsChipOn_(shift, 'booked')) at = { date: now.date, minutes: now.minutes };
+	else if (shift.confirmedAt && shift.confirmedAt.minutes !== null) at = shift.confirmedAt;
+	else return false;
+	var gap = emailsDaysBetween(at.date, shift.date) * 1440 + emailsMinutes_(shift.start) - at.minutes;
+	return gap < 24 * 60;
+}
+
+/** End time of a shift in minutes: End when set, else Start + 3 hours. */
+function emailsReportEndMinutes_(shift) {
+	return shift.end ? emailsMinutes_(shift.end) : emailsMinutes_(shift.start) + 3 * 60;
+}
+
+/**
+ * How did it go?: a held spot (not yet Went or No-show), once the shift's end
+ * time has passed on the shift's own day (Start + 3h with no End), and from
+ * the report time on the day after through the 5th day after it.
  */
 function emailsReportDue(shift, now, reportMinutes) {
 	if (!emailsHeld_(shift)) return false;
 	var ago = emailsDaysBetween(shift.date, now.date);
-	if (ago < 1 || ago > EMAILS_REPORT_DAYS) return false;
+	if (ago < 0 || ago > EMAILS_REPORT_DAYS) return false;
+	if (ago === 0) return now.minutes >= emailsReportEndMinutes_(shift);
 	return ago > 1 || now.minutes >= reportMinutes;
 }
 
@@ -753,7 +813,7 @@ function emailsReportDue(shift, now, reportMinutes) {
  *
  * `input`: { templates (emailsReadTemplates), shifts (emailsReadShifts),
  * people (emailsReadPeople), addresses, stacks, now: { date, minutes },
- * sendAsOk, baseline }.
+ * sendAsOk, fromAddressOk?, baseline }.
  *
  * The record is the Shifts row's Emails sent cell: an email whose chip is
  * there is not due. Each step is { key, chip, shiftRow, act, why?, outcome?,
@@ -766,8 +826,8 @@ function emailsReportDue(shift, now, reportMinutes) {
  * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
- *   Emails sent column), 'template', 'send-as', 'no-person', 'two-people',
- *   'no-email' or 'no-link'.
+ *   Emails sent column), 'template', 'send-as', 'from-address', 'no-person',
+ *   'two-people', 'no-email' or 'no-link'.
  *
  * Also returns `problems`: one per email whose mode is not Off and whose rows
  * the app would not use, and one when Shifts has no Emails sent column, so the
@@ -790,22 +850,26 @@ function emailsPlan(input) {
 	if (t.reportTimeBad && !input.baseline && t.emails.report.mode !== 'off') {
 		timeProblems.push({ kind: 'report-time', words: 'The report time on Email templates is not a time, such as 9 am. No How did it go? goes until it is.' });
 	}
+	if (input.fromAddressOk === false && !input.baseline) {
+		timeProblems.push({ kind: 'from-address', words: 'The from address on Email templates is not a Gmail Send mail as alias for this account, so nothing was drafted or sent.' });
+	}
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
 	var noRecord = false;
-	function step(key, shift, forceMark) {
+	function step(key, shift, forceMark, markAs) {
 		var s = { key: key, chip: EMAILS_KINDS[key].shiftChip, shiftRow: shift.row };
 		if (shift.sent === null) {
 			noRecord = true;
 			return hold(s, 'no-record');
 		}
-		if (input.baseline || forceMark || t.emails[key].mode === 'off') {
+		if (input.baseline || forceMark || markAs || t.emails[key].mode === 'off') {
 			s.act = 'mark';
-			s.outcome = input.baseline ? 'not sent, baseline' : forceMark ? 'not sent, booked' : 'not sent, Off';
+			s.outcome = input.baseline ? 'not sent, baseline' : markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
 		if (!input.sendAsOk) return hold(s, 'send-as');
+		if (input.fromAddressOk === false) return hold(s, 'from-address');
 		var person = emailsFindPerson(input.people, shift.volunteer);
 		if (!person.ok) return hold(s, person.why);
 		s.person = person;
@@ -831,7 +895,8 @@ function emailsPlan(input) {
 			bookedNow = b.act === 'email';
 		}
 		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
-			steps.push(step('reminder', shift, bookedNow));
+			// A late booking is recorded as "Day-before not sent, booked late", so Lea can see why.
+			steps.push(emailsReminderLate_(shift, now) ? step('reminder', shift, false, 'not sent, booked late') : step('reminder', shift, bookedNow));
 		}
 		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !emailsChipOn_(shift, 'report')) {
 			steps.push(step('report', shift, false));
@@ -849,73 +914,13 @@ function emailsPlan(input) {
 	};
 }
 
-/* ---------- The menu emails ---------- */
-
-/**
- * The lost-link email for one selected People row (`row`: the 1-based sheet
- * row), filled in to copy. It is never sent or drafted, so its mode and the
- * send as address do not matter. Returns { error } with words for the
- * organizer, or { mail: { to, subject, body } }; `to` is blank when People has
- * no email address for the person.
- */
-function emailsLostLinkPlan(input) {
-	var t = input.templates.emails['lost-link'];
-	var problem = emailsCheckTemplate('lost-link', t);
-	if (problem) return { error: problem.words };
-	if (!input.row || input.row < 2) return { error: 'Select one People row with a name.' };
-	var cells = input.people.values[input.row - 1] || [];
-	var c = input.people.columns;
-	if (emailsBlank_(cells[c.name])) return { error: 'Select one People row with a name.' };
-	var person = {
-		name: emailsTrim_(cells[c.name]),
-		email: emailsTrim_(cells[c.email]),
-		link: emailsTrim_(cells[c.link])
-	};
-	var mail = emailsRender(t.subject, t.body, emailsValues('lost-link', person, null, { today: input.now ? input.now.date : '' }));
-	if (!mail) return { error: 'This person has no Web app link on People yet, so there is no link to give.' };
-	return { mail: { to: person.email, subject: mail.subject, body: mail.body } };
-}
-
-/** Text made safe to put inside HTML. */
-function emailsHtml_(text) {
-	return String(text === undefined || text === null ? '' : text)
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
-}
-
-/**
- * The lost-link dialog's HTML: the address, the subject and the email, each in
- * a read-only box to copy, and a line saying nothing was sent. Every value is
- * escaped.
- */
-function emailsLostLinkHtml(mail) {
-	var to = mail.to
-		? '<label>To<input readonly value="' + emailsHtml_(mail.to) + '"></label>'
-		: '<p>People has no email address for this person.</p>';
-	return (
-		'<!DOCTYPE html><html><head><base target="_top"><style>' +
-		'body{font-family:Arial,sans-serif;font-size:14px;margin:12px}' +
-		'label{display:block;margin:0 0 12px;font-weight:bold}' +
-		'input,textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-weight:normal}' +
-		'</style></head><body>' +
-		'<p>Nothing was sent. Copy these into an email to the volunteer.</p>' +
-		to +
-		'<label>Subject<input readonly value="' + emailsHtml_(mail.subject) + '"></label>' +
-		'<label>Email<textarea readonly rows="12">' + emailsHtml_(mail.body) + '</textarea></label>' +
-		'<script>document.querySelectorAll("input,textarea").forEach(function(e){e.addEventListener("focus",function(){e.select();});});</script>' +
-		'</body></html>'
-	);
-}
-
-/** The words for a hold or skip reason, for logs and dialogs. */
+/** The words for a hold or skip reason, for logs. */
 var EMAILS_WHY_WORDS = {
 	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
 	'send-as': 'the script is not running as send as',
+	'from-address': 'the from address is not a Gmail Send mail as alias',
 	'no-person': 'no People row has that name',
 	'two-people': 'two People rows have that name',
 	'no-email': 'no email address on People',
@@ -928,7 +933,18 @@ var EMAILS_WHY_WORDS = {
  * "Day-before drafted 2026-12-11", "After-shift not sent, Off 2026-12-12".
  */
 function emailsShiftNoteFor(key, outcome, isoDate) {
+	// isoDate may carry a time ("2026-12-10 14:05"): the Confirmation line keeps it for the late-booking rule.
 	return EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
+}
+
+/**
+ * The date written on an Emails sent note line: the date, plus the time for the
+ * Confirmation chip ("2026-12-10 14:05"), which the late-booking rule reads back.
+ */
+function emailsNoteStamp(key, now) {
+	if (EMAILS_KINDS[key].shiftChip !== 'Confirmation') return now.date;
+	var h = Math.floor(now.minutes / 60), m = now.minutes % 60;
+	return now.date + ' ' + (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
 }
 
 /* ---------- The address check: read and flag only ---------- */

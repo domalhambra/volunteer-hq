@@ -2,7 +2,7 @@
 
 Status: current
 
-This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends the automatic shift emails from the campaign Gmail, using the words on the Email templates tab, and fills in the lost-link email for you to copy. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`; the status words and the Emails sent column are in `../superpowers/specs/2026-12-09-shifts-status-build-design.md`.
+This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends the automatic shift emails from the campaign Gmail, using the words on the Email templates tab. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`; the status words and the Emails sent column are in `../superpowers/specs/2026-12-09-shifts-status-build-design.md`.
 
 Before step 4, Shifts must have the new status words and the **Emails sent** column (live steps 4 to 6 of `../superpowers/plans/2026-12-09-shifts-status-build.md`). Without Emails sent the install stops, and a run sends nothing.
 
@@ -14,11 +14,10 @@ Install the Welcome email script first (`welcome-email-script.md`). This script 
 |---|---|
 | You're booked (with sheets) (`booked`) | Within five minutes of a Shifts row with a volunteer reading **Confirmed with sheets**, before the shift starts, whether typed in the workbook or booked in the app. Tentative gets none. Shares `booked mode` and the `Confirmation` chip with `booked-scheduled`. |
 | You're booked (sheets scheduled) (`booked-scheduled`) | Within five minutes of a Shifts row with a volunteer reading **Confirmed, sheets scheduled**, before the shift starts. Supports `{sheets line}` from the row's Stack ID. Moving to Confirmed with sheets never double-sends because `Confirmation` is already stamped. |
-| Day-before reminder | The evening before the shift, from the reminder time, to confirmed rows only (**Confirmed, sheets scheduled** or **Confirmed with sheets**). Tentative gets none (2026-12-10). |
-| How did it go? | From the report time on the morning after the shift, for 5 days, until Status says Went or No-show. |
-| Lost link | Never sent or drafted. Select one People row and pick **Copy lost-link email for this person** from the Volunteer HQ menu: a dialog shows the address, the subject and the email, filled in, to copy into an email. |
+| Day-before reminder | The evening before the shift, from the reminder time, to confirmed rows only (**Confirmed, sheets scheduled** or **Confirmed with sheets**) booked at least 24 hours before the shift starts. A later booking gets no reminder: its Day-before chip is added with the note line `Day-before not sent, booked late`. The booking time is the time on the Confirmation note line; a line with a date only, written before 2026-12-11, gives no time, and then the reminder goes. Tentative gets none (2026-12-10). |
+| How did it go? | Once the shift ends on the shift's own day (start plus 3 hours if no End time), and from the report time on days 2 to 5, until Status says Went or No-show. |
 
-**The Emails sent column on Shifts is the record.** Each Shifts email has a chip there: **Confirmation** (You're booked), **Day-before** (the reminder), **After-shift** (How did it go?). The script adds the chip, keeping any others, and a dated line to the cell's note: `Confirmation sent 2026-12-10`, `Day-before drafted 2026-12-11`, `After-shift not sent, Off 2026-12-12`.
+**The Emails sent column on Shifts is the record.** Each Shifts email has a chip there: **Confirmation** (You're booked), **Day-before** (the reminder), **After-shift** (How did it go?). The script adds the chip, keeping any others, and a dated line to the cell's note: `Confirmation sent 2026-12-10 14:05` (the Confirmation line keeps the time too), `Day-before drafted 2026-12-11`, `After-shift not sent, Off 2026-12-12`.
 
 - A chip on the row means that email does not go. Adding a chip by hand blocks it.
 - Clearing a chip sends that email again on the next run, if it is still due (for example, the reminder only until midnight before the shift).
@@ -34,9 +33,9 @@ Every email starts **Off**. Nothing is drafted or sent until you switch one on.
 
 ## Who does what
 
-- **Dom does steps 1 to 3**, from Dom's own account: the Email templates rows, the script files, and the menu line.
-- **Step 4 (triggers):** If the Welcome email triggers (`runWelcome` and `onEditWelcome`) are already installed as **dennis@jainfordc.com**, Dennis does not need to open Apps Script or run `installEmailTriggers`. `WelcomeMain` runs the shift emails through those two existing triggers under his Dec 8 authorization, and the first run auto-baselines `Shifts` before sending anything (keep the live `appsscript.json` untouched so no re-authorization is prompted; only clicking the interactive `Copy lost-link email` modal needs `script.container.ui`). Run `installEmailTriggers` in step 4 only on a fresh workbook that does not have the Welcome triggers yet.
-- **Step 5**, switching one email to Draft, then Send, is Dennis or Lea.
+- **Dom does steps 1 and 2**, from Dom's own account: the Email templates rows and the script files.
+- **Step 3 (triggers):** If the Welcome email triggers (`runWelcome` and `onEditWelcome`) are already installed as **dennis@jainfordc.com**, Dennis does not need to open Apps Script or run `installEmailTriggers`. `WelcomeMain` runs the shift emails through those two existing triggers under his Dec 8 authorization, and the first run auto-baselines `Shifts` before sending anything (keep the live `appsscript.json` untouched so no re-authorization is prompted). Run `installEmailTriggers` in step 3 only on a fresh workbook that does not have the Welcome triggers yet.
+- **Step 4**, switching one email to Draft, then Send, is Dennis or Lea.
 
 ## Step 1. Add the rows to Email templates (Dom)
 
@@ -49,12 +48,13 @@ The emails' subject and email rows are already on the tab. Add these rows below 
 | `report mode` | `Off` |
 | `reminder time` | `5 pm` |
 | `report time` | `9 am` |
+| `from address` | _(blank)_ |
 
-`send as` is already there from the Welcome script. Both scripts use it.
+`send as` is already there from the Welcome script. Both scripts use it. `from address` is optional: leave it blank to send from the `send as` address, or set it to a verified Gmail "Send mail as" alias for that account (if it is not a verified alias, both scripts stop sending/drafting and email you about `from address`).
 
-Also add `booked-scheduled subject` and `booked-scheduled email` (for Confirmed, sheets scheduled; it shares `booked mode`, supports `{sheets line}`, and uses the `Confirmation` chip) and the lost-link email's two rows, `lost-link subject` and `lost-link email`, with its words in column C. `lost-link` takes `{first name}` and must have `{your link}` and has no mode row: nothing sends it. The app's starting words are in `src/lib/schedule/templates.ts`. The old `link` ("Your scheduling link") menu email was retired (2026-12-10) and replaced on Email templates by a copy-paste `generic-link` ("Generic scheduling link") template carrying the generic `/join/...` URL.
+Also add `booked-scheduled subject` and `booked-scheduled email` (for Confirmed, sheets scheduled; it shares `booked mode`, supports `{sheets line}`, and uses the `Confirmation` chip). The app's starting words are in `src/lib/schedule/templates.ts`. The old `link` ("Your scheduling link") menu email was retired (2026-12-10) and replaced on Email templates by a copy-paste `generic-link` ("Generic scheduling link") template carrying the generic `/join/...` URL.
 
-If the tab still has `ask subject`, `ask email`, `ask mode`, or `link mode` rows, delete them. Nothing reads them.
+If the tab still has `ask subject`, `ask email`, `ask mode`, `link mode`, `lost-link subject`, or `lost-link email` rows, delete them. Nothing reads them.
 
 About the words, the same as for every email on the tab:
 
@@ -70,21 +70,10 @@ About the words, the same as for every email on the tab:
 1. Open **Extensions**, then **Apps Script**. You will see the workbook's own files and `WelcomeCore` and `WelcomeMain`. Leave them all alone.
 2. Next to **Files**, select the plus sign, then **Script**. Name it `EmailsCore` and paste in all of `apps-script/emails/Core.js`.
 3. Do the same for `EmailsMain`, with all of `apps-script/emails/Main.js`.
-4. Open `appsscript.json` (turn on **Show "appsscript.json" manifest file in editor** under Project Settings if you cannot see it). If it has an `"oauthScopes"` list, add each scope from `apps-script/emails/appsscript.json` that is not there yet; the new one is `https://www.googleapis.com/auth/script.container.ui`, for the menu. If it has no list, leave it.
+4. Open `appsscript.json` (turn on **Show "appsscript.json" manifest file in editor** under Project Settings if you cannot see it). If it has an `"oauthScopes"` list, ensure it matches `apps-script/emails/appsscript.json` (the same scopes as the Welcome script). If it has no list, leave it.
 5. Save.
 
-## Step 3. Add the menu item (Dom)
-
-The Volunteer HQ menu is made by `onOpen` in the workbook's own script. A project can have only one `onOpen`, so this script does not make its own.
-
-1. In the workbook's own script file, find `function onOpen`.
-2. Find where it builds the Volunteer HQ menu, ending in `.addToUi()`.
-3. Wrap the menu in `emailsMenuItems_(...)` just before `.addToUi()`. For example, if it reads `ui.createMenu('Volunteer HQ').addItem(...).addItem(...).addToUi();`, make it `emailsMenuItems_(ui.createMenu('Volunteer HQ').addItem(...).addItem(...)).addToUi();`. If the menu is kept in a variable, such as `menu`, add `emailsMenuItems_(menu);` on the line before `menu.addToUi();`.
-4. Save. Back up the workbook's own script first, as for any change to it (`clasp pull`, commit, `clasp version`).
-
-Reload the workbook. The Volunteer HQ menu now ends with a line and **Copy lost-link email for this person**.
-
-## Step 4. Turn it on (automatic via Welcome triggers, or Dennis on a fresh workbook)
+## Step 3. Turn it on (automatic via Welcome triggers, or Dennis on a fresh workbook)
 
 **If Dennis already installed the Welcome triggers (`runWelcome` and `onEditWelcome`):** skip this manual run. Within five minutes of pushing `WelcomeMain`, `EmailsCore`, and `EmailsMain` (with `appsscript.json` unchanged), `runWelcome` automatically runs the one-time baseline: it runs the confirmation move, stamps every currently due shift `not sent, baseline` on `Shifts.Emails sent` (sending and drafting nothing, even if a mode were on), flushes the sheet, and saves `emailsBaselineDone`. Real drafting or sending begins only on subsequent runs once you switch a mode from `Off`.
 
@@ -92,11 +81,11 @@ Reload the workbook. The Volunteer HQ menu now ends with a line and **Copy lost-
 
 1. Sign in as dennis@jainfordc.com, open the workbook, then **Extensions**, then **Apps Script**.
 2. Open `EmailsMain`, pick `installEmailTriggers` in the function list, and select **Run**.
-3. Allow the permissions Google asks for (your spreadsheet, making and sending Gmail, running on a schedule, showing a menu and dialogs, your email address).
+3. Allow the permissions Google asks for (your spreadsheet, making and sending Gmail, running on a schedule, your email address).
 4. **The baseline.** Before it adds any trigger, the script runs the confirmation move, then gives every email that is already due its Emails sent chip, with the note `not sent, baseline`, and emails nobody: every confirmed booking already on Shifts, tonight's reminders if the reminder time has passed, and How did it go? for the last 5 days of shifts. Reminders and How did it go? for shifts that are still ahead will go when they come due. This happens once; running `installEmailTriggers` again skips it. If Shifts has no Emails sent column, it stops with an error and adds no trigger.
 5. Open **Triggers** (the clock). You should see `onEditEmails` on edit and `runEmails` every five minutes, beside the Welcome script's two.
 
-## Step 5. Switch one email to Draft first
+## Step 4. Switch one email to Draft first
 
 Start with one email, for example You're booked.
 
@@ -106,7 +95,7 @@ Start with one email, for example You're booked.
 4. Delete the draft and undo the test booking, clearing its Emails sent chip too, so the spot starts blank.
 5. When the drafts look right, set `booked mode` to `Send`.
 
-Then do the same for each of the others, one at a time. For a volunteer who lost their link, select their People row and pick **Copy lost-link email for this person**; it only shows the email to copy.
+Then do the same for each of the others, one at a time.
 
 ## How to stop it
 
@@ -149,6 +138,6 @@ Before any shift email is sent or drafted in `emailsDeliver_` and before any fai
 
 ## Testing on a copy
 
-As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
+As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 4, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
 
 The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts` and, for the address check, `../../tests/appsScript/addressCheck.test.ts`, by `npm test`.
