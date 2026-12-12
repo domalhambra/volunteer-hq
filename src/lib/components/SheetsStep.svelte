@@ -39,7 +39,7 @@
 
 <h1>Petition sheets</h1>
 <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
-<p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. You can ask for more any time from your page.</p>
+<p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. That spot opens for someone else.</p>{/if}
 <form method="GET" {action} class="sheets">
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->
@@ -48,7 +48,8 @@
 	{#if swap}<input type="hidden" name="swap" value={swap} />{/if}
 	<input type="hidden" name="want" value="need" />
 	{#if buddy}<div class="paper panel buddy"><BuddyQuestion answer={buddy.answer} /></div>{/if}
-	<div class="choose" role="group" aria-label="Petition sheets">
+	<h2 id="sheets-have">Do you have petition sheets?</h2>
+	<div class="choose" role="group" aria-labelledby="sheets-have">
 		<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
 		<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
 	</div>
@@ -68,6 +69,7 @@
 
 <style>
 	h1,
+	h2,
 	p {
 		margin: 0;
 	}

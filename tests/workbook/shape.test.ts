@@ -40,7 +40,7 @@ describe('workbook shape', () => {
 	});
 
 	test('Petition sheets is retired: not read, and Home and Developer Decoded are not read either', () => {
-		expect([...NOT_READ].sort()).toEqual(['Calendar', 'Calendar data', 'Developer Decoded', 'Form slots', 'Home', 'How to use', 'Petition sheets', 'Problems']);
+		expect([...NOT_READ].sort()).toEqual(['Calendar', 'Calendar data', 'Developer Decoded', 'Form slots', 'Home', 'How to use', 'Needs Attention', 'Petition sheets']);
 		expect(Object.values(TABS).map((t) => t.name)).not.toContain('Petition sheets');
 		expect(locate(withoutTab(makeWorkbook(), 'Petition sheets')).ok).toBe(true);
 	});

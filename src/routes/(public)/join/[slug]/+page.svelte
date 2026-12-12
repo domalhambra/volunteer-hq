@@ -18,6 +18,7 @@
 		<h1>Thanks, we have your details</h1>
 		<p role="status">Lea or Dennis looks at every new sign-up first, and may call you.</p>
 		<p>After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.</p>
+		<p class="quiet">Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		<p class="quiet">There is nothing else to do for now.</p>
 	{:else if screen === 'shared' && form && 'tried' in form}
 		<h1>More than one person uses this number</h1>
@@ -54,6 +55,7 @@
 			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
 			<p><Button variant="primary">Continue</Button></p>
 		</form>
+		<p class="quiet">Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		{#if data.setupUrl}
 			<p class="quiet">New here? <a class="textlink" href={data.setupUrl}>Open the volunteer sign-up form</a></p>
 		{/if}

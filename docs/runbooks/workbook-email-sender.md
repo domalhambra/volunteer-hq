@@ -135,13 +135,13 @@ Lea asked for it; Dom approved it as **read and flag only**. On each timed run, 
 
 1. In Apps Script, open **Project Settings**, then **Script Properties**, and add `addressCheckOn` with the value `yes`. Any other value, or no property, keeps it off. To stop it, set it to `no` or delete it.
 2. Within five minutes the hidden `Address check` tab appears. **Executions** shows a line like "address check, 120 addresses, 40 looked up, 3 flagged, 80 waiting for a later run."
-3. **Problems tab (Dom, on the live workbook):** add a block to the H4 formula that lists `Address check` rows as tab People, the row number, and the Problem sentence. The block, in the style of the others, with who and date blank:
+3. **Needs Attention tab (Dom, on the live workbook):** add a block to the H4 formula that lists `Address check` rows as tab People, the row number, and the Problem sentence. The block, in the style of the others, with who and date blank:
 
 ```
 IFERROR(FILTER(HSTACK(IF('Address check'!A2:A<>"","People"),'Address check'!A2:A,IF('Address check'!A2:A<>"",""),IF('Address check'!A2:A<>"",""),'Address check'!B2:B),'Address check'!A2:A<>""))
 ```
 
-Join it into H4 the same way the neighboring blocks are joined, and handle an empty result the way they do (an empty list must not add a blank row of the wrong width). Snapshot Problems before and diff after, as for any Problems change.
+Join it into H4 the same way the neighboring blocks are joined, and handle an empty result the way they do (an empty list must not add a blank row of the wrong width). Snapshot Needs Attention before and diff after, as for any Needs Attention change.
 
 ## Recipient guard
 

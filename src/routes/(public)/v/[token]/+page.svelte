@@ -17,9 +17,8 @@
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const stateWord = bookingStateWord;
-	const fill = (filled: number, spots: number, state: string) =>
-		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
-	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Check and book' } as const;
+	const fill = (filled: number, spots: number) => `${filled} of ${spots} spots filled here.`;
+	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Finish your booking' } as const;
 	const own = $derived(data.off ? '' : `/v/${data.token}`);
 	const calLink = (extra: string) => (data.off ? '' : `${own}?${[data.calQuery, extra].filter(Boolean).join('&')}`);
 	const runner = $derived(data.off ? null : data.runner);
@@ -29,6 +28,11 @@
 	const runAction = (name: string) => `?${runs?.query ?? 'cal=runs'}&/${name}`;
 	// The mockup hides Your shifts while picking or changing a shift: the booking area is the job then.
 	const showMine = $derived(!data.off && data.mine.length > 0 && !data.picks.swap && data.picks.shifts.length === 0);
+	const isSheetsDone = $derived(
+		!data.off &&
+			!!data.done &&
+			(data.done.startsWith('Sheet pickup requested') || data.done.startsWith('Sheet drop-off requested'))
+	);
 </script>
 
 <svelte:head>
@@ -218,6 +222,7 @@
 					<p class="quiet">Your phone or computer reminds you the day before.</p>
 				{/if}
 			</div>
+			<div class="q"><p class="quiet">Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
 			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
 		</section>
 	{:else if data.screen === 'sheets'}
@@ -235,7 +240,7 @@
 		/>
 	{:else if data.screen === 'check'}
 		{@render stepBar('check', data.steps)}
-		<h1>Check and book</h1>
+		<h1>Finish your booking</h1>
 		<p class="quiet">Nothing is booked until you press the blue button.</p>
 		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 		<section class="paper panel">
@@ -405,7 +410,7 @@
 			</form>
 		</div>
 	{/each}
-	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
+	{#if data.done}<p class={isSheetsDone ? 'notice-sheets' : 'paper card'} role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.report}
@@ -467,7 +472,7 @@
 							{#if m.state !== 'booked'}<span class="state">{stateWord[m.state]}</span>{/if}
 							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'}>{m.tagWords}</span>{/if}
 							{@render where({ place: m.place, address: m.shift.toConfirm ? null : m.shift.address })}
-							<span class="quiet">{fill(m.shift.filled, m.shift.spots, m.state)}</span>
+							<span class="quiet">{fill(m.shift.filled, m.shift.spots)}</span>
 							{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
 							{#if m.state !== 'cancelled'}
 								<div class="buttons">
@@ -1024,6 +1029,14 @@
 		background: var(--success-wash);
 		color: var(--success);
 		border-left: 6px solid var(--success-fill);
+	}
+	.notice-sheets {
+		padding: var(--pad-card) var(--space-4);
+		border-radius: var(--radius);
+		background: var(--azurite-wash);
+		border: 1px solid var(--accent-fill);
+		border-left-width: 6px;
+		color: var(--text-strong);
 	}
 	.q {
 		display: flex;

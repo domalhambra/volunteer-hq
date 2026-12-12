@@ -302,7 +302,7 @@ export const NOT_READ = [
 	'Home',
 	'Developer Decoded',
 	'Calendar',
-	'Problems',
+	'Needs Attention',
 	'Form slots',
 	'Calendar data',
 	'Petition sheets'

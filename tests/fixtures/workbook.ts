@@ -305,7 +305,7 @@ export function baseWorkbook(): Workbook {
 		Calendar: [['Made-up calendar view, ignored by the reader']],
 		Home: [['Made-up home page, ignored by the reader']],
 		'Developer Decoded': [['Made-up notes for developers, ignored by the reader']],
-		Problems: [['Made-up problems list, ignored by the reader']],
+		'Needs Attention': [['Made-up needs attention list, ignored by the reader']],
 		'Calendar data': [['Made-up calendar data, ignored by the reader']]
 	};
 }
