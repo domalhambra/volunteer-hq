@@ -6,9 +6,11 @@ import * as schema from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import { findByPhoneOrEmail, groupForJoin } from '../../../../lib/server/app/volunteer';
 import { isHeld } from '../../../../lib/server/app/personEdit';
-import { personToken } from '../../../../lib/server/app/tokens';
+import { livePersonToken, personToken } from '../../../../lib/server/app/tokens';
 import { appEdits } from '../../../../lib/server/app/mode';
 import { inGroup } from '../../../../lib/server/app/history';
+import { flush } from '../../../../lib/server/app/book';
+import { queueNewLink } from '../../../../lib/server/sync/personLinks';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -53,7 +55,14 @@ export const actions: Actions = {
 		// Their existing scheduling link, or one made the way the app makes them (`personToken`, untracked like every link).
 		// Book-first (2026-12-08): anyone on People books there; the Onboarding form gates sheets only.
 		// Under the group's lock, so two finds at once make one link.
-		const token = await inGroup(db, group.id, (t) => personToken(t, group.id, person.source_key));
+		const { token, minted } = await inGroup(db, group.id, async (t) => {
+			const had = await livePersonToken(t, group.id, person.source_key);
+			if (had) return { token: had, minted: false };
+			return { token: await personToken(t, group.id, person.source_key), minted: true };
+		});
+		if (minted && (await queueNewLink(db, group, person.source_key, event.url.origin))) {
+			await flush(db, group.id, new Date());
+		}
 		redirect(303, `/v/${token}?first=1`);
 	}
 };
