@@ -155,7 +155,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 	test('the shift says how full it is and names nobody else', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const body = await page(token);
-		expect(text(body)).toContain('2 of 2 spots filled here');
+		expect(text(body)).toContain('2 of 2 volunteers booked here');
 		for (const other of ['Casey', 'Avery', "You'll be with"]) expect(body).not.toContain(other);
 		const data = (await mine.load((await ev(token, `/v/${token}`)) as never)) as { mine: { shift: object }[] };
 		for (const m of data.mine) expect(m.shift).toMatchObject({ filled: expect.any(Number), spots: expect.any(Number) });
@@ -166,7 +166,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		const t = text(await page(token));
-		expect(t).toContain('1 of 3 spots filled here.');
+		expect(t).toContain('1 of 3 volunteers booked here.');
 		expect(t).not.toContain("You're the first one here");
 	});
 
@@ -252,7 +252,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		// A new spot booked: the old one is cancelled for the reason swapped, and the Booked screen says where from.
 		const r = await book(token, { pick: [LIBRARY_NEXT], swap: old });
 		expect(r.thrown).toMatchObject({ status: 303 });
-		expect(where(r).get('moved')).toBe('We moved you from Friday 5 Dec, Test Plaza. That spot is open for someone else now.');
+		expect(where(r).get('moved')).toBe('We moved you from Friday 5 Dec, Test Plaza. That shift is open for someone else now.');
 		const gone = await bookingOf(DEVON, PLAZA_FRI);
 		expect(gone).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
 		expect((await bookingOf(DEVON, LIBRARY_NEXT)).state).toBe('booked');
@@ -269,17 +269,17 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 	});
 
-	test("Can't make it offers I want another spot instead", async () => {
+	test("Can't make it offers I want another shift instead", async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
 		const data = await cant.load((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never);
 		const body = render(cantPage as never, { props: { data, form: null } as never }).body;
 		expect(body).toContain(`href="/v/${token}?swap=${encodeURIComponent(key)}#open-spots"`);
-		expect(text(body)).toContain('I want another spot instead');
-		expect(text(body)).toContain('your current spot stays yours until you choose');
+		expect(text(body)).toContain('I want another shift instead');
+		expect(text(body)).toContain('your current shift stays yours until you choose');
 	});
 
-	test("after cancelling, See open spots sits beside I changed my mind, don't cancel", async () => {
+	test("after cancelling, See open shifts sits beside I changed my mind, don't cancel", async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
 		await outcome(async () => cant.actions.cancel((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never));
@@ -287,8 +287,8 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const body = render(cantPage as never, { props: { data, form: null } as never }).body;
 		expect(text(body)).toContain("I changed my mind, don't cancel");
 		expect(body).toContain(`href="/v/${token}#open-spots"`);
-		expect(text(body)).toContain('See open spots');
-		expect(text(body)).toContain("I changed my mind, don't cancel gives you the spot again. See open spots shows other times you could take.");
+		expect(text(body)).toContain('See open shifts');
+		expect(text(body)).toContain("I changed my mind, don't cancel gives you the shift again. See open shifts shows other times you could take.");
 		expect(text(body)).not.toContain('Could another time work?');
 	});
 
@@ -337,7 +337,7 @@ describe('a volunteer own link in a synced group', () => {
 		expect(now.cancel_reason).toBeNull();
 		const cantData = await cant.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(old.source_key)}`, signedOut: true })) as never);
 		const cantBody = render(cantPage as never, { props: { data: cantData, form: null } as never }).body;
-		expect(text(cantBody)).not.toContain('I want another spot instead');
+		expect(text(cantBody)).not.toContain('I want another shift instead');
 	});
 });
 
@@ -989,7 +989,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(p.at).toBe(`${rbase(token, key)}&went=place&step=went`);
 			let t = text(p.body);
 			for (const w of ['Where did you go?', 'Pick a place', 'Example Market', 'Sample Library', 'Test Plaza', 'Somewhere not on the list', 'Type the place you went']) expect(t).toContain(w);
-			expect(p.body).toContain('placeholder="Name of the spot, Metro stop, or intersection"');
+			expect(p.body).toContain('placeholder="Name of the place, Metro stop, or intersection"');
 
 			// Next with no place picked shows its validation message.
 			p = await go(token, `${rbase(token, key)}&went=place&step=went&go=next`);

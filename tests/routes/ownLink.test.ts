@@ -88,7 +88,7 @@ describe('the own link: the calendar first', () => {
 		expect(t).not.toContain('Not booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
 		// Tell us when you are free, the checkbox list, and the Weekdays/Weekends filter are gone.
-		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town', 'Weekdays', 'Weekends', 'All days', 'Priority places only']) expect(t).not.toContain(gone);
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the shifts I checked', 'None of these work?', 'Show more days', 'Part of town', 'Weekdays', 'Weekends', 'All days', 'Priority places only']) expect(t).not.toContain(gone);
 		expect(body).not.toContain('/free/');
 		expect(t).toContain('Time of day Any Morning Afternoon Evening');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
@@ -812,6 +812,9 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
 		// Above the calendar the priority checkbox doubles as the legend (not repeated); above the day beside it and in the phone sheet the legend shows.
 		expect(legends(body)).toBe(2);
+		// The day's priority line sits above the day's heading, outside the panel (Dom, 2026-12-12).
+		expect(body.search(/class="pri-legend/)).toBeGreaterThan(-1);
+		expect(body.search(/class="pri-legend/)).toBeLessThan(body.indexOf('class="paper panel day'));
 		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"/);
 		expect(text(body)).toContain('Priority shift: please consider these first');
 	});
@@ -873,6 +876,11 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(fullRow).toContain('Full');
 		expect(fullRow).not.toContain('spots open');
 		expect(fullRow).not.toContain('class="spots');
+		// An open row says how much room is left, in words, with no dots (Dom, 2026-12-12).
+		const openRow = rowsHtml.split('<li ').find((r) => r.includes('11 am'))!;
+		expect(text(openRow)).toContain('Room for');
+		expect(openRow).not.toContain('class="marks');
+		expect(rowsHtml).not.toContain('spots open');
 	});
 	test('non-dayPanel screens (Your shifts, Check and book, Booked) have zero is-priority and zero priority-badge', async () => {
 		await tick('place:test plaza');
@@ -901,7 +909,9 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(legends(body)).toBe(0);
 		expect(text(body)).toContain('Priority shift: please consider these first');
 		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"/);
-		expect(body).toMatch(/class="[^"]*legend/);
+		// No dot legend: the rows carry no dots (Dom, 2026-12-12).
+		expect(body).not.toMatch(/class="legend/);
+		expect(text(body)).not.toContain('yours to pick');
 		expect(body).not.toMatch(/class="[^"]*pri-legend/);
 		expect(dayRowsHtml(body)).not.toContain('is-priority');
 	});

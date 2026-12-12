@@ -20,7 +20,7 @@ describe('open-spot checkboxes have names a screen reader can read', () => {
 		const labels = [...body.matchAll(/<input type="checkbox"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
 		expect(labels.length).toBe(2);
 		for (const l of labels) expect(l).toMatch(/(Example Market|Test Plaza), .+, .+/);
-		expect(labels.some((l) => l.startsWith('Take this spot: Example Market'))).toBe(true);
+		expect(labels.some((l) => l.startsWith('Take this shift: Example Market'))).toBe(true);
 	});
 });
 

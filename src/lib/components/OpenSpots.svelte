@@ -23,8 +23,8 @@
 		action,
 		formId,
 		picked = [],
-		title = 'Open spots',
-		hint = 'Check every spot you can do',
+		title = 'Open shifts',
+		hint = 'Check every shift you can do',
 		primary = true
 	}: {
 		spots: OpenSpot[];
@@ -75,7 +75,7 @@
 	const later = $derived(days.slice(SHOWN_DAYS));
 	const laterCount = $derived(later.reduce((n, d) => n + d.list.length, 0));
 	const wider = $derived(widerWhen(query.when));
-	const spotWords = (n: number) => `${n} ${n === 1 ? 'spot' : 'spots'} open`;
+	const spotWords = (n: number) => `Room for ${n} more`;
 	const clashes = (s: OpenSpot) => overlapsHeld(s, held);
 	const anyClash = $derived(spots.some(clashes));
 	const index = (s: OpenSpot) => spots.indexOf(s);
@@ -89,15 +89,15 @@
 			<strong>{s.where}</strong>
 			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
-			{#if clash}<span class="why">A spot at the same time as one of yours can't be checked.</span>{/if}
+			{#if clash}<span class="why">A shift at the same time as one of yours can't be checked.</span>{/if}
 		</label>
 		<label class="key key-row take" aria-disabled={clash ? 'true' : undefined}>
 			{#if clash}
-				<input type="checkbox" id={`spot-${index(s)}`} disabled aria-label={`Can't take this spot: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
+				<input type="checkbox" id={`spot-${index(s)}`} disabled aria-label={`Can't take this shift: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
 			{:else}
-				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} aria-label={`Take this spot: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
+				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} aria-label={`Take this shift: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
 			{/if}
-			Take this spot
+			Take this shift
 		</label>
 	</li>
 {/snippet}
@@ -126,7 +126,7 @@
 			{/if}
 		</div>
 		<p class="quiet count">
-			Showing {spots.length} of {total} open spots.
+			Showing {spots.length} of {total} open shifts.
 			{#if wider}
 				{#if formId}
 					<Button variant="row" form={formId} formnovalidate name="filter" value={`when:${wider}`}>Show more days</Button>
@@ -145,7 +145,7 @@
 			{#each picked.filter((k) => !spots.some((s) => s.key === k)) as k (k)}<input type="hidden" name="shift" value={k} />{/each}
 			{#if query.swap}<input type="hidden" name="swap" value={query.swap} />{/if}
 			{#if spots.length === 0}
-				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>
+				<p class="quiet">No open shifts match. Try another filter{wider ? ' or show more days' : ''}.</p>
 			{:else}
 				{#if spots.some((s) => s.placePriority)}<PriorityLegend />{/if}
 				<ul class="spots">
@@ -156,7 +156,7 @@
 				</ul>
 				{#if later.length}
 					<details class="later">
-						<summary>Later days · {laterCount} more {laterCount === 1 ? 'spot' : 'spots'}</summary>
+						<summary>Later days · {laterCount} more {laterCount === 1 ? 'shift' : 'shifts'}</summary>
 						<ul class="spots">
 							{#each later as d (d.date)}
 								<li class="dayhead">{dateWords(d.date)}</li>
@@ -165,9 +165,9 @@
 						</ul>
 					</details>
 				{/if}
-				{#if anyClash}<p class="quiet">A spot at the same time as one of yours can't be checked. Check two at the same time and the second is skipped, and the page says so.</p>{/if}
+				{#if anyClash}<p class="quiet">A shift at the same time as one of yours can't be checked. Check two at the same time and the second is skipped, and the page says so.</p>{/if}
 				<div class="signup">
-					<Button variant={primary ? 'primary' : 'action'}>Sign me up for the spots I checked</Button>
+					<Button variant={primary ? 'primary' : 'action'}>Sign me up for the shifts I checked</Button>
 					<span class="quiet">Take as many as you like.</span>
 				</div>
 			{/if}

@@ -806,7 +806,7 @@ export const actions: Actions = {
 		for (const k of shown) out.append('done', k);
 		if (done.swapped && swap) {
 			const old = mine.find((m) => m.bookingKey === swap)!;
-			out.set('moved', `We moved you from ${dayMonthWords(old.shift.date)}, ${placeLine(old.shift).title}. That spot is open for someone else now.`);
+			out.set('moved', `We moved you from ${dayMonthWords(old.shift.date)}, ${placeLine(old.shift).title}. That shift is open for someone else now.`);
 		}
 		if (notes.length) out.set('note', notes.join(' '));
 		redirect(303, `/v/${token}?${out}`);

@@ -166,7 +166,7 @@
 								name="insteadOther"
 								type="text"
 								maxlength="500"
-								placeholder="Name of the spot, Metro stop, or intersection"
+								placeholder="Name of the place, Metro stop, or intersection"
 								value={data.draft.insteadOther ?? ''}
 							/>
 						</div>

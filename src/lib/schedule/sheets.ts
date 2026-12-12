@@ -235,7 +235,7 @@ export function whatHappensNext(has: SheetHas | null): string {
 		case 'dropoff':
 			return "You'll hear from us soon to schedule drop-off.";
 		default:
-			return 'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';
+			return 'Before your first shift: your organizer gets petition sheets to you and tells you where to meet.';
 	}
 }
 
