@@ -66,6 +66,9 @@ function templateGrid(modes: Record<string, string> = {}, over: Record<string, s
 		'welcome subject': 'Welcome, {first name}',
 		'welcome email': 'Hi. {your link}',
 		'welcome mode': 'Off',
+		'booked mode': 'Off',
+		'reminder mode': 'Off',
+		'report mode': 'Off',
 		'send as': 'organizer@example.com',
 		...Object.fromEntries(Object.entries(modes).map(([k, v]) => [`${k} mode`, v])),
 		...over
@@ -503,9 +506,9 @@ describe('emailsPlan', () => {
 		});
 		expect(byKey['report:5'].mail).toEqual({
 			to: 'sam@example.com',
-			subject: 'Signed sheets pickup and quick report: Made-up Market, December 9th',
+			subject: 'Signed sheets pickup and quick report: Made-up Market, Wednesday, December 9th',
 			body:
-				'Hi Sam,\n\nThank you for petitioning at Made-up Market on December 9th.\n\n' +
+				'Hi Sam,\n\nThank you for petitioning at Made-up Market on Wednesday, December 9th.\n\n' +
 				`Please take a minute to schedule pickup of your signed sheets and send a short shift report here:\n${LINK}\n\n` +
 				"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
 				'Thanks,\nMade-up Group'

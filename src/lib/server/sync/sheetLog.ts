@@ -1238,6 +1238,9 @@ const keptAny = (r: Awaited<ReturnType<typeof queueSheetLog>> | null) => !!r?.sk
 
 /** The flash of an Undo whose reverse the guards refused (W11). */
 export const KEPT_WORDS = "Undone. The Sheet log kept Dennis's words.";
+/** Refusal for booking or person Undo in a synced group (W-10, W-23). */
+export const SYNCED_UNDO_REFUSED = 'Change bookings and people in the workbook instead.';
+const SYNCED_REFUSED_TABLES = new Set(['booking', 'person']);
 
 export type SheetLogResult = { ok: true; words: string; change: string; queued: boolean } | { ok: false; why: string };
 
@@ -1437,83 +1440,96 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 	const fromReports = await reportStacks(db, orgId, changeId);
 	const linkedBefore = await linkedStacks(db, orgId, changeId);
 	let kept = false;
-	const result = await undo(db, orgId, changeId, by, async (t, lines) => {
-		kept = false;
-		if (!(await synced(t, orgId))) return;
-		const st = schema.sheet_stack;
-		for (const id of new Set([...(await stacksOf(t, orgId, lines)), ...fromReports])) {
-			const [stack] = await forOrg(t, orgId).select(st, eq(st.id, id));
-			if (!stack) {
-				// The Undo removed a stack that already holds a row (a first answer, 2026-12-09): clear what the app wrote there.
-				const gone = linkedBefore.get(id);
-				if (!gone) continue;
-				const sheetId = gone.stack.sheet_log_id!;
-				if (gone.pickupOnly) {
-					const scoped = forOrg(t, orgId);
-					const surviving =
-						gone.bookingKeys.length > 0
-							? (await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, gone.bookingKeys))).filter(
-									(r) => r.return_how === 'pickup'
-								)
-							: [];
-					if (surviving.length > 0) {
-						const keepKeys = new Set(surviving.map((r) => r.booking_key));
-						for (const key of gone.bookingKeys) {
-							if (!keepKeys.has(key)) await clearStackId(t, orgId, key, sheetId);
-						}
-						const [keptStack] = await scoped.insert(st, {
-							person_key: gone.stack.person_key,
-							sheet_log_id: sheetId,
-							sheets: gone.stack.sheets,
-							opened_at: gone.stack.opened_at
-						});
-						const firstSurviving = surviving[0];
-						const [existingPlan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, firstSurviving.booking_key));
-						if (existingPlan) {
-							await scoped.update(schema.sheet_plan, { stack_id: keptStack.id }, eq(schema.sheet_plan.id, existingPlan.id));
-						} else {
-							const at = firstSurviving.finished_at ?? firstSurviving.started_at ?? new Date();
-							await scoped.insert(schema.sheet_plan, {
-								booking_key: firstSurviving.booking_key,
-								person_key: firstSurviving.person_key,
-								shift_key: firstSurviving.shift_key,
-								has: null,
-								sheets: firstSurviving.sheets,
-								stack_id: keptStack.id,
-								return_how: 'pickup',
-								return_where: firstSurviving.return_where,
-								return_answered_at: at,
-								answered_at: at,
-								answered_by: firstSurviving.answered_by
+	const result = await undo(
+		db,
+		orgId,
+		changeId,
+		by,
+		async (t, lines) => {
+			kept = false;
+			if (!(await synced(t, orgId))) return;
+			const st = schema.sheet_stack;
+			for (const id of new Set([...(await stacksOf(t, orgId, lines)), ...fromReports])) {
+				const [stack] = await forOrg(t, orgId).select(st, eq(st.id, id));
+				if (!stack) {
+					// The Undo removed a stack that already holds a row (a first answer, 2026-12-09): clear what the app wrote there.
+					const gone = linkedBefore.get(id);
+					if (!gone) continue;
+					const sheetId = gone.stack.sheet_log_id!;
+					if (gone.pickupOnly) {
+						const scoped = forOrg(t, orgId);
+						const surviving =
+							gone.bookingKeys.length > 0
+								? (await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, gone.bookingKeys))).filter(
+										(r) => r.return_how === 'pickup'
+									)
+								: [];
+						if (surviving.length > 0) {
+							const keepKeys = new Set(surviving.map((r) => r.booking_key));
+							for (const key of gone.bookingKeys) {
+								if (!keepKeys.has(key)) await clearStackId(t, orgId, key, sheetId);
+							}
+							const [keptStack] = await scoped.insert(st, {
+								person_key: gone.stack.person_key,
+								sheet_log_id: sheetId,
+								sheets: gone.stack.sheets,
+								opened_at: gone.stack.opened_at
 							});
+							const firstSurviving = surviving[0];
+							const [existingPlan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, firstSurviving.booking_key));
+							if (existingPlan) {
+								await scoped.update(schema.sheet_plan, { stack_id: keptStack.id }, eq(schema.sheet_plan.id, existingPlan.id));
+							} else {
+								const at = firstSurviving.finished_at ?? firstSurviving.started_at ?? new Date();
+								await scoped.insert(schema.sheet_plan, {
+									booking_key: firstSurviving.booking_key,
+									person_key: firstSurviving.person_key,
+									shift_key: firstSurviving.shift_key,
+									has: null,
+									sheets: firstSurviving.sheets,
+									stack_id: keptStack.id,
+									return_how: 'pickup',
+									return_where: firstSurviving.return_where,
+									return_answered_at: at,
+									answered_at: at,
+									answered_by: firstSurviving.answered_by
+								});
+							}
+							if (keptAny(await syncStack(t, orgId, keptStack.id))) kept = true;
+							continue;
 						}
-						if (keptAny(await syncStack(t, orgId, keptStack.id))) kept = true;
-						continue;
-					}
-					if (await hasTypedCell(t, orgId, sheetId)) {
-						kept = true;
+						if (await hasTypedCell(t, orgId, sheetId)) {
+							kept = true;
+							continue;
+						}
+						if (keptAny(await clearGone(t, orgId, gone.stack))) kept = true;
+						if (await holdsNothingElse(t, orgId, sheetId)) {
+							for (const key of gone.bookingKeys) await clearStackId(t, orgId, key, sheetId);
+						}
 						continue;
 					}
 					if (keptAny(await clearGone(t, orgId, gone.stack))) kept = true;
-					if (await holdsNothingElse(t, orgId, sheetId)) {
-						for (const key of gone.bookingKeys) await clearStackId(t, orgId, key, sheetId);
-					}
 					continue;
 				}
-				if (keptAny(await clearGone(t, orgId, gone.stack))) kept = true;
-				continue;
+				if (keptAny(await syncStack(t, orgId, id))) kept = true;
 			}
-			if (keptAny(await syncStack(t, orgId, id))) kept = true;
+			if (kept) await forOrg(t, orgId).update(schema.change, { sheet_log_kept: true }, eq(schema.change.undoes, changeId));
+			// An undone plan puts its words back on Shifts too (W14).
+			const planBookings = new Set<string>();
+			for (const l of lines) {
+				if (l.table_name !== 'sheet_plan') continue;
+				for (const row of [l.before, l.after]) if (typeof row?.booking_key === 'string') planBookings.add(row.booking_key);
+			}
+			for (const key of planBookings) await queuePlanCells(t, orgId, key);
+		},
+		async (t, lines) => {
+			if (!(await synced(t, orgId))) return null;
+			const blocked = lines.some(
+				(l) => !l.undone_at && (l.before || l.after) && SYNCED_REFUSED_TABLES.has(l.table_name)
+			);
+			return blocked ? SYNCED_UNDO_REFUSED : null;
 		}
-		if (kept) await forOrg(t, orgId).update(schema.change, { sheet_log_kept: true }, eq(schema.change.undoes, changeId));
-		// An undone plan puts its words back on Shifts too (W14).
-		const planBookings = new Set<string>();
-		for (const l of lines) {
-			if (l.table_name !== 'sheet_plan') continue;
-			for (const row of [l.before, l.after]) if (typeof row?.booking_key === 'string') planBookings.add(row.booking_key);
-		}
-		for (const key of planBookings) await queuePlanCells(t, orgId, key);
-	});
+	);
 	return result.ok && kept ? { ok: true, words: KEPT_WORDS } : result;
 }
 

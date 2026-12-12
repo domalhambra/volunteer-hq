@@ -57,9 +57,22 @@ const phoneDigits = (text: string) => text.replace(/\D/g, '').replace(/^1(\d{10}
  * person must match; two people with that phone or email find no one. Answers
  * the key only: the page shows nothing about the person, not even a name.
  */
-/** A name's first word, for telling apart people who share a phone: case-blind, accents dropped. */
-const firstWord = (name: string | null | undefined) =>
-	(name ?? '').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const TITLES = /^(?:dr|mr|mrs|ms|mx)\.?(?:\s+|$)/i;
+
+/**
+ * A name's first word, for telling apart people who share a phone: case-blind,
+ * accents dropped, leading title removed, and "Last, First" read after the
+ * comma. Returns "" when there is no usable word (blank, or only digits and
+ * punctuation).
+ */
+const firstWord = (name: string | null | undefined) => {
+	let s = (name ?? '').trim();
+	const comma = s.indexOf(',');
+	if (comma !== -1) s = s.slice(comma + 1).trim();
+	while (TITLES.test(s)) s = s.replace(TITLES, '').trim();
+	const word = s.split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+	return /\p{L}/u.test(word) ? word : '';
+};
 
 /**
  * The person a typed phone number or email names. Several people on one phone (a household):
@@ -234,8 +247,12 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 }
 
 /**
- * Finds a person by email, ignoring case, then by phone digits. No match makes
- * a new person marked New. A match overwrites nothing (spec section 7).
+ * Finds a person by email (ignoring case), or by phone digits plus a unique
+ * first-name match among non-archived people (Dom, 2026-12-11), or by phone
+ * alone when the incoming name has no usable first word and exactly one active
+ * person has that phone. Phone-only matching never unarchives an archived
+ * person. No match makes a new person marked New (held for review when from
+ * the sign-up page). A match overwrites nothing (spec section 7).
  * `firstSeenAt` stamps a new person's `first_seen_at`: the time for a volunteer's
  * own sign-up, null for a list import, which would flood the Onboarding form step.
  */
@@ -248,14 +265,29 @@ export async function matchOrAdd(
 ): Promise<{ person: Person; isNew: boolean }> {
 	const scoped = forOrg(t, orgId);
 	const people = await scoped.select(schema.person);
+	const active = people.filter((p) => !p.archived);
 	const email = who.email?.trim().toLowerCase() || null;
-	const digits = (who.phone ?? '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1') || null;
-	const found =
-		(email && people.find((p) => p.email?.trim().toLowerCase() === email)) ||
-		(digits && digits.length >= 10 && people.find((p) => (p.phone ?? '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1') === digits)) ||
-		null;
+	const digits = phoneDigits(who.phone ?? '') || null;
+	const byEmail = email
+		? (active.find((p) => p.email?.trim().toLowerCase() === email) ?? people.find((p) => p.email?.trim().toLowerCase() === email) ?? null)
+		: null;
+	let byPhone: Person | null = null;
+	if (!byEmail && digits && digits.length >= 10) {
+		const samePhone = active.filter((p) => p.phone && phoneDigits(p.phone) === digits);
+		const want = firstWord(who.name);
+		if (!want) {
+			if (samePhone.length === 1) byPhone = samePhone[0];
+		} else {
+			const named = samePhone.filter((p) => firstWord(p.name) === want);
+			if (named.length === 1) byPhone = named[0];
+		}
+	}
+	const found = byEmail ?? byPhone;
 	if (found) {
-		if (found.archived) await scoped.update(schema.person, { archived: false }, eq(schema.person.id, found.id));
+		if (found.archived) {
+			await scoped.update(schema.person, { archived: false }, eq(schema.person.id, found.id));
+			return { person: { ...found, archived: false }, isNew: false };
+		}
 		return { person: found, isNew: false };
 	}
 	const [made] = await scoped.insert(schema.person, {

@@ -184,7 +184,7 @@ describe('the outbox', () => {
 		await drainWrites(db, orgId, min(600), s.writer);
 		expect(s.calls).toHaveLength(5);
 		expect(await writeProblems(db, orgId)).toEqual([
-			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', about: null, words: 'Not written to the workbook' }
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', about: null, words: 'Not written to the workbook: Google Sheets returned an error' }
 		]);
 	});
 
@@ -843,18 +843,18 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', SR)).toBeNull();
 	});
 
-	test('a formula in With circulator is tried again, then listed as not written', async () => {
+	test('a formula in With circulator is held at once instead of retrying 5 times', async () => {
 		const { db, orgId, own } = await syncedGroup();
 		await own('34');
 		const s = scripted({ write: [{ ok: false, why: 'formula' }] });
 		const start = Date.now();
 		for (const m of [0, 1, 3, 7, 15]) await drainWrites(db, orgId, new Date(start + m * 60_000), s.writer);
-		expect(s.calls).toHaveLength(5);
+		expect(s.calls).toHaveLength(1);
 		const [w] = await writes(db, orgId);
-		expect(w).toMatchObject({ tries: 5, last_error: 'formula' });
-		expect(w.given_up_at).not.toBeNull();
+		expect(w).toMatchObject({ tries: 0, last_error: 'formula', given_up_at: null });
+		expect(w.held_at).not.toBeNull();
 		const problems = await writeProblems(db, orgId);
-		expect(problems.map((p) => [p.kind, p.recordKey])).toEqual([['not-written', AVERY_ROW]]);
+		expect(problems.map((p) => [p.kind, p.recordKey, p.words])).toEqual([['held', AVERY_ROW, 'Held: the cell holds a formula']]);
 		expect(problems[0].about).toContain('Avery Example at Example Market');
 	});
 

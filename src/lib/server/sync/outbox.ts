@@ -9,7 +9,7 @@ import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
 import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
-import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { appendRow, checkRow, IDENTITY, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
 
@@ -64,16 +64,7 @@ async function groupOf(db: Db, orgId: string) {
 	return group;
 }
 
-/**
- * The cells that say which row a write is for, per tab. An update checks they
- * still read as the app last saw them, so an ID that moved to another row (a
- * sort of part of the columns) or a row retyped by hand is held, not written.
- */
-const IDENTITY: Record<string, readonly string[]> = {
-	Shifts: ['Date', 'Location', 'Start', 'Volunteer'],
-	People: ['Name'],
-	'Sheet log': ['Circulator']
-};
+/** The identity cells of one row as the app last saw them (`knownCells`). A cell known from neither is not checked. */
 
 const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
@@ -229,11 +220,12 @@ async function bookingAbout(t: Db, orgId: string, record: Record<string, unknown
 export async function queueWrite(
 	t: Db,
 	orgId: string,
-	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string }
+	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string; priorStatus?: string }
 ): Promise<void> {
 	const group = await groupOf(t, orgId);
 	if (!group || !writesWorkbook(group.mode)) return;
-	const record = await recordOf(t, orgId, w.tab, w.recordKey);
+	const baseRecord = await recordOf(t, orgId, w.tab, w.recordKey);
+	const record = baseRecord && w.priorStatus !== undefined ? { ...baseRecord, prior_status: w.priorStatus } : baseRecord;
 	const about = w.about ?? (record && tableFor(w.tab) === schema.booking ? await bookingAbout(t, orgId, record) : null);
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {
@@ -529,6 +521,23 @@ export async function drainWrites(
 	}
 }
 
+/** Advertises a reopened Shifts row on its shift once the append actually lands in the workbook. */
+async function advertiseReopenedRow(db: Db, orgId: string, expect: Cells | null, sheetId: string): Promise<void> {
+	const cancelledId = expect?.[ID_HEADER];
+	if (!cancelledId) return;
+	const scoped = forOrg(db, orgId);
+	const [cancelled] = await scoped.select(
+		schema.booking,
+		or(eq(schema.booking.sheet_id, cancelledId), eq(schema.booking.source_key, `row:${cancelledId}`))
+	);
+	if (!cancelled) return;
+	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, cancelled.shift_key));
+	if (!s) return;
+	const current = s.open_sheet_ids ?? [];
+	if (current.includes(sheetId)) return;
+	await scoped.update(schema.shift, { open_sheet_ids: [...current, sheetId] }, eq(schema.shift.source_key, s.source_key));
+}
+
 async function drainLeased(
 	db: Db,
 	orgId: string,
@@ -569,6 +578,7 @@ async function drainLeased(
 		if (result.ok) {
 			// The time the write landed, read after the call: a read that began before it may not show it.
 			await forOrg(db, orgId).update(sw, { written_at: clock(), last_error: null }, eq(sw.id, w.id));
+			if (w.tab === 'Shifts' && w.kind === 'append') await advertiseReopenedRow(db, orgId, expect, w.sheet_id);
 			counts.written++;
 			continue;
 		}
@@ -578,13 +588,31 @@ async function drainLeased(
 		// `changed` (Dennis typed Delivered on) is only held; the next read decides.
 		const sheetLog = w.tab === SHEET_LOG_TAB;
 		const claim = isClaim(w.tab, cells, expect);
-		if (result.why === 'changed' || result.why === 'duplicate' || (sheetLog && result.why === 'no-row')) {
+		const hold =
+			result.why === 'changed' ||
+			result.why === 'duplicate' ||
+			result.why === 'no-row' ||
+			result.why === 'no-column' ||
+			result.why === 'formula';
+		if (hold) {
 			const rowNumber = 'row' in result && typeof result.row === 'number' ? result.row : null;
-			await forOrg(db, orgId).update(sw, { held_at: now, last_error: result.why, row_number: rowNumber }, eq(sw.id, w.id));
-			const words = result.why === 'changed' ? 'the row moved' : result.why === 'duplicate' ? 'two rows share the ID' : 'no row has the ID';
+			const inPlace = result.why === 'changed' && Boolean(result.inPlace);
+			const errorKind = inPlace ? 'edited' : result.why;
+			await forOrg(db, orgId).update(sw, { held_at: now, last_error: errorKind, row_number: rowNumber }, eq(sw.id, w.id));
+			const words = inPlace
+				? 'a cell changed in place'
+				: result.why === 'changed'
+					? 'the row moved'
+					: result.why === 'duplicate'
+						? 'two rows share the ID'
+						: result.why === 'no-row'
+							? 'no row has the ID'
+							: result.why === 'no-column'
+								? 'a column is missing'
+								: 'the cell holds a formula';
 			const where = rowNumber ? `, row ${rowNumber}` : '';
 			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}${where}, ${words}`);
-			if (sheetLog && (claim || result.why !== 'changed')) await releaseLink(db, orgId, w.sheet_id, now);
+			if (sheetLog && (claim || result.why === 'duplicate' || result.why === 'no-row')) await releaseLink(db, orgId, w.sheet_id, now);
 			if (claim) await forgetOpenRow(db, orgId, w.sheet_id);
 			continue;
 		}
@@ -792,12 +820,31 @@ const MOVED_WORDS: Record<string, string> = {
 	'Sheet log': 'Row moved: ID beside a different stack'
 };
 
-/** The words of a held or given-up write: a copied ID, moved row and a gone Sheet log row have their own. */
+const GIVEN_UP_CAUSE: Record<string, (tab: string) => string> = {
+	'google-error': () => 'Google Sheets returned an error',
+	timeout: () => 'Google Sheets took too long to answer',
+	waiting: () => 'waited for another workbook row to update first',
+	'not-configured': () => 'Google access is not set up',
+	'no-row': (tab) => (tab === SHEET_LOG_TAB ? 'the row is gone from the Sheet log' : `the row is gone from ${tab}`),
+	'no-column': (tab) => `a column is missing from ${tab}`,
+	formula: () => 'the cell holds a formula'
+};
+
+/** The words of a held or given-up write: each cause gets plain words, never a cell value. */
 function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: string; dropped_at?: Date | null }): string {
 	const dropped = w.dropped_at ? ' The booking was dropped when the workbook was read.' : '';
-	if (!w.held_at) return `${WRITE_PROBLEM_WORDS['not-written']}${dropped}`;
+	if (!w.held_at) {
+		const cause = w.last_error && GIVEN_UP_CAUSE[w.last_error] ? `: ${GIVEN_UP_CAUSE[w.last_error](w.tab)}` : '';
+		return `${WRITE_PROBLEM_WORDS['not-written']}${cause}${dropped}`;
+	}
 	if (w.last_error === 'duplicate') return `${HELD_DUPLICATE_WORDS}${dropped}`;
-	if (w.last_error === 'no-row' && w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
+	if (w.last_error === 'no-row') {
+		if (w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
+		return `Held: the row is gone from ${w.tab}${dropped}`;
+	}
+	if (w.last_error === 'no-column') return `Held: a column is missing from ${w.tab}${dropped}`;
+	if (w.last_error === 'formula') return `Held: the cell holds a formula${dropped}`;
+	if (w.last_error === 'edited') return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
 	if (w.last_error === 'changed') return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
 	return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
 }
@@ -862,12 +909,12 @@ export async function captureStuckBookings(t: Db, orgId: string): Promise<StuckB
 		const place = sh?.place_key ? placeBy.get(sh.place_key) : null;
 		const event = sh?.event_key ? eventBy.get(sh.event_key) : null;
 		const where = place ? (place.to_confirm ? 'Place to be confirmed' : place.name) : (event?.event ?? 'that place');
-		const notice =
-			w.record!.state === 'booked'
-				? w.held_at
-					? `Your spot on ${day} at ${where} was taken in the sheet before it saved. Pick another.`
-					: `Your spot on ${day} at ${where} did not save to the sheet before it updated. Pick another.`
-				: null;
+		const taken = w.last_error === 'changed' || w.last_error === 'edited' || w.last_error === 'duplicate';
+		const notice = schema.HOLDS_SPOT.includes(w.record!.state as schema.BookingState)
+			? taken
+				? `Your spot on ${day} at ${where} was taken in the sheet before it saved. Pick another.`
+				: `Your spot on ${day} at ${where} did not save to the sheet before it updated. Pick another.`
+			: null;
 		return { id: w.id, personKey, shiftKey, notice };
 	});
 }
@@ -888,7 +935,7 @@ export async function markDroppedBookings(t: Db, orgId: string, captured: StuckB
 		if (stillHeld.has(`${c.personKey}\n${c.shiftKey}`)) continue;
 		await scoped.update(
 			schema.sheet_write,
-			{ dropped_at: at, ...(c.notice ? { volunteer_notice: c.notice } : {}) },
+			{ dropped_at: at, dismissed_at: null, ...(c.notice ? { volunteer_notice: c.notice } : {}) },
 			and(eq(schema.sheet_write.id, c.id), isNull(schema.sheet_write.dropped_at))
 		);
 		dropped++;
@@ -939,7 +986,7 @@ export async function droppedBookingWrites(db: Db, orgId: string) {
 			eq(sw.tab, 'Shifts'),
 			or(isNotNull(sw.held_at), isNotNull(sw.given_up_at)),
 			isNotNull(sw.dropped_at),
-			isNull(sw.dismissed_at)
+			or(isNull(sw.dismissed_at), lt(sw.dismissed_at, sw.dropped_at))
 		)
 	);
 	return rows

@@ -29,9 +29,11 @@ export async function readList(name: string, bytes: ArrayBuffer): Promise<string
 }
 
 /**
- * Brings in a list. Each row is matched by email, then phone; a match keeps
- * what it has and gets the row's other columns as sign-up answers. No match
- * makes a new person. A column set to Leave out is stored nowhere.
+ * Brings in a list. Each row is matched by email, or by phone with a matching
+ * first name (or by phone alone when the row has no usable first name and one
+ * active person has that phone); a match keeps what it has and gets the row's
+ * other columns as sign-up answers. No match makes a new person. A column set
+ * to Leave out is stored nowhere.
  */
 export async function importList(db: Db, group: typeof schema.org.$inferSelect, by: string, headers: string[], fields: Field[], rows: string[][]) {
 	const today = todayIn(group.time_zone);
