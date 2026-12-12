@@ -653,7 +653,7 @@ describe('a change goes only to the row the app read', () => {
 		grid.find((r) => r[h.indexOf('ID')] === 'id3')![h.indexOf('Volunteer')] = 'Avery Example';
 		await answer(db, orgId, ZONE, (await bookingOf(BLAKE, MARKET_THU)).source_key, 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, g.writer);
 		expect(cellOf(g, 'id3', 'Volunteer')).toBe('Avery Example');
-		expect((await writes())[0]).toMatchObject({ last_error: 'changed', written_at: null });
+		expect((await writes())[0]).toMatchObject({ last_error: 'edited', written_at: null });
 	});
 });
 
@@ -670,7 +670,7 @@ describe('a booking the workbook did not take', () => {
 		// Pre-check is temporarily unreachable, so the booking confirms and queues; drain hits the held guard.
 		const writer = { ...g.writer, checkRow: async () => ({ ok: false as const, why: 'google-error' as const }) };
 		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer })).ok).toBe(true);
-		expect((await writes())[0]).toMatchObject({ last_error: 'changed' });
+		expect((await writes())[0]).toMatchObject({ last_error: 'edited' });
 		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
 		expect(read.ok).toBe(true);
 		// The read shows Avery on that row; Casey's booking is not in the workbook.
