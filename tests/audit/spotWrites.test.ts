@@ -339,4 +339,101 @@ describe('Row 12: safer spot writes', () => {
 		expect(matching).toHaveLength(1);
 		expect(matching[0][dateCol]).toBe(45996);
 	});
+
+	test('undo right after a cancel whose flush did not send succeeds on a one-spot shift and leaves no queued writes', async () => {
+		const g = sheetsHolding(wb, compute);
+		// LIBRARY (row:id4, Casey) is a one-spot shift with no other open rows.
+		const timeoutWriter = {
+			writeRow: async () => ({ ok: false as const, why: 'timeout' as const }),
+			appendRow: async () => ({ ok: false as const, why: 'timeout' as const })
+		};
+		const cancelled = await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, timeoutWriter);
+		expect(cancelled.ok).toBe(true);
+		expect(await writes()).toHaveLength(2);
+		expect(cellOf(g, 'id4', 'Status')).toBe('Tentative');
+
+		let sheetCalls = 0;
+		const spyWriter = {
+			writeRow: (async (...args: Parameters<typeof g.writer.writeRow>) => {
+				sheetCalls++;
+				return g.writer.writeRow(...args);
+			}) as typeof g.writer.writeRow,
+			appendRow: (async (...args: Parameters<typeof g.writer.appendRow>) => {
+				sheetCalls++;
+				return g.writer.appendRow(...args);
+			}) as typeof g.writer.appendRow,
+			checkRow: (async (...args: Parameters<typeof g.writer.checkRow>) => {
+				sheetCalls++;
+				return g.writer.checkRow(...args);
+			}) as typeof g.writer.checkRow
+		};
+
+		const back = await answer(db, orgId, ZONE, 'row:id4', 'putback', { by: `volunteer:${CASEY}`, as: 'volunteer' }, min(1), spyWriter);
+		expect(back).toMatchObject({ ok: true, bookingKey: 'row:id4' });
+		expect(sheetCalls).toBe(0);
+		expect(await writes()).toEqual([]);
+		const live = await forOrg(db, orgId).select(schema.booking, and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, LIBRARY)));
+		expect(live).toHaveLength(1);
+		expect(live[0]).toMatchObject({ source_key: 'row:id4', sheet_id: 'id4', state: 'booked' });
+		expect(cellOf(g, 'id4', 'Status')).toBe('Tentative');
+	});
+
+	test('undo when the cancel write is held keeps the original row and fills no other open row', async () => {
+		const g = sheetsHolding(wb, compute);
+		// PLAZA_LATE has two open rows (open1 and open3). Casey books open1; open3 stays open.
+		const booked = await placePerson(db, orgId, ZONE, {
+			personKey: CASEY,
+			shiftKey: PLAZA_LATE,
+			source: 'volunteer',
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect(booked).toMatchObject({ ok: true, bookingKey: 'row:open1' });
+		expect(cellOf(g, 'open1', 'Volunteer')).toBe('Casey Placeholder');
+		expect(cellOf(g, 'open3', 'Volunteer') ?? '').toBe('');
+
+		// Simulate a duplicate ID on open1 so the cancel write is held while open1 still shows Casey.
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const copy = [...grid.find((r) => r[h.indexOf('ID')] === 'open1')!];
+		grid.push(copy);
+
+		const cancelled = await answer(db, orgId, ZONE, 'row:open1', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, min(1), g.writer);
+		expect(cancelled.ok).toBe(true);
+		const heldCancel = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'open1' && w.cells.Status === 'Cancelled')!;
+		expect(heldCancel.held_at).not.toBeNull();
+		expect(heldCancel.written_at).toBeNull();
+
+		let sheetCalls = 0;
+		const spyWriter = {
+			writeRow: (async (...args: Parameters<typeof g.writer.writeRow>) => {
+				sheetCalls++;
+				return g.writer.writeRow(...args);
+			}) as typeof g.writer.writeRow,
+			appendRow: (async (...args: Parameters<typeof g.writer.appendRow>) => {
+				sheetCalls++;
+				return g.writer.appendRow(...args);
+			}) as typeof g.writer.appendRow,
+			checkRow: (async (...args: Parameters<typeof g.writer.checkRow>) => {
+				sheetCalls++;
+				return g.writer.checkRow(...args);
+			}) as typeof g.writer.checkRow
+		};
+
+		const back = await answer(db, orgId, ZONE, 'row:open1', 'putback', { by: `volunteer:${CASEY}`, as: 'volunteer' }, min(2), spyWriter);
+		expect(back).toMatchObject({ ok: true, bookingKey: 'row:open1' });
+		expect(sheetCalls).toBe(0);
+		// Other open row open3 was not filled (no double booking).
+		expect(cellOf(g, 'open3', 'Volunteer') ?? '').toBe('');
+		const caseyBookings = await forOrg(db, orgId).select(
+			schema.booking,
+			and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, PLAZA_LATE))
+		);
+		expect(caseyBookings).toHaveLength(1);
+		expect(caseyBookings[0]).toMatchObject({ source_key: 'row:open1', sheet_id: 'open1', state: 'booked' });
+		// Held cancel and its reopen append were removed; only the original landed booking write remains.
+		const remaining = await writes();
+		expect(remaining.filter((w) => w.written_at === null)).toEqual([]);
+	});
 });

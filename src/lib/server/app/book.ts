@@ -321,6 +321,29 @@ async function reopenedRowId(t: Db, orgId: string, cancelledId: string | null): 
 	return match?.sheet_id ?? null;
 }
 
+/**
+ * When a cancelled booking's own cancel write is still unsent, waiting or held
+ * (never landed and not given up) and its reopen append has not landed either,
+ * returns the IDs of those queued writes so undo can remove them and keep the
+ * volunteer on the original row without writing to the sheet.
+ */
+async function unlandedCancelWrites(t: Db, orgId: string, b: Booking): Promise<string[] | null> {
+	const rowId = rowIdOf(b);
+	if (!rowId) return null;
+	const scoped = forOrg(t, orgId);
+	const sw = schema.sheet_write;
+	const rowWrites = (await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, rowId)))).sort(
+		(a, b) => b.created_at.getTime() - a.created_at.getTime()
+	);
+	const cancelWrite = rowWrites.find((w) => w.kind === 'update' && same(w.cells.Status ?? '', 'Cancelled'));
+	if (!cancelWrite || cancelWrite.written_at !== null || cancelWrite.given_up_at !== null) return null;
+	const appends = (
+		await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.kind, 'append')))
+	).filter((w) => w.expect?.[ID_HEADER] === rowId);
+	if (appends.some((w) => w.written_at !== null)) return null;
+	return [cancelWrite.id, ...appends.map((w) => w.id)];
+}
+
 /** The Status a synced putback writes: Confirmed with sheets when the booking had it before cancelling, else Tentative. */
 async function putbackStatus(t: Db, orgId: string, b: Booking): Promise<BookStatus> {
 	const scoped = forOrg(t, orgId);
@@ -747,7 +770,7 @@ export async function answer(
 		let live: LiveCheck | null = null;
 		if (action === 'putback') {
 			const [existing] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
-			if (existing && existing.state === 'cancelled') {
+			if (existing && existing.state === 'cancelled' && !(await unlandedCancelWrites(db, orgId, existing))) {
 				const prefer = await reopenedRowId(db, orgId, rowIdOf(existing));
 				live = await verifyOpenRows(db, orgId, existing.person_key, [existing.shift_key], writer, rejected, prefer);
 			}
@@ -810,6 +833,23 @@ export async function answer(
 						break;
 				}
 				if (synced && action === 'putback') {
+					// If the cancel write (and its reopen append) has not landed yet, drop those
+					// queued writes and keep the volunteer on the original row: nothing to write.
+					const unlanded = await unlandedCancelWrites(t, orgId, b);
+					if (unlanded) {
+						await scoped.delete(schema.sheet_write, inArray(schema.sheet_write.id, unlanded));
+						const changes = (
+							await scoped.select(schema.change, and(eq(schema.change.table_name, 'booking'), eq(schema.change.record_key, b.source_key)))
+						).sort((a, b) => b.at.getTime() - a.at.getTime());
+						const cancelChange = changes.find((c) => c.after?.state === 'cancelled');
+						const restoredState: BookingState = cancelChange?.before?.state === 'confirmed' ? 'confirmed' : 'booked';
+						const done = await updateTracked(t, orgId, { by: who.by, words }, 'booking', bookingKey, {
+							state: restoredState,
+							cancel_reason: null,
+							changed_by: who.as
+						});
+						return { ok: true, words: `Saved. ${words}`, change: done!.change, bookingKey, personKey: b.person_key, shiftKey: s.source_key };
+					}
 					// The cancelled row stays Cancelled, as the record. Put me back fills the open
 					// row the cancel added when it is still free, else any open row of the shift,
 					// as a new booking; with none free, the spot is taken.
