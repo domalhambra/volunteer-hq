@@ -98,9 +98,9 @@ describe('time of day', () => {
 		['Afternoon', '17:00', false],
 		['Evening', '16:59', false],
 		['Evening', '17:00', true],
-		['Morning, 2pm–6pm', '09:30', true],
-		['Morning, 2pm–6pm', '15:00', true],
-		['Morning, 2pm–6pm', '13:00', false],
+		['Morning, Evening', '09:30', true],
+		['Morning, Evening', '18:00', true],
+		['Morning, Evening', '13:00', false],
 		['Midday', '12:00', true],
 		['Morning, Midday', '13:00', false]
 	])('timesFit(%s, %s) is %s', (times, start, want) => expect(timesFit(times, start)).toBe(want));

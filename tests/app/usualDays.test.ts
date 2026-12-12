@@ -12,8 +12,7 @@ import {
 	USUAL_DAY_TOKENS,
 	USUAL_TIME_TOKENS,
 	usualDaysCell,
-	usualTimesCell,
-	asNewTimes
+	usualTimesCell
 } from '../../src/lib/schedule/usualDays';
 import { timesFit } from '../../src/lib/schedule/fit';
 import type { Workbook } from '../../src/lib/workbook/shape';
@@ -30,7 +29,7 @@ const BLAKE = 'email:blake@example.org';
 describe('the Usual days and Usual times chips (pure)', () => {
 	test('the dropdown tokens are exactly the change list\'s', () => {
 		expect(USUAL_DAY_TOKENS).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
-		expect(USUAL_TIME_TOKENS).toEqual(['7am–10am', '10am–2pm', '2pm–6pm', '6pm or later']);
+		expect(USUAL_TIME_TOKENS).toEqual(['Morning', 'Afternoon', 'Evening']);
 	});
 
 	test('a cell is the picked tokens in dropdown order, comma and space separated; unknown words drop', () => {
@@ -38,18 +37,9 @@ describe('the Usual days and Usual times chips (pure)', () => {
 		expect(usualDaysCell(['Sat', 'Funday'])).toBe('Sat');
 		expect(usualDaysCell([])).toBe('');
 		expect(usualTimesCell(['Evening', 'Morning'])).toBe('Morning, Evening');
-		// Phase 2: the old slot words are never written, and unknown words drop.
+		// The retired slot words are never written, and unknown words drop.
 		expect(usualTimesCell(['6pm or later', '10am–2pm'])).toBe('');
 		expect(usualTimesCell(['Mornings'])).toBe('');
-	});
-
-	test('phase 2: an old slot word shows as the new words it covers', () => {
-		expect(asNewTimes(['7am–10am'])).toEqual(['Morning']);
-		expect(asNewTimes(['10am–2pm'])).toEqual(['Morning', 'Afternoon']);
-		expect(asNewTimes(['2pm–6pm'])).toEqual(['Afternoon']);
-		expect(asNewTimes(['6pm or later'])).toEqual(['Evening']);
-		expect(asNewTimes(['Evening', '7am–10am', 'Morning'])).toEqual(['Morning', 'Evening']);
-		expect(asNewTimes([])).toEqual([]);
 	});
 
 	test('reading a cell back: chip words, and old typed days by their first three letters', () => {
@@ -57,12 +47,12 @@ describe('the Usual days and Usual times chips (pure)', () => {
 		expect(readUsualDays('Thursdays and Saturdays')).toEqual(['Thu', 'Sat']);
 		expect(readUsualDays('Every day')).toEqual([...USUAL_DAY_TOKENS]);
 		expect(readUsualDays(null)).toEqual([]);
-		expect(readUsualTimes('10am–2pm, 6pm or later')).toEqual(['10am–2pm', '6pm or later']);
-		// A hyphen typed for the en dash still reads.
-		expect(readUsualTimes('10am-2pm')).toEqual(['10am–2pm']);
-		// Phase 1: new words read too, case-insensitively, and mixed cells keep fixed order.
 		expect(readUsualTimes('Morning, Afternoon, Evening')).toEqual(['Morning', 'Afternoon', 'Evening']);
-		expect(readUsualTimes('evening, 10am–2pm, morning')).toEqual(['10am–2pm', 'Morning', 'Evening']);
+		// Case-insensitive, in dropdown order.
+		expect(readUsualTimes('evening, morning')).toEqual(['Morning', 'Evening']);
+		// Phase 4: the retired slot words name nothing.
+		expect(readUsualTimes('10am–2pm, 6pm or later')).toEqual([]);
+		expect(readUsualTimes('7am–10am, Evening')).toEqual(['Evening']);
 		// Unknown words (and plural "Mornings") are ignored by readUsualTimes.
 		expect(readUsualTimes('Mornings')).toEqual([]);
 		expect(readUsualTimes('Midday, Overnight')).toEqual([]);
@@ -70,9 +60,8 @@ describe('the Usual days and Usual times chips (pure)', () => {
 	});
 
 	test('a start fits the slots picked; text with no slot falls back to the old rule', () => {
-		expect(slotsFit('10am–2pm', '11:00')).toBe(true);
-		expect(slotsFit('10am–2pm', '14:00')).toBe(false);
-		expect(slotsFit('10am–2pm, 6pm or later', '19:30')).toBe(true);
+		// Phase 4: a retired slot word is no slot, so the caller's own rule applies.
+		expect(slotsFit('10am–2pm', '11:00')).toBeNull();
 		// New words and hour boundaries: Morning [0, 12), Afternoon [12, 17), Evening [17, 24).
 		expect(slotsFit('Morning', '09:30')).toBe(true);
 		expect(slotsFit('Morning', '11:59')).toBe(true);
@@ -83,15 +72,11 @@ describe('the Usual days and Usual times chips (pure)', () => {
 		expect(slotsFit('Afternoon', '17:00')).toBe(false);
 		expect(slotsFit('Evening', '16:59')).toBe(false);
 		expect(slotsFit('Evening', '17:00')).toBe(true);
-		// Mixed old and new words in one cell.
-		expect(slotsFit('Morning, 2pm–6pm', '09:30')).toBe(true);
-		expect(slotsFit('Morning, 2pm–6pm', '15:00')).toBe(true);
-		expect(slotsFit('Morning, 2pm–6pm', '13:00')).toBe(false);
+		expect(slotsFit('Morning, Evening', '18:00')).toBe(true);
+		expect(slotsFit('Morning, Evening', '13:00')).toBe(false);
 		// Unknown words fall back to null.
 		expect(slotsFit('Mornings', '09:00')).toBeNull();
 		expect(slotsFit('Midday', '12:00')).toBeNull();
-		expect(timesFit('7am–10am', '09:00')).toBe(true);
-		expect(timesFit('7am–10am', '13:00')).toBe(false);
 		expect(timesFit('Mornings', '09:00')).toBe(true);
 		expect(timesFit('Morning', '09:30')).toBe(true);
 		expect(timesFit('Morning', '13:00')).toBe(false);
@@ -190,9 +175,8 @@ describe('My usual days in a synced group: People H and I through the outbox', (
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(0);
 	});
 
-	test('phase 2: saving writes the new words only; an old cell becomes the new words the page showed ticked', async () => {
-		await forOrg(db, orgId).update(schema.person, { usual_days: 'Sat', usual_times: '10am–2pm' }, eq(schema.person.source_key, BLAKE));
-		// The page shows 10am–2pm as Morning and Afternoon ticked; saving those writes the new words.
+	test('saving writes Morning, Afternoon and Evening in dropdown order', async () => {
+		await forOrg(db, orgId).update(schema.person, { usual_days: 'Sat', usual_times: null }, eq(schema.person.source_key, BLAKE));
 		expect(await save(['Sat'], ['Morning', 'Afternoon'])).toEqual({ changed: true });
 		expect((await person()).usual_times).toBe('Morning, Afternoon');
 		// Saving the same again changes nothing.
