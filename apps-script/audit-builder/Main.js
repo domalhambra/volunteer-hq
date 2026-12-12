@@ -209,6 +209,33 @@ function auditLiveMarkers_(liveSs) {
 	return markers;
 }
 
+/**
+ * Returns the cells someone typed on one tab, keyed "row,col" (0-based):
+ * cells with a user-entered value that is not a formula. Cells a spilling
+ * formula fills have no user-entered value, and Apps Script's getFormulas()
+ * can't tell them from typed cells, so this asks the Sheets advanced service.
+ */
+function auditTypedCells_(ssId, tabName) {
+	var resp = Sheets.Spreadsheets.get(ssId, {
+		ranges: ["'" + String(tabName).replace(/'/g, "''") + "'"],
+		includeGridData: true,
+		fields: 'sheets.data(startRow,startColumn,rowData.values.userEnteredValue)'
+	});
+	var typed = {};
+	var sheet = (resp && resp.sheets && resp.sheets[0]) || {};
+	(sheet.data || []).forEach(function (block) {
+		var r0 = block.startRow || 0;
+		var c0 = block.startColumn || 0;
+		(block.rowData || []).forEach(function (rowData, ri) {
+			((rowData && rowData.values) || []).forEach(function (cell, ci) {
+				var u = cell && cell.userEnteredValue;
+				if (u && u.formulaValue === undefined) typed[(r0 + ri) + ',' + (c0 + ci)] = true;
+			});
+		});
+	});
+	return typed;
+}
+
 function auditLiveHosts_() {
 	var prop = auditProp_(AUDIT_PROP_LIVE_MARKERS, false);
 	if (!prop) return [];
@@ -218,11 +245,12 @@ function auditLiveHosts_() {
 }
 
 /**
- * Runs scrubKeptText over every typed cell, note and formula of one kept
- * tab's data, in place. With `sheet` set, writes each changed cell back.
+ * Runs scrubKeptText over every typed cell (see auditTypedCells_), note and
+ * formula of one kept tab's data, in place. With `sheet` set, writes each
+ * changed cell back.
  * Returns counts by kind. Never logs or returns a value.
  */
-function auditScrubTab_(data, ctx, sheet) {
+function auditScrubTab_(data, ctx, typed, sheet) {
 	var counts = {};
 	var formulaCtx = {};
 	Object.keys(ctx).forEach(function (k) { formulaCtx[k] = ctx[k]; });
@@ -245,7 +273,7 @@ function auditScrubTab_(data, ctx, sheet) {
 					fRow[c] = fOut.text;
 					if (sheet) sheet.getRange(r + 1, c + 1).setFormula(fOut.text);
 				}
-			} else if (vRow[c] !== '' && vRow[c] !== null && vRow[c] !== undefined) {
+			} else if (typed[r + ',' + c] && vRow[c] !== '' && vRow[c] !== null && vRow[c] !== undefined) {
 				var vOut = scrubKeptText(vRow[c], ctx);
 				if (vOut.kinds.length) {
 					tally(vOut.kinds);
@@ -277,7 +305,8 @@ function auditScrubKeptTabs_(ss, plan, ctx) {
 	plan.keep.forEach(function (tabName) {
 		var sheet = ss.getSheetByName(tabName);
 		if (!sheet) return;
-		var counts = auditScrubTab_(auditReadSheetData_(sheet), ctx, sheet);
+		var typed = auditTypedCells_(ss.getId(), tabName);
+		var counts = auditScrubTab_(auditReadSheetData_(sheet), ctx, typed, sheet);
 		if (Object.keys(counts).length) {
 			console.log('build: scrub ' + tabName + ' -> ' + auditCountsText_(counts));
 		}
@@ -386,6 +415,52 @@ function auditWriteSettingsTab_(copySs, recipient, sendAs) {
 	sheet.hideSheet();
 }
 
+/**
+ * Reads the dropdown or limit rule of each column of `sheet`, as
+ * conformToRule takes it: the first rule found in rows 2 to numRows + 1, so a
+ * rule that starts below row 2 still counts. A range rule is read now, so
+ * call this after the tabs it lists from are filled and flushed.
+ */
+function auditColumnRules_(sheet, numCols, numRows) {
+	var range = sheet.getRange(2, 1, Math.max(1, numRows || 1), numCols);
+	if (typeof range.getDataValidations !== 'function') return [];
+	var C = SpreadsheetApp.DataValidationCriteria || {};
+	var grid = range.getDataValidations() || [];
+	var firstByCol = [];
+	for (var c = 0; c < numCols; c++) {
+		firstByCol[c] = null;
+		for (var r = 0; r < grid.length; r++) {
+			if (grid[r] && grid[r][c]) { firstByCol[c] = grid[r][c]; break; }
+		}
+	}
+	return firstByCol.map(function (dv) {
+		if (!dv) return null;
+		var type = dv.getCriteriaType();
+		var vals = dv.getCriteriaValues() || [];
+		var strict = !dv.getAllowInvalid();
+		if (type === C.VALUE_IN_LIST) return { type: 'list', values: (vals[0] || []).map(String), strict: strict };
+		if (type === C.VALUE_IN_RANGE) {
+			var listed = [];
+			(vals[0] ? vals[0].getValues() : []).forEach(function (row) {
+				row.forEach(function (v) { if (v !== '' && v !== null) listed.push(String(v)); });
+			});
+			return { type: 'list', values: listed, strict: strict };
+		}
+		if (type === C.CHECKBOX) return { type: 'checkbox', values: [], strict: strict };
+		if (type === C.NUMBER_GREATER_THAN_OR_EQUAL_TO) return { type: 'number-gte', values: [Number(vals[0])], strict: strict };
+		if (type === C.DATE_BETWEEN) {
+			return { type: 'date-between', values: [auditDateSerial_(vals[0]), auditDateSerial_(vals[1])], strict: strict };
+		}
+		return { type: 'other', values: [], strict: strict };
+	});
+}
+
+/** Spreadsheet date serial for a Date (days since 1899-12-30, local). */
+function auditDateSerial_(d) {
+	if (!(d instanceof Date)) return Number(d);
+	return Math.round((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000 + 25569);
+}
+
 function auditFillTabs_(copySs, todaySerial, recipient) {
 	var headersByTab = {};
 	AUDIT_FILL_TABS.forEach(function (tabName) {
@@ -411,6 +486,18 @@ function auditFillTabs_(copySs, todaySerial, recipient) {
 		var spilling = spillingColumns(allFormulas.slice(0, 2));
 		var spillSet = {};
 		spilling.forEach(function (c) { spillSet[c] = true; });
+		SpreadsheetApp.flush();
+		var rules = auditColumnRules_(sheet, numCols, rows.length);
+		var conformed = {};
+		rows = rows.map(function (row) {
+			return row.map(function (v, c) {
+				var fit = conformToRule(v, rules[c]);
+				if (fit.changed) conformed[headers[c]] = (conformed[headers[c]] || 0) + 1;
+				return fit.value;
+			});
+		});
+		var fitText = Object.keys(conformed).map(function (h) { return h + ' ' + conformed[h]; }).join(', ');
+		if (fitText) console.log('build: fill ' + tabName + ' fitted to rules -> ' + fitText);
 
 		for (var c = 0; c < numCols; c++) {
 			if (spillSet[c]) continue;
@@ -658,12 +745,14 @@ function previewClean() {
 		var data = auditReadSheetData_(sheet);
 		if (plan.clean.indexOf(name) >= 0) {
 			var spilling = spillingColumns(data.formulas.slice(0, 2));
-			var targets = cellsToClear(data.values, data.formulas, data.notes, spilling);
+			var kept = keptCleanColumns(name, data.values[0]);
+			var targets = cellsToClear(data.values, data.formulas, data.notes, spilling.concat(kept));
 			var noteCount = targets.filter(function (t) { return t.note; }).length;
 			var letters = spilling.map(auditColLetter_);
 			console.log(
 				'previewClean: clean ' + name + ' -> ' + targets.length + ' cells (' +
-				noteCount + ' notes); skip spilling cols: ' + (letters.join(', ') || 'none')
+				noteCount + ' notes); skip spilling cols: ' + (letters.join(', ') || 'none') +
+				(kept.length ? '; keep cols: ' + kept.map(auditColLetter_).join(', ') : '')
 			);
 			if (name === 'Sheet log' && data.values.length >= 1) {
 				var idCol = -1;
@@ -678,15 +767,16 @@ function previewClean() {
 			}
 			return;
 		}
-		var counts = auditScrubTab_(data, scrubCtx, null);
+		var typed = auditTypedCells_(liveSs.getId(), name);
+		var counts = auditScrubTab_(data, scrubCtx, typed, null);
 		if (Object.keys(counts).length) {
 			console.log('previewClean: scrub ' + name + ' -> ' + auditCountsText_(counts));
 		}
-		// A formula's result here comes from live rows. On the copy it is
-		// recomputed from made-up rows, and build's checkSafety judges it then.
-		for (var fr = 0; fr < data.formulas.length; fr++) {
-			for (var fc = 0; fc < (data.formulas[fr] || []).length; fc++) {
-				if (String(data.formulas[fr][fc] || '').trim() !== '' && data.values[fr]) data.values[fr][fc] = '';
+		// A formula's or spill's result here comes from live rows. On the copy it
+		// is recomputed from made-up rows, and build's checkSafety judges it then.
+		for (var fr = 0; fr < data.values.length; fr++) {
+			for (var fc = 0; fc < (data.values[fr] || []).length; fc++) {
+				if (!typed[fr + ',' + fc]) data.values[fr][fc] = '';
 			}
 		}
 		keptTabs[name] = data;
@@ -769,18 +859,21 @@ function build() {
 		var data = auditReadSheetData_(sheet);
 		if (data.values.length < 2 && data.notes.length < 2) return;
 		var spilling = spillingColumns(data.formulas.slice(0, 2));
-		var targets = cellsToClear(data.values, data.formulas, data.notes, spilling);
+		var kept = keptCleanColumns(tabName, data.values[0]);
+		var targets = cellsToClear(data.values, data.formulas, data.notes, spilling.concat(kept));
 		if (targets.length) auditClearBatches_(sheet, targets);
 	});
 
 	auditUpdateTemplates_(firstSs, sendAs);
+	auditWriteSettingsTab_(firstSs, recipient, sendAs);
+	// Before the fill, so a fill that stops leaves no kept tab unscrubbed.
 	auditScrubKeptTabs_(firstSs, plan, {
 		liveHosts: auditLiveHosts_(),
 		allowedEmails: [sendAs, recipient],
 		liveHashes: auditLiveHashes_(liveSs),
 		hash: auditHash_
 	});
-	auditWriteSettingsTab_(firstSs, recipient, sendAs);
+	SpreadsheetApp.flush();
 	auditFillTabs_(firstSs, todaySerial, recipient);
 	SpreadsheetApp.flush();
 

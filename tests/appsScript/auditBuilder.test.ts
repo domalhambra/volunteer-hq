@@ -55,6 +55,11 @@ type Core = {
 	phoneAllowed(digits: string): boolean;
 	nameKey(text: unknown): string;
 	safetyVerdict(input: SafetyInput): SafetyResult;
+	keptCleanColumns(tabName: string, headerRow: unknown[]): number[];
+	conformToRule(
+		value: unknown,
+		rule: { type: string; values: unknown[]; strict: boolean } | null
+	): { value: unknown; changed: boolean };
 	scrubKeptText(
 		cell: unknown,
 		ctx: { liveHosts?: string[]; allowedEmails?: string[]; liveHashes?: Set<string>; hash?: (s: string) => string; formula?: boolean }
@@ -117,6 +122,56 @@ describe('audit builder Core.js', () => {
 			expect([...plan.unknown]).toEqual(['Backups list later']);
 			expect([...plan.keep]).toEqual(['Calendar', 'Priorities', 'Needs Attention', 'Priority choices', 'Developer Decoded']);
 			expect(plan.clean).toContain('Home backup 12-11');
+		});
+	});
+
+	describe('keptCleanColumns', () => {
+		test('keeps Home data Setting and Setting key, and nothing on other tabs', () => {
+			const hdr = ['When', 'Source', 'Setting', 'Value', 'Setting key'];
+			expect(core.keptCleanColumns('Home data', hdr)).toEqual([2, 4]);
+			expect(core.keptCleanColumns('People', hdr)).toEqual([]);
+		});
+	});
+
+	describe('conformToRule', () => {
+		const list = (values: string[], strict = true) => ({ type: 'list', values, strict });
+		const times = ['7am', '9:30am', '10am', '12pm', '1:30pm', '4pm', '4:30pm'];
+
+		test('leaves values alone when the rule is missing, not strict, or the value is blank', () => {
+			expect(core.conformToRule('Active', null)).toEqual({ value: 'Active', changed: false });
+			expect(core.conformToRule('Active', list(['Yes'], false))).toEqual({ value: 'Active', changed: false });
+			expect(core.conformToRule('', list(['Yes']))).toEqual({ value: '', changed: false });
+			expect(core.conformToRule(null, list(['Yes']))).toEqual({ value: null, changed: false });
+		});
+
+		test('matches exactly, then by case, then by one part of a comma list', () => {
+			expect(core.conformToRule('Yes', list(['Yes', 'No']))).toEqual({ value: 'Yes', changed: false });
+			expect(core.conformToRule('yes', list(['Yes', 'No']))).toEqual({ value: 'Yes', changed: true });
+			expect(core.conformToRule('Tue, Thu', list(['Mon', 'Thu']))).toEqual({ value: 'Thu', changed: true });
+		});
+
+		test('fits times to the same or nearest allowed slot', () => {
+			expect(core.conformToRule('10:00 AM', list(times)).value).toBe('10am');
+			expect(core.conformToRule('1:30 PM', list(times)).value).toBe('1:30pm');
+			expect(core.conformToRule('5:00 PM', list(times)).value).toBe('4:30pm');
+			expect(core.conformToRule('9:00 AM', list(times)).value).toBe('9:30am');
+		});
+
+		test('maps true and false to yes and no options, and falls back to the first option', () => {
+			expect(core.conformToRule(true, list(['Y', 'N'])).value).toBe('Y');
+			expect(core.conformToRule(false, list(['Y', 'N'])).value).toBe('N');
+			expect(core.conformToRule(2025, list(['2024', '2026'])).value).toBe('2024');
+			expect(core.conformToRule('Paused', list([])).value).toBe('');
+		});
+
+		test('fits checkboxes, minimums and date ranges', () => {
+			expect(core.conformToRule('yes', { type: 'checkbox', values: [], strict: true }).value).toBe(true);
+			expect(core.conformToRule(0, { type: 'number-gte', values: [1], strict: true }).value).toBe(1);
+			expect(core.conformToRule(5, { type: 'number-gte', values: [1], strict: true }).changed).toBe(false);
+			const dates = { type: 'date-between', values: [100, 200], strict: true };
+			expect(core.conformToRule(50, dates).value).toBe(100);
+			expect(core.conformToRule(250, dates).value).toBe(200);
+			expect(core.conformToRule(150, dates).changed).toBe(false);
 		});
 	});
 
@@ -369,6 +424,15 @@ describe('audit builder Core.js', () => {
 			const res = core.safetyVerdict(input);
 			expect(res.ok).toBe(false);
 			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'recipient-place' }]);
+		});
+
+		test('recipient on a formula view of People or a backup tab is allowed', () => {
+			for (const tab of ['Home', 'Highlights', 'Needs Attention', 'Home backup 12-11']) {
+				const input = baseInput();
+				input.tabs[tab] = { values: [['Header'], [RECIPIENT]], formulas: [[''], ['']], notes: [[''], ['']] };
+				const res = core.safetyVerdict(input);
+				expect(res.failures.filter((f) => f.kind === 'recipient-place')).toEqual([]);
+			}
 		});
 
 		test('recipient twice on People fails with afterBuild true, passes with afterBuild false', () => {
@@ -631,7 +695,7 @@ describe('madeUpRows (Rows.js)', () => {
 
 		const recipientRow = out.People.find((r) => r[emailCol] === RECIPIENT);
 		expect(recipientRow).toBeDefined();
-		expect(recipientRow![statusCol]).toBe('Active');
+		expect(recipientRow![statusCol]).toBe('Onboarding call done');
 
 		const otherOnboarding = out.People.filter(
 			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboarding call done'
@@ -643,9 +707,9 @@ describe('madeUpRows (Rows.js)', () => {
 				r[emailCol] !== RECIPIENT &&
 				typeof r[emailCol] === 'string' &&
 				/@example\.com$/i.test(String(r[emailCol])) &&
-				r[statusCol] === 'Active' &&
+				r[statusCol] === 'Onboarding call done' &&
 				String(r[formCol] ?? '').toLowerCase() === 'yes' &&
-				r[dcCol] === true &&
+				r[dcCol] === 'Y' &&
 				Boolean(r[phoneCol]) &&
 				nameCounts.get(String(r[nameCol])) === 1
 		);

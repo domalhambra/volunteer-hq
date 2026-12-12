@@ -48,10 +48,12 @@ var AUDIT_STAND_IN_EMAIL = 'organizer@example.com';
 var AUDIT_STAND_IN_PHONE = '202-555-0100';
 var AUDIT_STAND_IN_NAME = 'Made-up name';
 
+// Order matters: a tab is filled after the tabs its dropdowns list from
+// (Shifts Volunteer from People, Shifts Location from Places).
 var AUDIT_FILL_TABS = [
 	'People',
-	'Shifts',
 	'Places',
+	'Shifts',
 	'Availability',
 	'Sheet log'
 ];
@@ -85,6 +87,19 @@ var AUDIT_RECIPIENT_TABS_ = [
 	'Audit settings'
 ];
 
+/**
+ * Formula views of People: Home, Highlights, Problems and Needs Attention,
+ * and backups of any tab. Their formulas list People rows, so the made-up
+ * recipient row shows there by design. No script sends from these tabs.
+ */
+var AUDIT_RECIPIENT_VIEW_TABS_ = ['Home', 'Highlights', 'Problems', 'Needs Attention'];
+
+function auditRecipientMayShow_(tabName) {
+	return AUDIT_RECIPIENT_TABS_.indexOf(tabName) >= 0 ||
+		AUDIT_RECIPIENT_VIEW_TABS_.indexOf(tabName) >= 0 ||
+		AUDIT_BACKUP_TAB_RE_.test(tabName);
+}
+
 var AUDIT_SEND_AS_TABS_ = [
 	'Email templates',
 	'Audit settings',
@@ -103,6 +118,103 @@ function tabPlan(names) {
 		else unknown.push(name);
 	});
 	return { clean: clean, keep: keep, unknown: unknown };
+}
+
+/**
+ * Columns a clean tab keeps by header: configuration typed beside data that
+ * is cleared. Home data's Setting and Setting key hold the copy's settings
+ * labels, not people, and the Value formulas beside them read them.
+ */
+var AUDIT_CLEAN_KEEP_HEADERS = {
+	'Home data': ['Setting', 'Setting key']
+};
+
+/**
+ * Returns the 0-based columns of `tabName` whose row 1 header is kept by
+ * AUDIT_CLEAN_KEEP_HEADERS, so cellsToClear skips them like spilling columns.
+ */
+function keptCleanColumns(tabName, headerRow) {
+	var keep = AUDIT_CLEAN_KEEP_HEADERS[tabName] || [];
+	var want = {};
+	keep.forEach(function (h) { want[String(h).trim().toLowerCase()] = true; });
+	var cols = [];
+	(headerRow || []).forEach(function (h, c) {
+		if (want[String(h == null ? '' : h).trim().toLowerCase()]) cols.push(c);
+	});
+	return cols;
+}
+
+/** Minutes after midnight for "10am", "10:30am", "10:00 AM" or "12 PM"; null otherwise. */
+function auditTimeMinutes_(text) {
+	var m = /^\s*(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\s*$/i.exec(String(text == null ? '' : text));
+	if (!m) return null;
+	var h = Number(m[1]) % 12;
+	if (m[3].toLowerCase() === 'p') h += 12;
+	return h * 60 + Number(m[2] || 0);
+}
+
+/**
+ * Fits one made-up value to a column's dropdown or limit rule, so the copy
+ * accepts it. `rule` is {type, values, strict}: type is list, checkbox,
+ * number-gte, date-between or other; values holds the allowed options, the
+ * minimum, or [min, max] as date serials. A rule that is not strict, a blank
+ * value and type other leave the value as is. A list value is matched
+ * exactly, then case-insensitively, then by part of a comma list, then by
+ * time (nearest allowed slot), then true/false to a yes or no option, and
+ * last falls back to the first option (blank when the list is empty).
+ * Returns {value, changed}.
+ */
+function conformToRule(value, rule) {
+	var same = { value: value, changed: false };
+	if (!rule || !rule.strict || value === null || value === undefined || value === '') return same;
+	var opts = rule.values || [];
+	function out(v) { return { value: v, changed: v !== value }; }
+	if (rule.type === 'checkbox') return out(value === true || /^(true|yes|y|1)$/i.test(String(value)));
+	if (rule.type === 'number-gte') {
+		var n = Number(value);
+		var min = Number(opts[0]);
+		return isNaN(n) || n < min ? out(min) : same;
+	}
+	if (rule.type === 'date-between') {
+		var d = Number(value);
+		if (isNaN(d)) return same;
+		if (d < Number(opts[0])) return out(Number(opts[0]));
+		if (d > Number(opts[1])) return out(Number(opts[1]));
+		return same;
+	}
+	if (rule.type !== 'list') return same;
+	var text = String(value).trim();
+	var lower = text.toLowerCase();
+	var i;
+	for (i = 0; i < opts.length; i++) if (String(opts[i]) === text) return opts[i] === value ? same : out(opts[i]);
+	for (i = 0; i < opts.length; i++) if (String(opts[i]).trim().toLowerCase() === lower) return out(opts[i]);
+	if (text.indexOf(',') >= 0) {
+		var parts = text.split(',');
+		for (var p = 0; p < parts.length; p++) {
+			var part = parts[p].trim().toLowerCase();
+			for (i = 0; i < opts.length; i++) if (String(opts[i]).trim().toLowerCase() === part) return out(opts[i]);
+		}
+	}
+	var mins = auditTimeMinutes_(text);
+	if (mins !== null) {
+		var best = null;
+		var bestGap = Infinity;
+		for (i = 0; i < opts.length; i++) {
+			var om = auditTimeMinutes_(opts[i]);
+			if (om === null) continue;
+			var gap = Math.abs(om - mins);
+			if (gap < bestGap) { bestGap = gap; best = opts[i]; }
+		}
+		if (best !== null) return out(best);
+	}
+	if (value === true || value === false) {
+		var yes = value === true;
+		for (i = 0; i < opts.length; i++) {
+			var o = String(opts[i]).trim().toLowerCase();
+			if (yes ? (o === 'yes' || o === 'y') : (o === 'no' || o === 'n')) return out(opts[i]);
+		}
+	}
+	return out(opts.length ? opts[0] : '');
 }
 
 /**
@@ -366,7 +478,7 @@ function safetyVerdict(input) {
 				counts.allowed++;
 				var inPeopleEmail = tabName === 'People' && tabEmailCols.indexOf(colIdx) >= 0;
 				if (inPeopleEmail && isValue) recipientOnPeopleCount++;
-				if (!inPeopleEmail && AUDIT_RECIPIENT_TABS_.indexOf(tabName) < 0) {
+				if (!inPeopleEmail && !auditRecipientMayShow_(tabName)) {
 					failures.push({ tab: tabName, row: rowNum, kind: 'recipient-place' });
 				}
 			} else if (sendAs && em === sendAs) {

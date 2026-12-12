@@ -192,7 +192,7 @@ _Historical record (2026-12-11): later on 2026-12-11 the workbook `Problems` tab
   - Three tab lists:
     - `AUDIT_CLEAN_TABS = ['People','Shifts','Places','Availability','Sheet log','Onboarding form responses','Onboarding form log','Priority data','Home data']`
     - `AUDIT_KEEP_TABS = ['Home','Highlights','Problems','Email templates','Audit settings','Address check']`
-    - `AUDIT_FILL_TABS = ['People','Shifts','Places','Availability','Sheet log']`
+    - `AUDIT_FILL_TABS = ['People','Places','Shifts','Availability','Sheet log']` (Places before Shifts, whose Location dropdown lists Places)
   - `tabPlan(names: string[]): { clean: string[]; keep: string[]; unknown: string[] }`
   - `spillingColumns(formulaRows: string[][]): number[]`. Its input is the formulas in rows 1 and 2. It returns the 0-based columns whose row 1 or row 2 formula contains, case-insensitively, `ARRAYFORMULA(`, `FILTER(`, `QUERY(`, `MAP(`, `BYROW(`, `SORT(`, `UNIQUE(` or `={`.
   - `cellsToClear(values: unknown[][], formulas: string[][], notes: string[][], spilling: number[]): { row: number; col: number; note: boolean }[]`. Rows are 1-based and start at row 2. It skips formula cells and spilling columns, and includes a cell with no value but a note (`note: true`).

@@ -31,6 +31,7 @@ var AUDIT_LAST_NAMES_ = [
 	'Trialton', 'Mockford', 'Testridge', 'Samplestone', 'Fieldmock', 'Wrenwood', 'Placeholder', 'Placeholder'
 ];
 
+var AUDIT_ACTIVE_STATUS = 'Onboarding call done';
 var AUDIT_QUADS_ = ['NW', 'NE', 'SE', 'SW'];
 var AUDIT_ZIPS_ = ['20001', '20002', '20003', '20009', '20010', '20019', '20024', '20032'];
 var AUDIT_STREETS_ = ['Example St', 'Sample Ave', 'Fixture Pl', 'Specimen Ct', 'Mockingbird Way', 'Rehearsal Rd'];
@@ -89,8 +90,13 @@ function madeUpRows(headers, opts) {
 		var dcResident = true;
 		var email = slug + '@example.com';
 		var phone = '202-555-01' + auditPad2_(i);
-		var formOnFile = i === 35 || i === 36 ? null : 'yes';
-		var status = i === 0 ? 'Active' : i % 5 === 0 ? 'Onboarding call done' : i % 4 === 1 ? 'Active' : i % 4 === 2 ? 'New' : 'Paused';
+		var formOnFile = i === 35 || i === 36 ? null : 'Yes';
+		// Live's People Status list. Onboarding call done is the active status.
+		var status = i === 0 ? AUDIT_ACTIVE_STATUS
+			: i % 5 === 0 ? 'Left message'
+			: i % 4 === 1 ? AUDIT_ACTIVE_STATUS
+			: i % 4 === 2 ? 'New Onboarding Signup'
+			: 'Maybe';
 
 		if (i === 0) {
 			email = recipient;
@@ -117,16 +123,16 @@ function madeUpRows(headers, opts) {
 			Status: status,
 			'Last contact': today - ((i % 14) + 1),
 			'Next step': i % 3 === 0 ? 'Confirm upcoming shift' : null,
-			"Ankit's category": ['A', 'B', 'C'][i % 3],
-			'Volunteer prospect': i % 2 === 0,
+			"Ankit's category": ['Signature collection', 'Signature verification', 'Field team interest'][i % 3],
+			'Volunteer prospect': i % 2 === 0 ? 'Y' : 'N',
 			'Preferred areas to volunteer': 'Ward ' + ((i % 8) + 1),
 			'Home quadrant': quad,
 			'Home address': address,
 			ZIP: zip,
-			'DC resident': dcResident,
+			'DC resident': dcResident ? 'Y' : 'N',
 			Notes: i % 6 === 0 ? 'Made up audit row' : null,
 			Ward: (i % 8) + 1,
-			'List year': 2025,
+			'List year': '2026',
 			'VAN ID': 'X-' + (1001 + i),
 			Unit: i % 5 === 0 ? ((i % 4) + 1) + 'B' : null,
 			'Drop-off instructions': i % 7 === 0 ? 'Leave with front desk' : null,
