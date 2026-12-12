@@ -55,16 +55,16 @@ Follow `docs/runbooks/audit-copy.md`: Part 4 before each session, Part 5 for eac
 | PL-8 | Places | Rename, move, or delete a header | plausible | to test | to test | to test | to test | to test | not yet |
 | PL-9 | Places | Type an unexpected value (a date as text, a name with a trailing space, a second email in one cell) | plausible | to test | to test | to test | to test | to test | not yet |
 | PL-10 | Places | Undo after the app has written to the row | plausible | to test | to test | to test | to test | to test | not yet |
-| A-1 | Availability | Skip a row (type below a blank row) | plausible | to test | to test | to test | to test | to test | not yet |
-| A-2 | Availability | Insert a row in the middle of the list | plausible | to test | to test | to test | to test | to test | not yet |
-| A-3 | Availability | Sort the tab by one column, and by the whole sheet | plausible | to test | to test | to test | to test | to test | not yet |
-| A-4 | Availability | Filter the tab and edit while filtered | plausible | to test | to test | to test | to test | to test | not yet |
-| A-5 | Availability | Delete a row that has an ID | plausible | to test | to test | to test | to test | to test | not yet |
-| A-6 | Availability | Paste over a formula cell or a formula column | plausible | to test | to test | to test | to test | to test | not yet |
-| A-7 | Availability | Copy a row that carries an ID, and paste it as a new row | plausible | to test | to test | to test | to test | to test | not yet |
-| A-8 | Availability | Rename, move, or delete a header | plausible | to test | to test | to test | to test | to test | not yet |
-| A-9 | Availability | Type an unexpected value (a date as text, a name with a trailing space, a second email in one cell) | plausible | to test | to test | to test | to test | to test | not yet |
-| A-10 | Availability | Undo after the app has written to the row | plausible | to test | to test | to test | to test | to test | not yet |
+| A-1 | Availability | Skip a row (type below a blank row) | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-2 | Availability | Insert a row in the middle of the list | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-3 | Availability | Sort the tab by one column, and by the whole sheet | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-4 | Availability | Filter the tab and edit while filtered | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-5 | Availability | Delete a row that has an ID | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-6 | Availability | Paste over a formula cell or a formula column | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-7 | Availability | Copy a row that carries an ID, and paste it as a new row | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-8 | Availability | Rename, move, or delete a header | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-9 | Availability | Type an unexpected value (a date as text, a name with a trailing space, a second email in one cell) | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
+| A-10 | Availability | Undo after the app has written to the row | plausible | to test | to test | to test | to test | to test | 2026-12-12: no Availability tab on live or the copy; not applicable until the tab returns |
 | SL-1 | Sheet log | Skip a row (type below a blank row) | plausible | to test | to test | to test | to test | to test | not yet |
 | SL-2 | Sheet log | Insert a row in the middle of the list | plausible | to test | to test | to test | to test | to test | not yet |
 | SL-3 | Sheet log | Sort the tab by one column, and by the whole sheet | plausible | to test | to test | to test | to test | to test | not yet |

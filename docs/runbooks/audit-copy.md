@@ -126,7 +126,7 @@ Do these in order, all of them, before any audit case.
 
 9. **Install the triggers as Dom's account.**
    1. In the copy's Apps Script, run `installTriggers` (in WelcomeMain). **Dom: Allow.** Before installing anything, it runs the Welcome baseline: every People row already at Onboarding call done is marked as onboarded, so no Welcome goes to those rows.
-   2. From the Apps Script editor, run the onboarding form trigger installer (`installSetupFormTrigger` in `SetupCopyRun`). The Volunteer HQ menu was removed on 2026-12-11 (`scMenuTurnOn` is gone). **Dom: Allow** if asked.
+   2. From the Apps Script editor, run the onboarding form trigger installer (`installFormTrigger` in `SetupCopyRun`). The Volunteer HQ menu was removed on 2026-12-11 (`scMenuTurnOn` is gone). **Dom: Allow** if asked.
    3. Do not run `installEmailTriggers`. The Welcome triggers already run the shift emails.
 10. **The triggers are Dom's.** Every trigger on the Triggers page must be owned by Dom's account. The builder can't see another project's triggers, so this is checked by hand.
 11. **Wait for the first timed run,** within five minutes. It baselines the shift emails (`emailsBaselineDone`): every shift email already due is recorded "not sent, baseline", so nothing goes out for those rows.
@@ -140,7 +140,7 @@ Do these in order, all of them, before any audit case.
     2. On the first build only, before the group exists, write in the build log the time when the test database is empty but fully migrated. Rebuilds restore Neon to this point.
     3. Make one group, and add Dom as organizer.
     4. On `/home/connect`, connect the copy.
-    5. Press Check, and wait for a good read. The counts should match the made-up rows: 40 people, 60 Shifts rows, 12 places, 20 Availability rows and 10 Sheet log rows.
+    5. Press Check, and wait for a good read. The counts should match the made-up rows: 40 people, 60 Shifts rows, 12 places and 10 Sheet log rows, plus 20 Availability rows only if live still has that tab (it had none on 2026-12-12).
     6. In `/settings`, set the onboarding form link to the audit form copy's address, or leave it blank. Never leave it pointing at live's form.
     7. In `/settings`, turn on sync.
 15. **The app's writes.** Within a few minutes, the app fills Web app links on People and IDs on Shifts and Sheet log. Open a few Web app links: their host must be the test site, never live. Confirm in the test site's Netlify function log that `check-workbooks` ran a read for the group.
