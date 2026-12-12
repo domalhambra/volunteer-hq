@@ -15,7 +15,7 @@ import { CHANGE_CHECK_SCOPES, workbookChangedAt, type SheetOptions } from './she
  * to do never opens the database (Neon sleeps after 5 idle minutes):
  *   groups          the synced groups and their workbook IDs (JSON)
  *   seen:<orgId>    the workbook's Drive modifiedTime at the last good read
- *   denied:<orgId>  consecutive Drive 403 count, or 'reported' once surfaced
+ *   denied:<orgId>  consecutive Drive 403/404 count, or 'reported' once surfaced
  *   pending:<orgId> a fresh value each time a change is queued for the workbook
  *   cleared:<orgId> the pending value the check last found the outbox empty for.
  *                   The flag is set when the two differ. Each side writes only its
@@ -76,7 +76,7 @@ export async function rememberSyncedGroups(db: Db, keep?: Keep): Promise<void> {
 	}
 }
 
-/** Consecutive Drive 403s before the minute check opens the database to surface `not-shared`. */
+/** Consecutive Drive 403/404s before the minute check opens the database to surface `not-shared`. */
 export const SUSTAINED_DENIED_TRIES = 3;
 
 export type DriveCheck =
@@ -88,9 +88,10 @@ const DRIVE_TIMEOUT_MS = 20_000;
 const driveToken = tokenFor(CHANGE_CHECK_SCOPES);
 
 /**
- * Drive's `modifiedTime` for the workbook, distinguishing HTTP 403 (`not-shared`)
- * from other Drive errors so the minute check can surface lost sharing on a
- * sustained 403. Asks for the Drive metadata scope only; never logs values.
+ * Drive's `modifiedTime` for the workbook, distinguishing HTTP 403 and 404
+ * (`not-shared`) from other Drive errors so the minute check can surface lost
+ * sharing on sustained denials. Asks for the Drive metadata scope only; never
+ * logs values.
  */
 export async function driveCheck(workbookId: string, opts: SheetOptions = {}): Promise<DriveCheck> {
 	const { token = driveToken, timeoutMs = DRIVE_TIMEOUT_MS, fetch: fetchFn = fetch } = opts;
@@ -110,7 +111,7 @@ export async function driveCheck(workbookId: string, opts: SheetOptions = {}): P
 				headers: { authorization: `Bearer ${bearer}` }
 			})
 		);
-		if (res.status === 403) return { ok: false, kind: 'not-shared' };
+		if (res.status === 403 || res.status === 404) return { ok: false, kind: 'not-shared' };
 		if (res.status < 200 || res.status >= 300) return { ok: false, kind: 'drive-error' };
 		const body = (await within(res.json())) as { modifiedTime?: unknown };
 		return typeof body.modifiedTime === 'string'
@@ -170,7 +171,7 @@ export type CheckResult = { orgId: string; did: 'nothing' | 'drive-error' | 'cra
 /**
  * The scheduled minute check. For each synced group: asks Drive when the workbook
  * last changed. Only when that differs from the last good read, a sustained Drive
- * 403 needs surfacing, sharing just came back after one, or the group has pending
+ * 403/404 needs surfacing, sharing just came back after one, or the group has pending
  * writes, does it open the database and read, then drain. A Drive error is logged
  * (the group only, no values) and tried again next minute. One group's failure
  * never stops the next.

@@ -110,6 +110,39 @@ afterEach(() => {
 });
 
 describe('sharing loss and recovery (audit row 15: W-45, W-46, W-48)', () => {
+	test('minute check surfaces not-shared on a sustained Drive 404 and stops waking the database after', async () => {
+		const keep = memoryKeep({
+			groups: JSON.stringify([{ orgId, workbookId: SHEET_ID }]),
+			[`seen:${orgId}`]: T1
+		});
+		const openDb = vi.fn(() => db);
+		const fetchFn = routedFetch(() => new Response('not found', { status: 404 }), failingGoogle(403, 'forbidden'));
+		const run = () =>
+			checkWorkbooks({
+				keep,
+				openDb,
+				options: { fetch: fetchFn, token },
+				read: (d, id, at) => runRead(d, id, at, fetchFn, { token })
+			});
+
+		// First two 404s do not wake the database.
+		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
+		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
+		expect(openDb).not.toHaveBeenCalled();
+		expect((await getOrg()).last_read_error).toBeNull();
+
+		// Third consecutive 404 is sustained: opens DB, runs read, sets last_read_error = 'not-shared'.
+		expect(await run()).toEqual([{ orgId, did: 'work' }]);
+		expect(openDb).toHaveBeenCalledTimes(1);
+		expect((await getOrg()).last_read_error).toBe('not-shared');
+		expect(keep.data.get(`denied:${orgId}`)).toBe('reported');
+		expect(keep.data.get(`seen:${orgId}`)).toBe(T1);
+
+		// Fourth consecutive 404 does not wake the database again once surfaced.
+		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
+		expect(openDb).toHaveBeenCalledTimes(1);
+	});
+
 	test('minute check surfaces not-shared on a sustained Drive 403 and stops waking the database after', async () => {
 		const keep = memoryKeep({
 			groups: JSON.stringify([{ orgId, workbookId: SHEET_ID }]),
@@ -135,6 +168,7 @@ describe('sharing loss and recovery (audit row 15: W-45, W-46, W-48)', () => {
 		expect(await run()).toEqual([{ orgId, did: 'work' }]);
 		expect(openDb).toHaveBeenCalledTimes(1);
 		expect((await getOrg()).last_read_error).toBe('not-shared');
+		expect(keep.data.get(`denied:${orgId}`)).toBe('reported');
 		expect(keep.data.get(`seen:${orgId}`)).toBe(T1);
 
 		// Fourth consecutive 403 does not wake the database again once surfaced.
@@ -142,20 +176,51 @@ describe('sharing loss and recovery (audit row 15: W-45, W-46, W-48)', () => {
 		expect(openDb).toHaveBeenCalledTimes(1);
 	});
 
-	test('minute check ignores transient Drive 403s and 500s without opening the database', async () => {
+	test('minute check retries next minute and never marks reported when the read after the third Drive 404 fails', async () => {
 		const keep = memoryKeep({
 			groups: JSON.stringify([{ orgId, workbookId: SHEET_ID }]),
 			[`seen:${orgId}`]: T1
 		});
 		const openDb = vi.fn(() => db);
-		let status = 403;
+		const fetchFn = routedFetch(() => new Response('not found', { status: 404 }), failingGoogle(500, 'server error'));
+		const run = () =>
+			checkWorkbooks({
+				keep,
+				openDb,
+				options: { fetch: fetchFn, token },
+				read: (d, id, at) => runRead(d, id, at, fetchFn, { token })
+			});
+
+		// First two 404s count up without waking the database.
+		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
+		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
+		expect(openDb).not.toHaveBeenCalled();
+
+		// Third 404 runs the read, which fails transiently (google-error): never marked reported.
+		expect(await run()).toEqual([{ orgId, did: 'work' }]);
+		expect(openDb).toHaveBeenCalledTimes(1);
+		expect(keep.data.get(`denied:${orgId}`)).not.toBe('reported');
+
+		// Next minute tries again and still never marks reported while the read keeps failing.
+		expect(await run()).toEqual([{ orgId, did: 'work' }]);
+		expect(openDb).toHaveBeenCalledTimes(2);
+		expect(keep.data.get(`denied:${orgId}`)).not.toBe('reported');
+	});
+
+	test('minute check ignores transient Drive 404s, 403s and 500s without opening the database', async () => {
+		const keep = memoryKeep({
+			groups: JSON.stringify([{ orgId, workbookId: SHEET_ID }]),
+			[`seen:${orgId}`]: T1
+		});
+		const openDb = vi.fn(() => db);
+		let status = 404;
 		const fetchFn = routedFetch(
 			() => (status === 200 ? Response.json({ modifiedTime: T1 }) : new Response('err', { status })),
 			failingGoogle(403, 'forbidden')
 		);
 		const run = () => checkWorkbooks({ keep, openDb, options: { fetch: fetchFn, token } });
 
-		// Two 403s, then a 200 resets the counter; two more 403s still do not trigger.
+		// Two 404s, then a 200 resets the counter; two 403s still do not trigger.
 		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
 		expect(await run()).toEqual([{ orgId, did: 'drive-error' }]);
 		status = 200;
@@ -179,7 +244,7 @@ describe('sharing loss and recovery (audit row 15: W-45, W-46, W-48)', () => {
 		const goodSheets = fakeGoogle(makeWorkbook());
 		const badSheets = failingGoogle(403, 'forbidden');
 		const fetchFn = routedFetch(
-			() => (shared ? Response.json({ modifiedTime: T1 }) : new Response('forbidden', { status: 403 })),
+			() => (shared ? Response.json({ modifiedTime: T1 }) : new Response('not found', { status: 404 })),
 			(input, init) => (shared ? goodSheets(input, init) : badSheets(input, init))
 		);
 		const run = () =>
