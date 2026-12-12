@@ -561,34 +561,66 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		expect(t).not.toContain('\u2014');
 	});
 
-	test('Add it to my calendar is the one primary key, and Book another shift waits', async () => {
+	test('Add to Google Calendar is the one primary key, Apple/Outlook downloads the invite file, and Book another shift waits', async () => {
 		const { body, head, data } = await bookedPage();
-		expect(text(body)).toContain('Add it to my calendar');
-		expect(text(body)).toContain('Your phone or computer reminds you the day before.');
-		expect(text(body)).toContain("Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.");
+		const t = text(body);
+		expect(t).toContain('Add to Google Calendar');
+		expect(t).toContain('Add to Apple or Outlook (downloads invite file)');
+		expect(t).toContain('Google Calendar opens in a new tab. Apple or Outlook downloads a calendar invite file you can open to save your shift with a day-before reminder.');
+		expect(t).toContain("Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.");
 		expect(primaries(body)).toBe(1);
-		expect(body).toMatch(/class="key key-primary" href="[^"]*got=1/);
+		const googleLink = controls(body).find((c) => c.text === 'Add to Google Calendar');
+		expect(googleLink?.tag).toBe('a');
+		expect(googleLink?.attrs).toMatchObject({ target: '_blank', rel: 'noopener' });
+		expect(googleLink?.attrs.class).toContain('key-primary');
+		const gUrl = new URL(googleLink!.attrs.href.replace(/&amp;/g, '&'));
+		expect(gUrl.origin + gUrl.pathname).toBe('https://calendar.google.com/calendar/render');
+		expect(gUrl.searchParams.get('text')).toBe('Petition shift: Test Plaza');
+		expect(gUrl.searchParams.get('dates')).toBe('20251205T160000Z/20251205T190000Z');
+		const appleLink = controls(body).find((c) => c.text === 'Add to Apple or Outlook (downloads invite file)');
+		expect(appleLink?.attrs.class).toContain('key-action');
+		expect(appleLink?.attrs.href).toContain('got=1');
 		expect(body).toMatch(/class="key key-action" href="\/v\/[^"]*">(<!---->)?Book another shift/);
 		expect((data as unknown as { got: boolean }).got).toBe(false);
 		expect(head).not.toContain('http-equiv="refresh"');
 	});
 
-	test('two bookings in done say "them"', async () => {
+	test('several bookings in done show one Google Calendar button per shift in date order, with day labels and "shifts" wording', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI] });
 		await book(token, { pick: [MARKET_NEXT] });
-		expect(text((await page(token, `?done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}`)).body)).toContain('Add them to my calendar');
+		// Pass done in reverse order to verify date ordering on screen.
+		const { body } = await page(token, `?done=${enc(MARKET_NEXT)}&done=${enc(PLAZA_FRI)}`);
+		const t = text(body);
+		expect(t).toContain('Add Fri Dec 5 to Google Calendar');
+		expect(t).toContain('Add Thu Dec 11 to Google Calendar');
+		expect(t.indexOf('Add Fri Dec 5 to Google Calendar')).toBeLessThan(t.indexOf('Add Thu Dec 11 to Google Calendar'));
+		expect(t).toContain('Add to Apple or Outlook (downloads invite file)');
+		expect(t).toContain('Google Calendar opens in a new tab. Apple or Outlook downloads a calendar invite file you can open to save your shifts with a day-before reminder.');
+		expect(primaries(body)).toBe(1);
+		const googleLinks = controls(body).filter((c) => c.text.startsWith('Add ') && c.text.endsWith('to Google Calendar'));
+		expect(googleLinks).toHaveLength(2);
+		for (const l of googleLinks) expect(l.attrs).toMatchObject({ target: '_blank', rel: 'noopener' });
 	});
 
 	test('after the file is taken (got=1) the page starts the download, says so, and Book another shift is primary', async () => {
 		const { body, head, token } = await bookedPage('&got=1');
 		const t = text(body);
-		expect(t).toContain('Saved to your calendar, with a reminder the day before.');
+		expect(t).toContain('Calendar invite file downloaded. Open the file to add your shift to Apple Calendar or Outlook, with a day-before reminder.');
 		expect(head).toMatch(new RegExp(`http-equiv="refresh" content="0;url=/v/${token}/calendar\\.ics\\?b=`));
 		expect(primaries(body)).toBe(1);
 		expect(body).toMatch(/class="key key-primary" href="\/v\/[^"]*">(<!---->)?Book another shift/);
-		expect(body).toMatch(/Download it again/);
-		expect(t).not.toContain('Add it to my calendar');
+		expect(body).toMatch(/Download the invite file again/);
+		expect(t).not.toContain('Add to Google Calendar');
+		expect(t).not.toContain('Add to Apple or Outlook');
+	});
+
+	test('after the file is taken (got=1) for several shifts the notice says "shifts"', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI] });
+		await book(token, { pick: [MARKET_NEXT] });
+		const { body } = await page(token, `?done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}&got=1`);
+		expect(text(body)).toContain('Calendar invite file downloaded. Open the file to add your shifts to Apple Calendar or Outlook, with a day-before reminder.');
 	});
 
 	test('the calendar link names the booking just booked, and the got link keeps the screen', async () => {
@@ -607,7 +639,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		const token = await personToken(db, orgId, DEVON);
 		const { body, head } = await page(token, '?got=1');
 		expect(head).not.toContain('http-equiv="refresh"');
-		expect(text(body)).not.toContain('Saved to your calendar');
+		expect(text(body)).not.toContain('Calendar invite file downloaded.');
 	});
 
 	test('the Booked screen shows the sheets answer just saved (spec 4.3), and nothing for "I already have sheets"', async () => {
