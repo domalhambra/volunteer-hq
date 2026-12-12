@@ -121,6 +121,11 @@ describe('the public link actions, pressed twice (A7)', () => {
 		await twice(async () => press(mine, 'book', token, `/v/${token}`, { pick: [PLAZA_FRI], have: '1' }));
 	});
 
+	test('sheets: Next on the Sheets step only sends the answer on, writes nothing', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await twice(async () => press(mine, 'sheets', token, `/v/${token}`, { step: 'check', pick: [PLAZA_FRI], want: 'need', n: '3', how: 'dropoff', instructions: 'Side gate' }));
+	});
+
 	test('take: only builds the tray, writes nothing', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await twice(async () => press(mine, 'take', token, `/v/${token}`, { shift: [PLAZA_FRI] }));
