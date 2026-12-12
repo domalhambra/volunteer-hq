@@ -4,7 +4,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, timeWords, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
 import { droppedBookingWrites } from '../sync/outbox';
-import { cancelledOnLog, droppedStacks, keptUndos, sheetLogDiffers } from '../sync/sheetLog';
+import { ambiguousPickups, cancelledOnLog, droppedStacks, keptUndos, sheetLogDiffers } from '../sync/sheetLog';
 import { writesWorkbook } from './mode';
 import { firstOf } from './signupNote';
 import { workbookLink } from './guard';
@@ -407,6 +407,17 @@ export async function sheetLogNeeds(db: Db, group: Group, now: Date): Promise<Ne
 			words: `The Sheet log has other words for ${first(d.personKey)}'s stack: ${d.header} reads ${d.workbook}, the app planned ${d.app.trim() || 'nothing'}.`,
 			actions: [details(d.personKey)],
 			at: now
+		});
+	}
+
+	for (const p of await ambiguousPickups(db, group.id)) {
+		items.push({
+			id: `sheetlog-pickup:${p.bookingKey}`,
+			kind: 'sheetlog',
+			words: `${first(p.personKey)} asked for a sheet pickup, and has ${p.openCount} open rows on the Sheet log. Pick the right row in the workbook.`,
+			details: details(p.personKey),
+			actions: [{ label: 'See it on the workbook', href: workbook }],
+			at: p.at
 		});
 	}
 	return items;

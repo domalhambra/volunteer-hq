@@ -1,0 +1,424 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { saveReport, saveWayBack, sendReport } from '../../src/lib/server/app/report';
+import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { needsFor, sheetLogNeeds } from '../../src/lib/server/app/needs';
+import { updatesFor } from '../../src/lib/server/app/updates';
+import { drainWrites } from '../../src/lib/server/sync/outbox';
+import { runRead } from '../../src/lib/server/mirror/run';
+import type { FollowUp } from '../../src/lib/schedule/followUp';
+import {
+	COLLECT_AT_HEADER,
+	FOR_SHIFT_HEADER,
+	SCHEDULED_HEADER,
+	STACK_ID_HEADER,
+	WHO_COLLECTS_HEADER,
+	type Cell,
+	type Workbook
+} from '../../src/lib/workbook/shape';
+import { withExtraColumn } from '../fixtures/workbook';
+import { testDb } from '../helpers/db';
+import { seededGroup } from '../helpers/seed';
+import { sheetsHolding, shown } from '../helpers/fakeSheets';
+import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
+import { token } from '../mirror/google';
+
+// Made-up rows only. Audit case V-3: a volunteer's pickup request in a synced group must reach the workbook.
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+
+afterEach(() => vi.restoreAllMocks());
+
+const LOG = 'Sheet log';
+const CASEY = 'email:casey@example.org';
+const BY_CASEY = `volunteer:${CASEY}`;
+const CASEY_THU = 'row:id4';
+const CASEY_SAT = 'row:id8';
+const DANA = 'dana@example.org';
+const SPOT = 'Sample Tenants Union';
+/** Friday morning in New York (2025-12-05), after Casey's Thursday evening shift. */
+const FRI = new Date('2025-12-05T15:00:00Z');
+const secs = (n: number) => new Date(FRI.getTime() + n * 1000);
+
+const PICKUP_SEND: FollowUp = {
+	went: 'yes',
+	what: null,
+	signatures: 14,
+	back: 'pickup',
+	blank: null,
+	place: 'good',
+	time: null,
+	note: null
+};
+
+const NEVER_WRITTEN = ['ID', 'Status', 'Signatures counted', 'Signatures verified', SCHEDULED_HEADER];
+
+/** A synced workbook with Stack ID on Shifts, For shift on Sheet log, and configurable Sheet log rows for Casey. */
+function makeSyncedWb(caseyRows: Record<string, Cell>[] = []): Workbook {
+	let wb = syncedWorkbook();
+	if (!(wb['Shifts'][0] as string[]).includes(STACK_ID_HEADER)) {
+		wb = withExtraColumn(wb, 'Shifts', STACK_ID_HEADER, 99);
+	}
+	if (!(wb[LOG][0] as string[]).includes(FOR_SHIFT_HEADER)) {
+		wb = withExtraColumn(wb, LOG, FOR_SHIFT_HEADER, 99);
+	}
+	const sh = wb[LOG][0] as string[];
+	const makeRow = (r: Record<string, Cell>): Cell[] => sh.map((h) => r[h] ?? null);
+	wb[LOG] = [
+		...wb[LOG].filter((r, i) => i === 0 || r[sh.indexOf('Circulator')] !== 'Casey Placeholder'),
+		...caseyRows.map(makeRow)
+	];
+	return wb;
+}
+
+async function setupGroup(opts: { mode?: 'synced' | 'moved' | 'mirror'; caseyRows?: Record<string, Cell>[] } = {}) {
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const mode = opts.mode ?? 'synced';
+	const db: Db = await testDb();
+	const wb = makeSyncedWb(opts.caseyRows ?? []);
+	const orgId = await seededGroup(db, shown(wb, syncedCompute));
+	await db.update(schema.org).set({ mode, petition_on: true, drop_spots: [{ name: SPOT, taker: null }] }).where(eq(schema.org.id, orgId));
+	const g = sheetsHolding(wb, syncedCompute);
+	const scoped = forOrg(db, orgId);
+	const group = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+	const logWrites = async () => (await scoped.select(schema.sheet_write)).filter((w) => w.tab === LOG);
+	const logRow = (id: string) => {
+		const grid = g.wb[LOG];
+		const h = grid[0] as string[];
+		return grid.find((r, i) => i > 0 && String(r[h.indexOf('ID')] ?? '').trim() === id);
+	};
+	const logCell = (id: string, header: string) => {
+		const grid = g.wb[LOG];
+		const h = grid[0] as string[];
+		return logRow(id)?.[h.indexOf(header)] ?? null;
+	};
+	const setLogCell = (id: string, header: string, value: Cell) => {
+		const grid = g.wb[LOG];
+		const h = grid[0] as string[];
+		const row = logRow(id);
+		if (!row) throw new Error(`no Sheet log row ${id}`);
+		row[h.indexOf(header)] = value;
+	};
+	const shiftCell = (id: string, header: string) => {
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		return grid.find((r, i) => i > 0 && String(r[h.indexOf('ID')] ?? '').trim() === id)?.[h.indexOf(header)] ?? null;
+	};
+	const readAt = (at: Date) => runRead(db, orgId, at, g.fetch, { token });
+	const drain = (at: Date) => drainWrites(db, orgId, at, g.writer, () => at);
+	return { db, orgId, g, scoped, group, logWrites, logRow, logCell, setLogCell, shiftCell, readAt, drain };
+}
+
+describe('a pickup request reaches the workbook (audit case V-3)', () => {
+	test('synced, no plan, no stack, no open row: pickup queues an append to Sheet log with Circulator, For shift, where/when, and Notes; Updates is unchanged', async () => {
+		const t = await setupGroup({ caseyRows: [] });
+		const needsBefore = (await needsFor(t.db, await t.group(), FRI)).items.map((i) => i.id);
+		const rowsBefore = t.g.wb[LOG].length;
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		const writes = await t.logWrites();
+		expect(writes).toHaveLength(1);
+		expect(writes[0].kind).toBe('append');
+		expect(writes[0].cells).toMatchObject({
+			Circulator: 'Casey Placeholder',
+			[FOR_SHIFT_HEADER]: 'id4',
+			[COLLECT_AT_HEADER]: '300 Example St NE, Sunday morning',
+			Notes: 'Volunteer asked for pickup (2025-12-05)'
+		});
+		for (const forbidden of NEVER_WRITTEN) {
+			expect(forbidden in writes[0].cells, `must never write ${forbidden}`).toBe(false);
+		}
+
+		// Landed in the workbook as a new row, and Shifts Stack ID points to it.
+		expect(t.g.wb[LOG].length).toBe(rowsBefore + 1);
+		const id = writes[0].sheet_id;
+		expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+		expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id4');
+		expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+		expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+		// Updates Needs you is unchanged (no ambiguous-pickup item).
+		const needsAfter = (await needsFor(t.db, await t.group(), FRI)).items.map((i) => i.id);
+		expect(needsAfter).toEqual(needsBefore);
+	});
+
+	test('synced, no plan, no stack, no open row via sendReport: pickup also appends a Sheet log row', async () => {
+		const t = await setupGroup({ caseyRows: [] });
+		const rowsBefore = t.g.wb[LOG].length;
+
+		const res = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, FRI, { writer: t.g.writer });
+		expect(res).toEqual({ ok: true, next: 'thanks' });
+
+		const writes = await t.logWrites();
+		expect(writes).toHaveLength(1);
+		expect(writes[0].kind).toBe('append');
+		expect(writes[0].cells).toMatchObject({
+			Circulator: 'Casey Placeholder',
+			[FOR_SHIFT_HEADER]: 'id4',
+			[COLLECT_AT_HEADER]: '300 Example St NE',
+			Notes: 'Volunteer asked for pickup (2025-12-05)'
+		});
+		expect(t.g.wb[LOG].length).toBe(rowsBefore + 1);
+	});
+
+	test('synced, one open row for the person (typed by hand): it is linked and pickup cells are written there with no new row, preserving typed Notes', async () => {
+		const t = await setupGroup({
+			caseyRows: [
+				{
+					ID: 'S0050',
+					Status: 'Out',
+					Circulator: 'Casey Placeholder',
+					Sheets: 5,
+					'Delivered on': 45994,
+					'Who delivers': 'Avery Example',
+					Notes: 'Handed out at briefing'
+				}
+			]
+		});
+		const rowsBefore = t.g.wb[LOG].length;
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'after 5 pm', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		// Linked to S0050, no new row added.
+		expect(t.g.wb[LOG].length).toBe(rowsBefore);
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('S0050');
+
+		const writes = await t.logWrites();
+		expect(writes).toHaveLength(1);
+		expect(writes[0].kind).toBe('update');
+		expect(writes[0].sheet_id).toBe('S0050');
+		expect(writes[0].cells).toEqual({ [COLLECT_AT_HEADER]: '300 Example St NE, after 5 pm' });
+		expect(t.logCell('S0050', COLLECT_AT_HEADER)).toBe('300 Example St NE, after 5 pm');
+		// Organizer's typed Notes is never overwritten.
+		expect(t.logCell('S0050', 'Notes')).toBe('Handed out at briefing');
+	});
+
+	test('synced, one open row for the person with blank Notes: pickup writes Collect at and Notes there with no new row', async () => {
+		const t = await setupGroup({
+			caseyRows: [
+				{
+					ID: 'S0051',
+					Status: 'Out',
+					Circulator: 'Casey Placeholder',
+					Sheets: 5,
+					'Delivered on': 45994,
+					'Who delivers': 'Avery Example'
+				}
+			]
+		});
+		const rowsBefore = t.g.wb[LOG].length;
+
+		const res = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, FRI, { writer: t.g.writer });
+		expect(res).toEqual({ ok: true, next: 'thanks' });
+
+		expect(t.g.wb[LOG].length).toBe(rowsBefore);
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('S0051');
+		expect(t.logCell('S0051', COLLECT_AT_HEADER)).toBe('300 Example St NE');
+		expect(t.logCell('S0051', 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+	});
+
+	test('synced, two open rows for the person: no Sheet log write, and the case appears in Updates Needs you', async () => {
+		const t = await setupGroup({
+			caseyRows: [
+				{ ID: 'S0060', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': 45993, 'Who delivers': 'Avery Example' },
+				{ ID: 'S0061', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 4, 'Delivered on': 45994, 'Who delivers': 'Blake Sample' }
+			]
+		});
+		const rowsBefore = t.g.wb[LOG].length;
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		// Never guess: no Sheet log write, no new row, no Stack ID set.
+		expect(await t.logWrites()).toEqual([]);
+		expect(t.g.wb[LOG].length).toBe(rowsBefore);
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBeNull();
+
+		// Report is still saved as today.
+		const [rep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+		expect(rep).toMatchObject({ return_how: 'pickup', return_where: '300 Example St NE', return_when: 'Sunday morning' });
+
+		// Appears in organizer Updates Needs you (sheetlog kind), with no cell values leaked.
+		const slNeeds = await sheetLogNeeds(t.db, await t.group(), FRI);
+		const item = slNeeds.find((i) => i.id === `sheetlog-pickup:${CASEY_THU}`);
+		expect(item).toBeDefined();
+		expect(item!.kind).toBe('sheetlog');
+		expect(item!.words).toContain('Casey');
+		expect(item!.words).toContain('2 open rows');
+		expect(item!.words).not.toContain('300 Example St NE');
+		expect(item!.words).not.toContain('Sunday morning');
+
+		const upd = await updatesFor(t.db, await t.group(), new Date(FRI.getTime() - 86_400_000), FRI);
+		expect(upd.needs.some((i) => i.id === `sheetlog-pickup:${CASEY_THU}`)).toBe(true);
+	});
+
+	test("synced, with a plan stack (today's path): stays on the plan stack with no new stack or row", async () => {
+		const t = await setupGroup({ caseyRows: [{ ID: 'S0070' }] });
+		await saveSheetPlan(
+			t.db,
+			t.orgId,
+			DANA,
+			[CASEY_THU],
+			{ has: 'dropoff', sheets: 40, deliverTo: '300 Example St NE', wantBy: null, pickupAt: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		await markAssigned(t.db, t.orgId, DANA, CASEY_THU, { kind: 'spot', who: SPOT, day: '2025-12-03' }, { now: FRI, writer: t.g.writer });
+		const stacksBefore = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).length;
+		const rowsBefore = t.g.wb[LOG].length;
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		// No second stack, no new Sheet log row, plan updated as today.
+		expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).toHaveLength(stacksBefore);
+		expect(t.g.wb[LOG].length).toBe(rowsBefore);
+		const [plan] = await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_THU));
+		expect(plan).toMatchObject({ return_how: 'pickup', return_where: '300 Example St NE' });
+		expect(t.logCell('S0070', FOR_SHIFT_HEADER)).toBeNull();
+	});
+
+	test('moved mode: unchanged (creates an open pickup run, writes nothing to Sheet log)', async () => {
+		const t = await setupGroup({ mode: 'moved', caseyRows: [] });
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		const runs = await t.scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, CASEY));
+		expect(runs).toHaveLength(1);
+		expect(runs[0]).toMatchObject({
+			kind: 'pickup',
+			person_key: CASEY,
+			runner: null,
+			where_text: '300 Example St NE, Sunday morning',
+			booking_key: CASEY_THU
+		});
+		expect(await t.scoped.select(schema.sheet_write)).toEqual([]);
+		expect(await t.scoped.select(schema.sheet_stack)).toEqual([]);
+	});
+
+	test('way back changed from pickup to keep: untouched app-created row is cleared, and a row someone typed into is never cleared', async () => {
+		// Part 1: untouched app-created row is cleared when changed from pickup to keep.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id4');
+
+			const kept = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'keep', where: null, when: null, whoKey: null, laterBooking: CASEY_SAT },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(kept).toMatchObject({ ok: true });
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('');
+		}
+
+		// Part 2: a row someone typed into is never cleared.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			// Organizer types Who collects in the workbook and a read sees it.
+			t.setLogCell(id, WHO_COLLECTS_HEADER, 'Alex Sample');
+			expect(await t.readAt(secs(5))).toEqual({ ok: true });
+
+			const writesBefore = (await t.logWrites()).length;
+			const kept = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'keep', where: null, when: null, whoKey: null, laterBooking: CASEY_SAT },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(kept).toMatchObject({ ok: true });
+			// Nothing cleared; organizer's entry and row stay intact.
+			expect((await t.logWrites()).length).toBe(writesBefore);
+			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Alex Sample');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+		}
+	});
+});
