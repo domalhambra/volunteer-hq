@@ -103,7 +103,7 @@
 			{#if data.rows.length}
 				<ul class="shift-rows">
 					{#each data.rows as r (r.key)}
-						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${encodeURIComponent(r.key)}`}
+						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
 						{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace('#pick-', '#sheet-pick-') : r.pickHref}
 						<li id={rowId} tabindex="-1" class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
 							{@render when(r.from, r.to ? `to ${r.to}` : '')}
@@ -117,7 +117,7 @@
 										<!-- A full shift shows the Full tag alone (Dom, 2026-12-12). -->
 										{#if r.kind !== 'full'}{@render spots(r)}{/if}
 										{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
-										{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-noscroll>Never mind, remove this shift</a>
+										{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-reset="false">Never mind, remove this shift</a>
 										{:else if r.kind === 'full'}<span class="tag">Full</span>
 										{:else}<span class="quiet">You have a shift at this time.</span>{/if}
 									{/if}
@@ -174,7 +174,7 @@
 							{#if form?.error && formRun === r.id}<p class="attention" role="alert">{form.error}</p>{/if}
 						</form>
 					{:else}
-						<p class="agreed"><b>When and where:</b> {r.whenWhere} <a class="textlink" href={r.changeHref} data-sveltekit-noscroll>Change</a></p>
+						<p class="agreed"><b>When and where:</b> {r.whenWhere} <a class="textlink" href={r.changeHref} data-sveltekit-reset="false">Change</a></p>
 					{/if}
 					<div class="acts">
 						<Button variant="row" href={r.doneHref}>{r.kind === 'delivery' ? 'Done: I dropped them off' : 'Done: I have them'}</Button>
@@ -206,7 +206,7 @@
 	{#snippet runDay(at: 'side' | 'sheet')}
 		<!-- Rendered twice (beside the calendar, and in the phone's sheet), so each copy's ids carry where it is. -->
 		{#if runs}
-			<section class="paper panel day" aria-label={`Runs on ${runs.selectedWords}`} data-sveltekit-noscroll>
+			<section class="paper panel day" aria-label={`Runs on ${runs.selectedWords}`} data-sveltekit-reset="false">
 				<div class="plate"><h2>{runs.selectedWords}</h2></div>
 				{#if runs.runs.length || runs.asked.length}
 					<ul class="shift-rows runs">
@@ -416,7 +416,7 @@
 			<div class="book-h run-h"><h2>Your sheet runs</h2></div>
 			<p>Your organizer gives you each run. Pick a day to see yours.{#if runs.pool}{' '}Days marked Asked have runs any runner can take: one tap, I'll call them.{/if}</p>
 			<div class="two">
-				<div class="cal-col" class:auto={!runs.sheetOpen} data-sveltekit-noscroll>
+				<div class="cal-col" class:auto={!runs.sheetOpen} data-sveltekit-reset="false">
 					<ShiftCalendar kind="runs" days={runs.days} month={runs.month} today={data.today} selected={runs.selected} none={runs.none} href={(d) => runs.dayLinks[d] ?? ''} monthHref={(m) => runs.monthLinks[m] ?? ''} />
 				</div>
 				<div class="side">
@@ -557,7 +557,7 @@
 		<section class="book-area" id="open-spots" aria-label={data.title}>
 			<div class="book-h"><h2>{data.title}</h2></div>
 			<!-- Filters at the top, in the order time, ward (P-1). Links read on the server, so they work without script. -->
-			<div class="filters" data-sveltekit-noscroll>
+			<div class="filters" data-sveltekit-reset="false">
 				<div class="filter"><span class="label">Time of day</span><SwitchBank label="Time of day" items={data.filters.tod} /></div>
 				{#if data.filters.ward.length > 1 || !data.filters.ward[0]?.current}
 					<div class="filter"><span class="label">Ward</span><SwitchBank label="Ward" items={data.filters.ward} /></div>
@@ -568,7 +568,7 @@
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
-				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-noscroll>
+				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-reset="false">
 					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
