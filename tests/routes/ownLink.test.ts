@@ -183,7 +183,8 @@ describe('the own link: steps', () => {
 		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
 		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="4"[^>]*required/);
 		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
-		expect(body).toContain('method="GET"');
+		// With the questions open the form posts, so a drop-off note never rides in the address (2026-12-11).
+		expect(body).toContain('method="POST" action="?/sheets"');
 		expect(primaries(body)).toBe(1);
 	});
 
@@ -497,10 +498,10 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		expect(text(sheetsWithAddr.body)).toContain('Address we have on file: 12 Sample St NE, Apt 2');
 		expect(text(sheetsWithAddr.body)).toContain('If this address changed, let us know in the box below.');
 
-		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff&instructions=Ring+twice`);
+		// The note itself never rides in the address (tests/routes/dropOffNote.test.ts): Book takes it from its POST body.
+		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
 		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(withAddress.body)).not.toContain('We drop them at');
-		expect(withAddress.body).toContain('name="instructions" value="Ring twice"');
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'dropoff', instructions: 'Ring twice' });
 		const b = await bookingOf(DEVON, PLAZA_FRI);
 		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
