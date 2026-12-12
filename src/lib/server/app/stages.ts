@@ -8,13 +8,14 @@ import { sheetLogLines, sheetLogReadCells, type SheetLogLine } from './exportBoo
 import { appEdits } from './mode';
 import { sheetLogCounts } from './homeNumbers';
 import { bestCount, sumKnown } from '../../schedule/signatureCount';
+import { rowIdOf } from '../sync/shiftCells';
 
 /**
  * A stack's stage, in the Sheet log's own words and order (2026-12-09): the
  * workbook's Status formula (B1), furthest step first. Verified, Counted,
  * Collected, Collection scheduled (with Delivered on), Due for pickup (out and
- * its due day on or before today), In use, Drop-off/pickup scheduled, then
- * Need sheets.
+ * its due day on or before today), In use, Shift cancelled, sheets out,
+ * Drop-off/pickup scheduled, Need sheets, then Cancelled.
  */
 export const STAGES = [
 	'Verified',
@@ -23,13 +24,19 @@ export const STAGES = [
 	'Collection scheduled',
 	'Due for pickup',
 	'In use',
+	'Shift cancelled, sheets out',
 	'Drop-off/pickup scheduled',
-	'Need sheets'
+	'Need sheets',
+	'Cancelled'
 ] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** What `stageOf` reads of a stack: `dueBack` is Collection scheduled as typed, never a worked-out day. */
-export type StageLine = Pick<SheetLogLine, 'planToDeliver' | 'deliveredOn' | 'dueBack' | 'pickedUpOn' | 'signaturesCounted' | 'signaturesVerified'>;
+export type StageLine = Pick<SheetLogLine, 'planToDeliver' | 'deliveredOn' | 'dueBack' | 'pickedUpOn' | 'signaturesCounted' | 'signaturesVerified'> & {
+	sheets?: number | null;
+	/** Named by at least one Shifts row (Stack ID or For shift) and every such row is Cancelled, Rescheduled or No-show. */
+	shiftsOff?: boolean | null;
+};
 
 /**
  * The stage and the due day of one stack, as the workbook's Status (B1) and
@@ -44,9 +51,11 @@ export function stageOf(l: StageLine, today: string, overdueDays: number, lastHe
 	if (l.signaturesVerified !== null) stage = 'Verified';
 	else if (l.signaturesCounted !== null) stage = 'Counted';
 	else if (l.pickedUpOn) stage = 'Collected';
+	else if (l.deliveredOn && l.shiftsOff) stage = 'Shift cancelled, sheets out';
 	else if (l.dueBack && l.deliveredOn) stage = 'Collection scheduled';
 	else if (l.deliveredOn && due !== null && due <= today) stage = 'Due for pickup';
 	else if (l.deliveredOn) stage = 'In use';
+	else if (!l.deliveredOn && (l.sheets === 0 || l.shiftsOff)) stage = 'Cancelled';
 	else if (l.planToDeliver) stage = 'Drop-off/pickup scheduled';
 	else stage = 'Need sheets';
 	return { stage, due };
@@ -76,7 +85,7 @@ export type StackCard = {
 /** Stages before the sheets go out: the next step is the drop-off or pickup. */
 export const DELIVER_STAGES: readonly Stage[] = ['Need sheets', 'Drop-off/pickup scheduled'];
 /** Stages while the sheets are out: the next step is the collection. */
-export const COLLECT_STAGES: readonly Stage[] = ['In use', 'Due for pickup', 'Collection scheduled'];
+export const COLLECT_STAGES: readonly Stage[] = ['In use', 'Due for pickup', 'Collection scheduled', 'Shift cancelled, sheets out'];
 
 /** Held on Shifts: not Cancelled, Rescheduled or No-show, as the workbook's J formula reads it. */
 const held = (b: typeof schema.booking.$inferSelect) => b.state !== 'cancelled' && b.state !== 'moved' && b.attendance !== 'no-show';
@@ -106,24 +115,39 @@ export async function stackCards(db: Db, orgId: string, today: string, overdueDa
 	const lastHeld = new Map<string, string>();
 	// What the shifts on each stack reported, as the Sheet log's Reported on shifts sums them.
 	const reportedOn = new Map<string, (number | null)[]>();
+	const byStack = new Map<string, (typeof bookings)[number][]>();
+	const byRowId = new Map<string, (typeof bookings)[number][]>();
 	for (const b of bookings) {
 		const row = b.stack_sheet_id?.trim();
 		const day = dayOf.get(b.shift_key);
-		if (row) reportedOn.set(row, [...(reportedOn.get(row) ?? []), b.with_circulator]);
+		const id = rowIdOf(b);
+		if (id) byRowId.set(id, [...(byRowId.get(id) ?? []), b]);
+		if (row) {
+			reportedOn.set(row, [...(reportedOn.get(row) ?? []), b.with_circulator]);
+			byStack.set(row, [...(byStack.get(row) ?? []), b]);
+		}
 		if (!row || !day || !held(b)) continue;
 		if ((lastHeld.get(row) ?? '') < day) lastHeld.set(row, day);
 	}
 	return sheetLogLines(requests, handoffs).map((l, i) => {
 		const cells = read && l.id ? read.get(l.id) : undefined;
 		const c = l.id ? counts?.get(l.id) : undefined;
+		const forShift = cells?.forShift?.trim() || null;
+		const named = [...(l.id ? (byStack.get(l.id) ?? []) : [])];
+		for (const fb of forShift ? (byRowId.get(forShift) ?? []) : []) {
+			if (!named.some((b) => b.source_key === fb.source_key)) named.push(fb);
+		}
+		const shiftsOff = named.length > 0 && named.every((b) => !held(b));
 		const line: StageLine & Pick<SheetLogLine, 'signaturesReported'> = read
 			? {
 					...l,
+					sheets: l.sheets,
+					shiftsOff,
 					planToDeliver: cells?.scheduled ?? null,
 					dueBack: cells?.collection ?? null,
 					...(c ? { signaturesCounted: c.counted, signaturesVerified: c.verified } : {})
 				}
-			: l;
+			: { ...l, shiftsOff };
 		const reported = c?.reported ?? l.signaturesReported ?? (l.id ? sumKnown(reportedOn.get(l.id) ?? []) : null);
 		const { stage, due } = stageOf(line, today, overdueDays, l.id ? (lastHeld.get(l.id) ?? null) : null);
 		const p = personOf.get(l.personKey);

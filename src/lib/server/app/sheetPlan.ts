@@ -130,12 +130,13 @@ async function ownOnly(t: Db, orgId: string, stack: StackRow): Promise<boolean> 
 async function plannedForOthers(t: Db, orgId: string, stack: StackRow, bookingKeys: string[]): Promise<boolean> {
 	const scoped = forOrg(t, orgId);
 	const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
-	if (plans.some((p) => bookingKeys.includes(p.booking_key))) return false;
-	const need = plans.filter((p) => needsSheets(p.has));
+	const others = plans.filter((p) => !bookingKeys.includes(p.booking_key));
+	const need = others.filter((p) => needsSheets(p.has));
 	if (need.length > 0) {
 		const live = await scoped.select(schema.booking, inArray(schema.booking.source_key, need.map((p) => p.booking_key)));
 		if (live.some((b) => HOLDS_SPOT.includes(b.state))) return true;
 	}
+	if (plans.some((p) => bookingKeys.includes(p.booking_key))) return false;
 	const id = stack.sheet_log_id;
 	if (!id) return false;
 	if (!blank(await knownCell(t, orgId, SHEET_LOG_TAB, id, 'Delivered on'))) return false;
@@ -307,13 +308,16 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		);
 		const assigned = onStack.some((p) => p.assigned_at !== null && (keys.has(p.booking_key) || holding.has(p.booking_key)));
 		const needs = a.has === 'pickup' || a.has === 'dropoff';
-		if ((!stack.sheet_log_id || !assigned) && (onStack.length > 0 || needs) && others.every((p) => !holding.has(p.booking_key))) {
+		const stackDelivered = !!stack.sheet_log_id && !blank(await knownCell(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on'));
+		if (!stackDelivered && (!stack.sheet_log_id || !assigned || !needs) && (onStack.length > 0 || needs) && others.every((p) => !holding.has(p.booking_key))) {
 			const upd = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${a.sheets ?? 'no count'}.` }, 'sheet_stack', stack.id, {
 				sheets: a.sheets
 			});
 			if (upd) note(upd.change);
 		}
 	}
+
+	const delivered = !!stack.sheet_log_id && !blank(await knownCell(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on'));
 
 	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, bookings.map((b) => b.shift_key)));
 	const wanted: string[] = [];
@@ -349,8 +353,13 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		const back = way ? { return_how: way.how, return_where: way.where } : {};
 		const line = sheetLine({ ...fields, giver_day: had?.giver_day ?? null, return_how: null, return_where: null }, today);
 		words = `Sheets for ${short}: ${line}.`;
+		// When an undelivered request switches to own sheets, clear any undelivered giver so the Sheet log drops Who delivers.
+		const clearGiver =
+			!delivered && !needsSheets(a.has) && had && (needsSheets(had.has) || (had.giver_kind !== null && had.giver_kind !== 'own'))
+				? { assigned_at: null, giver_kind: null, giver: null, giver_day: null, assigned_by: null }
+				: {};
 		if (had) {
-			const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', had.id, { ...fields, ...back });
+			const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', had.id, { ...fields, ...back, ...clearGiver });
 			if (upd) note(upd.change);
 		} else {
 			const made = await insertTracked(t, orgId, { ...who, words }, 'sheet_plan', {
@@ -483,7 +492,8 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		}
 	}
 
-	if (await syncStacks(t, orgId, group.mode, [stack.id, ...left])) sent.queued = true;
+	const toSync = delivered && !needsSheets(a.has) ? [...left] : [stack.id, ...left];
+	if (await syncStacks(t, orgId, group.mode, toSync)) sent.queued = true;
 	for (const b of bookings) {
 		if ((await queuePlanCells(t, orgId, b.source_key)).length > 0) sent.queued = true;
 		if (await queueSheetsStatus(t, orgId, b.source_key, a.has)) sent.queued = true;

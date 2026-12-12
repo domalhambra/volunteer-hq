@@ -398,16 +398,21 @@ describe('modes', () => {
 });
 
 describe('moving a booking key', () => {
-	test('a plan and a report follow their booking', async () => {
+	test('a plan, a report, and an open ask follow their booking; a closed ask stays put', async () => {
 		await group('moved');
 		const [a] = await bookingsOf(CASEY);
 		await save([a.key]);
 		await scoped().insert(schema.shift_report, { booking_key: a.key, person_key: CASEY, shift_key: 'shift:made-up', went: 'yes', answered_by: BY });
+		const [openAsk] = await scoped().insert(schema.sheet_ask, { person_key: CASEY, count: 4, how: 'pickup', asked_at: NOW, booking_key: a.key });
+		const [closedAsk] = await scoped().insert(schema.sheet_ask, { person_key: CASEY, count: 2, how: 'pickup', asked_at: NOW, booking_key: a.key, closed_at: NOW });
 		await moveBookingKey(db, orgId, a.key, 'row:made-up-new');
 		expect(await planFor(db, orgId, a.key)).toBeNull();
 		expect((await planFor(db, orgId, 'row:made-up-new'))?.person_key).toBe(CASEY);
 		const reports = await scoped().select(schema.shift_report);
 		expect(reports.map((x) => x.booking_key)).toEqual(['row:made-up-new']);
+		const asks = await scoped().select(schema.sheet_ask);
+		expect(asks.find((x) => x.id === openAsk.id)?.booking_key).toBe('row:made-up-new');
+		expect(asks.find((x) => x.id === closedAsk.id)?.booking_key).toBe(a.key);
 	});
 });
 

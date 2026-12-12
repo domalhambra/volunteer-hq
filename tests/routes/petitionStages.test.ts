@@ -33,7 +33,7 @@ describe('every stack, by stage', () => {
 	test("a column per Sheet log stage in the workbook's words; read-only before the move", async () => {
 		const data = await stages.load(await eventFor(db, orgId, { path: '/petition/stages' }));
 		const body = text(render(stagesPage as never, { props: { data, form: null } as never }).body);
-		for (const s of ['Need sheets', 'Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Collection scheduled', 'Collected', 'Counted', 'Verified']) expect(body).toContain(s);
+		for (const s of ['Cancelled', 'Need sheets', 'Drop-off/pickup scheduled', 'Shift cancelled, sheets out', 'In use', 'Due for pickup', 'Collection scheduled', 'Collected', 'Counted', 'Verified']) expect(body).toContain(s);
 		expect(body).toContain('This page shows it; it changes nothing.');
 		expect(body).not.toContain('Plan a pickup');
 		expect(body).toContain('Deliveries and pickups, the next 7 days');

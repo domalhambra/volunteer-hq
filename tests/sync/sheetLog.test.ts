@@ -670,6 +670,17 @@ describe('a stack\'s cells (W3, W8)', () => {
 		expect('Who delivers' in cells).toBe(false);
 	});
 
+	test('an undelivered linked stack switched to own sheets writes Sheets = 0 and Asked for <n>, not needed: has sheets (C)', () => {
+		const own = plan({ has: 'have', sheets: null, giverKind: null, giverName: null, assignedAt: null });
+		expect(stackCells(facts({ sheets: null, plans: [own], askedNotNeeded: 5 }))).toEqual({
+			Circulator: 'Rowan Example',
+			Sheets: '0',
+			Notes: 'Asked for 5, not needed: has sheets'
+		});
+		// Once delivered, it returns null and never overwrites the row.
+		expect(stackCells(facts({ sheets: null, plans: [own], deliveredOn: '2025-12-03', askedNotNeeded: 5 }))).toBeNull();
+	});
+
 	test('the count is never written to the Sheet log: the workbook sums Shifts by Stack ID (2026-12-08)', () => {
 		const cells = stackCells(
 			facts({
