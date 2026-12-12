@@ -8,7 +8,7 @@ import { placesList } from '../../../lib/server/app/places';
 import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
 import { spotsFor } from '../../../lib/server/app/refill';
 import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
-import { appEdits } from '../../../lib/server/app/mode';
+import { appEdits, writesWorkbook } from '../../../lib/server/app/mode';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../../lib/schedule/priorities';
 import { loadPrioritySource } from '../../../lib/server/app/priorities';
@@ -135,7 +135,8 @@ export const actions: Actions = {
 		const to = safeBack(form.get('from'), `/schedule?day=${shift?.date ?? ''}`);
 		// Requested buddy: offer the buddy the same shift (Dennis, Dec 6, item 4).
 		const buddy = personKey && !moving ? await buddyOffer(getDb(), org, personKey, done.shiftKey, to) : null;
-		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change, next, buddy);
+		const messageNote = form.get('how') === 'pencil' || writesWorkbook(org.mode) ? '' : ' Write the "You\'re booked" message from Messages.';
+		flash(event.cookies, `${done.words}${messageNote}`, done.change, next, buddy);
 		redirect(303, to);
 	},
 	yes: (event) => answerAction(event, 'yes'),
