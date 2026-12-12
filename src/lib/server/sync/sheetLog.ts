@@ -919,7 +919,11 @@ async function releasePickupStack(t: Db, orgId: string, stackId: string, release
 	for (const key of keys) {
 		if (await clearStackId(t, orgId, key, releasedSheetId)) shiftsQueued = true;
 	}
-	await scoped.update(schema.sheet_stack, { closed_at: new Date() }, eq(schema.sheet_stack.id, stackId));
+	await scoped.update(
+		schema.sheet_stack,
+		{ closed_at: new Date() },
+		and(eq(schema.sheet_stack.id, stackId), isNull(schema.sheet_stack.closed_at))
+	);
 	return shiftsQueued;
 }
 
@@ -1507,7 +1511,7 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 							const first = await firstNameOf(t, orgId, gone.stack.person_key);
 							let batch: string | undefined;
 							if (surviving.length === 1) {
-								const [repLine] = await scoped.select(
+								const repLines = await scoped.select(
 									schema.change,
 									and(
 										eq(schema.change.table_name, 'shift_report'),
@@ -1516,6 +1520,10 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 										isNull(schema.change.undone_at)
 									)
 								);
+								const finishing = repLines.filter((l) => l.after?.finished_at != null);
+								const repLine = (finishing.length > 0 ? finishing : repLines).sort(
+									(a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id)
+								)[0];
 								if (repLine?.batch) batch = repLine.batch;
 							}
 							const made = await insertTracked(

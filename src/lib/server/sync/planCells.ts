@@ -65,13 +65,32 @@ export type OpenSheetLogRow = {
 	sheets: number | null;
 };
 
+/** Whether any booking on a stack (by plan or by Stack ID) already has a retriever set (a receipt was pressed). */
+async function stackHasRetriever(
+	t: Db,
+	orgId: string,
+	stack: Pick<typeof schema.sheet_stack.$inferSelect, 'id' | 'sheet_log_id'>
+): Promise<boolean> {
+	const scoped = forOrg(t, orgId);
+	const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+	const keys = plans.map((p) => p.booking_key);
+	const sheetId = (stack.sheet_log_id ?? '').trim();
+	const [byPlan, bySheetId] = await Promise.all([
+		keys.length > 0 ? scoped.select(schema.booking, inArray(schema.booking.source_key, keys)) : Promise.resolve([]),
+		sheetId ? scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, sheetId)) : Promise.resolve([])
+	]);
+	return [...byPlan, ...bySheetId].some((b) => (b.retriever ?? '').trim() !== '');
+}
+
 /**
  * Open Sheet log rows for a person (no Collected on): every open
  * `sheet_request` row for the person regardless of whether a stack (open or
  * closed) still holds its ID, plus any linked `sheet_stack` row not yet seen
- * by a read. Rows held by another person's stack or by the person's own
- * unlinked stack are skipped so the app never links a second stack to one
- * Sheet log ID or writes to an unlinked stack. Deduped by Sheet log ID.
+ * by a read. Rows held by another person's stack, by the person's own
+ * unlinked stack, or by a closed stack whose receipt was already pressed (a
+ * booking on the stack has a retriever set) are skipped so the app never links
+ * a second stack to one Sheet log ID, writes to an unlinked stack, or reopens
+ * a receipt-closed stack untracked. Deduped by Sheet log ID.
  */
 export async function openSheetLogRows(t: Db, orgId: string, personKey: string): Promise<OpenSheetLogRow[]> {
 	const scoped = forOrg(t, orgId);
@@ -109,6 +128,7 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
 		const holder = holderBySheetId.get(id);
 		if (holder && (holder.person_key !== personKey || holder.unlinked_at !== null)) continue;
+		if (holder && holder.closed_at !== null && (await stackHasRetriever(t, orgId, holder))) continue;
 		if (await isCollectedInKnown(id)) continue;
 		seen.add(id);
 		const sheets = holder ? holder.sheets : r.sheets_needed !== null && Number.isInteger(r.sheets_needed) ? r.sheets_needed : null;
@@ -118,6 +138,7 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 		const id = (s.sheet_log_id ?? '').trim();
 		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
 		if (await isCollectedInKnown(id)) continue;
+		if (s.closed_at !== null && (await stackHasRetriever(t, orgId, s))) continue;
 		if (s.closed_at !== null && !requestIds.has(id)) {
 			const circ = (await knownCell(t, orgId, SHEET_LOG_TAB, id, 'Circulator')).trim();
 			if (!circ || (personName && norm(circ) !== norm(personName))) continue;
@@ -215,14 +236,11 @@ export async function linkPickupToOpenRow(t: Db, orgId: string, bookingKey: stri
 		}
 	}
 	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stackId));
-	if (
-		stack &&
-		stack.person_key === b.person_key &&
-		stack.unlinked_at === null &&
-		stack.closed_at !== null &&
-		(await knownCell(t, orgId, SHEET_LOG_TAB, id, COLLECTED_HEADER)).trim() === ''
-	) {
-		await scoped.update(schema.sheet_stack, { closed_at: null }, eq(schema.sheet_stack.id, stackId));
+	if (stack && stack.person_key === b.person_key && stack.unlinked_at === null && stack.closed_at !== null) {
+		if (await stackHasRetriever(t, orgId, stack)) return { stackId: null, queued: false };
+		if ((await knownCell(t, orgId, SHEET_LOG_TAB, id, COLLECTED_HEADER)).trim() === '') {
+			await scoped.update(schema.sheet_stack, { closed_at: null }, eq(schema.sheet_stack.id, stackId));
+		}
 	}
 	await scoped.update(schema.booking, { stack_sheet_id: id }, eq(schema.booking.source_key, bookingKey));
 	let queued = false;

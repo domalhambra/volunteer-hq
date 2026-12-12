@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
+import { newBatch, undo } from '../../src/lib/server/app/history';
 import { nameCollector, saveReport, saveWayBack, sendReport } from '../../src/lib/server/app/report';
 import { saveAfter } from '../../src/lib/server/app/after';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -1327,5 +1328,138 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			expect(await undoWithSheetLog(t.db, t.orgId, stackChange.id, DANA)).toMatchObject({ ok: true });
 			expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, keptStack.id))).toEqual([]);
 		}
+	});
+
+	test('closed stack with a retriever press is not reopened by a new pickup: new pickup gets its own row and receipt Undo still succeeds', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+		const t = await setupGroup({ caseyRows: [{ ID: 'S0070' }] });
+		await saveSheetPlan(
+			t.db,
+			t.orgId,
+			DANA,
+			[CASEY_THU],
+			{ has: 'dropoff', sheets: 40, deliverTo: '300 Example St NE', wantBy: null, pickupAt: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		await markAssigned(t.db, t.orgId, DANA, CASEY_THU, { kind: 'spot', who: SPOT, day: '2025-12-03' }, { now: FRI, writer: t.g.writer });
+		expect(await t.readAt(secs(5))).toEqual({ ok: true });
+
+		// Retriever press on CASEY_THU closes S0070's stack via tracked change while Collected on stays blank.
+		const [thuBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+		const afterRes = await saveAfter(
+			t.db,
+			t.orgId,
+			DANA,
+			thuBooking.shift_key,
+			[{ bookingKey: CASEY_THU, attendance: 'showed', plusOne: false, signatures: 14, sheets: 'handed', dropWhere: null }],
+			null
+		);
+		expect(afterRes.change).toBeTruthy();
+		const [closedBefore] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, 'S0070'));
+		expect(closedBefore.closed_at).not.toBeNull();
+		const rowsBefore = t.g.wb[LOG].length;
+
+		// New pickup report on CASEY_SAT must NOT reopen S0070's stack; it gets its own row as if no open row existed.
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_SAT,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: satSecs(10), writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		// S0070's stack stayed closed with its original closed_at and untouched Collect at; CASEY_SAT got a new row.
+		const [stillClosed] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, closedBefore.id));
+		expect(stillClosed.closed_at).toEqual(closedBefore.closed_at);
+		expect(t.logCell('S0070', COLLECT_AT_HEADER)).toBeNull();
+		expect(t.g.wb[LOG].length).toBe(rowsBefore + 1);
+		const newId = String(t.shiftCell('id8', STACK_ID_HEADER));
+		expect(newId).toBeTruthy();
+		expect(newId).not.toBe('S0070');
+		expect(t.logCell(newId, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+
+		// Undoing the receipt batch still succeeds (does not fail with "It has changed again since.").
+		const undone = await undo(t.db, t.orgId, afterRes.change!, DANA);
+		expect(undone).toMatchObject({ ok: true });
+	});
+
+	test('releasePickupStack preserves closed_at when the pickup-only stack is already closed', async () => {
+		const t = await setupGroup({ caseyRows: [] });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		const [stack] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+		const earlierClosed = secs(2);
+		await t.scoped.update(schema.sheet_stack, { closed_at: earlierClosed }, eq(schema.sheet_stack.id, stack.id));
+
+		// Switching way back to keep releases the untouched row and calls releasePickupStack.
+		const kept = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'keep', where: null, when: null, whoKey: null, laterBooking: CASEY_SAT },
+			{ now: secs(10), writer: t.g.writer }
+		);
+		expect(kept).toMatchObject({ ok: true });
+
+		const [after] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stack.id));
+		expect(after.sheet_log_id).toBeNull();
+		expect(after.closed_at).toEqual(earlierClosed);
+	});
+
+	test('Undo of pickup creator picks the surviving report newest finishing line batch deterministically', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+		const t = await setupGroup({ caseyRows: [] });
+		expect(await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, SAT_AFTER, { writer: t.g.writer })).toEqual({ ok: true, next: 'thanks' });
+		expect(await sendReport(t.db, await t.group(), CASEY, CASEY_SAT, PICKUP_SEND, satSecs(10), { writer: t.g.writer })).toEqual({ ok: true, next: 'thanks' });
+
+		const [satRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_SAT));
+		const newestBatch = newBatch();
+		const nonFinishingBatch = newBatch();
+		const newerAt = new Date(Date.now() + 60_000);
+		const latestAt = new Date(Date.now() + 120_000);
+		// Add a newer finishing line and an even newer non-finishing line on the same report record.
+		await t.scoped.insert(schema.change, {
+			by: BY_CASEY,
+			at: newerAt,
+			batch: newestBatch,
+			words: 'Casey reported 14 signatures.',
+			table_name: 'shift_report',
+			record_key: satRep.id,
+			before: null,
+			after: { id: satRep.id, finished_at: newerAt.toISOString() }
+		});
+		await t.scoped.insert(schema.change, {
+			by: BY_CASEY,
+			at: latestAt,
+			batch: nonFinishingBatch,
+			words: 'Note updated.',
+			table_name: 'shift_report',
+			record_key: satRep.id,
+			before: { id: satRep.id },
+			after: { id: satRep.id, note: 'Extra note' }
+		});
+
+		const [thuRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+		const [thuLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuRep.id));
+		expect(await undoWithSheetLog(t.db, t.orgId, thuLine.id, DANA)).toMatchObject({ ok: true });
+
+		const [keptStack] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+		const [stackChange] = (await t.scoped.select(schema.change, eq(schema.change.record_key, keptStack.id))).filter((c) => !c.undoes);
+		expect(stackChange.batch).toBe(newestBatch);
 	});
 });
