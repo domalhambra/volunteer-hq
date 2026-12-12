@@ -94,14 +94,22 @@ describe('the own link: the calendar first', () => {
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
-	test('a second pick in the query is ignored so only one shift is picked, with its remove link and Next: sheets', async () => {
+	test('a second pick in the query is ignored so only one shift is picked, with its card, date tile, remove link and Next: sheets', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, `?${q(PLAZA_FRI, MARKET_NEXT)}`);
 		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
-		expect(t).toContain('1 shift picked. Not booked yet.');
-		const remove = controls(body).find((c) => c.text === 'Never mind, remove this shift');
+		expect(t).toContain('1 shift picked');
+		expect(t).toContain('Not booked yet. Next, tell us if you need sheets.');
+		const trayHtml = body.match(/<section class="pick-tray[^"]*"[\s\S]*?<\/section>/)?.[0] ?? '';
+		expect(trayHtml).toContain('aria-label="Friday, December 5th"');
+		expect(trayHtml).toContain('datetime="2025-12-05"');
+		expect(trayHtml).toMatch(/<p class="shift-time[^"]*">11 am to 2 pm<\/p>/);
+		expect(trayHtml).toMatch(/<p class="shift-place[^"]*">Test Plaza<\/p>/);
+		const remove = controls(trayHtml).find((c) => c.attrs.class?.includes('remove'));
+		expect(remove?.text).toBe('Never mind, remove this shift (Friday, December 5th, 11 am to 2 pm)');
 		expect(remove?.attrs.href).toBe(`/v/${token}`);
+		expect(remove?.attrs['data-sveltekit-reset']).toBe('false');
 		expect(controls(body).some((c) => c.text === 'Next: sheets')).toBe(true);
 		expect(controls(body).some((c) => c.text === 'Finish your booking')).toBe(false);
 		expect(primaries(body)).toBe(1);
@@ -146,7 +154,7 @@ describe('the own link: the calendar first', () => {
 		expect(controls(picked.body).find((c) => c.text === 'I got them')?.attrs.class).not.toContain('key-primary');
 	});
 
-	test('with a day open the tray under the sheet is marked hidden on a phone, and the sheet is not modal (final review M7)', async () => {
+	test('with a day open the tray under the sheet is marked hidden on a phone, and the sheet renders the tray card and is not modal (final review M7, D10)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const shut = (await page(token, `?${q(PLAZA_FRI)}`)).body;
 		expect(shut).not.toContain('under-sheet');
@@ -154,6 +162,17 @@ describe('the own link: the calendar first', () => {
 		expect(body).toMatch(/class="side[^"]*under-sheet/);
 		expect(body).toMatch(/role="dialog" aria-label="Shifts on /);
 		expect(body).not.toContain('aria-modal');
+		// Both side column and phone sheet render the D10 pick-tray card with its date tile and remove link.
+		const trays = body.match(/<section class="pick-tray[^"]*"[\s\S]*?<\/section>/g) ?? [];
+		expect(trays).toHaveLength(2);
+		for (const trayHtml of trays) {
+			expect(trayHtml).toContain('aria-label="Friday, December 5th"');
+			expect(trayHtml).toMatch(/<p class="shift-time[^"]*">11 am to 2 pm<\/p>/);
+			expect(trayHtml).toMatch(/<p class="shift-place[^"]*">Test Plaza<\/p>/);
+			const remove = controls(trayHtml).find((c) => c.attrs.class?.includes('remove'));
+			expect(remove?.attrs.href).toBe(`/v/${token}?day=2025-12-05`);
+			expect(remove?.attrs['data-sveltekit-reset']).toBe('false');
+		}
 	});
 
 	test('a pick that is not open, or repeated, is dropped', async () => {

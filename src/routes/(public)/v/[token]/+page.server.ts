@@ -24,7 +24,7 @@ import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
-import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
+import { dayRows, shiftAt, shiftRow, trayItem } from '../../../../lib/schedule/ownLink';
 import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
@@ -261,7 +261,7 @@ export const load: PageServerLoad = async (event) => {
 			pickHref: swap ? linkTo(token, { shifts: [r.key], step: 'check', sheets: null, swap, day: null }) : `${linkTo(token, addPick(at, r.key))}#pick-${encodeURIComponent(r.key)}`,
 			removeHref: linkTo(token, removePick(at, r.key))
 		})),
-		tray: picked.map((s) => ({ key: s.key, words: trayWords(s), removeHref: linkTo(token, removePick(base, s.key)) })),
+		tray: picked.map((s) => trayItem(s, linkTo(token, removePick(base, s.key)))),
 		nextHref: linkTo(token, { ...picks, step: nextStep, day: null }),
 		// Sheets (4.3). "I need sheets" and "I already have sheets" are keys of one form: need goes on, have books (S2-9).
 		buddy: { ...buddy, words: buddyWords(buddy), askedOnSheets: needsSheets },
