@@ -10,7 +10,8 @@ import { asNewTimes, NEW_USUAL_TIME_TOKENS, readUsualDays, readUsualTimes, USUAL
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, saveGoingWithFriend, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
-import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneWords, shortDayWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { googleCalendarUrl } from '../../../../lib/schedule/ics';
 import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
@@ -88,8 +89,8 @@ export const load: PageServerLoad = async (event) => {
 	if (step === 'sheets' && !needsSheets) step = 'check';
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
 	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day, ...(asked.filter ? { filter: asked.filter } : {}) };
-	// The day, time and ward filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
-	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null };
+	// The day, time, ward and priority filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
+	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null, pri: false };
 	const shown = open.filter((s) => spotMatches(s, filter));
 	const shownFull = full.filter((s) => spotMatches(s, filter));
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
@@ -258,9 +259,20 @@ export const load: PageServerLoad = async (event) => {
 		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, withBuddy(sheets && !sheets.have ? 'want=need' : '')),
 		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, needsSheets ? withBuddy(sheets && !sheets.have ? 'want=need' : '') : ''),
 		sheetsWords: sheets ? sheetWords(sheets, picked.length) : null,
-		// Booked.
-		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
-		// B2: the calendar file for the shifts just booked. The key's link comes back to this screen with `got=1`, which
+		// Booked, in date order so per-shift calendar links stay chronological.
+		booked: (() => {
+			const items = doneKeys
+				.map((k) => live.find((m) => m.shift.key === k)!)
+				.sort((a, b) => a.shift.date.localeCompare(b.shift.date) || a.shift.start.localeCompare(b.shift.start));
+			return items.map((m) => ({
+				...shiftRow(m.shift, 'mine'),
+				day: dayMonthWords(m.shift.date),
+				shortDay: shortDayWords(m.shift.date),
+				googleHref: googleCalendarUrl(m.shift, group.time_zone),
+				...tagOf(m.bookingKey)
+			}));
+		})(),
+		// B2: the calendar file for the shifts just booked. The Apple/Outlook link comes back to this screen with `got=1`, which
 		// then starts the download itself (a page refresh to the file), so it works without script and the page knows the file was taken.
 		got: doneKeys.length > 0 && q.get('got') === '1',
 		icsHref: `/v/${token}/calendar.ics?${doneKeys.map((k) => `b=${encodeURIComponent(live.find((m) => m.shift.key === k)!.bookingKey)}`).join('&')}`,
@@ -280,16 +292,17 @@ export const load: PageServerLoad = async (event) => {
 type FilterKey = { label: string; href: string; current: boolean };
 
 /**
- * The booking area's filter keys: Day, Time of day, Ward. Each key keeps the picks, the day and the other filters.
- * Ward offers All and each ward with an open spot among those the day and time filters leave (Ward 1 to 8 order).
+ * The booking area's filter keys: Day, Time of day, Ward, Priority places only. Each key keeps the picks, the day and the other filters.
+ * Ward offers All and each ward with an open spot among those the other filters leave (Ward 1 to 8 order).
  */
-function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[] } {
+function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[]; priority: FilterKey[] } {
 	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n }, extra);
 	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
 	return {
 		days: DAY_WORDS.map(([v, label]) => ({ label, href: href({ ...now, days: v }), current: now.days === v })),
 		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
-		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
+		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))],
+		priority: [{ label: 'Priority places only', href: href({ ...now, pri: !now.pri }), current: now.pri }]
 	};
 }
 

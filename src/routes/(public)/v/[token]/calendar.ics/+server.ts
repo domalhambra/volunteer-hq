@@ -1,9 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { getDb } from '../../../../../lib/server/db/client';
 import { fromPersonLink, myShifts } from '../../../../../lib/server/app/volunteer';
-import { zonedInstant } from '../../../../../lib/schedule/dates';
-import { placeLine } from '../../../../../lib/schedule/calendarMonth';
-import { icsFor } from '../../../../../lib/schedule/ics';
+import { icsFor, shiftCalendarEvent } from '../../../../../lib/schedule/ics';
 import type { RequestHandler } from './$types';
 
 /** The uid stays the same for a booking, so a calendar that takes the file twice updates the event. */
@@ -25,19 +23,7 @@ export const GET: RequestHandler = async (event) => {
 	const asked = event.url.searchParams.getAll('b');
 	const picked = asked.length ? coming.filter((m) => asked.includes(m.bookingKey)) : coming;
 	if (!picked.length || (asked.length && asked.some((b) => !coming.some((m) => m.bookingKey === b)))) error(404, 'We could not find that shift.');
-	const events = picked.map((m) => {
-		const s = m.shift;
-		const place = placeLine(s);
-		return {
-			uid: uidOf(m.bookingKey),
-			start: zonedInstant(s.date, s.start, group.time_zone),
-			// With no end time the event has no end (the file leaves DTEND out).
-			end: s.end ? zonedInstant(s.date, s.end, group.time_zone) : zonedInstant(s.date, s.start, group.time_zone),
-			title: `Petition shift: ${place.title}`,
-			where: place.confirm ? place.title : [place.title, s.address].filter(Boolean).join(', '),
-			notes: place.confirm ? [place.note] : []
-		};
-	});
+	const events = picked.map((m) => shiftCalendarEvent(m.shift, group.time_zone, uidOf(m.bookingKey)));
 	return new Response(icsFor(events, now), {
 		headers: { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="my-shifts.ics"', 'cache-control': 'private, no-store' }
 	});

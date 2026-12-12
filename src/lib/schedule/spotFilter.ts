@@ -8,8 +8,8 @@ import { WARDS, wardOf, type Ward } from './wards';
 /** Which days of the week: all, Monday to Friday, or Saturday and Sunday. */
 export type DayKind = 'all' | 'wk' | 'we';
 export type TimeKind = 'any' | 'am' | 'pm' | 'eve';
-/** The filters that narrow open spots by what they are, not by how far ahead: day of the week, time of day, ward. */
-export type SpotNarrow = { days: DayKind; tod: TimeKind; ward: Ward | null };
+/** The filters that narrow open spots by what they are, not by how far ahead: day of the week, time of day, ward, priority places. */
+export type SpotNarrow = { days: DayKind; tod: TimeKind; ward: Ward | null; pri: boolean };
 export type SpotQuery = { when: '3d' | 'week' | '2w'; tod: TimeKind; ward: Ward | null };
 
 const WHEN = ['3d', 'week', '2w'] as const;
@@ -52,11 +52,16 @@ export function parseSpotQuery(params: URLSearchParams): SpotQuery {
 	};
 }
 
-/** Day of the week, time of day and ward from the address (`days`, `tod`, `ward`), each falling back to its default. */
+/** Day of the week, time of day, ward and priority places from the address (`days`, `tod`, `ward`, `pri`), each falling back to its default. */
 export function parseSpotNarrow(params: URLSearchParams): SpotNarrow {
 	const days = params.get('days');
 	const tod = params.get('tod');
-	return { days: DAY_KINDS.find((d) => d === days) ?? 'all', tod: TOD.find((t) => t === tod) ?? 'any', ward: parseWard(params.get('ward')) };
+	return {
+		days: DAY_KINDS.find((d) => d === days) ?? 'all',
+		tod: TOD.find((t) => t === tod) ?? 'any',
+		ward: parseWard(params.get('ward')),
+		pri: params.get('pri') === '1'
+	};
 }
 
 /** The address parts of the narrowing filters, defaults left out. */
@@ -65,25 +70,27 @@ export function narrowParams(n: SpotNarrow): [string, string][] {
 	if (n.days !== 'all') out.push(['days', n.days]);
 	if (n.tod !== 'any') out.push(['tod', n.tod]);
 	if (n.ward) out.push(['ward', wardParam(n.ward)]);
+	if (n.pri) out.push(['pri', '1']);
 	return out;
 }
 
 /** True when no narrowing filter is set. */
-export const narrowsNothing = (n: SpotNarrow): boolean => n.days === 'all' && n.tod === 'any' && !n.ward;
+export const narrowsNothing = (n: SpotNarrow): boolean => n.days === 'all' && n.tod === 'any' && !n.ward && !n.pri;
 
 const weekend = (date: string) => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
 
 /**
- * Whether a spot passes the day, time and ward filters. Time of day uses the
+ * Whether a spot passes the day, time, ward and priority filters. Time of day uses the
  * one split in fit.ts: before 12:00, 12:00 to before 17:00, from 17:00.
  * An unknown value is no filter. A spot with no ward passes only All.
  */
-export function spotMatches(s: { date: string; start: string; ward: Ward | null }, n: Partial<SpotNarrow>): boolean {
+export function spotMatches(s: { date: string; start: string; ward: Ward | null; placePriority?: boolean }, n: Partial<SpotNarrow>): boolean {
 	const part = n.tod && n.tod in PART_OF_DAY ? PART_OF_DAY[n.tod as keyof typeof PART_OF_DAY] : null;
 	if (part && timeOfDay(s.start) !== part) return false;
 	if (n.days === 'wk' && weekend(s.date)) return false;
 	if (n.days === 'we' && !weekend(s.date)) return false;
 	if (n.ward && s.ward !== n.ward) return false;
+	if (n.pri && !s.placePriority) return false;
 	return true;
 }
 

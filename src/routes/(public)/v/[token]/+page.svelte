@@ -217,11 +217,16 @@
 			{#if data.savedSheets}<div class="q"><p class="l">Petition sheets</p><p>{data.savedSheets}</p></div>{/if}
 			<div class="q ics">
 				{#if data.got}
-					<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>
-					<p><a class="textlink" href={data.icsHref}>Download it again</a></p>
+					<p class="notice" role="status">Calendar invite file downloaded. Open the file to add your {data.booked.length === 1 ? 'shift' : 'shifts'} to Apple Calendar or Outlook, with a day-before reminder.</p>
+					<p><a class="textlink" href={data.icsHref}>Download the invite file again</a></p>
 				{:else}
-					<p><Button variant="primary" href={data.gotHref}>Add {data.booked.length === 1 ? 'it' : 'them'} to my calendar</Button></p>
-					<p class="quiet">Your phone or computer reminds you the day before.</p>
+					<div class="acts">
+						{#each data.booked as b, i (b.key)}
+							<Button variant={i === 0 ? 'primary' : 'action'} href={b.googleHref} target="_blank">{data.booked.length === 1 ? 'Add to Google Calendar' : `Add ${b.shortDay} to Google Calendar`}</Button>
+						{/each}
+						<Button variant="action" href={data.gotHref}>Add to Apple or Outlook (downloads invite file)</Button>
+					</div>
+					<p class="quiet">Google Calendar opens in a new tab. Apple or Outlook downloads a calendar invite file you can open to save your {data.booked.length === 1 ? 'shift' : 'shifts'} with a day-before reminder.</p>
 				{/if}
 			</div>
 			<div class="q"><p class="quiet">Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
@@ -526,13 +531,14 @@
 		<!-- The booking area (4.1): its own solid band, so it reads as a separate job from Your shifts. -->
 		<section class="book-area" id="open-spots" aria-label={data.title}>
 			<div class="book-h"><h2>{data.title}</h2></div>
-			<!-- Filters at the top, in the order day, time, ward (2026-12-09). Links read on the server, so they work without script. -->
+			<!-- Filters at the top, in the order day, time, ward, priority (2026-12-09, W11). Links read on the server, so they work without script. -->
 			<div class="filters" data-sveltekit-noscroll>
 				<div class="filter"><span class="label">Day</span><SwitchBank label="Day" items={data.filters.days} /></div>
 				<div class="filter"><span class="label">Time of day</span><SwitchBank label="Time of day" items={data.filters.tod} /></div>
 				{#if data.filters.ward.length > 1 || !data.filters.ward[0]?.current}
 					<div class="filter"><span class="label">Ward</span><SwitchBank label="Ward" items={data.filters.ward} /></div>
 				{/if}
+				<div class="filter"><span class="label">Priority</span><SwitchBank label="Priority places only" items={data.filters.priority} /></div>
 			</div>
 			{#if data.filteredOut}<p class="quiet" role="status">No open shifts match these filters. Change a filter to see more.</p>{/if}
 			<p>Pick a day you're available on the calendar to see shifts.</p>

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { narrowParams, overlapsHeld, parseSpotNarrow, parseSpotQuery, parseWard, spotFilter, spotMatches, wardChoices } from '../../src/lib/schedule/spotFilter';
+import { narrowParams, narrowsNothing, overlapsHeld, parseSpotNarrow, parseSpotQuery, parseWard, spotFilter, spotMatches, wardChoices } from '../../src/lib/schedule/spotFilter';
 import type { Ward } from '../../src/lib/schedule/wards';
 import type { OpenSpot } from '../../src/lib/server/app/volunteer';
 
 const TODAY = '2025-12-02';
-const spot = (key: string, date: string, start: string, end: string, ward: Ward | null = null): OpenSpot => ({
+const spot = (key: string, date: string, start: string, end: string, ward: Ward | null = null, placePriority = false): OpenSpot => ({
 	key,
 	toConfirm: false,
 	date,
@@ -16,7 +16,8 @@ const spot = (key: string, date: string, start: string, end: string, ward: Ward 
 	ward,
 	open: 1,
 	filled: 0,
-	spots: 1
+	spots: 1,
+	placePriority
 });
 const keys = (r: { shown: OpenSpot[] }) => r.shown.map((s) => s.key);
 const ANY = { when: '2w', tod: 'any', ward: null } as const;
@@ -71,9 +72,14 @@ describe('the ward in the address', () => {
 	});
 });
 
-describe('the volunteer page filters: day, time, ward', () => {
+describe('the volunteer page filters: day, time, ward, priority', () => {
 	// 2025-12-02 is a Tuesday; 2025-12-06 a Saturday; 2025-12-07 a Sunday.
-	const spots = [spot('tue-am-6', '2025-12-02', '09:00', '10:00', 'Ward 6'), spot('sat-pm-6', '2025-12-06', '13:00', '14:00', 'Ward 6'), spot('sun-eve-2', '2025-12-07', '18:00', '19:00', 'Ward 2'), spot('tue-pm-none', '2025-12-02', '14:00', '15:00')];
+	const spots = [
+		spot('tue-am-6', '2025-12-02', '09:00', '10:00', 'Ward 6', true),
+		spot('sat-pm-6', '2025-12-06', '13:00', '14:00', 'Ward 6', false),
+		spot('sun-eve-2', '2025-12-07', '18:00', '19:00', 'Ward 2', true),
+		spot('tue-pm-none', '2025-12-02', '14:00', '15:00')
+	];
 	const pass = (q: string) => spots.filter((s) => spotMatches(s, parseSpotNarrow(new URLSearchParams(q)))).map((s) => s.key);
 
 	test('each filter narrows, and they combine', () => {
@@ -82,15 +88,21 @@ describe('the volunteer page filters: day, time, ward', () => {
 		expect(pass('days=wk')).toEqual(['tue-am-6', 'tue-pm-none']);
 		expect(pass('tod=pm')).toEqual(['sat-pm-6', 'tue-pm-none']);
 		expect(pass('ward=6')).toEqual(['tue-am-6', 'sat-pm-6']);
+		expect(pass('pri=1')).toEqual(['tue-am-6', 'sun-eve-2']);
 		expect(pass('days=we&ward=6')).toEqual(['sat-pm-6']);
+		expect(pass('days=we&pri=1')).toEqual(['sun-eve-2']);
+		expect(pass('ward=6&pri=1')).toEqual(['tue-am-6']);
 		expect(pass('days=we&tod=pm&ward=2')).toEqual([]);
 		expect(pass('days=wk&tod=pm')).toEqual(['tue-pm-none']);
+		expect(pass('days=wk&tod=pm&pri=1')).toEqual([]);
 	});
 
 	test('unknown values are no filter, and the defaults stay out of the address', () => {
-		expect(parseSpotNarrow(new URLSearchParams('days=zzz&tod=zzz&ward=zzz'))).toEqual({ days: 'all', tod: 'any', ward: null });
-		expect(narrowParams({ days: 'all', tod: 'any', ward: null })).toEqual([]);
-		expect(narrowParams({ days: 'we', tod: 'eve', ward: 'Ward 7' })).toEqual([['days', 'we'], ['tod', 'eve'], ['ward', '7']]);
+		expect(parseSpotNarrow(new URLSearchParams('days=zzz&tod=zzz&ward=zzz&pri=0'))).toEqual({ days: 'all', tod: 'any', ward: null, pri: false });
+		expect(narrowsNothing({ days: 'all', tod: 'any', ward: null, pri: false })).toBe(true);
+		expect(narrowsNothing({ days: 'all', tod: 'any', ward: null, pri: true })).toBe(false);
+		expect(narrowParams({ days: 'all', tod: 'any', ward: null, pri: false })).toEqual([]);
+		expect(narrowParams({ days: 'we', tod: 'eve', ward: 'Ward 7', pri: true })).toEqual([['days', 'we'], ['tod', 'eve'], ['ward', '7'], ['pri', '1']]);
 	});
 
 	test('the Ward keys are the wards with an open spot, in Ward 1 to 8 order, plus the chosen one', () => {

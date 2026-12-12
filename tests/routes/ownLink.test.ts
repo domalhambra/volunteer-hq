@@ -561,34 +561,66 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		expect(t).not.toContain('\u2014');
 	});
 
-	test('Add it to my calendar is the one primary key, and Book another shift waits', async () => {
+	test('Add to Google Calendar is the one primary key, Apple/Outlook downloads the invite file, and Book another shift waits', async () => {
 		const { body, head, data } = await bookedPage();
-		expect(text(body)).toContain('Add it to my calendar');
-		expect(text(body)).toContain('Your phone or computer reminds you the day before.');
-		expect(text(body)).toContain("Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.");
+		const t = text(body);
+		expect(t).toContain('Add to Google Calendar');
+		expect(t).toContain('Add to Apple or Outlook (downloads invite file)');
+		expect(t).toContain('Google Calendar opens in a new tab. Apple or Outlook downloads a calendar invite file you can open to save your shift with a day-before reminder.');
+		expect(t).toContain("Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.");
 		expect(primaries(body)).toBe(1);
-		expect(body).toMatch(/class="key key-primary" href="[^"]*got=1/);
+		const googleLink = controls(body).find((c) => c.text === 'Add to Google Calendar');
+		expect(googleLink?.tag).toBe('a');
+		expect(googleLink?.attrs).toMatchObject({ target: '_blank', rel: 'noopener' });
+		expect(googleLink?.attrs.class).toContain('key-primary');
+		const gUrl = new URL(googleLink!.attrs.href.replace(/&amp;/g, '&'));
+		expect(gUrl.origin + gUrl.pathname).toBe('https://calendar.google.com/calendar/render');
+		expect(gUrl.searchParams.get('text')).toBe('Petition shift: Test Plaza');
+		expect(gUrl.searchParams.get('dates')).toBe('20251205T160000Z/20251205T190000Z');
+		const appleLink = controls(body).find((c) => c.text === 'Add to Apple or Outlook (downloads invite file)');
+		expect(appleLink?.attrs.class).toContain('key-action');
+		expect(appleLink?.attrs.href).toContain('got=1');
 		expect(body).toMatch(/class="key key-action" href="\/v\/[^"]*">(<!---->)?Book another shift/);
 		expect((data as unknown as { got: boolean }).got).toBe(false);
 		expect(head).not.toContain('http-equiv="refresh"');
 	});
 
-	test('two bookings in done say "them"', async () => {
+	test('several bookings in done show one Google Calendar button per shift in date order, with day labels and "shifts" wording', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI] });
 		await book(token, { pick: [MARKET_NEXT] });
-		expect(text((await page(token, `?done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}`)).body)).toContain('Add them to my calendar');
+		// Pass done in reverse order to verify date ordering on screen.
+		const { body } = await page(token, `?done=${enc(MARKET_NEXT)}&done=${enc(PLAZA_FRI)}`);
+		const t = text(body);
+		expect(t).toContain('Add Fri Dec 5 to Google Calendar');
+		expect(t).toContain('Add Thu Dec 11 to Google Calendar');
+		expect(t.indexOf('Add Fri Dec 5 to Google Calendar')).toBeLessThan(t.indexOf('Add Thu Dec 11 to Google Calendar'));
+		expect(t).toContain('Add to Apple or Outlook (downloads invite file)');
+		expect(t).toContain('Google Calendar opens in a new tab. Apple or Outlook downloads a calendar invite file you can open to save your shifts with a day-before reminder.');
+		expect(primaries(body)).toBe(1);
+		const googleLinks = controls(body).filter((c) => c.text.startsWith('Add ') && c.text.endsWith('to Google Calendar'));
+		expect(googleLinks).toHaveLength(2);
+		for (const l of googleLinks) expect(l.attrs).toMatchObject({ target: '_blank', rel: 'noopener' });
 	});
 
 	test('after the file is taken (got=1) the page starts the download, says so, and Book another shift is primary', async () => {
 		const { body, head, token } = await bookedPage('&got=1');
 		const t = text(body);
-		expect(t).toContain('Saved to your calendar, with a reminder the day before.');
+		expect(t).toContain('Calendar invite file downloaded. Open the file to add your shift to Apple Calendar or Outlook, with a day-before reminder.');
 		expect(head).toMatch(new RegExp(`http-equiv="refresh" content="0;url=/v/${token}/calendar\\.ics\\?b=`));
 		expect(primaries(body)).toBe(1);
 		expect(body).toMatch(/class="key key-primary" href="\/v\/[^"]*">(<!---->)?Book another shift/);
-		expect(body).toMatch(/Download it again/);
-		expect(t).not.toContain('Add it to my calendar');
+		expect(body).toMatch(/Download the invite file again/);
+		expect(t).not.toContain('Add to Google Calendar');
+		expect(t).not.toContain('Add to Apple or Outlook');
+	});
+
+	test('after the file is taken (got=1) for several shifts the notice says "shifts"', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI] });
+		await book(token, { pick: [MARKET_NEXT] });
+		const { body } = await page(token, `?done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}&got=1`);
+		expect(text(body)).toContain('Calendar invite file downloaded. Open the file to add your shifts to Apple Calendar or Outlook, with a day-before reminder.');
 	});
 
 	test('the calendar link names the booking just booked, and the got link keeps the screen', async () => {
@@ -607,7 +639,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		const token = await personToken(db, orgId, DEVON);
 		const { body, head } = await page(token, '?got=1');
 		expect(head).not.toContain('http-equiv="refresh"');
-		expect(text(body)).not.toContain('Saved to your calendar');
+		expect(text(body)).not.toContain('Calendar invite file downloaded.');
 	});
 
 	test('the Booked screen shows the sheets answer just saved (spec 4.3), and nothing for "I already have sheets"', async () => {
@@ -818,9 +850,9 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	});
 });
 
-describe('the own link: day, time and ward filters at the top (2026-12-09)', () => {
+describe('the own link: day, time, ward and priority filters at the top (2026-12-09)', () => {
 	type Key = { label: string; href: string; current: boolean };
-	type FilterData = Data & { filters: { days: Key[]; tod: Key[]; ward: Key[] }; selected: string | null; days: { date: string; state: string; open: number }[]; filteredOut: boolean };
+	type FilterData = Data & { filters: { days: Key[]; tod: Key[]; ward: Key[]; priority: Key[] }; selected: string | null; days: { date: string; state: string; open: number }[]; filteredOut: boolean };
 	const loadF = async (token: string, query = '') => (await load(token, query)) as unknown as FilterData;
 	// Made-up wards: Test Plaza in Ward 6, Example Market in Ward 1; Sample Library's Area names none.
 	const wards = async () => {
@@ -828,7 +860,7 @@ describe('the own link: day, time and ward filters at the top (2026-12-09)', () 
 			await db.update(schema.place).set({ area }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, name)));
 	};
 
-	test('the filters sit at the top of the booking area in the order day, time, ward, as plain links', async () => {
+	test('the filters sit at the top of the booking area in the order day, time, ward, priority, as plain links', async () => {
 		await wards();
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token);
@@ -837,12 +869,17 @@ describe('the own link: day, time and ward filters at the top (2026-12-09)', () 
 		expect(f.tod.map((k) => k.label)).toEqual(['Any', 'Mornings', 'Afternoons', 'Evenings']);
 		expect(f.ward.map((k) => k.label)).toEqual(['All', 'Ward 1', 'Ward 6']);
 		expect(f.ward[0].current).toBe(true);
+		expect(f.priority.map((k) => k.label)).toEqual(['Priority places only']);
+		expect(f.priority[0].current).toBe(false);
+		expect(new URL(f.priority[0].href, 'http://x').searchParams.get('pri')).toBe('1');
 		const at = (s: string) => body.indexOf(s);
 		expect(at('aria-label="Day"')).toBeGreaterThan(at('Book a shift'));
 		expect(at('aria-label="Day"')).toBeLessThan(at('aria-label="Time of day"'));
 		expect(at('aria-label="Time of day"')).toBeLessThan(at('aria-label="Ward"'));
-		expect(at('aria-label="Ward"')).toBeLessThan(at("Pick a day you're available"));
+		expect(at('aria-label="Ward"')).toBeLessThan(at('aria-label="Priority places only"'));
+		expect(at('aria-label="Priority places only"')).toBeLessThan(at("Pick a day you're available"));
 		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?ward=6[^"]*"[^>]*>Ward 6`));
+		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?pri=1[^"]*"[^>]*>Priority places only`));
 	});
 
 	test('a ward narrows the calendar and the day, and works from the address alone', async () => {
@@ -886,5 +923,45 @@ describe('the own link: day, time and ward filters at the top (2026-12-09)', () 
 		const we = await page(token, '?days=we');
 		expect((we.data as unknown as FilterData).filteredOut).toBe(true);
 		expect(text(we.body)).toContain('No open shifts match these filters.');
+	});
+
+	test('pri=1 narrows the calendar and day rows to priority places, keeps other filters, and toggles off cleanly', async () => {
+		await wards();
+		await db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, 'Test Plaza')));
+		const token = await personToken(db, orgId, DEVON);
+		// Off by default: all open days show.
+		const off = await loadF(token);
+		expect(off.filters.priority[0].current).toBe(false);
+		expect(off.days.filter((d) => d.state === 'open' && d.open > 0).map((d) => d.date)).toContain('2025-12-11');
+		// On with pri=1: only Test Plaza (2025-12-05) stays open; other filters keep pri=1; clicking Priority places only again drops pri.
+		const on = await page(token, '?pri=1&days=wk');
+		const d = on.data as unknown as FilterData;
+		expect(d.filters.priority[0].current).toBe(true);
+		const priCtrl = controls(on.body).find((c) => c.text === 'Priority places only');
+		expect(priCtrl?.attrs['aria-current']).toBe('page');
+		const openDays = d.days.filter((day) => day.state === 'open' && day.open > 0).map((day) => day.date);
+		expect(openDays).toEqual(['2025-12-05', '2025-12-12', '2025-12-19', '2025-12-26']);
+		expect(openDays).not.toContain('2025-12-11');
+		expect(d.selected).toBe('2025-12-05');
+		expect(d.rows.map((r) => r.key)).toEqual([PLAZA_FRI]);
+		expect(d.filters.ward.map((k) => k.label)).toEqual(['All', 'Ward 6']);
+		const afternoons = new URL(d.filters.tod.find((k) => k.label === 'Afternoons')!.href, 'http://x').searchParams;
+		expect([afternoons.get('pri'), afternoons.get('days'), afternoons.get('tod')]).toEqual(['1', 'wk', 'pm']);
+		const weekdays = new URL(d.filters.days.find((k) => k.label === 'Weekdays')!.href, 'http://x').searchParams;
+		expect(weekdays.get('pri')).toBe('1');
+		const allWards = new URL(d.filters.ward[0].href, 'http://x').searchParams;
+		expect(allWards.get('pri')).toBe('1');
+		const toggleOff = new URL(d.filters.priority[0].href, 'http://x').searchParams;
+		expect([toggleOff.get('pri'), toggleOff.get('days')]).toEqual([null, 'wk']);
+		const pickHref = (d.rows[0] as unknown as { pickHref: string }).pickHref;
+		expect(new URL(pickHref, 'http://x').searchParams.get('pri')).toBe('1');
+		expect((d as unknown as { calQuery: string }).calQuery).toContain('pri=1');
+		// Empty case when pri=1 matches nothing: existing empty wording.
+		const noneOnDay = await page(token, '?pri=1&day=2025-12-11');
+		expect((noneOnDay.data as unknown as FilterData).rows).toEqual([]);
+		expect(text(noneOnDay.body)).toContain('No shifts this day match the filters. Pick another day or change a filter.');
+		const noneAtAll = await page(token, '?pri=1&tod=eve');
+		expect((noneAtAll.data as unknown as FilterData).filteredOut).toBe(true);
+		expect(text(noneAtAll.body)).toContain('No open shifts match these filters. Change a filter to see more.');
 	});
 });
