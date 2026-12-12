@@ -1070,7 +1070,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(r).toMatchObject({ went: 'yes', signatures: 4, return_how: 'pickup' });
 		});
 
-		test('1.6: Thanks screen I need more sheets button points to next booked shift (top-up if delivered, else scheduling page anchor) and hides with none', async () => {
+		test('1.6 & P-9: Thanks screen More sheets button names next booked shift (top-up if delivered, else scheduling page anchor) and hides with none', async () => {
 			await setup();
 			const { token, key } = await devon();
 			// Cancel Devon's pre-existing Monday shift so Devon has no next booked shift first.
@@ -1078,18 +1078,19 @@ describe('the volunteer sheets screens after sign-up', () => {
 			dayAfter();
 			await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`);
 			let thanks = await go(token, rbase(token, key));
-			expect(text(thanks.body)).not.toContain('I need more sheets');
+			expect(text(thanks.body)).not.toContain('More sheets for');
 
-			// Book a next shift without sheets delivered -> button links to volunteer page at that shift.
+			// Book a next shift without sheets delivered -> button names the shift and links to volunteer page at that shift.
 			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 			const nextKey = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
 			thanks = await go(token, rbase(token, key));
-			expect(text(thanks.body)).toContain('I need more sheets');
+			expect(text(thanks.body)).toContain('More sheets for Thu Dec 11');
 			expect(thanks.body).toContain(`href="/v/${token}#shift-${encodeURIComponent(nextKey)}"`);
 
 			// Once sheets are delivered for that next shift -> button links to its top-up request page.
 			await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-06', sheets: 4, done_at: new Date('2025-12-06T12:00:00Z') });
 			thanks = await go(token, rbase(token, key));
+			expect(text(thanks.body)).toContain('More sheets for Thu Dec 11');
 			expect(thanks.body).toContain(`href="/v/${token}/more?shift=${encodeURIComponent(nextKey)}"`);
 		});
 
@@ -1522,7 +1523,8 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(words).toContain('No runs for you right now.');
 	});
 
-	test('a report due leads, then I got them, then the open spots; Sheet runs has no filled key', async () => {
+	test('a picked shift leads, else report due, then I got them, then the open spots; Sheet runs has no filled key', async () => {
+		expect(primaryKey({ reportDue: true, deliveryDue: true, runDue: true, picked: true })).toBe('spots');
 		expect(primaryKey({ reportDue: true, deliveryDue: true, runDue: true })).toBe('report');
 		expect(primaryKey({ reportDue: false, deliveryDue: true, runDue: true })).toBe('got-them');
 		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: true })).toBe('done');

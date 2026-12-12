@@ -4,8 +4,8 @@
 	// Choices Yes / No for volunteers (Dom, 2026-12-10; People Buddy keeps Wants
 	// Buddy / No Buddy Wanted), with one line of help under the question (Dom,
 	// 2026-12-09). No name is asked (Dom, 2026-12-09). Asked on the Sheets step
-	// (S2-9), or on Check and book when there is no Sheets step; `answer` fills it
-	// in again from People's preference or when the volunteer comes back. Also on
+	// (S2-9), or on Check and book when there is no Sheets step; neither radio is
+	// checked by default (`answer` is only set when carried back in this flow). Also on
 	// the moved group's sign-up form (Dec 8), whose fields join the form by `form`.
 	let { answer = null, form }: { answer?: 'yes' | 'no' | null; form?: string } = $props();
 </script>
