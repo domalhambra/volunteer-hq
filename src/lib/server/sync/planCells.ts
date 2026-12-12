@@ -6,7 +6,7 @@ import { writesWorkbook } from '../app/mode';
 import { COLLECTED_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 import type { Cells } from './sheets';
-import { columnOf, knownCell, knownCells, lastAppValue, queueWrite, replaceUntried, same, SHEET_LOG_TAB } from './outbox';
+import { columnOf, knownCell, lastAppValue, queueWrite, replaceUntried, same, SHEET_LOG_TAB } from './outbox';
 import { rowIdOf } from './shiftCells';
 
 /** The Shifts column naming the Sheet log row of the booking's stack (R1, 2026-12-08). */
@@ -58,7 +58,7 @@ async function queueStackIdCell(t: Db, orgId: string, bookingKey: string, sheetI
 	}
 }
 
-/** One open Sheet log row for a person: a Sheet log row without Collected on or Keeper received on, with its holding stack when there is one. */
+/** One open Sheet log row for a person: a Sheet log row without Collected on, with its holding stack when there is one. */
 export type OpenSheetLogRow = {
 	sheetId: string;
 	stackId: string | null;
@@ -66,18 +66,19 @@ export type OpenSheetLogRow = {
 };
 
 /**
- * Open Sheet log rows for a person (no Collected on, no Keeper received on):
- * every open `sheet_request` row for the person regardless of whether a stack
- * (open or closed) still holds its ID, plus any linked `sheet_stack` row not
- * yet seen by a read. Deduped by Sheet log ID.
+ * Open Sheet log rows for a person (no Collected on): every open
+ * `sheet_request` row for the person regardless of whether a stack (open or
+ * closed) still holds its ID, plus any linked `sheet_stack` row not yet seen
+ * by a read. Rows held by another person's stack are skipped so the app never
+ * links a second stack to one Sheet log ID. Deduped by Sheet log ID.
  */
 export async function openSheetLogRows(t: Db, orgId: string, personKey: string): Promise<OpenSheetLogRow[]> {
 	const scoped = forOrg(t, orgId);
 	const st = schema.sheet_stack;
 	const sr = schema.sheet_request;
-	const [personRows, personStacks, requests] = await Promise.all([
+	const [personRows, allLinkedStacks, requests] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.source_key, personKey)),
-		scoped.select(st, and(eq(st.person_key, personKey), isNotNull(st.sheet_log_id), isNull(st.unlinked_at))),
+		scoped.select(st, isNotNull(st.sheet_log_id)),
 		scoped.select(sr, and(eq(sr.person_key, personKey), isNotNull(sr.sheet_id)))
 	]);
 	const personName = personRows[0]?.name?.trim() ?? '';
@@ -93,23 +94,22 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 			.filter((id) => id !== '')
 	);
 	const requestIds = new Set(requests.map((r) => (r.sheet_id ?? '').trim()).filter((id) => id !== ''));
-	const stackBySheetId = new Map<string, typeof schema.sheet_stack.$inferSelect>();
-	for (const s of personStacks) {
+	const holderBySheetId = new Map<string, typeof schema.sheet_stack.$inferSelect>();
+	for (const s of allLinkedStacks) {
 		const id = (s.sheet_log_id ?? '').trim();
-		if (id) stackBySheetId.set(id, s);
+		if (id) holderBySheetId.set(id, s);
 	}
-	const isCollectedInKnown = async (id: string) => {
-		const known = await knownCells(t, orgId, SHEET_LOG_TAB, id, [COLLECTED_HEADER, 'Keeper received on']);
-		return (known[COLLECTED_HEADER] ?? '').trim() !== '' || (known['Keeper received on'] ?? '').trim() !== '';
-	};
+	const personStacks = allLinkedStacks.filter((s) => s.person_key === personKey && s.unlinked_at === null);
+	const isCollectedInKnown = async (id: string) => (await knownCell(t, orgId, SHEET_LOG_TAB, id, COLLECTED_HEADER)).trim() !== '';
 	const out: OpenSheetLogRow[] = [];
 	const seen = new Set<string>();
 	for (const r of [...requests].sort((a, b) => b.source_row - a.source_row)) {
 		const id = (r.sheet_id ?? '').trim();
 		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
+		const holder = holderBySheetId.get(id);
+		if (holder && (holder.person_key !== personKey || holder.unlinked_at !== null)) continue;
 		if (await isCollectedInKnown(id)) continue;
 		seen.add(id);
-		const holder = stackBySheetId.get(id);
 		const sheets = holder ? holder.sheets : r.sheets_needed !== null && Number.isInteger(r.sheets_needed) ? r.sheets_needed : null;
 		out.push({ sheetId: id, stackId: holder?.id ?? null, sheets });
 	}
@@ -199,13 +199,19 @@ export async function linkPickupToOpenRow(t: Db, orgId: string, bookingKey: stri
 	}
 	let stackId = only.stackId;
 	if (!stackId) {
-		const [made] = await scoped.insert(schema.sheet_stack, {
-			person_key: b.person_key,
-			sheet_log_id: id,
-			sheets: only.sheets,
-			opened_at: now
-		});
-		stackId = made.id;
+		const [existing] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, id));
+		if (existing) {
+			if (existing.person_key !== b.person_key || existing.unlinked_at !== null) return { stackId: null, queued: false };
+			stackId = existing.id;
+		} else {
+			const [made] = await scoped.insert(schema.sheet_stack, {
+				person_key: b.person_key,
+				sheet_log_id: id,
+				sheets: only.sheets,
+				opened_at: now
+			});
+			stackId = made.id;
+		}
 	}
 	await scoped.update(schema.booking, { stack_sheet_id: id }, eq(schema.booking.source_key, bookingKey));
 	let queued = false;

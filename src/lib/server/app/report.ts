@@ -300,7 +300,7 @@ async function putCount(t: Db, group: Group, booking: Booking, signatures: numbe
 		}
 		if (stackId) {
 			const log = await syncStack(t, orgId, stackId);
-			if (log && log.queued.length > 0) queued = true;
+			if (log && (log.queued.length > 0 || !!log.shiftsQueued)) queued = true;
 		}
 	}
 	return queued;
@@ -597,7 +597,7 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 		const set = { return_how: how, return_where: how === 'handover' ? null : row.return_where, return_answered_at: now };
 		if (track) await updateTracked(t, group.id, { by: track.by, batch: track.batch, words: `Way back for ${track.short}: ${returnLine(how, set.return_where)}.` }, 'sheet_plan', plan.id, set);
 		else await scoped.update(schema.sheet_plan, set, eq(schema.sheet_plan.id, plan.id));
-		if ((await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
+		if ((plan.has !== null || plan.giver_kind !== null) && (await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
 	}
 	let stackId = plan?.stack_id ?? (await linkedStackOf(t, group.id, booking.source_key));
 	if (!stackId && row.return_how === 'pickup') {
@@ -637,7 +637,7 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 	}
 	if (!stackId) return queued;
 	const log = await syncStack(t, group.id, stackId);
-	return (!!log && log.queued.length > 0) || queued;
+	return (!!log && (log.queued.length > 0 || !!log.shiftsQueued)) || queued;
 }
 
 /**
@@ -1075,7 +1075,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 		if (!change) throw new Error('naming a collector wrote no history line');
 		if (writesWorkbook(group.mode) && plan?.stack_id) {
 			const log = await syncStack(t, orgId, plan.stack_id);
-			if (log && log.queued.length > 0) sent.queued = true;
+			if (log && (log.queued.length > 0 || !!log.shiftsQueued)) sent.queued = true;
 		}
 		return { ok: true, words: `Saved. ${words}`, change };
 	});

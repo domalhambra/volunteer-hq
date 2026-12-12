@@ -718,4 +718,227 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			expect(item!.words).toContain('2 open rows');
 		}
 	});
+
+	test("second shift changing way back or being undone never wipes another shift's pickup request", async () => {
+		/** Saturday afternoon in New York (2025-12-06), after both Casey's Thu and Sat shifts. */
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+
+		// Part 1: Saturday creates row R, Thursday links to R, then Thursday changes to handover with a typed name -> Saturday's pickup survives.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+
+			// Thursday reported late, also asks for pickup -> links to R.
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: satSecs(10), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '400 Other St NE', when: 'Monday evening', whoKey: null, laterBooking: null },
+				{ now: satSecs(10), writer: t.g.writer }
+			);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('400 Other St NE, Monday evening');
+
+			// Thursday changes its way back to a handover with a typed name.
+			const changed = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'handover', where: 'Pat Friend', when: null, whoKey: null, laterBooking: null },
+				{ now: satSecs(20), writer: t.g.writer }
+			);
+			expect(changed).toMatchObject({ ok: true });
+
+			// Saturday's pickup survives on row R and Shifts id8; Thursday's Stack ID is released.
+			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id8');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			const [thuBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+			expect(thuBooking.stack_sheet_id).toBeNull();
+			const satPlans = await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_SAT));
+			expect(satPlans).toHaveLength(1);
+			const openStacks = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).filter((s) => !s.closed_at);
+			expect(openStacks).toHaveLength(1);
+			expect(openStacks[0].sheet_log_id).toBe(id);
+		}
+
+		// Part 2a: Saturday creates row R, Thursday links via sendReport, then Undo Thursday -> Saturday's pickup survives.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			const sent = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, satSecs(10), { writer: t.g.writer });
+			expect(sent).toEqual({ ok: true, next: 'thanks' });
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE');
+
+			const [thuReport] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+			const [thuRepLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuReport.id));
+			const undone = await undoWithSheetLog(t.db, t.orgId, thuRepLine.id, DANA);
+			expect(undone).toMatchObject({ ok: true });
+			await t.drain(satSecs(20));
+
+			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id8');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			const [thuBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+			expect(thuBooking.stack_sheet_id).toBeNull();
+			const openStacks = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).filter((s) => !s.closed_at);
+			expect(openStacks).toHaveLength(1);
+			expect(openStacks[0].sheet_log_id).toBe(id);
+		}
+
+		// Part 2b: Thursday creates row R via sendReport, Saturday links to R, then Undo Thursday -> Saturday's pickup survives.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			const sent = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, SAT_AFTER, { writer: t.g.writer });
+			expect(sent).toEqual({ ok: true, next: 'thanks' });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: satSecs(10), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '500 Oak Ave NE', when: 'Tuesday noon', whoKey: null, laterBooking: null },
+				{ now: satSecs(10), writer: t.g.writer }
+			);
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+
+			const [thuReport] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+			const [thuRepLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuReport.id));
+			const undone = await undoWithSheetLog(t.db, t.orgId, thuRepLine.id, DANA);
+			expect(undone).toMatchObject({ ok: true });
+			await t.drain(satSecs(20));
+
+			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('500 Oak Ave NE, Tuesday noon');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id8');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			const [thuBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+			expect(thuBooking.stack_sheet_id).toBeNull();
+			const openStacks = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).filter((s) => !s.closed_at);
+			expect(openStacks).toHaveLength(1);
+			expect(openStacks[0].sheet_log_id).toBe(id);
+		}
+	});
+
+	test("open Sheet log row held by another person's stack is skipped instead of crashing on unique constraint", async () => {
+		const t = await setupGroup({
+			caseyRows: [
+				{
+					ID: 'S0080',
+					Status: 'Out',
+					Circulator: 'Casey Placeholder',
+					Sheets: 5,
+					'Delivered on': 45994,
+					'Who delivers': 'Avery Example'
+				}
+			]
+		});
+		// Another person's stack still holds S0080 (e.g. organizer retyped Circulator in the workbook).
+		await t.scoped.insert(schema.sheet_stack, {
+			person_key: 'email:avery@example.org',
+			sheet_log_id: 'S0080',
+			sheets: 5,
+			opened_at: FRI,
+			closed_at: secs(2)
+		});
+		const rowsBefore = t.g.wb[LOG].length;
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: secs(10), writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: secs(10), writer: t.g.writer });
+		const res = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: secs(10), writer: t.g.writer }
+		);
+		expect(res).toMatchObject({ ok: true });
+
+		// S0080 stays with Avery's stack and untouched; Casey gets a new pickup row with no duplicate stack.
+		const holders = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, 'S0080'));
+		expect(holders).toHaveLength(1);
+		expect(holders[0].person_key).toBe('email:avery@example.org');
+		expect(t.logCell('S0080', COLLECT_AT_HEADER)).toBeNull();
+
+		expect(t.g.wb[LOG].length).toBe(rowsBefore + 1);
+		const newId = String(t.shiftCell('id4', STACK_ID_HEADER));
+		expect(newId).toBeTruthy();
+		expect(newId).not.toBe('S0080');
+		expect(t.logCell(newId, 'Circulator')).toBe('Casey Placeholder');
+		expect(t.logCell(newId, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+	});
+
+	test('sendReport pickup changed to keep still allows Undo of the original pickup report', async () => {
+		const t = await setupGroup({ caseyRows: [] });
+		const sent = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, FRI, { writer: t.g.writer });
+		expect(sent).toEqual({ ok: true, next: 'thanks' });
+		const [created] = await t.logWrites();
+		const id = created.sheet_id;
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+		const kept = await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'keep', where: null, when: null, whoKey: null, laterBooking: CASEY_SAT },
+			{ now: secs(10), writer: t.g.writer }
+		);
+		expect(kept).toMatchObject({ ok: true });
+		expect(t.logCell(id, 'Circulator')).toBe('');
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+
+		const [repLine] = await t.scoped.select(schema.change, eq(schema.change.table_name, 'shift_report'));
+		const undone = await undoWithSheetLog(t.db, t.orgId, repLine.id, DANA);
+		expect(undone).toMatchObject({ ok: true });
+		await t.drain(secs(20));
+
+		expect(await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU))).toEqual([]);
+		expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_THU))).toEqual([]);
+		expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).toEqual([]);
+	});
 });
