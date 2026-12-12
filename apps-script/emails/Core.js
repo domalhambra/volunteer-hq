@@ -748,7 +748,7 @@ function emailsValues(key, person, shift, ctx) {
 		v['yes or no link'] = link;
 		v['your link'] = link;
 	} else if (key === 'report') {
-		v.date = emailsMonthOrdinalWords(shift.date);
+		v.date = emailsDateWords(shift.date);
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
 	}

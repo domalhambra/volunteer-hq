@@ -470,3 +470,29 @@ describe('row 6: send-as/from-address before Off stamps, and blank booked-schedu
 		expect(fSend.sentCell(2)).toBe('Confirmation');
 	});
 });
+
+describe('report email date shows the weekday', () => {
+	test('report email {date} includes the weekday while booked and booked-scheduled {date} stay month and ordinal day', () => {
+		const shifts = [
+			shiftRow('2026-12-10', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS),
+			shiftRow('2026-12-10', '4pm', '6pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS),
+			shiftRow('2026-12-10', '4pm', '6pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
+		];
+		const p = plan({
+			shifts,
+			now: now('2026-12-10', '13:00'),
+			modes: { booked: 'Draft', reminder: 'Off', report: 'Draft' }
+		});
+		const byKey = Object.fromEntries(p.steps.map((s: any) => [`${s.key}:${s.shiftRow}`, s]));
+		expect(byKey['report:2'].mail.subject).toBe('Signed sheets pickup and quick report: Made-up Market, Thursday, December 10th');
+		expect(byKey['booked:3'].mail.subject).toBe("You're booked: Made-up Market, December 10th");
+		expect(byKey['booked-scheduled:4'].mail.subject).toBe("You're booked: Made-up Market, December 10th");
+
+		const person = { name: 'Sam Rivera', link: LINK };
+		const thursdayShift = { row: 2, date: '2026-12-10', start: '10:00', end: '12:00', location: 'Made-up Market', volunteer: 'Sam Rivera', status: 'confirmed with sheets', stackId: '', sent: [] };
+		const ctx = { today: '2026-12-10', shifts: [], addresses: {}, stacks: {} };
+		expect(core.emailsValues('report', person, thursdayShift, ctx).date).toBe('Thursday, December 10th');
+		expect(core.emailsValues('booked', person, thursdayShift, ctx).date).toBe('December 10th');
+		expect(core.emailsValues('booked-scheduled', person, thursdayShift, ctx).date).toBe('December 10th');
+	});
+});
