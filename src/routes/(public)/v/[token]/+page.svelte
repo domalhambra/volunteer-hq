@@ -531,13 +531,14 @@
 		<!-- The booking area (4.1): its own solid band, so it reads as a separate job from Your shifts. -->
 		<section class="book-area" id="open-spots" aria-label={data.title}>
 			<div class="book-h"><h2>{data.title}</h2></div>
-			<!-- Filters at the top, in the order day, time, ward (2026-12-09). Links read on the server, so they work without script. -->
+			<!-- Filters at the top, in the order day, time, ward, priority (2026-12-09, W11). Links read on the server, so they work without script. -->
 			<div class="filters" data-sveltekit-noscroll>
 				<div class="filter"><span class="label">Day</span><SwitchBank label="Day" items={data.filters.days} /></div>
 				<div class="filter"><span class="label">Time of day</span><SwitchBank label="Time of day" items={data.filters.tod} /></div>
 				{#if data.filters.ward.length > 1 || !data.filters.ward[0]?.current}
 					<div class="filter"><span class="label">Ward</span><SwitchBank label="Ward" items={data.filters.ward} /></div>
 				{/if}
+				<div class="filter"><span class="label">Priority</span><SwitchBank label="Priority places only" items={data.filters.priority} /></div>
 			</div>
 			{#if data.filteredOut}<p class="quiet" role="status">No open shifts match these filters. Change a filter to see more.</p>{/if}
 			<p>Pick a day you're available on the calendar to see shifts.</p>

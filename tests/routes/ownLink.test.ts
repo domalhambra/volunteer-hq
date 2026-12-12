@@ -850,9 +850,9 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	});
 });
 
-describe('the own link: day, time and ward filters at the top (2026-12-09)', () => {
+describe('the own link: day, time, ward and priority filters at the top (2026-12-09)', () => {
 	type Key = { label: string; href: string; current: boolean };
-	type FilterData = Data & { filters: { days: Key[]; tod: Key[]; ward: Key[] }; selected: string | null; days: { date: string; state: string; open: number }[]; filteredOut: boolean };
+	type FilterData = Data & { filters: { days: Key[]; tod: Key[]; ward: Key[]; priority: Key[] }; selected: string | null; days: { date: string; state: string; open: number }[]; filteredOut: boolean };
 	const loadF = async (token: string, query = '') => (await load(token, query)) as unknown as FilterData;
 	// Made-up wards: Test Plaza in Ward 6, Example Market in Ward 1; Sample Library's Area names none.
 	const wards = async () => {
@@ -860,7 +860,7 @@ describe('the own link: day, time and ward filters at the top (2026-12-09)', () 
 			await db.update(schema.place).set({ area }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, name)));
 	};
 
-	test('the filters sit at the top of the booking area in the order day, time, ward, as plain links', async () => {
+	test('the filters sit at the top of the booking area in the order day, time, ward, priority, as plain links', async () => {
 		await wards();
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token);
@@ -869,12 +869,17 @@ describe('the own link: day, time and ward filters at the top (2026-12-09)', () 
 		expect(f.tod.map((k) => k.label)).toEqual(['Any', 'Mornings', 'Afternoons', 'Evenings']);
 		expect(f.ward.map((k) => k.label)).toEqual(['All', 'Ward 1', 'Ward 6']);
 		expect(f.ward[0].current).toBe(true);
+		expect(f.priority.map((k) => k.label)).toEqual(['Priority places only']);
+		expect(f.priority[0].current).toBe(false);
+		expect(new URL(f.priority[0].href, 'http://x').searchParams.get('pri')).toBe('1');
 		const at = (s: string) => body.indexOf(s);
 		expect(at('aria-label="Day"')).toBeGreaterThan(at('Book a shift'));
 		expect(at('aria-label="Day"')).toBeLessThan(at('aria-label="Time of day"'));
 		expect(at('aria-label="Time of day"')).toBeLessThan(at('aria-label="Ward"'));
-		expect(at('aria-label="Ward"')).toBeLessThan(at("Pick a day you're available"));
+		expect(at('aria-label="Ward"')).toBeLessThan(at('aria-label="Priority places only"'));
+		expect(at('aria-label="Priority places only"')).toBeLessThan(at("Pick a day you're available"));
 		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?ward=6[^"]*"[^>]*>Ward 6`));
+		expect(body).toMatch(new RegExp(`<a href="/v/${token}\\?pri=1[^"]*"[^>]*>Priority places only`));
 	});
 
 	test('a ward narrows the calendar and the day, and works from the address alone', async () => {
@@ -918,5 +923,45 @@ describe('the own link: day, time and ward filters at the top (2026-12-09)', () 
 		const we = await page(token, '?days=we');
 		expect((we.data as unknown as FilterData).filteredOut).toBe(true);
 		expect(text(we.body)).toContain('No open shifts match these filters.');
+	});
+
+	test('pri=1 narrows the calendar and day rows to priority places, keeps other filters, and toggles off cleanly', async () => {
+		await wards();
+		await db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, 'Test Plaza')));
+		const token = await personToken(db, orgId, DEVON);
+		// Off by default: all open days show.
+		const off = await loadF(token);
+		expect(off.filters.priority[0].current).toBe(false);
+		expect(off.days.filter((d) => d.state === 'open' && d.open > 0).map((d) => d.date)).toContain('2025-12-11');
+		// On with pri=1: only Test Plaza (2025-12-05) stays open; other filters keep pri=1; clicking Priority places only again drops pri.
+		const on = await page(token, '?pri=1&days=wk');
+		const d = on.data as unknown as FilterData;
+		expect(d.filters.priority[0].current).toBe(true);
+		const priCtrl = controls(on.body).find((c) => c.text === 'Priority places only');
+		expect(priCtrl?.attrs['aria-current']).toBe('page');
+		const openDays = d.days.filter((day) => day.state === 'open' && day.open > 0).map((day) => day.date);
+		expect(openDays).toEqual(['2025-12-05', '2025-12-12', '2025-12-19', '2025-12-26']);
+		expect(openDays).not.toContain('2025-12-11');
+		expect(d.selected).toBe('2025-12-05');
+		expect(d.rows.map((r) => r.key)).toEqual([PLAZA_FRI]);
+		expect(d.filters.ward.map((k) => k.label)).toEqual(['All', 'Ward 6']);
+		const afternoons = new URL(d.filters.tod.find((k) => k.label === 'Afternoons')!.href, 'http://x').searchParams;
+		expect([afternoons.get('pri'), afternoons.get('days'), afternoons.get('tod')]).toEqual(['1', 'wk', 'pm']);
+		const weekdays = new URL(d.filters.days.find((k) => k.label === 'Weekdays')!.href, 'http://x').searchParams;
+		expect(weekdays.get('pri')).toBe('1');
+		const allWards = new URL(d.filters.ward[0].href, 'http://x').searchParams;
+		expect(allWards.get('pri')).toBe('1');
+		const toggleOff = new URL(d.filters.priority[0].href, 'http://x').searchParams;
+		expect([toggleOff.get('pri'), toggleOff.get('days')]).toEqual([null, 'wk']);
+		const pickHref = (d.rows[0] as unknown as { pickHref: string }).pickHref;
+		expect(new URL(pickHref, 'http://x').searchParams.get('pri')).toBe('1');
+		expect((d as unknown as { calQuery: string }).calQuery).toContain('pri=1');
+		// Empty case when pri=1 matches nothing: existing empty wording.
+		const noneOnDay = await page(token, '?pri=1&day=2025-12-11');
+		expect((noneOnDay.data as unknown as FilterData).rows).toEqual([]);
+		expect(text(noneOnDay.body)).toContain('No shifts this day match the filters. Pick another day or change a filter.');
+		const noneAtAll = await page(token, '?pri=1&tod=eve');
+		expect((noneAtAll.data as unknown as FilterData).filteredOut).toBe(true);
+		expect(text(noneAtAll.body)).toContain('No open shifts match these filters. Change a filter to see more.');
 	});
 });

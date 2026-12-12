@@ -89,8 +89,8 @@ export const load: PageServerLoad = async (event) => {
 	if (step === 'sheets' && !needsSheets) step = 'check';
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
 	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day, ...(asked.filter ? { filter: asked.filter } : {}) };
-	// The day, time and ward filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
-	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null };
+	// The day, time, ward and priority filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
+	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null, pri: false };
 	const shown = open.filter((s) => spotMatches(s, filter));
 	const shownFull = full.filter((s) => spotMatches(s, filter));
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
@@ -292,16 +292,17 @@ export const load: PageServerLoad = async (event) => {
 type FilterKey = { label: string; href: string; current: boolean };
 
 /**
- * The booking area's filter keys: Day, Time of day, Ward. Each key keeps the picks, the day and the other filters.
- * Ward offers All and each ward with an open spot among those the day and time filters leave (Ward 1 to 8 order).
+ * The booking area's filter keys: Day, Time of day, Ward, Priority places only. Each key keeps the picks, the day and the other filters.
+ * Ward offers All and each ward with an open spot among those the other filters leave (Ward 1 to 8 order).
  */
-function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[] } {
+function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[]; priority: FilterKey[] } {
 	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n }, extra);
 	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
 	return {
 		days: DAY_WORDS.map(([v, label]) => ({ label, href: href({ ...now, days: v }), current: now.days === v })),
 		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
-		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
+		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))],
+		priority: [{ label: 'Priority places only', href: href({ ...now, pri: !now.pri }), current: now.pri }]
 	};
 }
 
