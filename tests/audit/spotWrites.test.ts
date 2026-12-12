@@ -436,4 +436,58 @@ describe('Row 12: safer spot writes', () => {
 		const remaining = await writes();
 		expect(remaining.filter((w) => w.written_at === null)).toEqual([]);
 	});
+
+	test('putback writes Tentative when no prior Status was recorded, even if booking was confirmed before cancel', async () => {
+		const g = sheetsHolding(wb, compute);
+		// Avery's row id2 on MARKET_THU was confirmed (state: 'confirmed'), then cancelled and reopened.
+		expect((await answer(db, orgId, ZONE, 'row:id2', 'cancel', { by: `volunteer:${AVERY}`, as: 'volunteer' }, NOW, g.writer)).ok).toBe(true);
+		// Remove any recorded prior Status on the cancel write (simulating a cancel with no recorded prior Status).
+		const cancelWrite = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'id2' && w.cells.Status === 'Cancelled')!;
+		const recWithoutPrior = { ...(cancelWrite.record ?? {}) };
+		delete recWithoutPrior.prior_status;
+		await forOrg(db, orgId).update(schema.sheet_write, { record: recWithoutPrior }, eq(schema.sheet_write.id, cancelWrite.id));
+		// Also attach a sheet_plan with has: 'have' to prove only an exact recorded prior Status keeps Confirmed with sheets.
+		await forOrg(db, orgId).insert(schema.sheet_plan, {
+			booking_key: 'row:id2',
+			person_key: AVERY,
+			shift_key: MARKET_THU,
+			answered_at: NOW,
+			answered_by: `volunteer:${AVERY}`,
+			has: 'have'
+		});
+
+		const back = await answer(db, orgId, ZONE, 'row:id2', 'putback', { by: `volunteer:${AVERY}`, as: 'volunteer' }, min(1), g.writer);
+		expect(back.ok).toBe(true);
+		if (!back.ok) throw new Error(back.why);
+		const newId = back.bookingKey.replace(/^row:/, '');
+		expect(cellOf(g, newId, 'Status')).toBe('Tentative');
+		const [rebooked] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, back.bookingKey));
+		expect(rebooked.state).toBe('booked');
+	});
+
+	test('putback writes Tentative when prior Status was Confirmed, sheets scheduled and keeps Confirmed with sheets when prior Status was Confirmed with sheets', async () => {
+		// Case 1: workbook had Status "Confirmed, sheets scheduled" before cancel -> putback writes Tentative.
+		const wbScheduled = synced();
+		const sGrid = wbScheduled['Shifts'];
+		const sh = sGrid[0] as string[];
+		sGrid.find((r) => r[sh.indexOf('ID')] === 'id2')![sh.indexOf('Status')] = 'Confirmed, sheets scheduled';
+		const org2 = await seededGroup(db, shown(wbScheduled, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, org2));
+		const g2 = sheetsHolding(wbScheduled, compute);
+
+		expect((await answer(db, org2, ZONE, 'row:id2', 'cancel', { by: `volunteer:${AVERY}`, as: 'volunteer' }, NOW, g2.writer)).ok).toBe(true);
+		const backScheduled = await answer(db, org2, ZONE, 'row:id2', 'putback', { by: `volunteer:${AVERY}`, as: 'volunteer' }, min(1), g2.writer);
+		expect(backScheduled.ok).toBe(true);
+		if (!backScheduled.ok) throw new Error(backScheduled.why);
+		expect(cellOf(g2, backScheduled.bookingKey.replace(/^row:/, ''), 'Status')).toBe('Tentative');
+
+		// Case 2: workbook had Status "Confirmed with sheets" before cancel -> putback keeps Confirmed with sheets.
+		const g = sheetsHolding(wb, compute);
+		expect(cellOf(g, 'id2', 'Status')).toBe('Confirmed with sheets');
+		expect((await answer(db, orgId, ZONE, 'row:id2', 'cancel', { by: `volunteer:${AVERY}`, as: 'volunteer' }, NOW, g.writer)).ok).toBe(true);
+		const backWithSheets = await answer(db, orgId, ZONE, 'row:id2', 'putback', { by: `volunteer:${AVERY}`, as: 'volunteer' }, min(1), g.writer);
+		expect(backWithSheets.ok).toBe(true);
+		if (!backWithSheets.ok) throw new Error(backWithSheets.why);
+		expect(cellOf(g, backWithSheets.bookingKey.replace(/^row:/, ''), 'Status')).toBe('Confirmed with sheets');
+	});
 });

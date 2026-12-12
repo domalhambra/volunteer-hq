@@ -344,7 +344,7 @@ async function unlandedCancelWrites(t: Db, orgId: string, b: Booking): Promise<s
 	return [cancelWrite.id, ...appends.map((w) => w.id)];
 }
 
-/** The Status a synced putback writes: Confirmed with sheets when the booking had it before cancelling, else Tentative. */
+/** The Status a synced putback writes: Confirmed with sheets only when a recorded prior Status was exactly that, else Tentative. */
 async function putbackStatus(t: Db, orgId: string, b: Booking): Promise<BookStatus> {
 	const scoped = forOrg(t, orgId);
 	const rowId = rowIdOf(b);
@@ -353,7 +353,13 @@ async function putbackStatus(t: Db, orgId: string, b: Booking): Promise<BookStat
 		const rowWrites = (await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, rowId)))).sort(
 			(a, b) => b.created_at.getTime() - a.created_at.getTime()
 		);
-		const cancelWrite = rowWrites.find((w) => w.kind === 'update' && same(w.cells.Status ?? '', 'Cancelled'));
+		const cancelWrite = rowWrites.find(
+			(w) =>
+				w.kind === 'update' &&
+				same(w.cells.Status ?? '', 'Cancelled') &&
+				((typeof w.record?.prior_status === 'string' && w.record.prior_status.trim() !== '') ||
+					(w.expect?.Status !== undefined && w.expect.Status.trim() !== ''))
+		);
 		const recordedPrior =
 			typeof cancelWrite?.record?.prior_status === 'string' && cancelWrite.record.prior_status.trim() !== ''
 				? cancelWrite.record.prior_status
@@ -370,13 +376,6 @@ async function putbackStatus(t: Db, orgId: string, b: Booking): Promise<BookStat
 			return same(statusWrite.cells.Status, 'Confirmed with sheets') ? 'Confirmed with sheets' : 'Tentative';
 		}
 	}
-	const changes = (
-		await scoped.select(schema.change, and(eq(schema.change.table_name, 'booking'), eq(schema.change.record_key, b.source_key)))
-	).sort((a, b) => b.at.getTime() - a.at.getTime());
-	const cancelChange = changes.find((c) => c.after?.state === 'cancelled');
-	if (cancelChange?.before?.state === 'confirmed') return 'Confirmed with sheets';
-	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
-	if (plan?.has === 'have') return 'Confirmed with sheets';
 	return 'Tentative';
 }
 
