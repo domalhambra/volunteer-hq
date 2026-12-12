@@ -1150,4 +1150,54 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			expect(satBooking.stack_sheet_id).toBeNull();
 		}
 	});
+
+	test('count-only report with no way back stays linked to an open pickup-only stack instead of being cleared in the same save', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+		const t = await setupGroup({ caseyRows: [] });
+
+		// Saturday asks for pickup, opening one pickup-only stack on row id.
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+		await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_SAT,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: SAT_AFTER, writer: t.g.writer }
+		);
+		const [created] = await t.logWrites();
+		const id = created.sheet_id;
+		expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+
+		// Thursday reports a count with no way back answered yet -> links to Saturday's row and stays linked.
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: satSecs(10), writer: t.g.writer });
+
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+		const [thuAfterCount] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+		expect(thuAfterCount.stack_sheet_id).toBe(id);
+		const id4StackWrites = (await t.scoped.select(schema.sheet_write)).filter(
+			(w) => w.tab === 'Shifts' && w.sheet_id === 'id4' && STACK_ID_HEADER in w.cells
+		);
+		expect(id4StackWrites.map((w) => w.cells[STACK_ID_HEADER])).toEqual([id]);
+
+		// Once Thursday answers a non-pickup way back, Thursday is released while Saturday's pickup survives.
+		expect(
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'handover', where: 'Pat Friend', when: null, whoKey: null, laterBooking: null },
+				{ now: satSecs(20), writer: t.g.writer }
+			)
+		).toMatchObject({ ok: true });
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+		const [thuAfterHandover] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+		expect(thuAfterHandover.stack_sheet_id).toBeNull();
+		expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+		expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+	});
 });

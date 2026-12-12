@@ -953,15 +953,22 @@ export async function syncStack(
 			if (facts.pickupOnly && after?.sheet_log_id && !after.closed_at) {
 				const pickupBookings = new Set(facts.reports.filter((r) => r.returnHow === 'pickup').map((r) => r.bookingKey));
 				if (pickupBookings.size > 0) {
+					const reportByKey = new Map(facts.reports.map((r) => [r.bookingKey, r]));
+					// Release only bookings whose report is gone (undone) or answered a way back other than pickup;
+					// a booking with no way-back answer yet stays linked (2026-12-09 count-joins-open-stack rule).
+					const released = (key: string) => {
+						const rep = reportByKey.get(key);
+						return !rep || (rep.returnHow !== null && rep.returnHow !== 'pickup');
+					};
 					const linked = await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, after.sheet_log_id));
 					const allKeys = new Set([...plans.map((p) => p.booking_key), ...linked.map((b) => b.source_key)]);
 					for (const key of allKeys) {
-						if (!pickupBookings.has(key) && (await clearStackId(t, orgId, key, after.sheet_log_id))) {
+						if (released(key) && (await clearStackId(t, orgId, key, after.sheet_log_id))) {
 							shiftsQueued = true;
 						}
 					}
 					for (const p of plans) {
-						if (pickupBookings.has(p.booking_key) && (await queuePlanCells(t, orgId, p.booking_key)).length > 0) {
+						if (!released(p.booking_key) && (await queuePlanCells(t, orgId, p.booking_key)).length > 0) {
 							shiftsQueued = true;
 						}
 					}
