@@ -64,15 +64,16 @@ async function hasLinkColumn(db: Db, orgId: string): Promise<boolean> {
 	return !!run?.columns?.['People'] && LINK_HEADER in run.columns['People'];
 }
 
-/** After New link: the new link goes to that person's row at once, when the group writes People's link column. */
-export async function queueNewLink(db: Db, group: { id: string; mode: Mode }, personKey: string, origin: string): Promise<void> {
-	if (!writesWorkbook(group.mode) || !origin) return;
-	if (!(await hasLinkColumn(db, group.id))) return;
-	await inGroup(db, group.id, async (t) => {
+/** After New link or first mint: the link goes to that person's row at once, when the group writes People's link column. Answers whether a write was queued. */
+export async function queueNewLink(db: Db, group: { id: string; mode: Mode }, personKey: string, origin: string): Promise<boolean> {
+	if (!writesWorkbook(group.mode) || !origin) return false;
+	if (!(await hasLinkColumn(db, group.id))) return false;
+	return inGroup(db, group.id, async (t) => {
 		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
-		if (!p?.sheet_id || p.archived) return;
+		if (!p?.sheet_id || p.archived) return false;
 		const token = await livePersonToken(t, group.id, personKey);
-		if (!token) return;
+		if (!token) return false;
 		await queueLink(t, group.id, p.sheet_id, personKey, linkFor(origin, token), p.name);
+		return true;
 	});
 }
