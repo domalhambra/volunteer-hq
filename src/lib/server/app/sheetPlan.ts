@@ -121,10 +121,20 @@ async function openStack(t: Db, orgId: string, personKey: string, answer?: { has
 
 const needsSheets = (has: SheetHas | null) => has === 'pickup' || has === 'dropoff';
 
-/** Whether every plan on a stack is pickup-only (`has` null, no giver), with at least one plan. */
+/**
+ * Whether a stack is pickup-only: every plan has `has` null and no giver, or
+ * it has no plans and a `stack_sheet_id`-linked booking whose report asks for pickup.
+ */
 async function pickupOnly(t: Db, orgId: string, stack: StackRow): Promise<boolean> {
-	const plans = await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
-	return plans.length > 0 && plans.every((p) => p.has === null && p.giver_kind === null);
+	const scoped = forOrg(t, orgId);
+	const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+	if (plans.length > 0) return plans.every((p) => p.has === null && p.giver_kind === null);
+	const logId = stack.sheet_log_id?.trim();
+	if (!logId) return false;
+	const linked = await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, logId));
+	if (linked.length === 0) return false;
+	const reports = await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, linked.map((b) => b.source_key)));
+	return reports.some((r) => r.return_how === 'pickup');
 }
 
 /** Whether every plan on a stack is the person's own sheets (have, print or unsure), with at least one plan. */

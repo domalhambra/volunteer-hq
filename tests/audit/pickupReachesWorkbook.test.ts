@@ -1200,4 +1200,132 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
 		expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
 	});
+
+	test('Undo of pickup stack creator keeps surviving pickup tracked with no synthetic plan, so later Undo reverses cleanly and later plans do not reuse it', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+		const FRI_SHIFT: Record<string, Cell> = {
+			Date: 45996,
+			Start: '7am',
+			End: '8am',
+			Time: '=TIME',
+			Location: 'Test Plaza',
+			Spots: '=SPOTS(1)',
+			Volunteer: 'Casey Placeholder',
+			Status: 'Confirmed with sheets',
+			ID: 'id9'
+		};
+
+		// Part 1: Thursday creates row via sendReport, Saturday links via sendReport -> Undo Thu -> no plan created, stack tracked -> Undo Sat reverses all.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			expect(await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, SAT_AFTER, { writer: t.g.writer })).toEqual({ ok: true, next: 'thanks' });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			expect(await sendReport(t.db, await t.group(), CASEY, CASEY_SAT, PICKUP_SEND, satSecs(10), { writer: t.g.writer })).toEqual({ ok: true, next: 'thanks' });
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+
+			const [thuRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+			const [thuLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, thuLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(20));
+
+			// Surviving pickup has no synthetic sheet_plan, and its replacement stack is tracked in change history.
+			expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY))).toEqual([]);
+			const stacksAfterThuUndo = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+			expect(stacksAfterThuUndo).toHaveLength(1);
+			const keptStack = stacksAfterThuUndo[0];
+			expect(keptStack.sheet_log_id).toBe(id);
+			expect(keptStack.closed_at).toBeNull();
+			const stackChanges = (await t.scoped.select(schema.change, eq(schema.change.record_key, keptStack.id))).filter((c) => !c.undoes);
+			expect(stackChanges).toHaveLength(1);
+			expect(stackChanges[0].table_name).toBe('sheet_stack');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id8');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+
+			// Now Undo Saturday's surviving report -> clears row, clears Stack ID, leaves no plan and no stack.
+			const [satRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_SAT));
+			const [satLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, satRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, satLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(30));
+
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe('');
+			const [satBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_SAT));
+			expect(satBooking.stack_sheet_id).toBeNull();
+			expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY))).toEqual([]);
+			expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).toEqual([]);
+		}
+
+		// Part 2: Thursday via sendReport, Saturday via step-by-step report -> Undo Thu -> later saveSheetPlan does not reuse keptStack -> Undo Sat clears row/Stack ID and keptStack's change is undoable.
+		{
+			const t = await setupGroup({ caseyRows: [], extraShifts: [FRI_SHIFT] });
+			expect(await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, SAT_AFTER, { writer: t.g.writer })).toEqual({ ok: true, next: 'thanks' });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: satSecs(10), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_SAT,
+				{ how: 'pickup', where: '500 Oak Ave NE', when: 'Tuesday noon', whoKey: null, laterBooking: null },
+				{ now: satSecs(10), writer: t.g.writer }
+			);
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'place', {}, { now: satSecs(11), writer: t.g.writer });
+
+			const [thuRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+			const [thuLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, thuLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(20));
+
+			expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY))).toEqual([]);
+			const [keptStack] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+			const [stackChange] = (await t.scoped.select(schema.change, eq(schema.change.record_key, keptStack.id))).filter((c) => !c.undoes);
+			expect(stackChange).toBeDefined();
+
+			// A later delivery plan for Friday must NOT reuse the 0-plan surviving pickup stack.
+			expect(
+				await saveSheetPlan(
+					t.db,
+					t.orgId,
+					BY_CASEY,
+					[CASEY_FRI],
+					{ has: 'dropoff', sheets: 10, deliverTo: '400 Example St NE', wantBy: null, pickupAt: null },
+					{ now: satSecs(25), writer: t.g.writer }
+				)
+			).toMatchObject({ ok: true });
+			const [friPlan] = await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_FRI));
+			expect(friPlan.stack_id).not.toBe(keptStack.id);
+			expect(t.shiftCell('id9', STACK_ID_HEADER)).not.toBe(id);
+
+			// Undo Saturday's step-by-step report -> clears row id, clears id8 Stack ID, closes keptStack, no plan for Saturday.
+			const [satRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_SAT));
+			const [satLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, satRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, satLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(30));
+
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('');
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe('');
+			const [satBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_SAT));
+			expect(satBooking.stack_sheet_id).toBeNull();
+			expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_SAT))).toEqual([]);
+			const [closedKept] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, keptStack.id));
+			expect(closedKept.closed_at).not.toBeNull();
+
+			// And the tracked sheet_stack insert can itself be undone cleanly.
+			expect(await undoWithSheetLog(t.db, t.orgId, stackChange.id, DANA)).toMatchObject({ ok: true });
+			expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, keptStack.id))).toEqual([]);
+		}
+	});
 });
