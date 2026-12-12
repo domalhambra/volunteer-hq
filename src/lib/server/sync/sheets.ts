@@ -7,7 +7,7 @@ import {
 } from '../mirror/fetch';
 import { headerNames, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
-import { isBlank, parseDate } from '../../workbook/cells';
+import { isBlank, parseDate, statusKey } from '../../workbook/cells';
 
 /** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
 export const WRITE_SCOPES = [
@@ -19,7 +19,31 @@ export const WRITE_SCOPES = [
 export type Cells = Record<string, string>;
 export type WriteResult =
 	| { ok: true }
-	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting'; row?: number };
+	| {
+			ok: false;
+			why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting';
+			row?: number;
+			/** True when the row's identity cells still matched and a target or guard cell changed in place. */
+			inPlace?: boolean;
+	  };
+
+/**
+ * The cells that say which row a write is for, per tab. An update checks they
+ * still read as the app last saw them, so an ID that moved to another row (a
+ * sort of part of the columns) is distinguished from an in-place cell edit.
+ */
+export const IDENTITY: Record<string, readonly string[]> = {
+	Shifts: ['Date', 'Location', 'Start', 'Volunteer'],
+	People: ['Name'],
+	'Sheet log': ['Circulator']
+};
+
+function isIdentityHeader(tab: string, name: string): boolean {
+	const idHeaders = IDENTITY[tab];
+	if (!idHeaders) return false;
+	const target = norm(name);
+	return idHeaders.some((h) => headerNames(tab, h).some((alias) => norm(alias) === target));
+}
 type Why = Extract<WriteResult, { ok: false }>['why'];
 
 export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
@@ -283,6 +307,9 @@ export async function checkRow(
 	});
 }
 
+/** Shifts Status values that a cancel write must never overwrite (compared with `statusKey`). */
+const CANCEL_BLOCKED_STATUSES = new Set(['cancelled', 'canceled', 'rescheduled', 'went', 'no-show', 'no show']);
+
 export async function writeRow(
 	workbookId: string,
 	tab: string,
@@ -314,8 +341,22 @@ export async function writeRow(
 			if (rowHolds) return { ok: true };
 		}
 		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
-		const moved = expected.some(({ value }, i) => !holdsIdentity(cellAt(want.length + i), value));
-		if (moved) return { ok: false, why: 'changed', row: rowNumber };
+		const written = new Set(want.map(({ col }) => col));
+		const mismatched = expectEntries.some(([, value], i) => !holdsIdentity(cellAt(want.length + i), value));
+		if (mismatched) {
+			const rowMoved = expectEntries.some(
+				([name, value], i) => !holdsIdentity(cellAt(want.length + i), value) && !written.has(expected[i].col) && isIdentityHeader(tab, name)
+			);
+			return rowMoved ? { ok: false, why: 'changed', row: rowNumber } : { ok: false, why: 'changed', row: rowNumber, inPlace: true };
+		}
+		// Shifts cancel guard: hold only when live Status is already Cancelled, Rescheduled, Went or No-show.
+		if (tab === 'Shifts') {
+			const statusIdx = wantEntries.findIndex(([name, value]) => norm(name) === 'status' && statusKey(value) === 'cancelled');
+			const expectsStatus = expectEntries.some(([name]) => norm(name) === 'status');
+			if (statusIdx >= 0 && !expectsStatus && CANCEL_BLOCKED_STATUSES.has(statusKey(text(cellAt(statusIdx))))) {
+				return { ok: false, why: 'changed', row: rowNumber, inPlace: true };
+			}
+		}
 
 		if (want.length === 0) return { ok: true };
 		await put(g, sheet, tab, rowNumber, want);
