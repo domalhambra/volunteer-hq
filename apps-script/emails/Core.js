@@ -306,7 +306,7 @@ function emailsTimeRange(text) {
  * its key in column A, its value is in column C, and the first row with a key
  * wins, as in the app. Returns { sendAs, fromAddress, reminderMinutes,
  * reminderTimeBad, reportMinutes, reportTimeBad,
- * emails: { <key>: { subject, body, mode, found } } }.
+ * emails: { <key>: { subject, body, mode, modeFound, found } } }.
  */
 function emailsReadTemplates(grid) {
 	var rows = grid || [];
@@ -327,6 +327,7 @@ function emailsReadTemplates(grid) {
 			subject: emailsText_(s),
 			body: emailsText_(b),
 			mode: emailsMode(modeCell),
+			modeFound: modeCell !== undefined,
 			found: s !== undefined && b !== undefined
 		};
 	});
@@ -829,12 +830,12 @@ function emailsReportDue(shift, now, reportMinutes) {
  * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
- *   Emails sent column), 'template', 'send-as', 'from-address', 'no-person',
- *   'two-people', 'no-email' or 'no-link'.
+ *   Emails sent column), 'missing-mode', 'template', 'send-as', 'from-address',
+ *   'no-person', 'two-people', 'no-email' or 'no-link'.
  *
- * Also returns `problems`: one per email whose mode is not Off and whose rows
- * the app would not use, and one when Shifts has no Emails sent column, so the
- * run can report them.
+ * Also returns `problems`: one per email whose mode row is missing, one per
+ * email whose mode is not Off and whose rows the app would not use, and one
+ * when Shifts has no Emails sent column, so the run can report them.
  */
 function emailsPlan(input) {
 	var t = input.templates;
@@ -842,7 +843,12 @@ function emailsPlan(input) {
 	var steps = [];
 	var problems = {};
 	EMAILS_AUTO.forEach(function (k) {
-		if (input.baseline || t.emails[k].mode === 'off') return;
+		if (input.baseline) return;
+		if (t.emails[k].modeFound === false) {
+			problems[k] = { kind: 'missing-mode', words: EMAILS_KINDS[k].name + ': its mode row is missing on Email templates.' };
+			return;
+		}
+		if (t.emails[k].mode === 'off') return;
 		var p = emailsCheckTemplate(k, t.emails[k]);
 		if (p) problems[k] = p;
 	});
@@ -865,9 +871,15 @@ function emailsPlan(input) {
 			noRecord = true;
 			return hold(s, 'no-record');
 		}
-		if (input.baseline || forceMark || markAs || t.emails[key].mode === 'off') {
+		if (input.baseline) {
 			s.act = 'mark';
-			s.outcome = input.baseline ? 'not sent, baseline' : markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
+			s.outcome = 'not sent, baseline';
+			return s;
+		}
+		if (t.emails[key].modeFound === false) return hold(s, 'missing-mode');
+		if (forceMark || markAs || t.emails[key].mode === 'off') {
+			s.act = 'mark';
+			s.outcome = markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
@@ -920,6 +932,7 @@ function emailsPlan(input) {
 /** The words for a hold or skip reason, for logs. */
 var EMAILS_WHY_WORDS = {
 	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
+	'missing-mode': 'its mode row is missing on Email templates',
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
 	'send-as': 'the script is not running as send as',

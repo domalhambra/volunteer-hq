@@ -66,6 +66,9 @@ function templateGrid(modes: Record<string, string> = {}, over: Record<string, s
 		'welcome subject': 'Welcome, {first name}',
 		'welcome email': 'Hi. {your link}',
 		'welcome mode': 'Off',
+		'booked mode': 'Off',
+		'reminder mode': 'Off',
+		'report mode': 'Off',
 		'send as': 'organizer@example.com',
 		...Object.fromEntries(Object.entries(modes).map(([k, v]) => [`${k} mode`, v])),
 		...over
