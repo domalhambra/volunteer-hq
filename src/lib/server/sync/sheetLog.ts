@@ -457,6 +457,16 @@ function clean(cells: Record<string, string | number | null | undefined>): Sheet
  * skipped (W10), and Reported on is the latest of their dates. Pure.
  */
 export function stackCells(s: StackFacts): SheetLogCells | null {
+	const cells = requestCells(s);
+	// A request not yet delivered that switched to own sheets (2026-12-11): the row keeps its other cells, Who delivers
+	// included, so the giver can be told, and reads Sheets 0 with the count asked for in Notes.
+	if (!s.deliveredOn && (s.askedNotNeeded ?? 0) > 0 && s.plans.some((p) => p.has === 'have')) {
+		return { ...(cells ?? clean({ Circulator: s.name })), Sheets: '0', Notes: `Asked for ${s.askedNotNeeded}, not needed: has sheets` };
+	}
+	return cells;
+}
+
+function requestCells(s: StackFacts): SheetLogCells | null {
 	const given = s.plans.filter(givesSheets).sort((a, b) => timeOf(b.assignedAt) - timeOf(a.assignedAt));
 	const giver = given[0];
 	if (!giver) {
@@ -526,9 +536,6 @@ export const OWN_SHEETS = 'Own sheets';
  * A stack the volunteer already holds (R2, 2026-12-08): no Sheet log row until
  * a report on one of its bookings has a count above 0. Then the row is claimed
  * with Circulator, Notes "Own sheets", and the collector the latest report names.
- * When a linked, undelivered pickup/drop-off request switches to own sheets
- * (`askedNotNeeded`), the row keeps Circulator and records Sheets 0 with Notes
- * "Asked for <n>, not needed: has sheets".
  */
 function ownStackCells(s: StackFacts): SheetLogCells | null {
 	const own = s.plans.some((p) => p.has === 'have' || p.giverKind === 'own');
@@ -541,13 +548,6 @@ function ownStackCells(s: StackFacts): SheetLogCells | null {
 		const collector = reportCollector(latest);
 		if (collector) Object.assign(out, collector);
 		return out;
-	}
-	if (own && !s.deliveredOn && (s.askedNotNeeded ?? 0) > 0) {
-		return withCollector(s, {
-			...clean({ Circulator: s.name }),
-			Sheets: '0',
-			Notes: `Asked for ${s.askedNotNeeded}, not needed: has sheets`
-		});
 	}
 	return null;
 }

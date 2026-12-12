@@ -681,6 +681,14 @@ describe('a stack\'s cells (W3, W8)', () => {
 		expect(stackCells(facts({ sheets: null, plans: [own], deliveredOn: '2025-12-03', askedNotNeeded: 5 }))).toBeNull();
 	});
 
+	test('a request with a giver named keeps Who delivers when it switches to own sheets, so the giver can be told (2026-12-11)', () => {
+		const given = plan({ has: 'have', sheets: null, giverKind: 'runner', giverName: 'Jordan Runner', assignedAt: new Date('2025-12-02T12:00:00Z') });
+		const cells = stackCells(facts({ sheets: 6, plans: [given], askedNotNeeded: 6 }))!;
+		expect(cells['Who delivers']).toBe('Jordan Runner');
+		expect(cells.Sheets).toBe('0');
+		expect(cells.Notes).toBe('Asked for 6, not needed: has sheets');
+	});
+
 	test('the count is never written to the Sheet log: the workbook sums Shifts by Stack ID (2026-12-08)', () => {
 		const cells = stackCells(
 			facts({

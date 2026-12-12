@@ -353,13 +353,8 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		const back = way ? { return_how: way.how, return_where: way.where } : {};
 		const line = sheetLine({ ...fields, giver_day: had?.giver_day ?? null, return_how: null, return_where: null }, today);
 		words = `Sheets for ${short}: ${line}.`;
-		// When an undelivered request switches to own sheets, clear any undelivered giver so the Sheet log drops Who delivers.
-		const clearGiver =
-			!delivered && !needsSheets(a.has) && had && (needsSheets(had.has) || (had.giver_kind !== null && had.giver_kind !== 'own'))
-				? { assigned_at: null, giver_kind: null, giver: null, giver_day: null, assigned_by: null }
-				: {};
 		if (had) {
-			const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', had.id, { ...fields, ...back, ...clearGiver });
+			const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', had.id, { ...fields, ...back });
 			if (upd) note(upd.change);
 		} else {
 			const made = await insertTracked(t, orgId, { ...who, words }, 'sheet_plan', {
