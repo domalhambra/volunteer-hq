@@ -831,7 +831,9 @@ function emailsReportDue(shift, now, reportMinutes) {
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
  *   Emails sent column), 'missing-mode', 'template', 'send-as', 'from-address',
- *   'no-person', 'two-people', 'no-email' or 'no-link'.
+ *   'no-person', 'two-people', 'no-email', 'no-link', or 'booked-failed' (a
+ *   reminder whose You're booked was held in the same run). A bad send as or
+ *   from address holds drafts and sends only; marks still go in.
  *
  * Also returns `problems`: one per email whose mode row is missing, one per
  * email whose mode is not Off and whose rows the app would not use, and one
@@ -876,15 +878,17 @@ function emailsPlan(input) {
 			s.outcome = 'not sent, baseline';
 			return s;
 		}
-		if (!input.sendAsOk) return hold(s, 'send-as');
-		if (input.fromAddressOk === false) return hold(s, 'from-address');
 		if (t.emails[key].modeFound === false) return hold(s, 'missing-mode');
+		// Marks go in even while send as or from address is bad, so rows that came
+		// due meanwhile do not all go late once a kind is switched on (audit row 6).
 		if (forceMark || markAs || t.emails[key].mode === 'off') {
 			s.act = 'mark';
 			s.outcome = markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
+		if (!input.sendAsOk) return hold(s, 'send-as');
+		if (input.fromAddressOk === false) return hold(s, 'from-address');
 		var person = emailsFindPerson(input.people, shift.volunteer);
 		if (!person.ok) return hold(s, person.why);
 		s.person = person;
@@ -904,14 +908,21 @@ function emailsPlan(input) {
 	ctx.shifts.forEach(function (shift) {
 		if (!emailsHeld_(shift)) return;
 		var bookedNow = false;
+		var bookedHeld = false;
 		if (emailsBookedDue(shift, now) && !emailsChipOn_(shift, 'booked')) {
 			var b = step(emailsBookedKey_(shift), shift, false);
 			steps.push(b);
 			bookedNow = b.act === 'email';
+			bookedHeld = b.act === 'hold' && b.why !== 'no-record';
 		}
 		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
-			// A late booking is recorded as "Day-before not sent, booked late", so Lea can see why.
-			steps.push(emailsReminderLate_(shift, now) ? step('reminder', shift, false, 'not sent, booked late') : step('reminder', shift, bookedNow));
+			if (bookedHeld) {
+				// You're booked was held, so the booking time is not known yet: no late mark for good.
+				steps.push(hold({ key: 'reminder', chip: EMAILS_KINDS.reminder.shiftChip, shiftRow: shift.row }, 'booked-failed'));
+			} else {
+				// A late booking is recorded as "Day-before not sent, booked late", so Lea can see why.
+				steps.push(emailsReminderLate_(shift, now) ? step('reminder', shift, false, 'not sent, booked late') : step('reminder', shift, bookedNow));
+			}
 		}
 		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !emailsChipOn_(shift, 'report')) {
 			steps.push(step('report', shift, false));

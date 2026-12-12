@@ -285,6 +285,33 @@ describe('row 5: missing mode row is a config error (cases E-1, E-2)', () => {
 		expect(p.problems.map((x: any) => x.kind)).toEqual(['missing-mode']);
 	});
 
+	test('missing booked mode row holds the same-run reminder (booked-failed) instead of stamping booked late', () => {
+		const shifts = [shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+		const p = plan({
+			shifts,
+			now: now(TODAY, '18:00'),
+			modes: { booked: undefined, reminder: 'Draft', report: 'Off' }
+		});
+		expect(p.steps.map((s: any) => [s.key, s.act, s.why, s.outcome])).toEqual([
+			['booked', 'hold', 'missing-mode', undefined],
+			['reminder', 'hold', 'booked-failed', undefined]
+		]);
+	});
+
+	test('any held confirmation (here bad send-as) holds the same-run reminder too', () => {
+		const shifts = [shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+		const p = plan({
+			shifts,
+			now: now(TODAY, '18:00'),
+			modes: { booked: 'Draft', reminder: 'Draft', report: 'Off' },
+			sendAsOk: false
+		});
+		expect(p.steps.map((s: any) => [s.key, s.act, s.why, s.outcome])).toEqual([
+			['booked', 'hold', 'send-as', undefined],
+			['reminder', 'hold', 'booked-failed', undefined]
+		]);
+	});
+
 	test('baseline still marks not sent, baseline without missing-mode problems', () => {
 		const shifts = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)];
 		const p = plan({ shifts, now: now(TODAY, '09:00'), modes: { booked: undefined }, baseline: true });
@@ -335,8 +362,8 @@ describe('row 5: missing mode row is a config error (cases E-1, E-2)', () => {
 	});
 });
 
-describe('row 6: send-as/from-address before Off stamps, and blank booked-scheduled fallback (EM-3, EM-4, EM-11, EM-14)', () => {
-	test('emailsPlan checks sendAsOk before stamping not sent, Off or late markers', () => {
+describe('row 6: marks stamp regardless of send-as/from-address, and blank booked-scheduled fallback (EM-3, EM-4, EM-11, EM-14)', () => {
+	test('emailsPlan stamps not sent, Off and booked late marks even when sendAsOk is false; only drafts and sends are held', () => {
 		const shifts = [
 			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS),
 			shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation'),
@@ -351,18 +378,18 @@ describe('row 6: send-as/from-address before Off stamps, and blank booked-schedu
 		const p = plan({
 			shifts,
 			now: now(TODAY, '18:00'),
-			modes: { booked: 'Draft', reminder: 'Off', report: 'Off' },
+			modes: { booked: 'Draft', reminder: 'Draft', report: 'Off' },
 			sendAsOk: false,
 			shiftNotes: noteGrid
 		});
-		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.why])).toEqual([
+		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.why ?? s.outcome])).toEqual([
 			['booked', 2, 'hold', 'send-as'],
-			['reminder', 3, 'hold', 'send-as'],
-			['report', 4, 'hold', 'send-as']
+			['reminder', 3, 'mark', 'not sent, booked late'],
+			['report', 4, 'mark', 'not sent, Off']
 		]);
 	});
 
-	test('emailsPlan checks fromAddressOk before stamping not sent, Off', () => {
+	test('emailsPlan stamps not sent, Off even when fromAddressOk is false; only drafts and sends are held', () => {
 		const shifts = [
 			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS),
 			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
@@ -373,14 +400,14 @@ describe('row 6: send-as/from-address before Off stamps, and blank booked-schedu
 			modes: { booked: 'Send', reminder: 'Off', report: 'Off' },
 			fromAddressOk: false
 		});
-		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.why])).toEqual([
+		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.why ?? s.outcome])).toEqual([
 			['booked', 2, 'hold', 'from-address'],
-			['report', 3, 'hold', 'from-address']
+			['report', 3, 'mark', 'not sent, Off']
 		]);
 		expect(p.problems.map((x: any) => x.kind)).toEqual(['from-address']);
 	});
 
-	test('Main.js: bad send-as while any mode is on writes no Off chips and alerts once', () => {
+	test('Main.js: bad send-as while any mode is on still writes Off chips, holds the send, and alerts once', () => {
 		const shifts = [
 			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS),
 			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
@@ -393,14 +420,14 @@ describe('row 6: send-as/from-address before Off stamps, and blank booked-schedu
 		});
 		f.ctx.runEmails();
 		expect(f.gmail).toEqual([]);
-		expect(f.writes).toEqual([]);
 		expect(f.sentCell(2)).toBe('');
-		expect(f.sentCell(3)).toBe('');
+		expect(f.sentCell(3)).toBe('After-shift');
+		expect(f.sentNote(3)).toContain('After-shift not sent, Off');
 		expect(f.mailed).toHaveLength(1);
 		expect(f.mailed[0].body).toContain('send as');
 	});
 
-	test('Main.js: bad from address while any mode is on writes no Off chips and alerts once without leaking the address', () => {
+	test('Main.js: bad from address while any mode is on still writes Off chips, holds the draft, and alerts once without leaking the address', () => {
 		const shifts = [
 			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS),
 			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED)
@@ -413,9 +440,9 @@ describe('row 6: send-as/from-address before Off stamps, and blank booked-schedu
 		});
 		f.ctx.runEmails();
 		expect(f.gmail).toEqual([]);
-		expect(f.writes).toEqual([]);
 		expect(f.sentCell(2)).toBe('');
-		expect(f.sentCell(3)).toBe('');
+		expect(f.sentCell(3)).toBe('After-shift');
+		expect(f.sentNote(3)).toContain('After-shift not sent, Off');
 		expect(f.mailed).toHaveLength(1);
 		expect(f.mailed[0].body).toContain('from address');
 		expect(f.mailed[0].body).not.toContain('bad-alias@example.com');
@@ -494,5 +521,43 @@ describe('report email date shows the weekday', () => {
 		expect(core.emailsValues('report', person, thursdayShift, ctx).date).toBe('Thursday, December 10th');
 		expect(core.emailsValues('booked', person, thursdayShift, ctx).date).toBe('December 10th');
 		expect(core.emailsValues('booked-scheduled', person, thursdayShift, ctx).date).toBe('December 10th');
+	});
+});
+
+describe('the live configuration', () => {
+	test('all four modes Send, no booked-scheduled mode row, blank from address, good send-as: each due email sends once with its usual chip', () => {
+		const modes = { welcome: 'Send', booked: 'Send', reminder: 'Send', report: 'Send', 'booked-scheduled': undefined };
+		const over = { 'from address': '' };
+		const t = core.emailsReadTemplates(templateGrid(modes, over));
+		expect(t.fromAddress).toBeFalsy();
+		expect(t.emails['booked-scheduled'].mode).toBe('send');
+		expect(t.emails['booked-scheduled'].modeFound).toBe(true);
+		const shifts = [
+			shiftRow('2026-12-14', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED),
+			shiftRow('2026-12-11', '4pm', '6pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation'),
+			shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Sam Rivera', SCHEDULED, '', 'Confirmation')
+		];
+		const p = plan({ shifts, now: now(TODAY, '18:00'), modes, over, sendAsOk: true, fromAddressOk: true });
+		expect(p.problems).toEqual([]);
+		expect(p.steps.map((s: any) => [s.key, s.shiftRow, s.act, s.chip, t.emails[s.key].mode])).toEqual([
+			['booked-scheduled', 2, 'email', 'Confirmation', 'send'],
+			['reminder', 3, 'email', 'Day-before', 'send'],
+			['report', 4, 'email', 'After-shift', 'send']
+		]);
+		const report = p.steps.find((s: any) => s.key === 'report');
+		expect(report.mail.subject).toBe('Signed sheets pickup and quick report: Made-up Market, Wednesday, December 9th');
+
+		const f = fakes({ templates: templateGrid(modes, over), shifts: shifts.map((r) => [...r]), now: `${TODAY} 18:00` });
+		f.ctx.runEmails();
+		f.ctx.runEmails();
+		expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([
+			['sent', 'sam@example.com'],
+			['sent', 'alex@example.com'],
+			['sent', 'sam@example.com']
+		]);
+		expect(f.mailed).toEqual([]);
+		expect(f.sentCell(2)).toBe('Confirmation');
+		expect(f.sentCell(3)).toBe('Confirmation, Day-before');
+		expect(f.sentCell(4)).toBe('Confirmation, After-shift');
 	});
 });
