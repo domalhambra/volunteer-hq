@@ -577,7 +577,8 @@ function emailsNotStarted_(shift, now) {
  * The confirmation move: the Shifts rows (1-based sheet row numbers) to set to
  * "Confirmed, sheets scheduled". A row moves when its Stack ID names a Sheet log
  * row with a date in Drop-off/pickup scheduled, its Status is Tentative, and its
- * shift has not started. A row with no Stack ID never moves. Once moved, a row
+ * shift has not started. A row with no Stack ID never moves, nor one whose
+ * Sheet log row says Sheets 0 (the volunteer needs none). Once moved, a row
  * is no longer Tentative, so a second call returns nothing for it.
  * `shifts` is emailsReadShifts, `stacks` emailsReadStacks, `now` { date, minutes }.
  */
@@ -586,7 +587,7 @@ function emailsConfirmMoves(shifts, stacks, now) {
 	(shifts || []).forEach(function (shift) {
 		if (!shift || !shift.stackId || shift.status !== EMAILS_TENTATIVE) return;
 		var stack = (stacks || {})[shift.stackId];
-		if (!stack || !stack.plan) return;
+		if (!stack || !stack.plan || stack.none) return;
 		if (emailsNotStarted_(shift, now)) out.push(shift.row);
 	});
 	return out;
@@ -663,7 +664,8 @@ function emailsReadStacks(tab) {
 			plan: c.plan >= 0 && emailsIsIso_(v[c.plan]) ? v[c.plan] : '',
 			who: c.who >= 0 ? emailsTrim_(d[c.who]) : '',
 			to: c.to >= 0 ? emailsTrim_(d[c.to]) : '',
-			delivered: c.delivered >= 0 ? emailsTrim_(d[c.delivered]) : ''
+			delivered: c.delivered >= 0 ? emailsTrim_(d[c.delivered]) : '',
+			none: c.sheets >= 0 && /^0+$/.test(emailsTrim_(d[c.sheets]))
 		};
 	}
 	return out;
@@ -689,12 +691,13 @@ function emailsBlock_(shift, address) {
 
 /**
  * The sheets line for booked-scheduled and the day-before reminder, from the
- * Sheet log row the shift's Stack ID names. Null once delivered or when neither
- * a deliverer nor a scheduled date is set, which leaves the line out.
+ * Sheet log row the shift's Stack ID names. Null once delivered, when the row
+ * says Sheets 0 (Who delivers stays filled so the giver can be told), or when
+ * neither a deliverer nor a scheduled date is set, which leaves the line out.
  */
 function emailsSheetsLine(shift, stacks) {
 	var s = shift.stackId ? stacks[shift.stackId] : null;
-	if (!s || s.delivered) return null;
+	if (!s || s.delivered || s.none) return null;
 	var count = /^\d+$/.test(s.sheets) ? s.sheets + ' ' : '';
 	var at = s.to ? ' at ' + s.to : '';
 	var day = s.plan ? ' on ' + emailsWeekdayWords(s.plan) : '';
