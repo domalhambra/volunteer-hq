@@ -28,6 +28,7 @@ import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/
 import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
+import { cleanNote, forgetDropOffNote, keepDropOffNote, keptDropOffNote } from '../../../../lib/server/app/dropOffNote';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -36,6 +37,9 @@ async function who(token: string) {
 	if (!found) error(404, 'We could not find this link. Check that it was copied whole, or ask the person who sent it.');
 	return found;
 }
+
+/** What the Sheets step's form sends on, by GET, after its POST: every field but the drop-off note. */
+const SHEETS_STEP_FIELDS = new Set(['step', 'pick', 'swap', 'want', 'buddy', 'n', 'how']);
 
 /** A sheets count over this is no answer: the count question shows again (A1 carry). */
 const MAX_SHEETS = 500;
@@ -80,6 +84,8 @@ export const load: PageServerLoad = async (event) => {
 	const asked = readPicks(q, new Set(openByKey.keys()));
 	// The spot being swapped out: one of this person's own coming ones, moved groups only (13.4).
 	const swap = moved && asked.swap && live.some((m) => m.bookingKey === asked.swap) ? asked.swap : null;
+	// The drop-off note typed on the Sheets step, kept for this shift off the address (dropOffNote.ts).
+	const note = keptDropOffNote(event.cookies, asked.shifts[0] ?? null);
 	const day = asked.day && ISO_DAY.test(asked.day) ? asked.day : null;
 	const counted = asked.sheets && !asked.sheets.have && asked.sheets.count > MAX_SHEETS ? null : asked.sheets;
 	// Sheets is skipped for a person with sheets on record and with the petition off. A change of shift asks it too (ruling, A4 fix round 1).
@@ -223,8 +229,10 @@ export const load: PageServerLoad = async (event) => {
 		typed: {
 			n: sheets && !sheets.have ? String(sheets.count) : sent ? (q.get('n') ?? '') : '',
 			how: sheets && !sheets.have ? sheets.how : (q.get('how') ?? ''),
-			instructions: sheets && !sheets.have && sheets.instructions ? sheets.instructions : sent ? (q.get('instructions') ?? '') : ''
+			instructions: note ?? ''
 		},
+		/** The drop-off note for Check and book's POST form, never for a link. */
+		dropOffNote: sheets && !sheets.have && sheets.how === 'dropoff' ? note : null,
 		title: swap ? 'Pick your new shift' : live.length ? 'Book more shifts' : 'Book a shift',
 		swapping: swapping ? { day: dayMonthWords(swapping.shift.date), where: placeLine(swapping.shift).title } : null,
 		today,
@@ -278,9 +286,11 @@ export const load: PageServerLoad = async (event) => {
 		icsHref: `/v/${token}/calendar.ics?${doneKeys.map((k) => `b=${encodeURIComponent(live.find((m) => m.shift.key === k)!.bookingKey)}`).join('&')}`,
 		gotHref: `/v/${token}?${[...doneKeys.map((k) => `done=${encodeURIComponent(k)}`), ...(['moved', 'note'] as const).filter((n) => q.get(n)).map((n) => `${n}=${encodeURIComponent(q.get(n)!)}`), 'got=1'].join('&')}`,
 		// 4.3 Booked: the sheets answer just saved, from the plan of a booking just made (a "have" answer shows nothing, as in the mockup).
+		// Only while that booking still waits on the call it promises: never beside "Booked, sheets in hand", and not under a newer
+		// ask for more sheets, whose count and way it no longer tells (live test, 2026-12-11).
 		savedSheets: (() => {
 			const keys = new Set(doneKeys.map((k) => live.find((m) => m.shift.key === k)!.bookingKey));
-			const plan = plans.find((p) => keys.has(p.booking_key) && (p.has === 'pickup' || p.has === 'dropoff') && p.sheets !== null);
+			const plan = askedAt ? undefined : plans.find((p) => keys.has(p.booking_key) && (p.has === 'pickup' || p.has === 'dropoff') && p.sheets !== null && tagOf(p.booking_key).tag === 'on-the-way');
 			return plan ? sheetWords({ have: false, count: plan.sheets!, how: plan.has as 'pickup' | 'dropoff' }, doneKeys.length) : null;
 		})(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
@@ -700,6 +710,21 @@ export const actions: Actions = {
 		redirect(303, linkTo(event.params.token, picks));
 	},
 	/**
+	 * Next (or I need sheets) on the Sheets step once its questions are open (4.3). The form posts, so a drop-off note
+	 * never rides in the address: this keeps the note off it (dropOffNote.ts) and sends everything else on, by GET,
+	 * as the form sent it. Writes nothing to the group, so a second press lands on the same page.
+	 */
+	sheets: async (event) => {
+		await who(event.params.token);
+		const token = event.params.token;
+		const form = await event.request.formData();
+		const out = new URLSearchParams();
+		for (const [k, v] of form) if (SHEETS_STEP_FIELDS.has(k) && typeof v === 'string') out.append(k, v);
+		const note = form.get('how') === 'dropoff' ? cleanNote(form.get('instructions')) : null;
+		keepDropOffNote(event.cookies, token, out.get('pick') || null, note);
+		redirect(303, `/v/${token}?${out}`);
+	},
+	/**
 	 * Book (4.3): every pick, the sheets answer and any swap, in one transaction.
 	 * The form carries the picks query. A pick that filled up or overlaps is named
 	 * on the Booked screen; the rest still book. A pick already held is said so.
@@ -719,7 +744,11 @@ export const actions: Actions = {
 		const mine = (await myShifts(getDb(), group, person.source_key, now)).filter((m) => m.state !== 'cancelled');
 		const picks = readPicks(q, new Set(posted));
 		const swap = appEdits(group.mode) && picks.swap && mine.some((m) => m.bookingKey === picks.swap) ? picks.swap : null;
-		const counted = picks.sheets && !picks.sheets.have && picks.sheets.count > MAX_SHEETS ? null : picks.sheets;
+		const sized = picks.sheets && !picks.sheets.have && picks.sheets.count > MAX_SHEETS ? null : picks.sheets;
+		// The drop-off note comes in this form's body only (dropOffNote.ts); once Book is pressed it is no longer kept.
+		const note = sized && !sized.have && sized.how === 'dropoff' ? cleanNote(form.get('instructions')) : null;
+		const counted = sized && !sized.have && note ? { ...sized, instructions: note } : sized;
+		forgetDropOffNote(event.cookies, token);
 		const needsSheets = group.petition_on && !(await holdsSheets(getDb(), group.id, person.source_key));
 		const openAsk = group.petition_on && !needsSheets ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
 		if (!posted.length) redirect(303, `/v/${token}`);

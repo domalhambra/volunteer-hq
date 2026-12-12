@@ -16,6 +16,7 @@ import { personToken } from '../../src/lib/server/app/tokens';
 import OwnPage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import { actions, load } from '../../src/routes/(public)/v/[token]/+page.server';
 import * as client from '../../src/lib/server/db/client';
+import { jar } from '../helpers/event';
 
 // Going with a friend? per-shift Yes/No toggle and Shifts column (2026-12-11). Made-up rows only.
 
@@ -167,7 +168,7 @@ describe('Volunteer Scheduling Page Going with a friend? UI and action', () => {
 			const link = await personToken(db, orgId, CASEY);
 			const url = new URL(`https://example.test/v/${link}`);
 
-			const before = (await load({ params: { token: link }, url } as never)) as never;
+			const before = (await load({ params: { token: link }, url, cookies: jar() } as never)) as never;
 			const htmlBefore = render(OwnPage, { props: { data: before, form: null } as never }).body;
 			expect(htmlBefore).toContain('Going with a friend?');
 			expect(htmlBefore).toContain('action="?/friend"');
@@ -186,7 +187,7 @@ describe('Volunteer Scheduling Page Going with a friend? UI and action', () => {
 			expect(redirectedTo).toContain('#your-shifts');
 			expect((await bookingOf(CASEY, PLAZA_EARLY)).going_with_friend).toBe(true);
 
-			const after = (await load({ params: { token: link }, url } as never)) as never;
+			const after = (await load({ params: { token: link }, url, cookies: jar() } as never)) as never;
 			const htmlAfter = render(OwnPage, { props: { data: after, form: null } as never }).body;
 			expect(htmlAfter).toContain('value="yes" aria-pressed="true"');
 			expect(htmlAfter).toContain('value="no" aria-pressed="false"');

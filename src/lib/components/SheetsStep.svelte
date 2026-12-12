@@ -3,7 +3,9 @@
 	// sits above the two large choices, and all three are one form, so the buddy
 	// answer goes with either key (S2-9). "I need sheets" goes on by GET: it opens
 	// the count and the way to get them, then Next carries the answers to Check and
-	// book, and nothing is saved until Book. "I already have sheets" is a POST to
+	// book, and nothing is saved until Book. Once those questions are open the form
+	// posts (`?/sheets`), so a drop-off note never rides in the address; the server
+	// sends the rest on by GET (2026-12-11). "I already have sheets" is a POST to
 	// Book: it books the picked shift at once, so a link preview or a reload never can.
 	import Button from './Button.svelte';
 	import BuddyQuestion from './BuddyQuestion.svelte';
@@ -21,7 +23,7 @@
 		addressOnFile = null,
 		error = null
 	}: {
-		/** The scheduling link's address: the form goes back to it with the answer in the query. */
+		/** The scheduling link's address: the form goes back to it with the answer in the query (by way of `?/sheets` once the questions are open). */
 		action: string;
 		/** The picked shift keys, carried as hidden fields. */
 		shifts: string[];
@@ -43,7 +45,7 @@
 <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
 <p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. That spot opens for someone else.</p>{/if}
-<form method="GET" {action} class="sheets">
+<form method={want === 'need' ? 'POST' : 'GET'} action={want === 'need' ? '?/sheets' : action} class="sheets">
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->
 	{#if want === 'need'}<button class="enter" name="step" value="check" tabindex="-1" aria-hidden="true">Next</button>{/if}
 	{#each shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}

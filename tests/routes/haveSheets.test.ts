@@ -239,10 +239,11 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 });
 
 describe('I need sheets is unchanged (S2-9)', () => {
-	test('the count opens in a GET form, Enter means Next, and Check and book books', async () => {
+	test('the count opens in a form that posts to Next, Enter means Next, and Check and book books', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&want=need&step=sheets`);
-		const form = body.match(/<form method="GET"[\s\S]*?<\/form>/)![0];
+		// It posts, so a drop-off note never rides in the address; `?/sheets` sends the rest on by GET (2026-12-11).
+		const form = body.match(/<form method="POST" action="\?\/sheets"[\s\S]*?<\/form>/)![0];
 		expect(text(form)).toContain('Each sheet has 10 signature rows. How many sheets would you like?');
 		// The first key in the form is Next, so Enter in the count box goes on, never books.
 		expect(form.match(/<button[^>]*>/)![0]).toMatch(/name="step" value="check"/);

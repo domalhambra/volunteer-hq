@@ -281,7 +281,8 @@
 				{#if data.picks.sheets && !data.picks.sheets.have}
 					<input type="hidden" name="n" value={data.picks.sheets.count} />
 					<input type="hidden" name="how" value={data.picks.sheets.how} />
-					{#if data.picks.sheets.instructions}<input type="hidden" name="instructions" value={data.picks.sheets.instructions} />{/if}
+					<!-- The drop-off note rides in this POST body only, never a link (dropOffNote.ts). -->
+					{#if data.dropOffNote}<input type="hidden" name="instructions" value={data.dropOffNote} />{/if}
 				{/if}
 				{#if data.picks.swap}<input type="hidden" name="swap" value={data.picks.swap} />{/if}
 				{#if data.buddy.askedOnSheets}
