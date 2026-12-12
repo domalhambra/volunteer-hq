@@ -119,7 +119,7 @@ function readTemplateRows(grid) {
 	};
 }
 
-/** True when `fromAddress` is blank, equals `me`, or is in `GmailApp.getAliases()`. */
+/** True when `fromAddress` is blank, equals `me`, or is one of the account's send-as aliases (Main.js reads them). */
 function welcomeFromOk(fromAddress, me, aliases) {
 	var target = welcomeNorm_(fromAddress);
 	if (!target) return true;
