@@ -3,9 +3,10 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
-import { ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
+import { COLLECTED_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
+import { norm } from '../../workbook/keys';
 import type { Cells } from './sheets';
-import { columnOf, knownCell, lastAppValue, queueWrite, replaceUntried, same } from './outbox';
+import { columnOf, knownCell, knownCells, lastAppValue, queueWrite, replaceUntried, same, SHEET_LOG_TAB } from './outbox';
 import { rowIdOf } from './shiftCells';
 
 /** The Shifts column naming the Sheet log row of the booking's stack (R1, 2026-12-08). */
@@ -57,7 +58,7 @@ async function queueStackIdCell(t: Db, orgId: string, bookingKey: string, sheetI
 	}
 }
 
-/** One open Sheet log row for a person: an open linked stack, or an unheld open row from the workbook. */
+/** One open Sheet log row for a person: a Sheet log row without Collected on or Keeper received on, with its holding stack when there is one. */
 export type OpenSheetLogRow = {
 	sheetId: string;
 	stackId: string | null;
@@ -66,18 +67,20 @@ export type OpenSheetLogRow = {
 
 /**
  * Open Sheet log rows for a person (no Collected on, no Keeper received on):
- * each open linked `sheet_stack` row, plus each open `sheet_request` row not
- * held by any stack (for example, a row an organizer typed by hand). Deduped
- * by Sheet log ID.
+ * every open `sheet_request` row for the person regardless of whether a stack
+ * (open or closed) still holds its ID, plus any linked `sheet_stack` row not
+ * yet seen by a read. Deduped by Sheet log ID.
  */
 export async function openSheetLogRows(t: Db, orgId: string, personKey: string): Promise<OpenSheetLogRow[]> {
 	const scoped = forOrg(t, orgId);
 	const st = schema.sheet_stack;
 	const sr = schema.sheet_request;
-	const [allStacks, requests] = await Promise.all([
-		scoped.select(st, isNotNull(st.sheet_log_id)),
+	const [personRows, personStacks, requests] = await Promise.all([
+		scoped.select(schema.person, eq(schema.person.source_key, personKey)),
+		scoped.select(st, and(eq(st.person_key, personKey), isNotNull(st.sheet_log_id), isNull(st.unlinked_at))),
 		scoped.select(sr, and(eq(sr.person_key, personKey), isNotNull(sr.sheet_id)))
 	]);
+	const personName = personRows[0]?.name?.trim() ?? '';
 	const stepKeys = requests.flatMap((r) => [`${r.source_key}:back`, `${r.source_key}:keeper`]);
 	const doneSteps =
 		stepKeys.length > 0
@@ -89,42 +92,56 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 			.map((r) => (r.sheet_id ?? '').trim())
 			.filter((id) => id !== '')
 	);
-	const heldIds = new Set(allStacks.map((s) => (s.sheet_log_id ?? '').trim()).filter((id) => id !== ''));
+	const requestIds = new Set(requests.map((r) => (r.sheet_id ?? '').trim()).filter((id) => id !== ''));
+	const stackBySheetId = new Map<string, typeof schema.sheet_stack.$inferSelect>();
+	for (const s of personStacks) {
+		const id = (s.sheet_log_id ?? '').trim();
+		if (id) stackBySheetId.set(id, s);
+	}
+	const isCollectedInKnown = async (id: string) => {
+		const known = await knownCells(t, orgId, SHEET_LOG_TAB, id, [COLLECTED_HEADER, 'Keeper received on']);
+		return (known[COLLECTED_HEADER] ?? '').trim() !== '' || (known['Keeper received on'] ?? '').trim() !== '';
+	};
 	const out: OpenSheetLogRow[] = [];
 	const seen = new Set<string>();
-	for (const s of allStacks) {
-		if (s.person_key !== personKey || s.closed_at !== null || s.unlinked_at !== null) continue;
-		const id = (s.sheet_log_id ?? '').trim();
-		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
-		seen.add(id);
-		out.push({ sheetId: id, stackId: s.id, sheets: s.sheets });
-	}
 	for (const r of [...requests].sort((a, b) => b.source_row - a.source_row)) {
 		const id = (r.sheet_id ?? '').trim();
-		if (!id || seen.has(id) || heldIds.has(id) || finishedSheetIds.has(id)) continue;
+		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
+		if (await isCollectedInKnown(id)) continue;
 		seen.add(id);
-		const sheets = r.sheets_needed !== null && Number.isInteger(r.sheets_needed) ? r.sheets_needed : null;
-		out.push({ sheetId: id, stackId: null, sheets });
+		const holder = stackBySheetId.get(id);
+		const sheets = holder ? holder.sheets : r.sheets_needed !== null && Number.isInteger(r.sheets_needed) ? r.sheets_needed : null;
+		out.push({ sheetId: id, stackId: holder?.id ?? null, sheets });
+	}
+	for (const s of personStacks) {
+		const id = (s.sheet_log_id ?? '').trim();
+		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
+		if (await isCollectedInKnown(id)) continue;
+		if (s.closed_at !== null && !requestIds.has(id)) {
+			const circ = (await knownCell(t, orgId, SHEET_LOG_TAB, id, 'Circulator')).trim();
+			if (!circ || (personName && norm(circ) !== norm(personName))) continue;
+		}
+		seen.add(id);
+		out.push({ sheetId: id, stackId: s.id, sheets: s.sheets });
 	}
 	return out;
 }
 
 /**
- * Links a reported booking that belongs to no stack to the person's open Sheet
- * log row (2026-12-09, extended 2026-12-12 for hand-entered open rows), so the
- * workbook counts its signatures once and carries its pickup request: Home
- * adds a Shifts row's Signatures reported unless its Stack ID names a Sheet
- * log row with Signatures counted. Only for a synced group whose latest read
- * found Stack ID, a booking with a row ID that the app has not cleared, with
- * no Stack ID of its own and no sheets plan on a stack. The person's open
- * Sheet log rows (open linked stacks plus unheld open workbook rows) are
- * looked up: with exactly one, its ID is queued into the booking's Stack ID
- * cell and set on the app's copy (`stack_sheet_id`) before the write is
- * queued, so a read before it lands keeps it; with none or more than one,
- * nothing (never a guess). A Stack ID cell that holds anything is left as it
- * is. Answers the stack's id when the booking is linked (queued, or the cell
- * already held that ID), else null. The caller decides the report qualifies,
- * writes the stack's Sheet log row (`syncStack`) and drains after it commits.
+ * Links a reported booking that belongs to no stack to the person's open stack
+ * (2026-12-09), so the workbook counts its signatures once: Home adds a Shifts
+ * row's Signatures reported unless its Stack ID names a Sheet log row with
+ * Signatures counted. Only for a synced group whose latest read found Stack ID,
+ * a booking with a row ID that the app has not cleared, with no Stack ID of its
+ * own and no sheets plan on a stack. The person's open stacks (not closed, not
+ * unlinked) with a Sheet log row are looked up: with exactly one, its ID is
+ * queued into the booking's Stack ID cell and set on the app's copy
+ * (`stack_sheet_id`) before the write is queued, so a read before it lands
+ * keeps it; with none or more than one, nothing (never a guess). A Stack ID
+ * cell that holds anything is left as it is. Answers the stack's id when the
+ * booking is linked (queued, or the cell already held that ID), else null. The
+ * caller decides the report qualifies (a count above 0, not "No"), writes the
+ * stack's Sheet log row (`syncStack`) and drains after it commits.
  */
 export async function linkToOpenStack(t: Db, orgId: string, bookingKey: string): Promise<string | null> {
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
@@ -137,60 +154,98 @@ export async function linkToOpenStack(t: Db, orgId: string, bookingKey: string):
 	if ((b.stack_sheet_id ?? '').trim() !== '') return null;
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
 	if (plan?.stack_id) return null;
-	const open = await openSheetLogRows(t, orgId, b.person_key);
+	const st = schema.sheet_stack;
+	const open = (
+		await scoped.select(st, and(eq(st.person_key, b.person_key), isNull(st.closed_at), isNull(st.unlinked_at), isNotNull(st.sheet_log_id)))
+	).filter((s) => (s.sheet_log_id ?? '').trim() !== '');
 	if (open.length !== 1) return null;
-	const only = open[0];
-	const id = only.sheetId;
+	const stack = open[0];
+	const id = stack.sheet_log_id!.trim();
 	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
 	if (known.trim() !== '' && !same(known, id)) return null;
-	let stackId = only.stackId;
-	if (!stackId) {
-		const [made] = await scoped.insert(schema.sheet_stack, {
-			person_key: b.person_key,
-			sheet_log_id: id,
-			sheets: only.sheets,
-			opened_at: new Date()
-		});
-		stackId = made.id;
-	}
 	await scoped.update(schema.booking, { stack_sheet_id: id }, eq(schema.booking.source_key, bookingKey));
 	if (!same(known, id)) await queueStackIdCell(t, orgId, bookingKey, sheetId, id, known);
-	return stackId;
+	return stack.id;
 }
 
 /**
- * Links a pickup report's booking to the person's single open Sheet log row.
- * Uses `linkToOpenStack` first (which also queues Shifts Stack ID); when
- * Shifts has no Stack ID column or the booking has no row ID yet, still links
- * the stack and booking copy so `syncStack` can write the pickup cells there
- * without adding a duplicate Sheet log row. Never overwrites a typed Stack ID.
+ * Links a pickup report's booking to the person's single open Sheet log row
+ * (`openSheetLogRows`, including hand-typed rows and rows still open under a
+ * closed stack). Queues Shifts Stack ID when Shifts has that column and the
+ * booking has a row ID; never overwrites a typed Stack ID. When Shifts has no
+ * Stack ID column or the booking has no row ID yet, still links the stack and
+ * booking copy so `syncStack` can write the pickup cells there without adding
+ * a duplicate Sheet log row.
  */
 export async function linkPickupToOpenRow(t: Db, orgId: string, bookingKey: string, now: Date): Promise<{ stackId: string | null; queued: boolean }> {
-	const linked = await linkToOpenStack(t, orgId, bookingKey);
-	if (linked) return { stackId: linked, queued: true };
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
 	if (!group || !writesWorkbook(group.mode)) return { stackId: null, queued: false };
 	const scoped = forOrg(t, orgId);
 	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	if (!b || schema.CLEARED.includes(b.state)) return { stackId: null, queued: false };
 	if ((b.stack_sheet_id ?? '').trim() !== '') return { stackId: null, queued: false };
-	// If Shifts has Stack ID and the booking has a row ID, `linkToOpenStack` returned null for a real refusal (typed Stack ID, or not 1 open row).
-	if (rowIdOf(b) && (await stackIdColumn(t, orgId))) return { stackId: null, queued: false };
+	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+	if (plan?.stack_id) return { stackId: null, queued: false };
 	const open = await openSheetLogRows(t, orgId, b.person_key);
 	if (open.length !== 1) return { stackId: null, queued: false };
 	const only = open[0];
+	const id = only.sheetId;
+	const sheetId = rowIdOf(b);
+	const hasCol = !!sheetId && (await stackIdColumn(t, orgId));
+	let known = '';
+	if (hasCol && sheetId) {
+		known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
+		if (known.trim() !== '' && !same(known, id)) return { stackId: null, queued: false };
+	}
 	let stackId = only.stackId;
 	if (!stackId) {
 		const [made] = await scoped.insert(schema.sheet_stack, {
 			person_key: b.person_key,
-			sheet_log_id: only.sheetId,
+			sheet_log_id: id,
 			sheets: only.sheets,
 			opened_at: now
 		});
 		stackId = made.id;
 	}
-	await scoped.update(schema.booking, { stack_sheet_id: only.sheetId }, eq(schema.booking.source_key, bookingKey));
-	return { stackId, queued: false };
+	await scoped.update(schema.booking, { stack_sheet_id: id }, eq(schema.booking.source_key, bookingKey));
+	let queued = false;
+	if (hasCol && sheetId && !same(known, id)) {
+		await queueStackIdCell(t, orgId, bookingKey, sheetId, id, known);
+		queued = true;
+	}
+	return { stackId, queued };
+}
+
+/**
+ * Clears a booking's Shifts Stack ID cell when the app lets go of a Sheet log
+ * row it created for a pickup, only if the cell still holds `oldId` and that
+ * is the value the app last wrote there (never clears a typed value). Also
+ * clears `booking.stack_sheet_id` when it still matches `oldId`. Answers
+ * whether a clear was queued.
+ */
+export async function clearStackId(t: Db, orgId: string, bookingKey: string, oldId: string): Promise<boolean> {
+	if (!oldId.trim()) return false;
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode)) return false;
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	if (!b) return false;
+	const sheetId = rowIdOf(b);
+	if (!sheetId || !(await stackIdColumn(t, orgId))) {
+		if (same(b.stack_sheet_id ?? '', oldId)) {
+			await scoped.update(schema.booking, { stack_sheet_id: null }, eq(schema.booking.source_key, bookingKey));
+		}
+		return false;
+	}
+	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (!same(known, oldId)) return false;
+	const last = await lastAppValue(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (last === null || !same(last, oldId)) return false;
+	if (same(b.stack_sheet_id ?? '', oldId)) {
+		await scoped.update(schema.booking, { stack_sheet_id: null }, eq(schema.booking.source_key, bookingKey));
+	}
+	await queueStackIdCell(t, orgId, bookingKey, sheetId, '', known);
+	return true;
 }
 
 /**

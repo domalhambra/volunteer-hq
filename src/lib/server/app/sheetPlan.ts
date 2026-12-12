@@ -87,6 +87,10 @@ async function bookingsFor(
  * An unlinked stack (its Sheet log row went away, W5) writes nothing until an
  * organizer links it again, so no new answer joins it: the answer opens a new
  * stack that claims its own row (2026-12-09).
+ * A pickup-only stack (created for an after-shift pickup report, all plans
+ * having `has` null and no giver) is never reused by a later sheets answer:
+ * the answer opens a stack of its own so collecting the signed sheets does not
+ * close the new delivery request.
  * With an answer in a synced group (a save, 2026-12-10): a pickup or drop-off joins the newest
  * stack that carries a request before one of only the person's own sheets; any
  * other answer skips a stack with a delivery planned for another booking
@@ -97,7 +101,11 @@ async function openStack(t: Db, orgId: string, personKey: string, answer?: { has
 	const scoped = forOrg(t, orgId);
 	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at), isNull(st.unlinked_at)));
 	const asked = new Set((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))).map((a) => a.stack_id));
-	const newest = open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime());
+	const newest: StackRow[] = [];
+	for (const s of open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())) {
+		if (await pickupOnly(t, orgId, s)) continue;
+		newest.push(s);
+	}
 	// Only a group that writes its workbook has a Sheet log row to keep; a moved group joins the newest (W4).
 	if (!answer || !writesWorkbook(answer.mode)) return newest[0] ?? null;
 	if (needsSheets(answer.has)) {
@@ -112,6 +120,12 @@ async function openStack(t: Db, orgId: string, personKey: string, answer?: { has
 }
 
 const needsSheets = (has: SheetHas | null) => has === 'pickup' || has === 'dropoff';
+
+/** Whether every plan on a stack is pickup-only (`has` null, no giver), with at least one plan. */
+async function pickupOnly(t: Db, orgId: string, stack: StackRow): Promise<boolean> {
+	const plans = await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+	return plans.length > 0 && plans.every((p) => p.has === null && p.giver_kind === null);
+}
 
 /** Whether every plan on a stack is the person's own sheets (have, print or unsure), with at least one plan. */
 async function ownOnly(t: Db, orgId: string, stack: StackRow): Promise<boolean> {

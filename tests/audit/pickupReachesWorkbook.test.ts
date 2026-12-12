@@ -7,6 +7,7 @@ import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan'
 import { needsFor, sheetLogNeeds } from '../../src/lib/server/app/needs';
 import { updatesFor } from '../../src/lib/server/app/updates';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
+import { KEPT_WORDS, undoWithSheetLog } from '../../src/lib/server/sync/sheetLog';
 import { runRead } from '../../src/lib/server/mirror/run';
 import type { FollowUp } from '../../src/lib/schedule/followUp';
 import {
@@ -107,9 +108,16 @@ async function setupGroup(opts: { mode?: 'synced' | 'moved' | 'mirror'; caseyRow
 		const h = grid[0] as string[];
 		return grid.find((r, i) => i > 0 && String(r[h.indexOf('ID')] ?? '').trim() === id)?.[h.indexOf(header)] ?? null;
 	};
+	const setShiftCell = (id: string, header: string, value: Cell) => {
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const row = grid.find((r, i) => i > 0 && String(r[h.indexOf('ID')] ?? '').trim() === id);
+		if (!row) throw new Error(`no Shifts row ${id}`);
+		row[h.indexOf(header)] = value;
+	};
 	const readAt = (at: Date) => runRead(db, orgId, at, g.fetch, { token });
 	const drain = (at: Date) => drainWrites(db, orgId, at, g.writer, () => at);
-	return { db, orgId, g, scoped, group, logWrites, logRow, logCell, setLogCell, shiftCell, readAt, drain };
+	return { db, orgId, g, scoped, group, logWrites, logRow, logCell, setLogCell, shiftCell, setShiftCell, readAt, drain };
 }
 
 describe('a pickup request reaches the workbook (audit case V-3)', () => {
@@ -419,6 +427,295 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Alex Sample');
 			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
 			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+		}
+	});
+
+	test('pickup-only stack is not reused by a later sheets request: drop-off for another shift adds a second row and leaves the pickup row unchanged', async () => {
+		const t = await setupGroup({ caseyRows: [] });
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+		await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: FRI, writer: t.g.writer }
+		);
+		const [pickupWrite] = await t.logWrites();
+		const pickupRowId = pickupWrite.sheet_id;
+		const rowsAfterPickup = t.g.wb[LOG].length;
+
+		const planned = await saveSheetPlan(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			[CASEY_SAT],
+			{ has: 'dropoff', sheets: 10, deliverTo: '400 Example St NE', wantBy: null, pickupAt: null },
+			{ now: secs(30), writer: t.g.writer }
+		);
+		expect(planned).toMatchObject({ ok: true });
+
+		// A second Sheet log row is added on its own stack; the pickup row is untouched.
+		expect(t.g.wb[LOG].length).toBe(rowsAfterPickup + 1);
+		const stacks = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+		expect(stacks).toHaveLength(2);
+		const satStackId = t.shiftCell('id8', STACK_ID_HEADER);
+		expect(satStackId).toBeTruthy();
+		expect(satStackId).not.toBe(pickupRowId);
+		expect(t.logCell(String(satStackId), 'Circulator')).toBe('Casey Placeholder');
+		expect(String(t.logCell(String(satStackId), 'Sheets'))).toBe('10');
+		expect(t.logCell(String(satStackId), 'Handoff location')).toBe('400 Example St NE');
+
+		// Original pickup row R keeps its cells unchanged.
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(pickupRowId);
+		expect(t.logCell(pickupRowId, 'Circulator')).toBe('Casey Placeholder');
+		expect(t.logCell(pickupRowId, 'Sheets')).toBeNull();
+		expect(t.logCell(pickupRowId, 'Handoff location')).toBeNull();
+		expect(t.logCell(pickupRowId, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+		expect(t.logCell(pickupRowId, 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+		expect(t.logCell(pickupRowId, FOR_SHIFT_HEADER)).toBe('id4');
+	});
+
+	test('count-only report with one hand-typed open row: writes no Stack ID and creates no stack', async () => {
+		const t = await setupGroup({
+			caseyRows: [
+				{
+					ID: 'S0052',
+					Status: 'Out',
+					Circulator: 'Casey Placeholder',
+					Sheets: 5,
+					'Delivered on': 45994,
+					'Who delivers': 'Avery Example'
+				}
+			]
+		});
+
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+
+		expect(await t.scoped.select(schema.sheet_stack)).toEqual([]);
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBeNull();
+		const [booking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+		expect(booking.stack_sheet_id).toBeNull();
+		expect(await t.logWrites()).toEqual([]);
+	});
+
+	test('releasing a pickup-created row clears the app-written Shifts Stack ID and removes the empty stack on keep (never clearing a typed Stack ID)', async () => {
+		// Part 1: pickup then keep clears Shifts Stack ID and closes/removes the empty stack.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+			const kept = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'keep', where: null, when: null, whoKey: null, laterBooking: CASEY_SAT },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(kept).toMatchObject({ ok: true });
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			const [booking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+			expect(booking.stack_sheet_id).toBeNull();
+			const openStacks = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).filter((s) => !s.closed_at);
+			expect(openStacks).toEqual([]);
+		}
+
+		// Part 2: a typed Shifts Stack ID is never cleared when the pickup row is released.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: null, whoKey: null, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			// Organizer types a different Stack ID on Shifts and a read sees it.
+			t.setShiftCell('id4', STACK_ID_HEADER, 'S0099');
+			expect(await t.readAt(secs(5))).toEqual({ ok: true });
+
+			const kept = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'keep', where: null, when: null, whoKey: null, laterBooking: CASEY_SAT },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(kept).toMatchObject({ ok: true });
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('S0099');
+		}
+	});
+
+	test('Undo of a pickup report clears the app-created Sheet log row, clears Shifts Stack ID, and leaves no open stack (never clearing a typed row)', async () => {
+		// Part 1: sendReport pickup -> Undo clears row and Shifts Stack ID.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			const sent = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, FRI, { writer: t.g.writer });
+			expect(sent).toEqual({ ok: true, next: 'thanks' });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+			const [repLine] = await t.scoped.select(schema.change, eq(schema.change.table_name, 'shift_report'));
+			const undone = await undoWithSheetLog(t.db, t.orgId, repLine.id, DANA);
+			expect(undone).toMatchObject({ ok: true });
+			await t.drain(secs(10));
+
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('');
+			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			const [booking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+			expect(booking.stack_sheet_id).toBeNull();
+			expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).toEqual([]);
+		}
+
+		// Part 2: step-by-step report pickup -> Undo clears row, Shifts Stack ID, and removes the empty stack.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: FRI, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: FRI, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'place', {}, { now: secs(2), writer: t.g.writer });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+
+			const [repLine] = await t.scoped.select(schema.change, eq(schema.change.table_name, 'shift_report'));
+			const undone = await undoWithSheetLog(t.db, t.orgId, repLine.id, DANA);
+			expect(undone).toMatchObject({ ok: true });
+			await t.drain(secs(10));
+
+			expect(t.logCell(id, 'Circulator')).toBe('');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			const openStacks = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).filter((s) => !s.closed_at);
+			expect(openStacks).toEqual([]);
+		}
+
+		// Part 3: sendReport pickup -> organizer types into row -> Undo keeps row and Shifts Stack ID intact.
+		{
+			const t = await setupGroup({ caseyRows: [] });
+			await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, FRI, { writer: t.g.writer });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			t.setLogCell(id, WHO_COLLECTS_HEADER, 'Alex Sample');
+			expect(await t.readAt(secs(5))).toEqual({ ok: true });
+
+			const [repLine] = await t.scoped.select(schema.change, eq(schema.change.table_name, 'shift_report'));
+			const undone = await undoWithSheetLog(t.db, t.orgId, repLine.id, DANA);
+			expect(undone).toEqual({ ok: true, words: KEPT_WORDS });
+			await t.drain(secs(10));
+
+			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
+			expect(t.logCell(id, WHO_COLLECTS_HEADER)).toBe('Alex Sample');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+		}
+	});
+
+	test('closed stack whose Sheet log row is still open: pickup links to that row with no duplicate row; two open rows keep the Updates item', async () => {
+		// Part 1: closed stack still holding an open Sheet log row -> pickup links to it, no new row.
+		{
+			const t = await setupGroup({ caseyRows: [{ ID: 'S0070' }] });
+			await saveSheetPlan(
+				t.db,
+				t.orgId,
+				DANA,
+				[CASEY_SAT],
+				{ has: 'dropoff', sheets: 40, deliverTo: '300 Example St NE', wantBy: null, pickupAt: null },
+				{ now: FRI, writer: t.g.writer }
+			);
+			await markAssigned(t.db, t.orgId, DANA, CASEY_SAT, { kind: 'spot', who: SPOT, day: '2025-12-03' }, { now: FRI, writer: t.g.writer });
+			// Close the stack (e.g. a zero-signature report or retriever press) while S0070 stays open on Sheet log.
+			await t.scoped.update(schema.sheet_stack, { closed_at: secs(2) }, eq(schema.sheet_stack.person_key, CASEY));
+			expect(await t.readAt(secs(5))).toEqual({ ok: true });
+			const rowsBefore = t.g.wb[LOG].length;
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: secs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: secs(10), writer: t.g.writer });
+			const res = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(res).toMatchObject({ ok: true });
+
+			expect(t.g.wb[LOG].length).toBe(rowsBefore);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('S0070');
+			expect(t.logCell('S0070', COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+			expect(t.logCell('S0070', 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+		}
+
+		// Part 2: closed stack's open row plus a second open row -> write nothing new, keep Updates item.
+		{
+			const t = await setupGroup({
+				caseyRows: [
+					{ ID: 'S0070', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': 45993, 'Who delivers': 'Avery Example' },
+					{ ID: 'S0071', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 4, 'Delivered on': 45994, 'Who delivers': 'Blake Sample' }
+				]
+			});
+			await t.scoped.insert(schema.sheet_stack, {
+				person_key: CASEY,
+				sheet_log_id: 'S0070',
+				sheets: 5,
+				opened_at: FRI,
+				closed_at: secs(2)
+			});
+			const rowsBefore = t.g.wb[LOG].length;
+
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: secs(10), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: secs(10), writer: t.g.writer });
+			const res = await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: secs(10), writer: t.g.writer }
+			);
+			expect(res).toMatchObject({ ok: true });
+
+			expect(await t.logWrites()).toEqual([]);
+			expect(t.g.wb[LOG].length).toBe(rowsBefore);
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBeNull();
+			const slNeeds = await sheetLogNeeds(t.db, await t.group(), secs(10));
+			const item = slNeeds.find((i) => i.id === `sheetlog-pickup:${CASEY_THU}`);
+			expect(item).toBeDefined();
+			expect(item!.words).toContain('2 open rows');
 		}
 	});
 });
