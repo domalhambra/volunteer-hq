@@ -75,7 +75,8 @@
 	const later = $derived(days.slice(SHOWN_DAYS));
 	const laterCount = $derived(later.reduce((n, d) => n + d.list.length, 0));
 	const wider = $derived(widerWhen(query.when));
-	const spotWords = (n: number) => `Room for ${n} more`;
+	const spotWords = (open: number, spots?: number) =>
+		spots !== undefined ? `${open} of ${spots} shifts open` : `${open} ${open === 1 ? 'shift' : 'shifts'} open`;
 	const clashes = (s: OpenSpot) => overlapsHeld(s, held);
 	const anyClash = $derived(spots.some(clashes));
 	const index = (s: OpenSpot) => spots.indexOf(s);
@@ -87,7 +88,7 @@
 		<label for={`spot-${index(s)}`} class="what">
 			{#if s.placePriority}<PriorityStar />{/if}
 			<strong>{s.where}</strong>
-			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
+			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open, s.spots)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
 			{#if clash}<span class="why">A shift at the same time as one of yours can't be checked.</span>{/if}
 		</label>

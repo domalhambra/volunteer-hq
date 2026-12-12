@@ -1309,7 +1309,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		await setup();
 		const { body } = await runsPage(CASEY);
 		const words = text(body);
-		const at = ["What you're carrying", 'How many sheets do you have with you right now?', 'Your sheet runs', 'Thursday 4 December'].map((h) => words.indexOf(h));
+		const at = ["What you're carrying", 'How many sheets do you have with you right now?', 'Your sheet runs', 'Thursday, December 4th'].map((h) => words.indexOf(h));
 		expect(at.every((n) => n >= 0)).toBe(true);
 		expect([...at].sort((a, b) => a - b)).toEqual(at);
 		// Filled in from the ledger.
@@ -1323,7 +1323,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(body).toMatch(/aria-label="Thu 4 December, 1 run for you"/);
 		expect(body).toMatch(/aria-label="Fri 5 December, no runs for you"/);
 		// The day's run: everything the runner needs, the volunteer's number only here.
-		const day = text(body.slice(body.indexOf('aria-label="Runs on Thursday 4 December"')));
+		const day = text(body.slice(body.indexOf('aria-label="Runs on Thursday, December 4th"')));
 		expect(day).toContain('Drop off Drop off 40 blank sheets for Avery');
 		expect(day).toContain('100 Example St NW, 2B · Open in maps');
 		expect(day).toContain('Assigned to you by Dana');
@@ -1346,7 +1346,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		await setup();
 		const { body, data } = await runsPage(CASEY, '&day=2025-12-04');
 		// Not modal: the page stays in reach, so no aria-modal (final review M7).
-		expect(body).toMatch(/<div class="sheet[^"]*" role="dialog" aria-label="Runs on Thursday 4 December">/);
+		expect(body).toMatch(/<div class="sheet[^"]*" role="dialog" aria-label="Runs on Thursday, December 4th">/);
 		expect(body).not.toContain('aria-modal');
 		expect((data as unknown as { runner: { closeHref: string } }).runner.closeHref).toMatch(/\?cal=runs&month=2025-12$/);
 		// Without a day in the address the sheet stays shut; the desktop still shows the first run day beside the calendar.
@@ -1420,7 +1420,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		await askDevon();
 		let body = (await runsPage(CASEY, '&day=2025-12-02')).body;
 		expect(body).toMatch(/aria-label="Tue 2 December, 1 asked of the runners"/);
-		let day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday 2 December"')));
+		let day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday, December 2nd"')));
 		expect(day).toContain('Dana asked the runners');
 		// The mockup's asked run: what, when, then "part · near street" (review M4).
 		expect(day).toContain('Pick up signed sheets After a shift, from Tuesday 2 Dec Southwest · near Fixture Rd SW');
@@ -1433,7 +1433,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(decodeURIComponent((took.thrown as { location: string }).location)).toContain("It's yours. Devon's number and address are on the run now.");
 		expect(await runOf(devonRun)).toMatchObject({ runner: 'Casey Placeholder', runner_key: CASEY });
 		body = (await runsPage(CASEY, '&day=2025-12-02')).body;
-		day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday 2 December"')));
+		day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday, December 2nd"')));
 		expect(day).toContain('Pick up signed sheets from Devon');
 		expect(day).toContain('9 Fixture Rd SW');
 		expect(body).toContain('href="tel:2025550104"');
@@ -1454,7 +1454,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		await scoped.insert(schema.handoff, { source_key: 'app:devon-blank', source_row: 0, person_key: DEVON, date: '2025-12-01', what_happened: 'Blank sheets delivered', sheets: 6 });
 		const blankRun = (await scoped.insert(schema.sheet_run, { kind: 'pickup', blank: true, person_key: DEVON, runner: 'Casey Placeholder', runner_key: CASEY, date: '2025-12-02', sheets: 6, assigned_by: DANA }))[0].id;
 		const body = (await runsPage(CASEY, '&day=2025-12-02')).body;
-		const day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday 2 December"')));
+		const day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday, December 2nd"')));
 		expect(day).toContain('Pick up 6 blank sheets from Devon');
 		expect(day).not.toContain('signed sheets from Devon');
 		expect(text((await runsPage(CASEY, `&finish=${blankRun}`)).body)).toContain('How many blank sheets did you get?');

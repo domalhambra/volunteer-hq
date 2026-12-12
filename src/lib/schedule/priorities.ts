@@ -72,6 +72,8 @@ export function comparePrioritySpots(
 
 /** Legend line shown on the volunteer pages when a priority spot is open. */
 export const PRIORITY_LEGEND = '★ Priority shift: please consider these first.';
+/** Line shown in the day panel when the priority-only filter is active. */
+export const PRIORITY_ONLY_LEGEND = 'Only priority shifts are displayed below.';
 /** Pill badge label shown on a priority shift row. */
 export const PRIORITY_BADGE = 'Priority shift';
 
