@@ -353,6 +353,16 @@ function fakes(opts: {
 					}
 				}
 			},
+			setFormula: (f: string) => {
+				recordWrite(`setFormula(${r1},${c1})`);
+				ensureSize(s, r1, c1);
+				s.formulas[r1 - 1][c1 - 1] = f;
+			},
+			setNote: (n: string) => {
+				recordWrite(`setNote(${r1},${c1})`);
+				ensureSize(s, r1, c1);
+				s.notes[r1 - 1][c1 - 1] = n;
+			},
 			getDataValidations: () =>
 				Array.from({ length: numRows }, () => Array.from({ length: numCols }, () => null)),
 			getA1Notation: () => `R${r1}C${c1}`,
@@ -681,6 +691,61 @@ describe('audit builder Main.js', () => {
 		const f = fakes({ liveSheets: sheets });
 		expect(() => f.ctx.build()).toThrow();
 		expect(f.copyCount()).toBe(0);
+	});
+
+	test('a live workbook with extra tabs, live links and typed names builds clean: backups and form tabs cleared, kept tabs scrubbed', () => {
+		const sheets = defaultLiveSheets();
+		const tmpl = sheets.find((s) => s.name === 'Email templates')!;
+		tmpl.values.push(['reply to', 'Ask lea@campaign-real.org', 'organizer@campaign-real.org']);
+		tmpl.values.push(['welcome words', '', 'Visit https://volunteer.ankitdc.org/v today', 'link']);
+		tmpl.formulas = tmpl.values.map((r) => r.map(() => ''));
+		tmpl.formulas[tmpl.values.length - 1][3] = '=HYPERLINK("https://volunteer.ankitdc.org/v","Open")';
+		const home = sheets.find((s) => s.name === 'Home')!;
+		home.values.push(['Real Volunteer']);
+		home.formulas!.push(['']);
+		home.notes = [[''], [''], ['call 202-867-5309']];
+		sheets.push(
+			{ name: 'Home backup 12-11', hidden: true, values: [['Summary'], ['Real Volunteer'], ['second@realdomain.org']] },
+			{
+				name: 'Onboarding Form responses',
+				values: [['Timestamp', 'Full Name', 'Email', 'Phone'], [45995, 'Second Real', 'second@realdomain.org', '202-555-8888']]
+			},
+			{ name: 'Developer Decoded', values: [['Topic', 'Words'], ['Who to call', 'Dennis at 202-867-5309']] },
+			{ name: 'Calendar', values: [['Day'], ['0']], formulas: [[''], ['=COUNTA(Shifts!A2:A)']] },
+			{ name: 'Signups', hidden: true, values: [['Who'], ['']] }
+		);
+
+		const f = fakes({ liveSheets: sheets, props: { liveMarkers: 'volunteer.ankitdc.org' } });
+		f.ctx.previewClean();
+		expect(f.logs.join('\n')).toContain('previewClean: no unknown tabs, 0 refused cells after scrub');
+
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+		expect(f.liveWrites).toEqual([]);
+
+		const copy = f.spreadsheets.get(res.copyId)!;
+		const dump = (name: string) => {
+			const sh = copy.sheets.find((s) => s.name === name)!;
+			return JSON.stringify([sh.values, sh.formulas, sh.notes]);
+		};
+		const t = dump('Email templates');
+		expect(t).not.toContain('campaign-real.org');
+		expect(t).not.toContain('volunteer.ankitdc.org');
+		expect(t).toContain('https://plateworks-volunteer-hq-audit.netlify.app/v');
+		expect(t).toContain('organizer@example.com');
+		const h = dump('Home');
+		expect(h).toContain('Made-up name');
+		expect(h).not.toContain('Real Volunteer');
+		expect(h).not.toContain('867-5309');
+		expect(dump('Home backup 12-11')).not.toContain('Real Volunteer');
+		expect(dump('Onboarding Form responses')).not.toContain('Second Real');
+		expect(dump('Developer Decoded')).not.toContain('867-5309');
+
+		const allLogs = f.logs.join('\n');
+		expect(allLogs).toContain('build: scrub Email templates -> email-domain 2, live-url 2');
+		for (const secret of ['campaign-real', 'volunteer.ankitdc.org', 'Real Volunteer', 'Second Real', '867-5309']) {
+			expect(allLogs).not.toContain(secret);
+		}
 	});
 
 	test('build stops with no linked form when copy has none', () => {

@@ -15,9 +15,14 @@ var AUDIT_CLEAN_TABS = [
 	'Availability',
 	'Sheet log',
 	'Onboarding form responses',
+	'Onboarding Form responses',
 	'Onboarding form log',
 	'Priority data',
-	'Home data'
+	'Home data',
+	'Signups',
+	'Phone & text signups',
+	'Form responses (raw)',
+	'Calendar data'
 ];
 
 var AUDIT_KEEP_TABS = [
@@ -26,8 +31,22 @@ var AUDIT_KEEP_TABS = [
 	'Problems',
 	'Email templates',
 	'Audit settings',
-	'Address check'
+	'Address check',
+	'Calendar',
+	'Priorities',
+	'Needs Attention',
+	'Priority choices',
+	'Developer Decoded'
 ];
+
+/* Any tab whose name holds the word "backup" is a dated copy of another tab: clean it. */
+var AUDIT_BACKUP_TAB_RE_ = /\bbackup\b/i;
+
+/* Stand-ins the scrub writes into kept tabs. The phone passes phoneAllowed. */
+var AUDIT_TEST_HOST = 'plateworks-volunteer-hq-audit.netlify.app';
+var AUDIT_STAND_IN_EMAIL = 'organizer@example.com';
+var AUDIT_STAND_IN_PHONE = '202-555-0100';
+var AUDIT_STAND_IN_NAME = 'Made-up name';
 
 var AUDIT_FILL_TABS = [
 	'People',
@@ -79,7 +98,7 @@ function tabPlan(names) {
 	var keep = [];
 	var unknown = [];
 	(names || []).forEach(function (name) {
-		if (AUDIT_CLEAN_TABS.indexOf(name) >= 0) clean.push(name);
+		if (AUDIT_CLEAN_TABS.indexOf(name) >= 0 || AUDIT_BACKUP_TAB_RE_.test(String(name))) clean.push(name);
 		else if (AUDIT_KEEP_TABS.indexOf(name) >= 0) keep.push(name);
 		else unknown.push(name);
 	});
@@ -228,6 +247,80 @@ function auditHasLiveMarker_(text, liveMarkers) {
 		if (lower.indexOf(liveMarkers[i]) >= 0) return true;
 	}
 	return false;
+}
+
+function auditEscapeRe_(text) {
+	return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Rewrites one kept-tab cell so the copy carries no live address, real
+ * email, real phone or live volunteer name. Returns `{ text, kinds }`, where
+ * `kinds` names what changed (never the text). `ctx` holds `liveHosts`
+ * (lowercase hosts), `allowedEmails` (lowercase), `liveHashes` and `hash`.
+ * With `ctx.formula` set, only hosts and emails change, so formula syntax and
+ * numbers stay intact. Numbers and other non-strings change only when a
+ * number is a real phone.
+ */
+function scrubKeptText(cell, ctx) {
+	var c = ctx || {};
+	var kinds = [];
+	if (typeof cell === 'number') {
+		var numPhones = c.formula ? [] : findPhones(cell);
+		if (numPhones.length && !phoneAllowed(numPhones[0])) {
+			return { text: AUDIT_STAND_IN_PHONE, kinds: ['phone'] };
+		}
+		return { text: cell, kinds: kinds };
+	}
+	if (typeof cell !== 'string' || cell === '') return { text: cell, kinds: kinds };
+	var text = cell;
+
+	(c.liveHosts || []).forEach(function (host) {
+		var h = String(host || '').trim().toLowerCase();
+		if (!h || h.indexOf('.') < 0) return;
+		var re = new RegExp(auditEscapeRe_(h), 'gi');
+		if (re.test(text)) {
+			text = text.replace(new RegExp(auditEscapeRe_(h), 'gi'), AUDIT_TEST_HOST);
+			if (kinds.indexOf('live-url') < 0) kinds.push('live-url');
+		}
+	});
+
+	var allowed = (c.allowedEmails || []).map(function (e) { return nameKey(e); });
+	text = text.replace(new RegExp(AUDIT_EMAIL_RE_.source, 'g'), function (em) {
+		var lower = em.toLowerCase();
+		if (allowed.indexOf(lower) >= 0 || /@example\.com$/.test(lower)) return em;
+		if (kinds.indexOf('email-domain') < 0) kinds.push('email-domain');
+		return AUDIT_STAND_IN_EMAIL;
+	});
+
+	if (c.formula) return { text: text, kinds: kinds };
+
+	text = text.replace(new RegExp(AUDIT_PHONE_RE_.source, 'g'), function (m) {
+		var digits = m.replace(/\D/g, '');
+		if (digits.length >= 10 && !phoneAllowed(digits.slice(-10))) {
+			if (kinds.indexOf('phone') < 0) kinds.push('phone');
+			return AUDIT_STAND_IN_PHONE;
+		}
+		return m;
+	});
+
+	var hashFn = c.hash || function (s) { return s; };
+	if (c.liveHashes) {
+		var lines = text.split(/(\r?\n)/);
+		var named = false;
+		for (var i = 0; i < lines.length; i += 2) {
+			var key = nameKey(lines[i]);
+			if (key && auditHasHash_(c.liveHashes, hashFn(key))) {
+				lines[i] = AUDIT_STAND_IN_NAME;
+				named = true;
+			}
+		}
+		if (named) {
+			text = lines.join('');
+			kinds.push('name-match');
+		}
+	}
+	return { text: text, kinds: kinds };
 }
 
 /**

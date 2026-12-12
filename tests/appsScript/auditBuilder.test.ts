@@ -55,6 +55,10 @@ type Core = {
 	phoneAllowed(digits: string): boolean;
 	nameKey(text: unknown): string;
 	safetyVerdict(input: SafetyInput): SafetyResult;
+	scrubKeptText(
+		cell: unknown,
+		ctx: { liveHosts?: string[]; allowedEmails?: string[]; liveHashes?: Set<string>; hash?: (s: string) => string; formula?: boolean }
+	): { text: unknown; kinds: string[] };
 };
 type RowsApi = Core & {
 	AUDIT_BLANK_HEADERS: Record<string, string[]>;
@@ -93,6 +97,87 @@ describe('audit builder Core.js', () => {
 				keep: ['Home', 'Audit settings'],
 				unknown: ['Settings 2']
 			});
+		});
+		test('puts the live tabs added since 2026-12-11 in a list, and any backup tab in clean', () => {
+			const plan = core.tabPlan([
+				'Onboarding Form responses',
+				'Signups',
+				'Phone & text signups',
+				'Form responses (raw)',
+				'Calendar data',
+				'Home backup 12-11',
+				'Highlights backup 12-11',
+				'Calendar',
+				'Priorities',
+				'Needs Attention',
+				'Priority choices',
+				'Developer Decoded',
+				'Backups list later'
+			]);
+			expect([...plan.unknown]).toEqual(['Backups list later']);
+			expect([...plan.keep]).toEqual(['Calendar', 'Priorities', 'Needs Attention', 'Priority choices', 'Developer Decoded']);
+			expect(plan.clean).toContain('Home backup 12-11');
+		});
+	});
+
+	describe('scrubKeptText', () => {
+		const ctx = {
+			liveHosts: ['volunteer.ankitdc.org'],
+			allowedEmails: ['me@gmail.example', 'me@hey.example'],
+			liveHashes: new Set([sha256('jo realname')]),
+			hash: sha256
+		};
+
+		test('swaps a live host for the test site, any case', () => {
+			expect(core.scrubKeptText('See https://Volunteer.AnkitDC.org/v/x', ctx)).toEqual({
+				text: 'See https://plateworks-volunteer-hq-audit.netlify.app/v/x',
+				kinds: ['live-url']
+			});
+		});
+
+		test('swaps real emails, keeps allowed and example.com ones', () => {
+			const out = core.scrubKeptText('lea@campaign.org, me@gmail.example, a@example.com', ctx);
+			expect(out.text).toBe('organizer@example.com, me@gmail.example, a@example.com');
+			expect(out.kinds).toEqual(['email-domain']);
+		});
+
+		test('swaps real phones in text and numbers, keeps 555-01xx', () => {
+			expect(core.scrubKeptText('call 202-867-5309', ctx).text).toBe('call 202-555-0100');
+			expect(core.scrubKeptText(2028675309, ctx)).toEqual({ text: '202-555-0100', kinds: ['phone'] });
+			expect(core.scrubKeptText('202-555-0123', ctx)).toEqual({ text: '202-555-0123', kinds: [] });
+		});
+
+		test('replaces only the line that matches a live name', () => {
+			expect(core.scrubKeptText('Jo  Realname\nCall back Friday', ctx)).toEqual({
+				text: 'Made-up name\nCall back Friday',
+				kinds: ['name-match']
+			});
+		});
+
+		test('in a formula, changes hosts and emails but not numbers', () => {
+			const out = core.scrubKeptText('=HYPERLINK("https://volunteer.ankitdc.org","x@real.org")&2028675309', {
+				...ctx,
+				formula: true
+			});
+			expect(out.text).toBe('=HYPERLINK("https://plateworks-volunteer-hq-audit.netlify.app","organizer@example.com")&2028675309');
+			expect(out.kinds).toEqual(['live-url', 'email-domain']);
+		});
+
+		test('every stand-in passes the safety check', () => {
+			const out = core.scrubKeptText('Jo Realname', ctx);
+			const verdict = core.safetyVerdict({
+				tabs: { Home: { values: [[out.text], ['organizer@example.com'], ['202-555-0100']], notes: [], formulas: [] } },
+				emailColumns: {},
+				recipient: 'me@hey.example',
+				sendAs: 'me@gmail.example',
+				liveHashes: ctx.liveHashes,
+				hash: sha256,
+				sharing: { access: 'PRIVATE', people: ['me@gmail.example'] },
+				allowedSharers: ['me@gmail.example'],
+				liveMarkers: ['volunteer.ankitdc.org'],
+				afterBuild: false
+			});
+			expect(verdict.failures).toEqual([]);
 		});
 	});
 

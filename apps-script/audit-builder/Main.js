@@ -209,6 +209,81 @@ function auditLiveMarkers_(liveSs) {
 	return markers;
 }
 
+function auditLiveHosts_() {
+	var prop = auditProp_(AUDIT_PROP_LIVE_MARKERS, false);
+	if (!prop) return [];
+	return prop.split(',')
+		.map(function (part) { return String(part).trim().toLowerCase(); })
+		.filter(function (part) { return part && part.indexOf('.') >= 0; });
+}
+
+/**
+ * Runs scrubKeptText over every typed cell, note and formula of one kept
+ * tab's data, in place. With `sheet` set, writes each changed cell back.
+ * Returns counts by kind. Never logs or returns a value.
+ */
+function auditScrubTab_(data, ctx, sheet) {
+	var counts = {};
+	var formulaCtx = {};
+	Object.keys(ctx).forEach(function (k) { formulaCtx[k] = ctx[k]; });
+	formulaCtx.formula = true;
+	function tally(kinds) {
+		kinds.forEach(function (k) { counts[k] = (counts[k] || 0) + 1; });
+	}
+	var maxRows = Math.max(data.values.length, data.formulas.length, data.notes.length);
+	for (var r = 0; r < maxRows; r++) {
+		var vRow = data.values[r] || [];
+		var fRow = data.formulas[r] || [];
+		var nRow = data.notes[r] || [];
+		var maxCols = Math.max(vRow.length, fRow.length, nRow.length);
+		for (var c = 0; c < maxCols; c++) {
+			var formula = String(fRow[c] == null ? '' : fRow[c]);
+			if (formula.trim() !== '') {
+				var fOut = scrubKeptText(formula, formulaCtx);
+				if (fOut.kinds.length) {
+					tally(fOut.kinds);
+					fRow[c] = fOut.text;
+					if (sheet) sheet.getRange(r + 1, c + 1).setFormula(fOut.text);
+				}
+			} else if (vRow[c] !== '' && vRow[c] !== null && vRow[c] !== undefined) {
+				var vOut = scrubKeptText(vRow[c], ctx);
+				if (vOut.kinds.length) {
+					tally(vOut.kinds);
+					vRow[c] = vOut.text;
+					if (sheet) sheet.getRange(r + 1, c + 1).setValue(vOut.text);
+				}
+			}
+			var note = nRow[c];
+			if (note !== '' && note !== null && note !== undefined) {
+				var nOut = scrubKeptText(String(note), ctx);
+				if (nOut.kinds.length) {
+					tally(nOut.kinds);
+					nRow[c] = nOut.text;
+					if (sheet) sheet.getRange(r + 1, c + 1).setNote(nOut.text);
+				}
+			}
+		}
+	}
+	return counts;
+}
+
+function auditCountsText_(counts) {
+	var keys = Object.keys(counts).sort();
+	if (!keys.length) return 'nothing';
+	return keys.map(function (k) { return k + ' ' + counts[k]; }).join(', ');
+}
+
+function auditScrubKeptTabs_(ss, plan, ctx) {
+	plan.keep.forEach(function (tabName) {
+		var sheet = ss.getSheetByName(tabName);
+		if (!sheet) return;
+		var counts = auditScrubTab_(auditReadSheetData_(sheet), ctx, sheet);
+		if (Object.keys(counts).length) {
+			console.log('build: scrub ' + tabName + ' -> ' + auditCountsText_(counts));
+		}
+	});
+}
+
 function auditReadSharing_(file) {
 	var access = String(file.getSharingAccess());
 	var people = [];
@@ -567,6 +642,12 @@ function previewClean() {
 	var plan = tabPlan(sheets.map(function (s) { return s.getName(); }));
 	var liveHashes = auditLiveHashes_(liveSs);
 	var keptTabs = {};
+	var scrubCtx = {
+		liveHosts: auditLiveHosts_(),
+		allowedEmails: [sendAs, recipient],
+		liveHashes: liveHashes,
+		hash: auditHash_
+	};
 
 	sheets.forEach(function (sheet) {
 		var name = sheet.getName();
@@ -597,6 +678,17 @@ function previewClean() {
 			}
 			return;
 		}
+		var counts = auditScrubTab_(data, scrubCtx, null);
+		if (Object.keys(counts).length) {
+			console.log('previewClean: scrub ' + name + ' -> ' + auditCountsText_(counts));
+		}
+		// A formula's result here comes from live rows. On the copy it is
+		// recomputed from made-up rows, and build's checkSafety judges it then.
+		for (var fr = 0; fr < data.formulas.length; fr++) {
+			for (var fc = 0; fc < (data.formulas[fr] || []).length; fc++) {
+				if (String(data.formulas[fr][fc] || '').trim() !== '' && data.values[fr]) data.values[fr][fc] = '';
+			}
+		}
 		keptTabs[name] = data;
 	});
 
@@ -615,6 +707,10 @@ function previewClean() {
 	verdict.failures.forEach(function (f) {
 		console.log('previewClean: kept tab refused cell: tab=' + f.tab + ', row=' + f.row + ', kind=' + f.kind);
 	});
+	console.log(
+		'previewClean: ' + (plan.unknown.length ? plan.unknown.length + ' unknown tabs, ' : 'no unknown tabs, ') +
+		verdict.failures.length + ' refused cells after scrub'
+	);
 	return { plan: plan, keptFailures: verdict.failures };
 }
 
@@ -678,6 +774,12 @@ function build() {
 	});
 
 	auditUpdateTemplates_(firstSs, sendAs);
+	auditScrubKeptTabs_(firstSs, plan, {
+		liveHosts: auditLiveHosts_(),
+		allowedEmails: [sendAs, recipient],
+		liveHashes: auditLiveHashes_(liveSs),
+		hash: auditHash_
+	});
 	auditWriteSettingsTab_(firstSs, recipient, sendAs);
 	auditFillTabs_(firstSs, todaySerial, recipient);
 	SpreadsheetApp.flush();

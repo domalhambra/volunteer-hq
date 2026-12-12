@@ -54,7 +54,8 @@ The builder is a standalone Apps Script project owned by Dom's account. It is no
 4. Run `previewClean`. **Dom: Allow** on the builder's permissions (Sheets, Drive, Forms).
 5. Read the log. previewClean only reads live. Go on only when all of these hold:
    - **No `unknown` tabs.** If there are any, add each one to `AUDIT_CLEAN_TABS` or `AUDIT_KEEP_TABS` in `apps-script/audit-builder/Core.js` in a reviewed commit, push it again, and rerun.
-   - **No `kept tab refused cell` lines.** A refused cell means a kept tab holds a real address or phone. Ask Dom.
+   - **No `kept tab refused cell` lines.** previewClean first scrubs the kept tabs in memory, the way build will (the `previewClean: scrub` lines give counts by kind), and leaves formula results to the check after build. A refused cell that is still left means a kept tab holds something the scrub can't fix. Ask Dom.
+   - The last line reads `previewClean: no unknown tabs, 0 refused cells after scrub`.
    - **The Sheet log `ID` formula is understood.** The app writes the Sheet log IDs, so the made-up Shifts rows leave Stack ID blank.
 
 ## Part 2: Build a copy
@@ -66,6 +67,7 @@ The builder is a standalone Apps Script project owned by Dom's account. It is no
    3. copies live, then cleans the copy:
       - clears every typed cell and note from row 2 down on the clean tabs, leaving formulas and spilling columns alone;
       - sets `send as` to Dom's Gmail and every `... mode` row to `Off`;
+      - scrubs the kept tabs: live links point to the test site, and real addresses, phones and typed names become stand-ins (spec section 5.2, step 5);
       - adds the hidden `Audit settings` tab, as the last tab;
       - fills People, Shifts, Places, Availability and Sheet log with made-up rows;
    4. copies the cleaned copy once more, because a copy's version history starts empty. The second copy is **Volunteer HQ (audit)**. The first is renamed `Volunteer HQ (audit, unclean <date>)`.
