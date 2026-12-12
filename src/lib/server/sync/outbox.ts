@@ -220,11 +220,12 @@ async function bookingAbout(t: Db, orgId: string, record: Record<string, unknown
 export async function queueWrite(
 	t: Db,
 	orgId: string,
-	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string }
+	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string; priorStatus?: string }
 ): Promise<void> {
 	const group = await groupOf(t, orgId);
 	if (!group || !writesWorkbook(group.mode)) return;
-	const record = await recordOf(t, orgId, w.tab, w.recordKey);
+	const baseRecord = await recordOf(t, orgId, w.tab, w.recordKey);
+	const record = baseRecord && w.priorStatus !== undefined ? { ...baseRecord, prior_status: w.priorStatus } : baseRecord;
 	const about = w.about ?? (record && tableFor(w.tab) === schema.booking ? await bookingAbout(t, orgId, record) : null);
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {

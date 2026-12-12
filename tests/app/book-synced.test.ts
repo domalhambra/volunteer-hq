@@ -371,7 +371,7 @@ describe('a change goes only to the row the app read', () => {
 		const w = scripted();
 		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, w.writer);
 		expect(w.calls.filter((c) => c.fn === 'writeRow').map((c) => c.args.slice(2))).toEqual([
-			['id4', { Status: 'Cancelled' }, { expect: { Date: String(THU_SERIAL), Location: 'Sample Library', Start: '7:30pm', Volunteer: 'Casey Placeholder', Status: 'Tentative' } }]
+			['id4', { Status: 'Cancelled' }, { expect: { Date: String(THU_SERIAL), Location: 'Sample Library', Start: '7:30pm', Volunteer: 'Casey Placeholder' } }]
 		]);
 	});
 
@@ -383,9 +383,9 @@ describe('a change goes only to the row the app read', () => {
 		await cancel('row:open1', w.writer);
 		await cancel(avery, w.writer);
 		expect(w.calls.filter((c) => c.fn === 'writeRow').map((c) => c.args[4])).toEqual([
-			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Casey Placeholder', Status: 'Tentative' } },
-			// Avery's row was filled by the app and not read since: the last read, with the Volunteer and Status the app wrote.
-			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Avery Example', Status: 'Tentative' } }
+			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Casey Placeholder' } },
+			// Avery's row was filled by the app and not read since: the last read, with the Volunteer the app wrote.
+			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Avery Example' } }
 		]);
 	});
 

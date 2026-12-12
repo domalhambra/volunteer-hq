@@ -331,8 +331,14 @@ async function putbackStatus(t: Db, orgId: string, b: Booking): Promise<BookStat
 			(a, b) => b.created_at.getTime() - a.created_at.getTime()
 		);
 		const cancelWrite = rowWrites.find((w) => w.kind === 'update' && same(w.cells.Status ?? '', 'Cancelled'));
-		if (cancelWrite?.expect?.Status !== undefined && cancelWrite.expect.Status.trim() !== '') {
-			return same(cancelWrite.expect.Status, 'Confirmed with sheets') ? 'Confirmed with sheets' : 'Tentative';
+		const recordedPrior =
+			typeof cancelWrite?.record?.prior_status === 'string' && cancelWrite.record.prior_status.trim() !== ''
+				? cancelWrite.record.prior_status
+				: cancelWrite?.expect?.Status !== undefined && cancelWrite.expect.Status.trim() !== ''
+					? cancelWrite.expect.Status
+					: null;
+		if (recordedPrior !== null) {
+			return same(recordedPrior, 'Confirmed with sheets') ? 'Confirmed with sheets' : 'Tentative';
 		}
 		const statusWrite = rowWrites.find(
 			(w) => !w.held_at && !w.given_up_at && w.cells.Status !== undefined && !same(w.cells.Status, 'Cancelled')
@@ -858,7 +864,7 @@ export async function answer(
 						kind: 'update',
 						recordKey: bookingKey,
 						cells,
-						...(priorStatus !== undefined ? { expect: { Status: priorStatus } } : {})
+						...(priorStatus !== undefined ? { priorStatus } : {})
 					});
 					// A Cancelled row leaves Spots, so the spot comes back as a new open row.
 					const reopen = next.state === 'cancelled' ? await reopenRow(t, orgId, s, rowId) : null;

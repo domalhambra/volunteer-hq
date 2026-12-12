@@ -75,42 +75,72 @@ describe('Row 12: safer spot writes', () => {
 		expect(cellOf(g, 'open1', 'Status')).toBe('Cancelled');
 	});
 
-	test('W-3: cancel includes prior Status in expect and holds when Status changed in the sheet', async () => {
+	test('W-3: cancel goes through when Status changed from Tentative to Confirmed, sheets scheduled', async () => {
 		const g = sheetsHolding(wb, compute);
 		const grid = g.wb['Shifts'];
 		const h = grid[0] as string[];
-		// Organizer marked Casey's shift Went in the sheet before the volunteer cancelled.
-		grid.find((r) => r[h.indexOf('ID')] === 'id4')![h.indexOf('Status')] = 'Went';
+		// Workbook email script moved Casey's shift from Tentative to Confirmed, sheets scheduled.
+		grid.find((r) => r[h.indexOf('ID')] === 'id4')![h.indexOf('Status')] = 'Confirmed, sheets scheduled';
 
 		const res = await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, g.writer);
 		expect(res.ok).toBe(true);
 		const cancelWrite = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'id4')!;
-		expect(cancelWrite.expect).toMatchObject({ Volunteer: 'Casey Placeholder', Status: 'Tentative' });
+		expect(cancelWrite.expect).toMatchObject({ Volunteer: 'Casey Placeholder' });
+		expect(cancelWrite.expect).not.toHaveProperty('Status');
+		expect(cancelWrite.held_at).toBeNull();
+		expect(cancelWrite.written_at).not.toBeNull();
+		expect(cellOf(g, 'id4', 'Status')).toBe('Cancelled');
+	});
+
+	test('W-3: cancel goes through when Status changed from Tentative to Confirmed with sheets', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		// Organizer typed Confirmed with sheets on Casey's row before the volunteer cancelled.
+		grid.find((r) => r[h.indexOf('ID')] === 'id4')![h.indexOf('Status')] = 'Confirmed with sheets';
+
+		const res = await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, g.writer);
+		expect(res.ok).toBe(true);
+		const cancelWrite = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'id4')!;
+		expect(cancelWrite.expect).not.toHaveProperty('Status');
+		expect(cancelWrite.held_at).toBeNull();
+		expect(cancelWrite.written_at).not.toBeNull();
+		expect(cellOf(g, 'id4', 'Status')).toBe('Cancelled');
+	});
+
+	test('W-3: cancel is held when Status in the sheet is Rescheduled', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		grid.find((r) => r[h.indexOf('ID')] === 'id4')![h.indexOf('Status')] = 'Rescheduled';
+
+		const res = await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, g.writer);
+		expect(res.ok).toBe(true);
+		const cancelWrite = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'id4')!;
+		expect(cancelWrite.expect).not.toHaveProperty('Status');
 		expect(cancelWrite.held_at).not.toBeNull();
 		expect(cancelWrite.written_at).toBeNull();
-		// Sheet kept Went and was not overwritten with Cancelled.
-		expect(cellOf(g, 'id4', 'Status')).toBe('Went');
+		expect(cancelWrite.last_error).toBe('edited');
+		expect(cellOf(g, 'id4', 'Status')).toBe('Rescheduled');
 	});
 
-	test('W-3: cancel of a freshly booked Confirmed with sheets row expects Confirmed with sheets', async () => {
-		const g = sheetsHolding(wb, compute);
-		const took = await takeSpots(db, orgId, ZONE, {
-			personKey: CASEY,
-			shiftKeys: [PLAZA_EARLY],
-			sheets: { have: true },
-			by: `volunteer:${CASEY}`,
-			now: NOW,
-			writer: g.writer
-		});
-		expect(took.booked).toEqual([PLAZA_EARLY]);
-		expect(cellOf(g, 'open2', 'Status')).toBe('Confirmed with sheets');
+	test.each(['Went', 'No-show', 'Cancelled'] as const)(
+		'W-3: cancel is held when Status in the sheet is %s',
+		async (liveStatus) => {
+			const g = sheetsHolding(wb, compute);
+			const grid = g.wb['Shifts'];
+			const h = grid[0] as string[];
+			grid.find((r) => r[h.indexOf('ID')] === 'id4')![h.indexOf('Status')] = liveStatus;
 
-		const res = await answer(db, orgId, ZONE, 'row:open2', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, min(1), g.writer);
-		expect(res.ok).toBe(true);
-		const cancelWrite = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'open2' && w.cells.Status === 'Cancelled')!;
-		expect(cancelWrite.expect).toMatchObject({ Status: 'Confirmed with sheets' });
-		expect(cancelWrite.written_at).not.toBeNull();
-	});
+			const res = await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, g.writer);
+			expect(res.ok).toBe(true);
+			const cancelWrite = (await writes()).find((w) => w.kind === 'update' && w.sheet_id === 'id4')!;
+			expect(cancelWrite.expect).not.toHaveProperty('Status');
+			expect(cancelWrite.held_at).not.toBeNull();
+			expect(cancelWrite.written_at).toBeNull();
+			expect(cellOf(g, 'id4', 'Status')).toBe(liveStatus);
+		}
+	);
 
 	test('W-4: synced putback runs verifyOpenRows first and refuses when the reopened row was taken in the sheet', async () => {
 		const g = sheetsHolding(wb, compute);
