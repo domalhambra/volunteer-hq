@@ -736,7 +736,7 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
 		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
 
-		// Part 1: Saturday creates row R, Thursday links to R, then Thursday changes to handover with a typed name -> Saturday's pickup survives.
+		// Part 1: Saturday creates row R, Thursday links to R, then Thursday changes to handover with a typed name -> the newest answer wins for the row (2026-12-12).
 		{
 			const t = await setupGroup({ caseyRows: [] });
 			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
@@ -778,15 +778,16 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			);
 			expect(changed).toMatchObject({ ok: true });
 
-			// Saturday's pickup survives on row R and Shifts id8; Thursday's Stack ID is released.
+			// The handover to Pat Friend is the newest answer, so it wins for row R: Collect at clears, Notes names Pat,
+			// and both shifts stay on the row (one stack, one way back).
 			expect(t.logCell(id, 'Circulator')).toBe('Casey Placeholder');
-			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
-			expect(t.logCell(id, 'Notes')).toBe('Volunteer asked for pickup (2025-12-06)');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+			expect(t.logCell(id, 'Notes')).toBe('Volunteer will hand sheets to Pat Friend (2025-12-06). Earlier pickup request no longer needed.');
 			expect(t.logCell(id, FOR_SHIFT_HEADER)).toBe('id8');
 			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
-			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
 			const [thuBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
-			expect(thuBooking.stack_sheet_id).toBeNull();
+			expect(thuBooking.stack_sheet_id).toBe(id);
 			const satPlans = await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_SAT));
 			expect(satPlans).toHaveLength(1);
 			const openStacks = (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).filter((s) => !s.closed_at);
@@ -1184,7 +1185,7 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		);
 		expect(id4StackWrites.map((w) => w.cells[STACK_ID_HEADER])).toEqual([id]);
 
-		// Once Thursday answers a non-pickup way back, Thursday is released while Saturday's pickup survives.
+		// Once Thursday answers a handover to a typed name, that newest answer wins for the row and Thursday stays linked (2026-12-12).
 		expect(
 			await saveWayBack(
 				t.db,
@@ -1195,11 +1196,11 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 				{ now: satSecs(20), writer: t.g.writer }
 			)
 		).toMatchObject({ ok: true });
-		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('');
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
 		const [thuAfterHandover] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
-		expect(thuAfterHandover.stack_sheet_id).toBeNull();
+		expect(thuAfterHandover.stack_sheet_id).toBe(id);
 		expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
-		expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
+		expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
 	});
 
 	test('Undo of pickup stack creator keeps surviving pickup tracked with no synthetic plan, so later Undo reverses cleanly and later plans do not reuse it', async () => {
@@ -1463,6 +1464,38 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		expect(stackChange.batch).toBe(newestBatch);
 	});
 
+	test('a handover to a typed name (not a team member) also wins: Who collects stays blank (team dropdown), Collect at clears, Notes names the person, both shifts stay linked', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+		const t = await setupGroup({ caseyRows: [] });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 12 }, { now: SAT_AFTER, writer: t.g.writer });
+		await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_SAT,
+			{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+			{ now: SAT_AFTER, writer: t.g.writer }
+		);
+		const [created] = await t.logWrites();
+		const id = created.sheet_id;
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: satSecs(10), writer: t.g.writer });
+		await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: satSecs(10), writer: t.g.writer });
+		await saveWayBack(
+			t.db,
+			t.orgId,
+			BY_CASEY,
+			CASEY_THU,
+			{ how: 'handover', where: 'Pat Friend', when: null, whoKey: null, laterBooking: null },
+			{ now: satSecs(20), writer: t.g.writer }
+		);
+		expect(t.logCell(id, WHO_COLLECTS_HEADER) ?? '').toBe('');
+		expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('');
+		expect(t.logCell(id, 'Notes')).toBe('Volunteer will hand sheets to Pat Friend (2025-12-06). Earlier pickup request no longer needed.');
+		expect(t.shiftCell('id8', STACK_ID_HEADER)).toBe(id);
+		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
+	});
 	test('newest way-back answer wins on a pickup Sheet log row: pickup then handover, handover then pickup, pickup then drop-off, typed Who collects kept, and single report has no second sentence', async () => {
 		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
 		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);

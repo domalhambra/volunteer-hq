@@ -351,6 +351,8 @@ export type StackReport = {
 	keeperName: string | null;
 	/** For a handover: the member's display name; null for anyone else (PF6). */
 	handoverName: string | null;
+	/** For a handover to someone who is not a team member: the name the volunteer typed (2026-12-12). */
+	handoverTyped?: string | null;
 };
 
 /** What the app knows of one stack: the person, the plans, the reports and the known Delivered on. */
@@ -389,6 +391,9 @@ function reportCollector(r: StackReport): SheetLogCells | null {
 		return clean({ [WHO_COLLECTS_HEADER]: VOLUNTEER_DROPS_OFF, [COLLECT_AT_HEADER]: r.returnWhere });
 	}
 	if (r.returnHow === 'handover' && filled(r.handoverName)) return clean({ [WHO_COLLECTS_HEADER]: r.handoverName });
+	// A typed name still answers the way back (newest answer wins, 2026-12-12), but Who collects is a strict
+	// dropdown of team names, so it stays blank and Notes carries the name (`collectorNote`).
+	if (r.returnHow === 'handover' && filled(r.handoverTyped)) return {};
 	return null;
 }
 
@@ -552,8 +557,9 @@ function pickupNote(reportDate: string | null): string {
 function collectorNote(r: StackReport, earlierPickup: boolean): string | null {
 	const date = r.reportDate ? ` (${r.reportDate})` : '';
 	let base: string | null = null;
-	if (r.returnHow === 'handover' && filled(r.handoverName)) {
-		base = `Volunteer will hand sheets to ${r.handoverName!.trim()}${date}.`;
+	const handTo = filled(r.handoverName) ? r.handoverName : r.handoverTyped;
+	if (r.returnHow === 'handover' && filled(handTo)) {
+		base = `Volunteer will hand sheets to ${handTo!.trim()}${date}.`;
 	} else if (r.returnHow === 'dropoff' && filled(r.keeperName) && filled(r.returnWhere)) {
 		base = `Volunteer will drop off sheets at ${r.returnWhere!.trim()}${date}.`;
 	}
@@ -877,7 +883,8 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			returnWhere: r.return_where,
 			returnWhen: r.return_when,
 			keeperName: r.return_how === 'dropoff' ? keeperOf(r.return_where) : null,
-			handoverName: member ? teamName(member) : null
+			handoverName: member ? teamName(member) : null,
+			handoverTyped: r.return_how === 'handover' && !member ? r.return_where?.trim() || null : null
 		});
 	}
 	if (pickupOnly && !forShift) {
