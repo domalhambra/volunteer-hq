@@ -14,10 +14,21 @@ import { token as googleToken } from '../mirror/google';
 
 const held = vi.hoisted(() => ({
 	db: null as unknown,
-	writer: null as null | { writeRow?: unknown; appendRow?: unknown; checkRow?: unknown }
+	writer: null as null | { writeRow?: unknown; appendRow?: unknown; checkRow?: unknown },
+	queueError: null as Error | null
 }));
 
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+vi.mock('../../src/lib/server/sync/personLinks', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../../src/lib/server/sync/personLinks')>();
+	return {
+		...actual,
+		queueNewLink: (...args: Parameters<typeof actual.queueNewLink>) => {
+			if (held.queueError) throw held.queueError;
+			return actual.queueNewLink(...args);
+		}
+	};
+});
 vi.mock('../../src/lib/server/sync/sheets', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../../src/lib/server/sync/sheets')>();
 	return {
@@ -47,6 +58,7 @@ function withPeopleLink(wb: Workbook): Workbook {
 let db: Db;
 let orgId: string;
 let g: ReturnType<typeof sheetsHolding>;
+let errSpy: ReturnType<typeof vi.spyOn>;
 const savedOrigin = process.env.ORIGIN;
 
 async function setUp(mode: 'synced' | 'moved' = 'synced') {
@@ -83,16 +95,18 @@ const clearLinkCell = (sheetId: string) => {
 };
 
 beforeEach(async () => {
-	vi.spyOn(console, 'error').mockImplementation(() => {});
+	errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	process.env.ORIGIN = ORIGIN;
 	db = await testDb();
 	held.db = db;
 	held.writer = null;
+	held.queueError = null;
 });
 
 afterEach(() => {
 	held.writer = null;
+	held.queueError = null;
 	vi.restoreAllMocks();
 	process.env.ORIGIN = savedOrigin;
 });
@@ -202,5 +216,28 @@ describe('row 11: volunteer links reach the workbook right away', () => {
 			written_at: null,
 			tries: 1
 		});
+	});
+
+	test('join still redirects to /v/<token>?first=1 and logs only the group id when queueNewLink throws', async () => {
+		await setUp('synced');
+		const avery = await personByKey(AVERY);
+		await db.delete(schema.token).where(eq(schema.token.person_key, AVERY));
+		clearLinkCell(avery.sheet_id!);
+		held.queueError = new Error('boom avery@example.org');
+
+		const res = await outcome(async () =>
+			join.actions.default(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form: { who: 'avery@example.org' }, signedOut: true }))
+		);
+
+		const minted = await liveToken(AVERY);
+		expect(minted).toBeTruthy();
+		expect(res.thrown).toMatchObject({ status: 303, location: `/v/${minted}?first=1` });
+		expect(errSpy).toHaveBeenCalledWith(`link queue failed: group ${orgId}`);
+		for (const call of errSpy.mock.calls) {
+			const line = call.map(String).join(' ');
+			expect(line).not.toContain('avery@example.org');
+			expect(line).not.toContain('Avery');
+			expect(line).not.toContain(minted!);
+		}
 	});
 });

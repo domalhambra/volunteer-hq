@@ -60,8 +60,14 @@ export const actions: Actions = {
 			if (had) return { token: had, minted: false };
 			return { token: await personToken(t, group.id, person.source_key), minted: true };
 		});
-		if (minted && (await queueNewLink(db, group, person.source_key, event.url.origin))) {
-			await flush(db, group.id, new Date());
+		if (minted) {
+			try {
+				if (await queueNewLink(db, group, person.source_key, event.url.origin)) {
+					await flush(db, group.id, new Date());
+				}
+			} catch {
+				console.error(`link queue failed: group ${group.id}`);
+			}
 		}
 		redirect(303, `/v/${token}?first=1`);
 	}

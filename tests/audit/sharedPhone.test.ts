@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { matchOrAdd } from '../../src/lib/server/app/volunteer';
+import { importList } from '../../src/lib/server/app/importList';
 import { isHeld } from '../../src/lib/server/app/personEdit';
 import { inGroup } from '../../src/lib/server/app/history';
 import { testDb } from '../helpers/db';
@@ -162,5 +163,73 @@ describe('row 16: shared phone and archived matching in matchOrAdd and /join/[sl
 
 		expect(result.isNew).toBe(false);
 		expect(result.person.source_key).toBe('app:jose');
+	});
+
+	test('archived person matched by email is found and unarchived', async () => {
+		await forOrg(db, orgId).update(schema.person, { archived: true }, eq(schema.person.source_key, AVERY));
+
+		const result = await inGroup(db, orgId, (t) =>
+			matchOrAdd(t, orgId, { name: 'Avery Example', email: 'AVERY@example.org', phone: null }, 'Sign-up page', new Date())
+		);
+
+		expect(result.isNew).toBe(false);
+		expect(result.person.source_key).toBe(AVERY);
+		expect(result.person.archived).toBe(false);
+
+		const [avery] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, AVERY));
+		expect(avery.archived).toBe(false);
+	});
+
+	test('import row with only a phone matches the one active person with that phone', async () => {
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const before = (await allPeople()).length;
+
+		const done = await importList(db, group, 'organizer@example.org', ['Phone'], ['phone'], [['(202) 555-0101']]);
+
+		expect(done).toEqual({ added: 0, matched: 1, skipped: 0 });
+		expect((await allPeople()).length).toBe(before);
+	});
+
+	test('"Smith, Jane" and "Dr. Jane Smith" match Jane on that phone', async () => {
+		await forOrg(db, orgId).insert(schema.person, {
+			source_key: 'app:jane-smith',
+			source_row: 0,
+			name: 'Jane Smith',
+			email: 'jane@example.org',
+			phone: '2025550181',
+			source_tab: 'People'
+		});
+		await forOrg(db, orgId).insert(schema.person, {
+			source_key: 'app:alex-smith',
+			source_row: 0,
+			name: 'Alex Smith',
+			email: 'alex.smith@example.org',
+			phone: '2025550181',
+			source_tab: 'People'
+		});
+
+		const lastFirst = await inGroup(db, orgId, (t) =>
+			matchOrAdd(t, orgId, { name: 'Smith, Jane', email: null, phone: '202-555-0181' }, 'Imported list', null)
+		);
+		expect(lastFirst.isNew).toBe(false);
+		expect(lastFirst.person.source_key).toBe('app:jane-smith');
+
+		const titled = await inGroup(db, orgId, (t) =>
+			matchOrAdd(t, orgId, { name: 'Dr. Jane Smith', email: null, phone: '202-555-0181' }, 'Imported list', null)
+		);
+		expect(titled.isNew).toBe(false);
+		expect(titled.person.source_key).toBe('app:jane-smith');
+	});
+
+	test('row with no name and a phone shared by two people creates a new person', async () => {
+		await forOrg(db, orgId).update(schema.person, { phone: '2025550102' }, eq(schema.person.source_key, AVERY));
+		await forOrg(db, orgId).update(schema.person, { phone: '2025550102' }, eq(schema.person.source_key, DEVON));
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const before = (await allPeople()).length;
+
+		const done = await importList(db, group, 'organizer@example.org', ['Name', 'Phone'], ['name', 'phone'], [['', '202-555-0102']]);
+
+		expect(done).toEqual({ added: 1, matched: 0, skipped: 0 });
+		expect((await allPeople()).length).toBe(before + 1);
 	});
 });
