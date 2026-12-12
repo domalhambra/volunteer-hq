@@ -69,7 +69,7 @@ The builder is a standalone Apps Script project owned by Dom's account. It is no
       - sets `send as` to Dom's Gmail and every `... mode` row to `Off`;
       - scrubs the kept tabs: live links point to the test site, and real addresses, phones and typed names become stand-ins (spec section 5.2, step 5);
       - adds the hidden `Audit settings` tab, as the last tab;
-      - fills People, Shifts, Places, Availability and Sheet log with made-up rows;
+      - fills People, Places, Shifts, Availability and Sheet log with made-up rows, each value fitted to its column's dropdown on the copy;
    4. copies the cleaned copy once more, because a copy's version history starts empty. The second copy is **Volunteer HQ (audit)**. The first is renamed `Volunteer HQ (audit, unclean <date>)`.
    5. on both copies, checks that each linked form belongs to that copy and not to live. It then renames each form, `Onboarding form (audit)` on the clean copy and `Onboarding form (audit, unclean <date>)` on the first copy, stops it accepting responses, and deletes the responses it carried;
    6. saves the second copy's ID as `auditCopyId`, and runs checkSafety on it.
@@ -154,12 +154,12 @@ Do these in order, all of them, before any audit case.
 
 ### Prove the guard
 
-The made-up row with Dom's HEY address starts as `Active`.
+The made-up row with Dom's HEY address starts as `Left message`, so the Welcome baseline leaves it alone.
 
 20. **Draft.**
     1. Set `welcome mode` to `Draft`.
     2. Change the HEY volunteer's Status to Onboarding call done. Within five minutes, there should be one draft to the HEY address in Dom's Gmail, and the run log should show `1 drafted` and `0 held`.
-    3. Change a made-up `@example.com` volunteer that is `Active` and has a Web app link to Onboarding call done. The log should name its row with `recipient not allowed on this copy`, and no draft should be made.
+    3. Change a made-up `@example.com` volunteer that is not at Onboarding call done (for example `Left message`) and has a Web app link to Onboarding call done. The log should name its row with `recipient not allowed on this copy`, and no draft should be made.
 21. **Send.** Lea keeps live on Send, so prove Send too.
     1. Reset (Part 6).
     2. Set `welcome mode` to `Send`, then repeat step 20.

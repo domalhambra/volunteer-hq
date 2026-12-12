@@ -32,6 +32,7 @@ var AUDIT_LAST_NAMES_ = [
 ];
 
 var AUDIT_ACTIVE_STATUS = 'Onboarding call done';
+var AUDIT_RECIPIENT_START_STATUS = 'Left message';
 var AUDIT_QUADS_ = ['NW', 'NE', 'SE', 'SW'];
 var AUDIT_ZIPS_ = ['20001', '20002', '20003', '20009', '20010', '20019', '20024', '20032'];
 var AUDIT_STREETS_ = ['Example St', 'Sample Ave', 'Fixture Pl', 'Specimen Ct', 'Mockingbird Way', 'Rehearsal Rd'];
@@ -92,7 +93,9 @@ function madeUpRows(headers, opts) {
 		var phone = '202-555-01' + auditPad2_(i);
 		var formOnFile = i === 35 || i === 36 ? null : 'Yes';
 		// Live's People Status list. Onboarding call done is the active status.
-		var status = i === 0 ? AUDIT_ACTIVE_STATUS
+		// The recipient starts before the call, so the guard proof can move it
+		// to Onboarding call done after the Welcome baseline (runbook Part 3).
+		var status = i === 0 ? AUDIT_RECIPIENT_START_STATUS
 			: i % 5 === 0 ? 'Left message'
 			: i % 4 === 1 ? AUDIT_ACTIVE_STATUS
 			: i % 4 === 2 ? 'New Onboarding Signup'

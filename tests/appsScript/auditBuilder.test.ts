@@ -695,7 +695,7 @@ describe('madeUpRows (Rows.js)', () => {
 
 		const recipientRow = out.People.find((r) => r[emailCol] === RECIPIENT);
 		expect(recipientRow).toBeDefined();
-		expect(recipientRow![statusCol]).toBe('Onboarding call done');
+		expect(recipientRow![statusCol]).toBe('Left message');
 
 		const otherOnboarding = out.People.filter(
 			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboarding call done'

@@ -463,6 +463,10 @@ function fakes(opts: {
 			if (f.id === LIVE_ID) liveWrites.push(`file.setName:${name}`);
 			f.name = name;
 		},
+		moveTo: (folder: { getId(): string }) => {
+			if (f.id === LIVE_ID) liveWrites.push('file.moveTo');
+			f.folderId = folder.getId();
+		},
 		getOwner: () => ({ getEmail: () => f.owner }),
 		getSharingAccess: () => f.sharingAccess ?? 'PRIVATE',
 		getEditors: () => (f.editors ?? []).map((e) => ({ getEmail: () => e })),
@@ -824,6 +828,18 @@ describe('audit builder Main.js', () => {
 		expect(statuses.every((v) => v === 'Onboarding call done' || v === 'Maybe')).toBe(true);
 		const fitLine = f.logs.find((l) => l.startsWith('build: fill People fitted to rules -> '));
 		expect(fitLine).toMatch(/Status \d+/);
+	});
+
+	test('build keeps every form copy, clean and unclean, in the audit folder', () => {
+		const f = fakes();
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+		const formFiles = [...f.files.values()].filter((x) => /^Onboarding form \(audit/.test(x.name));
+		expect(formFiles.length).toBeGreaterThanOrEqual(2);
+		const folders = new Set(formFiles.map((x) => x.folderId));
+		expect(folders.size).toBe(1);
+		const copyFile = [...f.files.values()].find((x) => x.name === 'Volunteer HQ (audit)')!;
+		expect([...folders][0]).toBe(copyFile.folderId);
 	});
 
 	test('build stops with no linked form when copy has none', () => {

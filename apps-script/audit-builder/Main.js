@@ -804,7 +804,7 @@ function previewClean() {
 	return { plan: plan, keptFailures: verdict.failures };
 }
 
-function auditCloseCopyForms_(copySs, copyId, liveFormIds, baseName) {
+function auditCloseCopyForms_(copySs, copyId, liveFormIds, baseName, folder) {
 	var base = baseName || AUDIT_FORM_NAME;
 	var forms = auditOpenUniqueForms_(copySs);
 	if (!forms.length) throw new Error('no linked form');
@@ -814,7 +814,11 @@ function auditCloseCopyForms_(copySs, copyId, liveFormIds, baseName) {
 		auditForm_(copyForm, copyId, liveFormIds);
 		var formName = i === 0 ? base : base + ' ' + (i + 1);
 		copyForm.setTitle(formName);
-		auditFile_(copyForm.getId()).setName(formName);
+		var formFile = auditFile_(copyForm.getId());
+		formFile.setName(formName);
+		// A copied form can land in My Drive's root; keep every form in the
+		// private audit folder, so the unclean ones are found and deleted.
+		if (folder && typeof formFile.moveTo === 'function') formFile.moveTo(folder);
 		copyForm.setAcceptingResponses(false);
 		copyForm.deleteAllResponses();
 		ids.push(copyForm.getId());
@@ -851,7 +855,7 @@ function build() {
 	var firstFile = DriveApp.getFileById(liveId).makeCopy(AUDIT_COPY_NAME, folder);
 	var firstId = firstFile.getId();
 	var firstSs = auditTarget_(firstId);
-	auditCloseCopyForms_(firstSs, firstId, liveFormIds, 'Onboarding form (audit, unclean ' + today + ')');
+	auditCloseCopyForms_(firstSs, firstId, liveFormIds, 'Onboarding form (audit, unclean ' + today + ')', folder);
 
 	plan.clean.forEach(function (tabName) {
 		var sheet = firstSs.getSheetByName(tabName);
@@ -883,7 +887,7 @@ function build() {
 	props.setProperty(AUDIT_PROP_COPY_ID, copyId);
 
 	var copySs = auditTarget_(copyId);
-	var copyFormIds = auditCloseCopyForms_(copySs, copyId, liveFormIds);
+	var copyFormIds = auditCloseCopyForms_(copySs, copyId, liveFormIds, null, folder);
 	var copyFormId = copyFormIds[0];
 
 	var ok = auditRunSafety_(true);
