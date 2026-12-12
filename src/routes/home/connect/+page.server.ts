@@ -89,11 +89,12 @@ export const actions: Actions = {
 	check: async (event) => {
 		const { org, group } = await guard(event, true);
 		const synced = writesWorkbook(group.mode) && Boolean(group.workbook_id);
-		const modifiedPromise = synced
-			? workbookChangedAt(group.workbook_id!, { timeoutMs: INTERACTIVE_TIMEOUT_MS }).catch(() => null)
-			: Promise.resolve(null);
+		// Take Drive's time before the read so an edit landing after the fetch is still seen next minute.
+		const modified = synced
+			? await workbookChangedAt(group.workbook_id!, { timeoutMs: INTERACTIVE_TIMEOUT_MS }).catch(() => null)
+			: null;
 		const result = await runRead(getDb(), org.id, new Date(), fetch, { timeoutMs: INTERACTIVE_TIMEOUT_MS });
-		if (result.ok && synced) await recordSeen(org.id, await modifiedPromise);
+		if (result.ok && synced) await recordSeen(org.id, modified);
 		return { checked: true };
 	},
 

@@ -9,6 +9,8 @@ const held = vi.hoisted(() => ({
 	db: null as unknown,
 	fetchFn: null as unknown,
 	modified: null as string | null,
+	onChangedAt: null as (() => Promise<string | null>) | null,
+	onRead: null as (() => void) | null,
 	blobs: new Map<string, string>()
 }));
 
@@ -31,6 +33,7 @@ vi.mock('../../src/lib/server/mirror/run', async (original) => {
 	return {
 		...actual,
 		runRead: (db: never, orgId: string, now: Date, fetchFn: typeof fetch = fetch, options: object = {}) => {
+			held.onRead?.();
 			const fn = (held.fetchFn as typeof fetch | null) ?? fetchFn;
 			return actual.runRead(db, orgId, now, fn, { ...options, token });
 		}
@@ -41,7 +44,7 @@ vi.mock('../../src/lib/server/sync/sheets', async (original) => {
 	const actual = await original<typeof import('../../src/lib/server/sync/sheets')>();
 	return {
 		...actual,
-		workbookChangedAt: async () => held.modified
+		workbookChangedAt: async () => (held.onChangedAt ? held.onChangedAt() : held.modified)
 	};
 });
 
@@ -98,6 +101,8 @@ beforeEach(async () => {
 	held.blobs.clear();
 	held.fetchFn = null;
 	held.modified = null;
+	held.onChangedAt = null;
+	held.onRead = null;
 	db = await testDb();
 	held.db = db;
 	orgId = await makeOrg(db, 'Made-up Group');
@@ -328,6 +333,40 @@ describe('sharing loss and recovery (audit row 15: W-45, W-46, W-48)', () => {
 		held.modified = null;
 		await expect(connectActions.check(connectEvent(orgId))).resolves.toEqual({ checked: true });
 		expect((await getOrg()).last_read_error).toBe('not-shared');
+		expect(held.blobs.get(`seen:${orgId}`)).toBe(T2);
+	});
+
+	test('/home/connect?/check awaits Drive modifiedTime before runRead and records the pre-read time', async () => {
+		held.blobs.set('groups', JSON.stringify([{ orgId, workbookId: SHEET_ID }]));
+		held.fetchFn = fakeGoogle(makeWorkbook());
+
+		let workbookTime = T1;
+		const order: string[] = [];
+		held.onChangedAt = async () => {
+			order.push('drive:start');
+			// Yield so any concurrent read runs before Drive finishes.
+			await Promise.resolve();
+			const at = workbookTime;
+			order.push('drive:end');
+			return at;
+		};
+		held.onRead = () => {
+			order.push('read:start');
+			// An edit lands after the read begins, advancing Drive's modifiedTime to T2.
+			workbookTime = T2;
+		};
+
+		await expect(connectActions.check(connectEvent(orgId))).resolves.toEqual({ checked: true });
+		expect(order).toEqual(['drive:start', 'drive:end', 'read:start']);
+		expect(held.blobs.get(`seen:${orgId}`)).toBe(T1);
+
+		// The next minute check seeing T2 still detects the mid-read edit and runs a read.
+		const openDb = vi.fn(() => db);
+		const read = vi.fn(async () => ({ ok: true }));
+		expect(await checkWorkbooks({ keep: blobKeep(), openDb, changedAt: async () => T2, read })).toEqual([
+			{ orgId, did: 'work' }
+		]);
+		expect(read).toHaveBeenCalledTimes(1);
 		expect(held.blobs.get(`seen:${orgId}`)).toBe(T2);
 	});
 });
