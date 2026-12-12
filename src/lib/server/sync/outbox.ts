@@ -529,6 +529,23 @@ export async function drainWrites(
 	}
 }
 
+/** Advertises a reopened Shifts row on its shift once the append actually lands in the workbook. */
+async function advertiseReopenedRow(db: Db, orgId: string, expect: Cells | null, sheetId: string): Promise<void> {
+	const cancelledId = expect?.[ID_HEADER];
+	if (!cancelledId) return;
+	const scoped = forOrg(db, orgId);
+	const [cancelled] = await scoped.select(
+		schema.booking,
+		or(eq(schema.booking.sheet_id, cancelledId), eq(schema.booking.source_key, `row:${cancelledId}`))
+	);
+	if (!cancelled) return;
+	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, cancelled.shift_key));
+	if (!s) return;
+	const current = s.open_sheet_ids ?? [];
+	if (current.includes(sheetId)) return;
+	await scoped.update(schema.shift, { open_sheet_ids: [...current, sheetId] }, eq(schema.shift.source_key, s.source_key));
+}
+
 async function drainLeased(
 	db: Db,
 	orgId: string,
@@ -569,6 +586,7 @@ async function drainLeased(
 		if (result.ok) {
 			// The time the write landed, read after the call: a read that began before it may not show it.
 			await forOrg(db, orgId).update(sw, { written_at: clock(), last_error: null }, eq(sw.id, w.id));
+			if (w.tab === 'Shifts' && w.kind === 'append') await advertiseReopenedRow(db, orgId, expect, w.sheet_id);
 			counts.written++;
 			continue;
 		}
