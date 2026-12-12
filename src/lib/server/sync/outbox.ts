@@ -909,8 +909,9 @@ export async function captureStuckBookings(t: Db, orgId: string): Promise<StuckB
 		const place = sh?.place_key ? placeBy.get(sh.place_key) : null;
 		const event = sh?.event_key ? eventBy.get(sh.event_key) : null;
 		const where = place ? (place.to_confirm ? 'Place to be confirmed' : place.name) : (event?.event ?? 'that place');
+		const taken = w.last_error === 'changed' || w.last_error === 'edited' || w.last_error === 'duplicate';
 		const notice = schema.HOLDS_SPOT.includes(w.record!.state as schema.BookingState)
-			? w.held_at
+			? taken
 				? `Your spot on ${day} at ${where} was taken in the sheet before it saved. Pick another.`
 				: `Your spot on ${day} at ${where} did not save to the sheet before it updated. Pick another.`
 			: null;

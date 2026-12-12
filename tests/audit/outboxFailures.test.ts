@@ -294,3 +294,67 @@ describe('Row 13: W-42 volunteer notices cover confirmed and pencilled bookings'
 		expect(notices[0].words).toBe('Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.');
 	});
 });
+
+describe('Row 13: volunteer notices match the real failure cause', () => {
+	test.each(['changed', 'edited', 'duplicate'] as const)(
+		'held booking dropped with %s tells the volunteer the spot was taken',
+		async (why) => {
+			const g = sheetsHolding(wb, compute);
+			const writer = {
+				...scripted({ ok: false, why: why === 'edited' ? 'changed' : why, ...(why === 'edited' ? { inPlace: true } : {}) }).writer,
+				checkRow: async () => ({ ok: false as const, why: 'google-error' as const })
+			};
+			expect(
+				(
+					await placePerson(db, orgId, ZONE, {
+						personKey: CASEY,
+						shiftKey: PLAZA_LATE,
+						source: 'volunteer',
+						by: `volunteer:${CASEY}`,
+						now: NOW,
+						writer
+					})
+				).ok
+			).toBe(true);
+			const [held] = await writes();
+			expect(held.held_at).not.toBeNull();
+			expect(held.last_error).toBe(why);
+
+			expect((await runRead(db, orgId, min(1), g.fetch, { token })).ok).toBe(true);
+			const notices = await volunteerNotices(db, orgId, CASEY);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].words).toBe('Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.');
+		}
+	);
+
+	test.each(['no-row', 'no-column', 'formula'] as const)(
+		'held booking dropped with %s tells the volunteer it did not save, not that it was taken',
+		async (why) => {
+			const g = sheetsHolding(wb, compute);
+			const writer = {
+				...scripted({ ok: false, why }).writer,
+				checkRow: async () => ({ ok: false as const, why: 'google-error' as const })
+			};
+			expect(
+				(
+					await placePerson(db, orgId, ZONE, {
+						personKey: CASEY,
+						shiftKey: PLAZA_LATE,
+						source: 'volunteer',
+						by: `volunteer:${CASEY}`,
+						now: NOW,
+						writer
+					})
+				).ok
+			).toBe(true);
+			const [held] = await writes();
+			expect(held.held_at).not.toBeNull();
+			expect(held.last_error).toBe(why);
+
+			expect((await runRead(db, orgId, min(1), g.fetch, { token })).ok).toBe(true);
+			const notices = await volunteerNotices(db, orgId, CASEY);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].words).toBe('Your spot on Friday 5 Dec at Test Plaza did not save to the sheet before it updated. Pick another.');
+		}
+	);
+});
