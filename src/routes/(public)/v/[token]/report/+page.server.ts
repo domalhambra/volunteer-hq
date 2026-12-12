@@ -12,7 +12,7 @@ import { sheetsInHandSet } from '../../../../../lib/server/app/moreSheets';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
-import { dayMonthWords, monthDayOrdinal, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
+import { dayMonthWords, monthDayOrdinal, shortDayWords, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
 import {
 	applySet,
 	draftQuery,
@@ -166,20 +166,23 @@ export const load: PageServerLoad = async (event) => {
 						!report.went_instead_to && report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];
 		let moreHref: string | null = null;
+		let moreLabel: string | null = null;
 		const nextShift = ahead[0];
 		if (group.petition_on && !ask && nextShift) {
 			const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, person.source_key));
 			const { inHand } = await sheetsInHandSet(db, group, person.source_key, bookings, now);
 			const nextKey = nextShift.bookingKey;
 			moreHref = inHand.has(nextKey) ? `/v/${token}/more?shift=${encodeURIComponent(nextKey)}` : `/v/${token}#shift-${encodeURIComponent(nextKey)}`;
+			moreLabel = `More sheets for ${shortDayWords(nextShift.shift.date)}`;
 		}
 		return {
 			...base,
 			step: 'thanks' as const,
 			lines: lines.filter((l): l is string => !!l),
 			hasSignedSheets: sig !== null && sig > 0,
-			// 1.6: "I need more sheets" opens the volunteer's next booked shift (top-up page if delivered, else their page at that shift).
+			// 1.6 & P-9: names and opens the volunteer's next booked shift (top-up page if delivered, else their page at that shift).
 			moreHref,
+			moreLabel,
 			places: report.places ?? '',
 			saved: q.get('saved') === '1'
 		};

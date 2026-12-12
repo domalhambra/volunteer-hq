@@ -149,14 +149,18 @@ describe('I already have sheets books straight away (S2-9)', () => {
 });
 
 describe('Want a buddy? on the Sheets step (S2-9)', () => {
-	test('asked above the two sheet choices, in the same form', async () => {
+	test('asked above the two sheet choices, in the same form, with its own h2 heading and neither radio checked by default (P-6)', async () => {
+		await db.update(schema.person).set({ wants_buddy: false }).where(eq(schema.person.source_key, DEVON));
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		const form = body.match(/<form method="GET"[\s\S]*?<\/form>/)![0];
+		expect(form).toMatch(/<h2[^>]*>Want a buddy\?<\/h2>/);
 		expect(form.indexOf('If somebody is available, would you like to be paired with a buddy?')).toBeGreaterThan(-1);
 		expect(form.indexOf('If somebody is available, would you like to be paired with a buddy?')).toBeLessThan(form.indexOf('I need sheets'));
 		expect(form.indexOf('I need sheets')).toBeLessThan(form.indexOf('I already have sheets'));
 		expect(form).toMatch(/name="buddy" value="yes"/);
+		expect(form).not.toMatch(/id="buddy-yes"[^>]*checked/);
+		expect(form).not.toMatch(/id="buddy-no"[^>]*checked/);
 		expect(form).toMatch(/for="buddy-yes">Yes<\/label>/);
 		expect(form).toMatch(/for="buddy-no">No<\/label>/);
 		expect(form).not.toContain('Wants Buddy');

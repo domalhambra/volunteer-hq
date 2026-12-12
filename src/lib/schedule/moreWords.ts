@@ -3,6 +3,9 @@ import { monthDayOrdinal } from './dates';
 /** The most sheets one ask takes, as the count question on booking (A1 carry). */
 export const MAX_ASK = 500;
 
+/** Button label on each booked shift card once sheets are in hand, also quoted on the Sheets step. */
+export const MORE_SHEETS_BUTTON = 'I need more sheets for this shift';
+
 /**
  * The thanks after initial sheet selection on a booking (W10):
  * the count, how they come, and that the shift stays tentative until pickup or drop-off is scheduled.

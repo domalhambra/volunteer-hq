@@ -10,6 +10,7 @@
 	import Button from './Button.svelte';
 	import BuddyQuestion from './BuddyQuestion.svelte';
 	import SheetsQuestions from './SheetsQuestions.svelte';
+	import { MORE_SHEETS_BUTTON } from '../schedule/moreWords';
 
 	let {
 		action,
@@ -43,7 +44,7 @@
 
 <h1>Petition sheets</h1>
 <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
-<p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.</p>
+<p class="quiet">Tell us below whether you need sheets for {n === 1 ? 'this shift' : `these ${n} shifts`}. If you run low after they arrive, tap '{MORE_SHEETS_BUTTON}' on that shift on your Volunteer Scheduling Page.</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. That spot opens for someone else.</p>{/if}
 <form method={want === 'need' ? 'POST' : 'GET'} action={want === 'need' ? '?/sheets' : action} class="sheets">
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->
@@ -51,12 +52,18 @@
 	{#each shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
 	{#if swap}<input type="hidden" name="swap" value={swap} />{/if}
 	<input type="hidden" name="want" value="need" />
-	{#if buddy}<div class="paper panel buddy"><BuddyQuestion answer={buddy.answer} /></div>{/if}
+	{#if buddy}
+		<section class="paper panel buddy" aria-labelledby="buddy-heading">
+			<div class="plate"><h2 id="buddy-heading">Want a buddy?</h2></div>
+			<BuddyQuestion answer={buddy.answer} />
+		</section>
+	{/if}
 	<h2 id="sheets-have">Do you have petition sheets?</h2>
 	<div class="choose" role="group" aria-labelledby="sheets-have">
 		<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
 		<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
 	</div>
+	<p class="quiet">Tapping 'I already have sheets' books your {n === 1 ? 'shift' : 'shifts'} right away.</p>
 	{#if want === 'need'}
 		<div class="paper panel">
 			<SheetsQuestions {typed} {addressOnFile} />

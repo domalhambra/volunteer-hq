@@ -168,11 +168,16 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		expect(data.buddy.wantsOn.map((w) => w.words)).toEqual([expect.stringMatching(/^Test Plaza, /)]);
 	});
 
-	test('saved People buddy preference pre-fills the buddy question on Check and book (2026-12-10)', async () => {
+	test('P-6: neither buddy radio option is checked by default even when People has a saved preference', async () => {
 		await db.update(schema.person).set({ wants_buddy: true }).where(eq(schema.person.source_key, DEVON));
 		const token = await personToken(db, orgId, DEVON);
 		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?pick=${encodeURIComponent(PLAZA_FRI)}&step=check` }));
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
-		expect(body).toMatch(/id="buddy-yes"[^>]*checked/);
+		expect(body).not.toMatch(/id="buddy-yes"[^>]*checked/);
+		expect(body).not.toMatch(/id="buddy-no"[^>]*checked/);
+		// Leaving the question unanswered books with wants_buddy null and leaves People's saved preference alone.
+		await book(DEVON, { pick: [PLAZA_FRI] });
+		expect((await bookingOf(DEVON))?.wants_buddy).toBeNull();
+		expect((await nameOf(DEVON)).wants_buddy).toBe(true);
 	});
 });

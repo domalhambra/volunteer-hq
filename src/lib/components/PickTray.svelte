@@ -23,7 +23,7 @@
 				<li><span>{t.words}</span><a class="remove" href={t.removeHref} data-sveltekit-noscroll>Never mind, remove this shift</a></li>
 			{/each}
 		</ul>
-		<p><Button variant={primary ? 'primary' : 'action'} href={nextHref}>Finish your booking</Button></p>
+		<p><Button variant={primary ? 'primary' : 'action'} href={nextHref}>Next: sheets</Button></p>
 	</section>
 {/if}
 

@@ -21,7 +21,7 @@ import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
 import { droppedSince } from '../../../../lib/schedule/handoffs';
 import { homeOf, newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { DAY_WORDS, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
+import { narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
@@ -95,8 +95,8 @@ export const load: PageServerLoad = async (event) => {
 	if (step === 'sheets' && !needsSheets) step = 'check';
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
 	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day, ...(asked.filter ? { filter: asked.filter } : {}) };
-	// The day, time, ward and priority filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
-	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null, pri: false };
+	// The time, ward and priority filters narrow the calendar and the day's shifts; your own stay.
+	const filter: SpotNarrow = asked.filter ?? { tod: 'any', ward: null, pri: false };
 	const shown = open.filter((s) => spotMatches(s, filter));
 	const shownFull = full.filter((s) => spotMatches(s, filter));
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
@@ -110,8 +110,8 @@ export const load: PageServerLoad = async (event) => {
 	// Check and book shows once "I need sheets" is chosen, or when the address asks for it.
 	const steps: ('pick' | 'sheets' | 'check')[] = !needsSheets ? ['pick', 'check'] : want === 'need' || step === 'check' ? ['pick', 'sheets', 'check'] : ['pick', 'sheets'];
 	// Want a buddy?, asked on the Sheets step when there is one, carried in the address to Check and book (S2-9).
-	// Pre-filled from People's persistent Buddy preference when not explicitly passed in the query (2026-12-10).
-	const buddy = buddyFrom(q, person.wants_buddy);
+	// Neither radio is checked by default when the volunteer has not answered in this booking flow (P-6).
+	const buddy = buddyFrom(q);
 	const buddyExtra = buddyQuery(buddy);
 	const withBuddy = (...parts: string[]) => [...parts, buddyExtra].filter(Boolean).join('&');
 
@@ -143,10 +143,10 @@ export const load: PageServerLoad = async (event) => {
 	const runner = isRunner ? await runnerView(group, person.source_key, token, today, q, runsView) : null;
 	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on).
 	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
-	// G21: one filled key: a report due, then "I got them" due today or past, then Next on the picked tray.
+	// G21 & P-5: one filled key: a picked shift in the tray leads while picking, else a report due, then "I got them" due today or past, then the open spots.
 	// On Sheet runs, Done on the next run due (M2) is the filled key there; the volunteer's keys are on the other view.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
-	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false });
+	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false, picked: picked.length > 0 });
 	// A5 & D2a: the status tag and per-shift sheets-in-hand signal, worked out from the plan, done deliveries, handoffs and newest open ask.
 	const bookings = group.petition_on ? await forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key)) : [];
 	const { inHand, plans, handoffs, out, delivered, haveAt, askedAt } = await sheetsInHandSet(getDb(), group, person.source_key, bookings, now);
@@ -242,8 +242,12 @@ export const load: PageServerLoad = async (event) => {
 		none: open.length === 0,
 		selected,
 		selectedWords: selected ? dayMonthWords(selected, true) : null,
-		/** The filters at the top of the booking area, in the order day, time, ward: links read here, so they work without script. */
+		/** The filters at the top of the booking area, in the order time, ward: links read here, so they work without script. */
 		filters: filterKeys(token, base, filter, day ? '' : `month=${month}`, open),
+		/** Priority checkbox beside the calendar legend (P-2): hidden fields keep every other filter, pick and day. */
+		hasPriority: open.some((s) => s.placePriority),
+		priOnly: filter.pri,
+		priFields: [...new URLSearchParams(linkTo(token, { ...base, filter: narrowsNothing({ ...filter, pri: false }) ? undefined : { ...filter, pri: false } }, day ? '' : `month=${month}`).split('?')[1] ?? '').entries()],
 		/** A filter is on and leaves no open shift in either month. */
 		filteredOut: open.length > 0 && shown.length === 0,
 		filtering: !narrowsNothing(filter),
@@ -254,7 +258,7 @@ export const load: PageServerLoad = async (event) => {
 		closeHref: linkTo(token, { ...base, day: null }, day ? `month=${day.slice(0, 7)}` : ''),
 		rows: rows.map((r) => ({
 			...r,
-			pickHref: swap ? linkTo(token, { shifts: [r.key], step: 'check', sheets: null, swap, day: null }) : linkTo(token, addPick(at, r.key)),
+			pickHref: swap ? linkTo(token, { shifts: [r.key], step: 'check', sheets: null, swap, day: null }) : `${linkTo(token, addPick(at, r.key))}#pick-${encodeURIComponent(r.key)}`,
 			removeHref: linkTo(token, removePick(at, r.key))
 		})),
 		tray: picked.map((s) => ({ key: s.key, words: trayWords(s), removeHref: linkTo(token, removePick(base, s.key)) })),
@@ -302,17 +306,15 @@ export const load: PageServerLoad = async (event) => {
 type FilterKey = { label: string; href: string; current: boolean };
 
 /**
- * The booking area's filter keys: Day, Time of day, Ward, Priority places only. Each key keeps the picks, the day and the other filters.
+ * The booking area's filter keys: Time of day and Ward. Each key keeps the picks, the day and the other filters (including priority).
  * Ward offers All and each ward with an open spot among those the other filters leave (Ward 1 to 8 order).
  */
-function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[]; priority: FilterKey[] } {
+function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { tod: FilterKey[]; ward: FilterKey[] } {
 	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n }, extra);
 	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
 	return {
-		days: DAY_WORDS.map(([v, label]) => ({ label, href: href({ ...now, days: v }), current: now.days === v })),
 		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
-		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))],
-		priority: [{ label: 'Priority places only', href: href({ ...now, pri: !now.pri }), current: now.pri }]
+		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
 	};
 }
 
@@ -325,11 +327,10 @@ function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
 
 type BuddyAnswer = { answer: 'yes' | 'no' | null };
 
-/** The buddy answer from the address, falling back to the person's saved preference (2026-12-10). No name is asked (Dom, 2026-12-09). */
-function buddyFrom(q: URLSearchParams, saved: boolean | null = null): BuddyAnswer {
+/** The buddy answer from the address only: neither option is chosen in advance (P-6). No name is asked (Dom, 2026-12-09). */
+function buddyFrom(q: URLSearchParams): BuddyAnswer {
 	const a = q.get('buddy');
-	const answer = a === 'yes' ? 'yes' : a === 'no' ? 'no' : saved === true ? 'yes' : saved === false ? 'no' : null;
-	return { answer };
+	return { answer: a === 'yes' ? 'yes' : a === 'no' ? 'no' : null };
 }
 
 /** The answer as a query, without a leading "?"; empty with no answer. */
