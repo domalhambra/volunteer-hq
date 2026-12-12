@@ -140,7 +140,7 @@ function madeUpRows(headers, opts) {
 			Unit: i % 5 === 0 ? ((i % 4) + 1) + 'B' : null,
 			'Drop-off instructions': i % 7 === 0 ? 'Leave with front desk' : null,
 			'Usual days': ['Thu, Fri', 'Sat, Sun', 'Tue, Thu', 'Mon, Wed'][i % 4],
-			'Usual times': ['Mornings', 'Afternoons', 'Evenings'][i % 3],
+			'Usual times': ['Morning', 'Afternoon', 'Evening'][i % 3],
 			'Onboarding form on file': formOnFile,
 			Buddy: i % 3 === 0 ? 'Wants Buddy' : i % 3 === 1 ? 'No Buddy Wanted' : null
 		});
@@ -200,7 +200,7 @@ function madeUpRows(headers, opts) {
 			Fri: a % 3 === 1,
 			Sat: true,
 			Sun: a % 5 === 0,
-			'Times they can do': ['Mornings', 'Afternoons', 'Evenings'][a % 3],
+			'Times they can do': ['Morning', 'Afternoon', 'Evening'][a % 3],
 			"Areas they'd go to": ['NW, NE', 'SE, SW', 'NW'][a % 3],
 			'Asked on': week - 2,
 			Notes: a % 5 === 0 ? 'Made up availability' : null

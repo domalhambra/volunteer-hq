@@ -1,6 +1,6 @@
 # Audit pre-pass: scripts, menus, emails, address check, and onboarding form
 
-Scope: code-reading predictions for all 46 cases in `docs/audit-failure-modes.md` with ID prefixes `C-`, `M-`, `EM-`, `AC-`, and `F-` (in table order: `F-1` to `F-6`, `C-1` to `C-8`, `M-1` to `M-7`, `EM-1` to `EM-15`, `AC-1` to `AC-4`, `F-7` to `F-12`). Files read: the bound script reference copies `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/Code.js`, `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopy.js`, and `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopyRun.js`; `apps-script/welcome/Core.js` and `apps-script/welcome/Main.js`; `apps-script/emails/Core.js` and `apps-script/emails/Main.js`; `src/lib/workbook/shape.ts`, `src/lib/workbook/read.ts`, `src/lib/workbook/match.ts`, `src/lib/workbook/cells.ts`, `src/lib/workbook/keys.ts`, and `src/lib/workbook/tabs/*.ts`; `src/lib/schedule/templates.ts` and `src/lib/schedule/messages.ts`; `src/lib/server/mirror/run.ts` and `src/lib/server/mirror/store.ts`; `src/lib/server/sync/outbox.ts`, `src/lib/server/sync/personLinks.ts`, and `src/lib/server/sync/sheetLog.ts`; `src/lib/server/app/book.ts`, `src/lib/server/app/volunteer.ts`, `src/lib/server/app/homeNumbers.ts`, `src/lib/server/app/priorities.ts`, `src/lib/server/app/templates.ts`, and `src/routes/home/connect/+page.server.ts`.
+Scope: code-reading predictions for all 46 cases in `docs/audit-failure-modes.md` with ID prefixes `C-`, `M-`, `EM-`, `AC-`, and `F-` (in table order: `F-1` to `F-6`, `C-1` to `C-8`, `M-1` to `M-7`, `EM-1` to `EM-15`, `AC-1` to `AC-4`, `F-7` to `F-12`). Files read: the bound script reference copies bound script `Code.js` (not in this repo), bound script `SetupCopy.js` (not in this repo), and bound script `SetupCopyRun.js` (not in this repo); `apps-script/welcome/Core.js` and `apps-script/welcome/Main.js`; `apps-script/emails/Core.js` and `apps-script/emails/Main.js`; `src/lib/workbook/shape.ts`, `src/lib/workbook/read.ts`, `src/lib/workbook/match.ts`, `src/lib/workbook/cells.ts`, `src/lib/workbook/keys.ts`, and `src/lib/workbook/tabs/*.ts`; `src/lib/schedule/templates.ts` and `src/lib/schedule/messages.ts`; `src/lib/server/mirror/run.ts` and `src/lib/server/mirror/store.ts`; `src/lib/server/sync/outbox.ts`, `src/lib/server/sync/personLinks.ts`, and `src/lib/server/sync/sheetLog.ts`; `src/lib/server/app/book.ts`, `src/lib/server/app/volunteer.ts`, `src/lib/server/app/homeNumbers.ts`, `src/lib/server/app/priorities.ts`, `src/lib/server/app/templates.ts`, and `src/routes/home/connect/+page.server.ts`.
 
 | ID | Predicted: Sheet | Predicted: Scripts | Predicted: App | Predicted Today (Harmless / confusing / wrong data / wrong email) | Evidence (file:line) | Guard to propose | What the live run must confirm | Confidence (high / medium / low) |
 |---|---|---|---|---|---|---|---|---|
@@ -56,23 +56,23 @@ Scope: code-reading predictions for all 46 cases in `docs/audit-failure-modes.md
 1. **Row-number tracking in `Onboarding form log` (`F-1`, `F-2`, `F-3`, `F-4`, `F-5`, `F-9`)**
    - SetupCopyRun.js (`scApply_`, lines 157–172) identifies an already-copied response by `(Number(o['Responses row']) === rowNumber && t === answer.timestamp.getTime())`. Sorting, inserting, or deleting rows on `Onboarding form responses` breaks `Responses row`, and editing a response in Google Forms preserves `Timestamp` so `seen` silently skips updates (`F-1`, `F-9`).
    - Fix: key copied responses by `(Timestamp, personKey)` (or store a hash of watched response fields in `Onboarding form log`) instead of sheet row number, and reject or re-evaluate edited timestamps/hashes when intended.
-   - Files: `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopyRun.js`, `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopy.js`.
+   - Files: bound script `SetupCopyRun.js` (not in this repo), bound script `SetupCopy.js` (not in this repo).
 
 2. **Place-suggestion catch-up bug & `many`-match `Copied` lock-out (`F-11`, `F-12`, `M-5`)**
    - In `SetupCopyRun.js:158,164-167,243,250-273`, `SC_SUGGESTION_KINDS` omits any kind for place suggestions after `New place` / `Place already listed` were retired, so `runCopyAllAnswers()` treats place-only submissions as missing catch-up and appends duplicate `Notes` lines repeatedly.
    - In `SetupCopyRun.js:228`, `scApply_` logs `Kind = 'Copied'` even when `match.kind === 'many'` wrote nothing to `People`, permanently blocking `runCopyAllAnswers()` from copying that answer after the duplicate `People` rows are merged.
-   - Files: `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopyRun.js`, `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopy.js`.
+   - Files: bound script `SetupCopyRun.js` (not in this repo), bound script `SetupCopy.js` (not in this repo).
 
 3. **Leftover `lost-link` / menu-removal drift (`C-8`, `M-4`, `M-6`, `M-7`, `EM-9`)**
    - `Code.js:149-150` still maps `'Lost link'` and `'Lost link (personal)'` to `'lost-link'` in `jumpToEmail_`.
    - `SetupCopyRun.js:393-399` (`scRunAll_(true)`) no longer clears prior `Dry run` rows since `scMenuCheckAll` was removed, and `docs/runbooks/audit-copy.md:127` still names `installSetupFormTrigger` instead of `installFormTrigger` (`SetupCopyRun.js:361`).
-   - Files: `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/Code.js`, `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/SetupCopyRun.js`, `docs/runbooks/audit-copy.md`.
+   - Files: bound script `Code.js` (not in this repo), bound script `SetupCopyRun.js` (not in this repo), `docs/runbooks/audit-copy.md`.
 
 4. **`onEdit` vs installable `onEditWelcome` concurrency and multi-cell/cross-tab blind spots (`C-1`, `C-2`, `C-5`, `C-6`, `C-7`)**
    - `Code.js:sheetLogScheduled_` (`C-7`) calls `emailsApplyConfirmMoves_` without `ScriptLock` concurrently with `onEditWelcome` (`apps-script/welcome/Main.js:74`), which holds `ScriptLock` and runs both `emailsApplyConfirmMoves_` and `emailsRun_(false)`.
    - `Code.js:renamePlace_` (`C-1`) skips `sendVolunteersUntick_` when both `Name` and `Send volunteers` change (`C-2`), and updates `Shifts.Location` without updating `Priority data.Place`.
    - `Code.js:logCountChange_` (`C-5`) and `Code.js:reopenCancelledSpot_` (`C-6`) require `1x1` edits, so multi-row pastes either mis-log deltas (`C-5`) or silently skip reopening (`C-6`).
-   - Files: `/private/tmp/claude-501/s/308407312216/scratchpad/workers/ref/Code.js`, `apps-script/welcome/Main.js`, `apps-script/emails/Main.js`.
+   - Files: bound script `Code.js` (not in this repo), `apps-script/welcome/Main.js`, `apps-script/emails/Main.js`.
 
 5. **`emailsPlan` `Off` mode ordering & `booked-scheduled` / `FILL_INS` parity (`EM-3`, `EM-4`, `EM-11`, `EM-13`, `EM-14`)**
    - `apps-script/emails/Core.js:865-871` records `'not sent, Off'` chips BEFORE checking `sendAsOk` and `fromAddressOk`, so a misconfigured `send as` (`EM-11`) still stamps `Off` chips while active modes hold.
