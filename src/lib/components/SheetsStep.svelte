@@ -45,7 +45,7 @@
 <h1>Petition sheets</h1>
 <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
 <p class="quiet">Tell us below whether you need sheets for {n === 1 ? 'this shift' : `these ${n} shifts`}. If you run low after they arrive, tap '{MORE_SHEETS_BUTTON}' on that shift on your Volunteer Scheduling Page.</p>
-{#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. That spot opens for someone else.</p>{/if}
+{#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. Your old shift opens for someone else.</p>{/if}
 <form method={want === 'need' ? 'POST' : 'GET'} action={want === 'need' ? '?/sheets' : action} class="sheets">
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->
 	{#if want === 'need'}<button class="enter" name="step" value="check" tabindex="-1" aria-hidden="true">Next</button>{/if}

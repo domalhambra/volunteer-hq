@@ -34,33 +34,33 @@
 		{#if data.buddy}<p>{data.buddy}</p>{/if}
 		{#if data.took.length}
 			<section class="paper panel">
-				<div class="plate"><h2>Your spots</h2><span class="label">{data.took.length} {data.took.length === 1 ? 'spot' : 'spots'}</span></div>
+				<div class="plate"><h2>Your shifts</h2><span class="label">{data.took.length} {data.took.length === 1 ? 'shift' : 'shifts'}</span></div>
 				<ul class="shifts">
 					{#each data.took as t (t.key)}
 						<li>
 							<div class="head"><strong>{t.where}</strong><span class="state">{t.status}</span></div>
 							<p>{t.words}</p>
 							<p class="quiet">
-								{#if t.address}{t.address} · <a href={mapsUrl(t.address)}>Open in maps</a> · {/if}{t.filled} of {t.spots} spots filled
+								{#if t.address}{t.address} · <a href={mapsUrl(t.address)}>Open in maps</a> · {/if}{t.filled} of {t.spots} volunteers booked
 							</p>
 						</li>
 					{/each}
 				</ul>
 			</section>
 		{:else}
-			<p class="paper card">Thank you. The organizer has your details and will be in touch about spots.</p>
+			<p class="paper card">Thank you. The organizer has your details and will be in touch about shifts.</p>
 		{/if}
 		<section class="paper panel">
 			<div class="plate"><h2>What happens next</h2></div>
 			<ol class="steps">
-				<li><strong>Today or tomorrow:</strong> your organizer sends you your scheduling link. Keep it: it shows your spots and lets you change them.</li>
-				<li><strong>Two days before each spot:</strong> a message asks if you are still coming. Answer from the link in it, and the spot is Confirmed.</li>
+				<li><strong>Today or tomorrow:</strong> your organizer sends you your scheduling link. Keep it: it shows your shifts and lets you change them.</li>
+				<li><strong>Two days before each shift:</strong> a message asks if you are still coming. Answer from the link in it, and the shift is Confirmed.</li>
 				{#if sheetsStep}
 					<li>{sheetsStep}</li>
 				{:else}
-					<li><strong>Before your first spot:</strong> your organizer gets petition sheets to you and tells you where to meet.</li>
+					<li><strong>Before your first shift:</strong> your organizer gets petition sheets to you and tells you where to meet.</li>
 				{/if}
-				<li><strong>Plans change?</strong> Use your link to say you can't make it, so someone else can take the spot.</li>
+				<li><strong>Plans change?</strong> Use your link to say you can't make it, so someone else can take the shift.</li>
 			</ol>
 			<p class="email-note quiet">Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		</section>
@@ -84,14 +84,14 @@
 				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" form="join-form" tabindex="-1" autocomplete="off" /></div>
 			</div>
 		</section>
-		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} wards={back?.wards ?? data.wards} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
+		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} wards={back?.wards ?? data.wards} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick shifts" hint="You can skip this" />
 		<section class="paper panel buddy">
-			<div class="plate"><h2>A buddy (if you picked a spot)</h2><span class="label">You can skip this</span></div>
+			<div class="plate"><h2>A buddy (if you picked a shift)</h2><span class="label">You can skip this</span></div>
 			<BuddyQuestion form="join-form" answer={typed?.buddy ?? null} />
 		</section>
 		{#if data.petition}
 			<section class="paper panel">
-				<div class="plate"><h2>Petition sheets (if you picked a spot)</h2><span class="label">You can skip this</span></div>
+				<div class="plate"><h2>Petition sheets (if you picked a shift)</h2><span class="label">You can skip this</span></div>
 				<div class="fields">
 					<fieldset class="field full">
 						<legend>Do you have petition sheets?</legend>

@@ -19,9 +19,9 @@ const PART_OF_DAY = { am: 'Mornings', pm: 'Afternoons', eve: 'Evenings' } as con
 /** The words of each filter's keys, the same on every page that shows them. */
 export const TIME_WORDS = [
 	['any', 'Any'],
-	['am', 'Mornings'],
-	['pm', 'Afternoons'],
-	['eve', 'Evenings']
+	['am', 'Morning'],
+	['pm', 'Afternoon'],
+	['eve', 'Evening']
 ] as const;
 
 /** A ward from the address: "6" or "Ward 6"; anything else is no ward (All). */

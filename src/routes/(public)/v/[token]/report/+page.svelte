@@ -95,14 +95,14 @@
 					{#if data.hasSignedSheets}
 						<li>Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.</li>
 					{/if}
-					<li>Book another shift when you are ready.</li>
+					<li>Book your next shift when you are ready.</li>
 					{#if data.moreHref}
 						<li>Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.</li>
 					{/if}
 				</ul>
 			</section>
 			<div class="row">
-				<Button variant="primary" href={`/v/${data.token}`}>Book another shift</Button>
+				<Button variant="primary" href={`/v/${data.token}`}>Book your next shift</Button>
 				{#if data.moreHref && data.moreLabel}<Button variant="row" href={data.moreHref}>{data.moreLabel}</Button>{/if}
 			</div>
 			<form method="POST" action={thanksAction('places')} class="field more-place">
@@ -166,7 +166,7 @@
 								name="insteadOther"
 								type="text"
 								maxlength="500"
-								placeholder="Name of the spot, Metro stop, or intersection"
+								placeholder="Name of the place, Metro stop, or intersection"
 								value={data.draft.insteadOther ?? ''}
 							/>
 						</div>

@@ -7,7 +7,6 @@
 	import ShiftCalendar from '../../../../lib/components/ShiftCalendar.svelte';
 	import PriorityStar from '../../../../lib/components/PriorityStar.svelte';
 	import PriorityLegend from '../../../../lib/components/PriorityLegend.svelte';
-	import Marks from '../../../../lib/components/Marks.svelte';
 	import PickTray from '../../../../lib/components/PickTray.svelte';
 	import DaySheet from '../../../../lib/components/DaySheet.svelte';
 	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
@@ -18,7 +17,7 @@
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const stateWord = bookingStateWord;
-	const fill = (filled: number, spots: number) => `${filled} of ${spots} spots filled here.`;
+	const fill = (filled: number, spots: number) => `${filled} of ${spots} volunteers booked here.`;
 	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Finish your booking' } as const;
 	const own = $derived(data.off ? '' : `/v/${data.token}`);
 	const calLink = (extra: string) => (data.off ? '' : `${own}?${[data.calQuery, extra].filter(Boolean).join('&')}`);
@@ -54,7 +53,7 @@
 {/snippet}
 
 {#snippet spots(r: { spots: number; open: number })}
-	<span class="spots"><Marks booked={r.spots - r.open} pencilled={0} open={r.open} /><span><b>{r.open}</b> of {r.spots} spots open</span></span>
+	<span class="spots">Room for <b>{r.open}</b> more</span>
 {/snippet}
 
 {#snippet when(top: string, under: string)}
@@ -77,11 +76,11 @@
 <main class="wrap own" class:roomy={data.screen === 'cal' && !runs?.finish}>
 	{#snippet dayPanel(at: 'side' | 'sheet')}
 		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3). -->
+		<!-- The priority line sits above the day's heading, and the rows carry no dots, so there is no dot legend (Dom, 2026-12-12). -->
+		{#if data.rows.some((r) => r.priority)}<div class="pri-legend"><PriorityLegend /></div>{/if}
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
 			{#if data.rows.length}
-				{#if data.rows.some((r) => r.priority)}<div class="pri-legend"><PriorityLegend /></div>{/if}
-				<p class="legend"><span><Marks booked={1} pencilled={0} open={0} sm /> taken</span><span><Marks booked={0} pencilled={0} open={1} sm /> open, yours to pick</span></p>
 				<ul class="shift-rows">
 					{#each data.rows as r (r.key)}
 						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${encodeURIComponent(r.key)}`}
@@ -95,7 +94,8 @@
 										<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>
 										{@render spots(r)}
 									{:else}
-										{@render spots(r)}
+										<!-- A full shift shows the Full tag alone (Dom, 2026-12-12). -->
+										{#if r.kind !== 'full'}{@render spots(r)}{/if}
 										{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
 										{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-noscroll>Never mind, remove this shift</a>
 										{:else if r.kind === 'full'}<span class="tag">Full</span>
@@ -234,7 +234,7 @@
 				{/if}
 			</div>
 			<div class="q"><p class="quiet">Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
-			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
+			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book your next shift</Button></div>
 		</section>
 	{:else if data.screen === 'sheets'}
 		{@render stepBar('sheets', data.steps)}
@@ -270,7 +270,7 @@
 				{/each}
 			</ul>
 			{#if data.swapping}
-				<p class="q">This replaces your {data.swapping.day} shift at {data.swapping.where}. That spot opens for someone else.</p>
+				<p class="q">This replaces your {data.swapping.day} shift at {data.swapping.where}. Your old shift opens for someone else.</p>
 			{/if}
 			{#if data.sheetsWords}
 				<div class="q">
@@ -431,7 +431,7 @@
 		<section class="fu-band" aria-label="Signed sheets pickup and shift report">
 			<h2>{data.report.question}</h2>
 			<p>{data.report.line}</p>
-			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>{data.petitionOn ? 'Schedule sheet pickup and send report' : 'Send shift report'}</Button></p>
+			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>{data.petitionOn ? 'Send report and schedule pickup' : 'Send shift report'}</Button></p>
 		</section>
 	{/if}
 
@@ -570,7 +570,7 @@
 		</section>
 		{#if data.sheetOpen && data.selected}
 			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
-				{#if data.swapping}<p class="swap">Pick the new shift for your {data.swapping.day} spot.</p>{/if}
+				{#if data.swapping}<p class="swap">Pick the new shift to replace your {data.swapping.day} shift.</p>{/if}
 				{@render dayPanel('sheet')}
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 			</DaySheet>
@@ -899,20 +899,7 @@
 		color: var(--limonite-ink);
 	}
 	.pri-legend {
-		padding: var(--space-2) var(--space-4) 0;
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-4);
-		padding: var(--space-2) var(--space-4);
-		border-bottom: 1px solid var(--rule);
-		color: var(--text-muted);
-	}
-	.legend span {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
+		margin-bottom: var(--space-2);
 	}
 	.shift-rows {
 		list-style: none;

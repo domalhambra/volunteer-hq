@@ -356,12 +356,12 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		await move();
 		const data = (await loadAt('?when=2w')) as { spots: { key: string }[]; total: number };
 		const body = html(data, null);
-		expect(text(body)).toContain('Pick spots');
+		expect(text(body)).toContain('Pick shifts');
 		expect(text(body)).toContain('You can skip this');
-		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Mornings', 'Afternoons', 'Evenings']) expect(text(body)).toContain(w);
+		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Morning', 'Afternoon', 'Evening']) expect(text(body)).toContain(w);
 		// Part of town gave way to Ward (2026-12-09); with no place in a ward, there is no Ward filter.
 		expect(text(body)).not.toContain('Part of town');
-		expect(text(body)).toContain(`Showing ${data.spots.length} of ${data.total} open spots`);
+		expect(text(body)).toContain(`Showing ${data.spots.length} of ${data.total} open shifts`);
 		expect(data.spots.map((s) => s.key)).toContain(PLAZA_FRI);
 		// One form carries the About you fields and the spots, with one primary key.
 		expect(body.match(/<form /g)).toHaveLength(1);
@@ -385,7 +385,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(data.spots.find((s) => s.key === PLAZA_FRI)?.ward).toBe('Ward 6');
 		const body = html(data, null);
 		expect(body).toMatch(/<button[^>]*value="ward:6"[^>]*>Ward 6<\/button>/);
-		expect(body).toMatch(/<button[^>]*value="ward:"[^>]*>All<\/button>/);
+		expect(body).toMatch(/<button[^>]*value="ward:"[^>]*>Any<\/button>/);
 		const six = (await loadAt('?when=2w&ward=6')) as { spots: { key: string }[]; query: { ward: string | null } };
 		expect(six.query.ward).toBe('Ward 6');
 		expect(six.spots.map((s) => s.key)).toEqual([PLAZA_FRI]);
@@ -444,7 +444,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		const r = returned<{ spots: unknown[]; total: number; query: object }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', ward: '', filter: 'tod:pm' }));
 		expect(r.spots).toEqual([]);
 		const body = html(await loadAt('?when=2w'), r);
-		expect(text(body)).toContain('No open spots match');
+		expect(text(body)).toContain('No open shifts match');
 		expect(primaries(body)).toBe(1);
 		expect(body).toMatch(/<button[^>]*class="key key-primary"[^>]*form="join-form"|<button[^>]*form="join-form"[^>]*class="key key-primary"/);
 	});
@@ -487,17 +487,17 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		const body = html(data, null);
 		const t = text(body);
 		expect(t).toContain("You're in, Rowan");
-		expect(t).toContain('Your spots 1 spot');
+		expect(t).toContain('Your shifts 1 shift');
 		expect(t).toContain('Test Plaza');
 		// A moved group's sign-up is stored as booked, so the page says Booked, as the own link does.
 		expect(t).toContain('Booked');
 		expect(t).not.toContain('Tentative');
-		expect(t).toMatch(/\d+ of \d+ spots filled/);
+		expect(t).toMatch(/\d+ of \d+ volunteers booked/);
 		expect(t).toContain('What happens next');
 		expect(t).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 		const steps = body.match(/<ol class="steps[^"]*">([\s\S]*?)<\/ol>/)![1];
 		expect(steps.match(/<li>/g)).toHaveLength(4);
-		for (const w of ['Today or tomorrow:', 'Two days before each spot:', 'Before your first spot:', 'Plans change?']) expect(steps).toContain(w);
+		for (const w of ['Today or tomorrow:', 'Two days before each shift:', 'Before your first shift:', 'Plans change?']) expect(steps).toContain(w);
 		// What is in the address names no one but the first name they typed.
 		expect(loc).not.toContain('rowan@');
 		noKeys(body);
@@ -675,7 +675,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		const extra = 'shift:second-fri';
 		await db.insert(schema.shift).values({ org_id: orgId, source_key: extra, source_row: 0, place_key: 'place:example market', date: '2025-12-08', start_time: '09:00', end_time: '12:00', spots: 3 });
 		const body = text(html(await loadAt('?when=2w'), null));
-		expect(body).toContain('Petition sheets (if you picked a spot)');
+		expect(body).toContain('Petition sheets (if you picked a shift)');
 		expect(body).toContain("I'll print my own");
 		const s = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: [PLAZA_FRI, extra], has: 'have', sheets: '12' });
 		const rows = await plans();
@@ -699,11 +699,11 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		await move();
 		await db.update(schema.org).set({ print_own: false }).where(eq(schema.org.id, orgId));
 		const body = text(html(await loadAt('?when=2w'), null));
-		expect(body).toContain('Petition sheets (if you picked a spot)');
+		expect(body).toContain('Petition sheets (if you picked a shift)');
 		expect(body).not.toContain("I'll print my own");
 		const off = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
 		expect(await plans()).toHaveLength(0);
-		expect(text(html(off.data, null))).toContain('Before your first spot:');
+		expect(text(html(off.data, null))).toContain('Before your first shift:');
 	});
 
 	test('with the petition off the page asks nothing about sheets', async () => {

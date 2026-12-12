@@ -37,7 +37,7 @@ describe('the turned-off link page', () => {
 		expect(t).toContain('Or find your page now');
 		expect(t).toContain("You don't need the old link. Type the phone number or email you gave us, and you go straight to your Volunteer Scheduling Page to book shifts.");
 		expect(body).toMatch(/<a class="key key-action" href="\/join\/made-up"[^>]*>(<!---->)?Find your page/);
-		expect(t).not.toMatch(/See open spots|sign up|Pick an open spot/);
+		expect(t).not.toMatch(/See open shifts|sign up|Pick an open spot/);
 		expect(t).not.toContain('—');
 	});
 

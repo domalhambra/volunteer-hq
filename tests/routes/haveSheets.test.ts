@@ -84,7 +84,7 @@ describe('I already have sheets books straight away (S2-9)', () => {
 		expect(done.data.screen).toBe('done');
 		const t = text(done.body);
 		expect(t).toContain("You're booked");
-		expect(t).toContain('Book another shift');
+		expect(t).toContain('Book your next shift');
 		expect(done.body).toContain(`href="/v/${token}"`);
 	});
 

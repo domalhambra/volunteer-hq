@@ -77,7 +77,7 @@ export const actions: Actions = {
 		const now = (await myShifts(getDb(), found.group, found.person.source_key, new Date())).find((x) => x.bookingKey === key);
 		if (now && (now.state === 'booked' || now.state === 'confirmed')) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
 		const done = await answer(getDb(), found.group.id, found.group.time_zone, key, 'putback', { by: `volunteer:${found.person.source_key}`, as: 'volunteer' });
-		if (!done.ok) return fail(400, { error: `${done.why} Pick another spot below.` });
+		if (!done.ok) return fail(400, { error: `${done.why} Pick another shift below.` });
 		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
 	},
 	why: async (event) => {
