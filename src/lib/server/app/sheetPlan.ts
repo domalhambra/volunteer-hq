@@ -364,7 +364,9 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		}
 	}
 
-	if (deliveryInstructions && blank(person.drop_off_instructions)) {
+	// People's Drop-off instructions is the app's own only in a moved group; a synced group reads People and never writes it,
+	// so there the note goes only to the Sheet log's Delivery instructions (B1, N7).
+	if (deliveryInstructions && appEdits(group.mode) && blank(person.drop_off_instructions)) {
 		const inst = await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', person.source_key, {
 			drop_off_instructions: deliveryInstructions
 		});

@@ -293,7 +293,10 @@ describe('I need more sheets (D2, spec 4.5), synced', () => {
 			return (id: string, header: string) => grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)] ?? null;
 		};
 		const before = await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+		const peopleNote = (await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions;
 		await askMore(db, await theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff', deliveryInstructions: 'Ring bell twice' }, NOW, g.writer);
+		// A synced group reads People and never writes it: the typed note goes to the Sheet log only.
+		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBe(peopleNote);
 		expect(await runsOf(CASEY)).toEqual([]);
 		const [row] = await asks();
 		expect(row).toMatchObject({ run_id: null, booking_key: CASEY_THU, delivery_instructions: 'Ring bell twice' });

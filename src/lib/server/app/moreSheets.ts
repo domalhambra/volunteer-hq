@@ -159,7 +159,8 @@ export async function askMoreIn(
 		}
 	}
 
-	if (instructions && blank(person.drop_off_instructions)) {
+	// Only a moved group owns People's Drop-off instructions; a synced group's note reaches the Sheet log only (B1, N7).
+	if (instructions && appEdits(group.mode) && blank(person.drop_off_instructions)) {
 		await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', personKey, {
 			drop_off_instructions: instructions
 		});
