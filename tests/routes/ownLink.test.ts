@@ -631,11 +631,15 @@ describe('My usual days (2026-12-08)', () => {
 		const { body } = await page(token);
 		const block = body.slice(body.indexOf('id="usual-days"'));
 		expect(text(block)).toContain('My usual days');
-		expect(text(block)).toContain('Usually Thu, Sat, 10am–2pm. Change them any time.');
+		// Phase 2: an old slot word on file shows as the new words it covers.
+		expect(text(block)).toContain('Usually Thu, Sat, Morning, Afternoon. Change them any time.');
 		for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) expect(block).toContain(`value="${d}"`);
-		for (const t of ['7am–10am', '10am–2pm', '2pm–6pm', '6pm or later']) expect(block).toContain(`value="${t}"`);
+		for (const t of ['Morning', 'Afternoon', 'Evening']) expect(block).toContain(`value="${t}"`);
+		for (const t of ['7am–10am', '10am–2pm', '2pm–6pm', '6pm or later']) expect(block).not.toContain(`value="${t}"`);
 		expect(block).toMatch(/value="Thu" checked/);
-		expect(block).toMatch(/value="10am–2pm" checked/);
+		expect(block).toMatch(/value="Morning" checked/);
+		expect(block).toMatch(/value="Afternoon" checked/);
+		expect(block).not.toMatch(/value="Evening" checked/);
 		expect(block).not.toMatch(/value="Mon" checked/);
 		// A plain POST form: it works without script.
 		expect(block).toContain('method="POST" action="?/usualdays"');
@@ -650,11 +654,11 @@ describe('My usual days (2026-12-08)', () => {
 
 	test('Save writes the chips as the workbook holds them and comes back to the block', async () => {
 		const token = await personToken(db, orgId, BLAKE);
-		const r = await outcome(async () => own.actions.usualdays((await ev(token, `/v/${token}`, { day: ['Sat', 'Mon'], time: ['6pm or later', '10am–2pm'] })) as never));
+		const r = await outcome(async () => own.actions.usualdays((await ev(token, `/v/${token}`, { day: ['Sat', 'Mon'], time: ['Evening', 'Morning'] })) as never));
 		expect(r.thrown).toMatchObject({ status: 303 });
 		expect((r.thrown as { location: string }).location).toBe(`/v/${token}?done=${encodeURIComponent('Saved your usual days.')}#usual-days`);
 		const [p] = await db.select().from(schema.person).where(eq(schema.person.source_key, BLAKE));
-		expect(p).toMatchObject({ usual_days: 'Mon, Sat', usual_times: '10am–2pm, 6pm or later' });
+		expect(p).toMatchObject({ usual_days: 'Mon, Sat', usual_times: 'Morning, Evening' });
 	});
 
 	test('a link that is off saves nothing', async () => {

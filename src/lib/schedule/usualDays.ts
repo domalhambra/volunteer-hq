@@ -7,10 +7,10 @@
 /** People I's dropdown tokens, in order. */
 export const USUAL_DAY_TOKENS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
-/** People J's old dropdown tokens, in order: the slot words the page's chips still use in phase 1. */
+/** People J's old dropdown tokens, in order: still read until phase 4, never written since phase 2. */
 export const USUAL_TIME_TOKENS = ['7am–10am', '10am–2pm', '2pm–6pm', '6pm or later'] as const;
 
-/** People J's new dropdown tokens, in order: read alongside the old tokens in phase 1. */
+/** People J's dropdown tokens since phase 2, in order: the page's chips and what the app writes. */
 export const NEW_USUAL_TIME_TOKENS = ['Morning', 'Afternoon', 'Evening'] as const;
 
 /** Every Usual times token read in phase 1, in fixed order. */
@@ -56,8 +56,30 @@ export function usualDaysCell(days: readonly string[]): string {
 	return USUAL_DAY_TOKENS.filter((d) => days.includes(d)).join(', ');
 }
 
+/**
+ * Phase 2 (D15): each old slot word as the new words it covers. 10am–2pm spans
+ * the morning and the afternoon, so it is both.
+ */
+const OLD_TO_NEW: Record<UsualTime, readonly NewUsualTime[]> = {
+	'7am–10am': ['Morning'],
+	'10am–2pm': ['Morning', 'Afternoon'],
+	'2pm–6pm': ['Afternoon'],
+	'6pm or later': ['Evening']
+};
+
+/** The new time words a set of tokens (old or new) stands for, in dropdown order: what the page's chips show ticked. */
+export function asNewTimes(times: readonly AnyUsualTime[]): NewUsualTime[] {
+	const named = new Set<NewUsualTime>();
+	for (const t of times) {
+		if ((NEW_USUAL_TIME_TOKENS as readonly string[]).includes(t)) named.add(t as NewUsualTime);
+		else for (const n of OLD_TO_NEW[t as UsualTime] ?? []) named.add(n);
+	}
+	return NEW_USUAL_TIME_TOKENS.filter((t) => named.has(t));
+}
+
+/** What People J holds for these choices since phase 2: the new words in dropdown order, ", " between. Old and unknown words are dropped. */
 export function usualTimesCell(times: readonly string[]): string {
-	return USUAL_TIME_TOKENS.filter((t) => times.includes(t)).join(', ');
+	return NEW_USUAL_TIME_TOKENS.filter((t) => times.includes(t)).join(', ');
 }
 
 /**

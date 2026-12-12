@@ -14,7 +14,7 @@ import { appEdits, canChange, writesWorkbook } from './mode';
 import { flush, freeRows } from './book';
 import { inGroup, updateTracked } from './history';
 import { knownCells, queueWrite, replaceUntried, type Writer } from '../sync/outbox';
-import { NEW_USUAL_TIME_TOKENS, readUsualTimes, usualDaysCell, usualTimesCell, type NewUsualTime } from '../../schedule/usualDays';
+import { usualDaysCell, usualTimesCell } from '../../schedule/usualDays';
 import type { Ward } from '../../schedule/wards';
 
 type Group = typeof schema.org.$inferSelect;
@@ -310,16 +310,11 @@ export async function saveUsualDays(
 	writer?: Writer
 ): Promise<{ changed: boolean } | null> {
 	const days = usualDaysCell(picked.days);
-	const pickedTimes = usualTimesCell(picked.times);
+	const times = usualTimesCell(picked.times);
 	let queued = false;
 	const result = await inGroup(db, group.id, async (t) => {
 		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
 		if (!p || p.archived) return null;
-		// Phase 1: keep any new-word tokens already in the stored cell so saving unchanged never drops them.
-		const keptNew = readUsualTimes(p.usual_times).filter((tok): tok is NewUsualTime =>
-			(NEW_USUAL_TIME_TOKENS as readonly string[]).includes(tok)
-		);
-		const times = [pickedTimes, ...keptNew].filter(Boolean).join(', ');
 		if ((p.usual_days ?? '') === days && (p.usual_times ?? '') === times) return { changed: false };
 		const first = (p.name ?? '').split(' ')[0] || 'Someone';
 		await updateTracked(t, group.id, { by, words: `${first} changed their usual days.` }, 'person', personKey, {

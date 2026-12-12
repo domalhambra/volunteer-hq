@@ -6,7 +6,7 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, myShifts, openSpots, saveUsualDays, type PublicShift } from '../../../../lib/server/app/volunteer';
-import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } from '../../../../lib/schedule/usualDays';
+import { asNewTimes, NEW_USUAL_TIME_TOKENS, readUsualDays, readUsualTimes, USUAL_DAY_TOKENS } from '../../../../lib/schedule/usualDays';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, saveGoingWithFriend, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
@@ -504,11 +504,12 @@ const back = (token: string, done: string) => `/v/${token}?done=${encodeURICompo
 /** My usual days as the page shows them: the chips ticked, every chip, and one line in words. */
 function usualView(usualDays: string | null, usualTimes: string | null) {
 	const days = readUsualDays(usualDays);
-	const times = readUsualTimes(usualTimes);
+	// Phase 2 (D15): the chips are Morning, Afternoon and Evening; an old slot word on file shows as the new words it covers.
+	const times = asNewTimes(readUsualTimes(usualTimes));
 	const words = days.length
 		? `Usually ${days.join(', ')}${times.length ? `, ${times.join(', ')}` : ''}. Change them any time.`
 		: 'Pick the days and times you can usually go out. Change them any time.';
-	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...USUAL_TIME_TOKENS], words };
+	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...NEW_USUAL_TIME_TOKENS], words };
 }
 
 /**
