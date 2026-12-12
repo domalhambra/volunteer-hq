@@ -4,7 +4,7 @@ import OpenSpots from '../../src/lib/components/OpenSpots.svelte';
 
 // Made-up spots: one free, one at the same time as a held shift.
 const spot = (key: string, start: string, end: string, where: string) =>
-	({ key, date: '2026-12-10', start, end, where, address: null, part: null, open: 1 }) as never;
+	({ key, date: '2026-12-10', start, end, where, address: null, part: null, spots: 3, open: 1 }) as never;
 const body = render(OpenSpots as never, {
 	props: {
 		spots: [spot('s1', '10:00', '12:00', 'Example Market'), spot('s2', '14:00', '16:00', 'Test Plaza')],
@@ -21,6 +21,7 @@ describe('open-spot checkboxes have names a screen reader can read', () => {
 		expect(labels.length).toBe(2);
 		for (const l of labels) expect(l).toMatch(/(Example Market|Test Plaza), .+, .+/);
 		expect(labels.some((l) => l.startsWith('Take this shift: Example Market'))).toBe(true);
+		expect(body).toContain('1 of 3 shifts open');
 	});
 });
 

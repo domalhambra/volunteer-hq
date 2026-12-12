@@ -96,6 +96,12 @@ export const monthDayOrdinal = (iso: string) =>
 /** "Thursday". */
 export const weekdayWords = (iso: string) => formatUtc(iso, { weekday: 'long' });
 
+/** "Thu". */
+export const shortWeekdayWords = (iso: string) => formatUtc(iso, { weekday: 'short' });
+
+/** "Dec". */
+export const shortMonthWords = (iso: string) => formatUtc(iso, { month: 'short' });
+
 /** "Saturday 12 Dec", or "Saturday 12 December" with `long`: the calendar's way of naming a day. */
 export const dayMonthWords = (iso: string, long = false) =>
 	`${formatUtc(iso, { weekday: 'long' })} ${Number(iso.slice(8, 10))} ${formatUtc(iso, { month: long ? 'long' : 'short' })}`;

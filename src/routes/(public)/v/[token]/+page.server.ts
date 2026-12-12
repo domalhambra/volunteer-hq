@@ -24,7 +24,7 @@ import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
-import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
+import { dayRows, shiftAt, shiftRow, trayItem } from '../../../../lib/schedule/ownLink';
 import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
@@ -241,7 +241,7 @@ export const load: PageServerLoad = async (event) => {
 		/** No open shift in either month (4.2, 13.8). */
 		none: open.length === 0,
 		selected,
-		selectedWords: selected ? dayMonthWords(selected, true) : null,
+		selectedWords: selected ? selectedDayWords(selected) : null,
 		/** The filters at the top of the booking area, in the order time, ward: links read here, so they work without script. */
 		filters: filterKeys(token, base, filter, day ? '' : `month=${month}`, open),
 		/** Priority checkbox beside the calendar legend (P-2): hidden fields keep every other filter, pick and day. */
@@ -261,7 +261,7 @@ export const load: PageServerLoad = async (event) => {
 			pickHref: swap ? linkTo(token, { shifts: [r.key], step: 'check', sheets: null, swap, day: null }) : `${linkTo(token, addPick(at, r.key))}#pick-${encodeURIComponent(r.key)}`,
 			removeHref: linkTo(token, removePick(at, r.key))
 		})),
-		tray: picked.map((s) => ({ key: s.key, words: trayWords(s), removeHref: linkTo(token, removePick(base, s.key)) })),
+		tray: picked.map((s) => trayItem(s, linkTo(token, removePick(base, s.key)))),
 		nextHref: linkTo(token, { ...picks, step: nextStep, day: null }),
 		// Sheets (4.3). "I need sheets" and "I already have sheets" are keys of one form: need goes on, have books (S2-9).
 		buddy: { ...buddy, words: buddyWords(buddy), askedOnSheets: needsSheets },
@@ -299,7 +299,10 @@ export const load: PageServerLoad = async (event) => {
 		})(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
 		note: doneKeys.length ? q.get('note') : null,
-		done: doneKeys.length ? null : q.get('done')
+		done: doneKeys.length ? null : q.get('done'),
+		usualSaved:
+			!doneKeys.length &&
+			(q.get('done') === 'Saved your usual days.' || q.get('done') === 'Your usual days are as they were.' || q.get('usual') === '1')
 	};
 };
 
@@ -463,7 +466,7 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 		month,
 		days,
 		selected,
-		selectedWords: selected ? dayMonthWords(selected, true) : null,
+		selectedWords: selected ? selectedDayWords(selected) : null,
 		none: runs.length === 0 && asked.length === 0,
 		monthLinks: Object.fromEntries(months.map((m) => [m, link({ month: m })])),
 		dayLinks: Object.fromEntries(days.filter((d) => d.state === 'open').map((d) => [d.date, link({ month, day: d.date })])),
@@ -523,6 +526,9 @@ const countOf = (v: FormDataEntryValue | null): number | null | undefined => par
 /** Done on a run that is no longer this runner's, already done, or off the plan. */
 const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing was saved.';
 
+/** "Saturday, December 12th": weekday, comma, month, ordinal day for the volunteer day heading (D6). */
+const selectedDayWords = (iso: string) => `${weekdayWords(iso)}, ${monthDayOrdinal(iso)}`;
+
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
 
 /** My usual days as the page shows them: the chips ticked, every chip, and one line in words. */
@@ -530,8 +536,9 @@ function usualView(usualDays: string | null, usualTimes: string | null) {
 	const days = readUsualDays(usualDays);
 	// The chips are Morning, Afternoon and Evening (D15).
 	const times = readUsualTimes(usualTimes);
-	const words = days.length
-		? `Usually ${days.join(', ')}${times.length ? `, ${times.join(', ')}` : ''}. Change them any time.`
+	const saved = [...days, ...times];
+	const words = saved.length
+		? `Usually ${saved.join(', ')}. Change them any time.`
 		: 'Pick the days and times you can usually go out. Change them any time.';
 	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...USUAL_TIME_TOKENS], words };
 }

@@ -53,7 +53,7 @@
 {/snippet}
 
 {#snippet spots(r: { spots: number; open: number })}
-	<span class="spots">Room for <b>{r.open}</b> more</span>
+	<span class="spots"><span><b>{r.open}</b> of {r.spots} shifts open</span></span>
 {/snippet}
 
 {#snippet when(top: string, under: string)}
@@ -74,11 +74,31 @@
 	<TurnedOff off={data} />
 {:else}
 <main class="wrap own" class:roomy={data.screen === 'cal' && !runs?.finish}>
+	{#snippet priFilter(at: 'side' | 'sheet' | 'empty')}
+		{#if data.hasPriority || data.priOnly}
+			<form method="GET" action={own} class="pri-filter" id={`pri-filter-${at}`} data-sveltekit-reset="false">
+				{#each data.priFields as [k, v], i (`${i}:${k}:${v}`)}<input type="hidden" name={k} value={v} />{/each}
+				<label class="choice pri-check" for={`pri-${at}`}>
+					<input id={`pri-${at}`} type="checkbox" name="pri" value="1" checked={data.priOnly} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+					<span class="pri-star" aria-hidden="true">★</span>
+					<span>Select here to show the campaign's priority shifts</span>
+				</label>
+				<noscript><Button variant="row">Apply</Button></noscript>
+			</form>
+		{/if}
+	{/snippet}
+
 	{#snippet dayPanel(at: 'side' | 'sheet')}
-		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3). -->
-		<!-- The priority line sits above the day's heading, and the rows carry no dots, so there is no dot legend (Dom, 2026-12-12). -->
-		{#if data.rows.some((r) => r.priority)}<div class="pri-legend"><PriorityLegend /></div>{/if}
+		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3, D2b+D3). -->
+		{@const showPriFilter = data.hasPriority || data.priOnly}
+		{@const showPriLegend = data.priOnly || data.rows.some((r) => r.priority)}
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
+			{#if showPriFilter || showPriLegend}
+				<div class="day-pri">
+					{#if showPriFilter}{@render priFilter(at)}{/if}
+					{#if showPriLegend}<div class="pri-legend"><PriorityLegend only={data.priOnly} /></div>{/if}
+				</div>
+			{/if}
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
 			{#if data.rows.length}
 				<ul class="shift-rows">
@@ -530,7 +550,7 @@
 
 		{#if data.swapping}
 			<p class="swap">
-				Pick the new shift. Your {data.swapping.day} spot stays yours until you book the new one. <a class="textlink" href={own}>Never mind</a>
+				Pick the new shift. Your {data.swapping.day} shift stays yours until you book the new one. <a class="textlink" href={own}>Never mind</a>
 			</p>
 		{/if}
 		<!-- The booking area (4.1): its own solid band, so it reads as a separate job from Your shifts. -->
@@ -544,21 +564,11 @@
 				{/if}
 			</div>
 			{#if data.filteredOut}<p class="quiet" role="status">No open shifts match these filters. Change a filter to see more.</p>{/if}
+			{#if !data.selected && data.priOnly}{@render priFilter('empty')}{/if}
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
 				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-noscroll>
-					{#if data.hasPriority || data.priOnly}
-						<form method="GET" action={own} class="pri-filter" data-sveltekit-noscroll>
-							{#each data.priFields as [k, v], i (`${i}:${k}:${v}`)}<input type="hidden" name={k} value={v} />{/each}
-							<label class="choice pri-check">
-								<input type="checkbox" name="pri" value="1" checked={data.priOnly} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
-								<span class="pri-star" aria-hidden="true">★</span>
-								<span>Priority shift: please consider these first</span>
-							</label>
-							<noscript><Button variant="row">Apply</Button></noscript>
-						</form>
-					{/if}
 					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
@@ -580,7 +590,15 @@
 	<section class="paper panel" id="usual-days" aria-labelledby="h-usual">
 		<div class="plate band"><h2 id="h-usual">My usual days</h2></div>
 		<form method="POST" action="?/usualdays" class="usual">
-			<p>{data.usual.words}</p>
+			{#if data.usual.days.length || data.usual.times.length}
+				<p class="sr">{data.usual.words}</p>
+				<div class="chips" aria-hidden="true">
+					{#each data.usual.days as d (d)}<span class="tag usual-chip">{d}</span>{/each}
+					{#each data.usual.times as t (t)}<span class="tag usual-chip">{t}</span>{/each}
+				</div>
+			{:else}
+				<p>{data.usual.words}</p>
+			{/if}
 			<fieldset>
 				<legend>Days</legend>
 				<div class="chips">
@@ -597,7 +615,10 @@
 					{/each}
 				</div>
 			</fieldset>
-			<div class="buttons"><Button variant="row">Save my usual days</Button></div>
+			<div class="buttons">
+				<Button variant="row">Save my usual days</Button>
+				{#if data.usualSaved}<span class="saved-tag" role="status"><span aria-hidden="true">✓</span> Saved</span>{/if}
+			</div>
 		</form>
 	</section>
 	{/if}
@@ -632,6 +653,7 @@
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-2);
 		padding-top: var(--space-2);
 	}
@@ -885,6 +907,17 @@
 		flex-shrink: 0;
 		overflow: hidden;
 	}
+	.day-pri {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--pad-card);
+		border-bottom: 1px solid var(--rule);
+	}
+	.day-pri + div {
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
 	.pri-filter {
 		display: flex;
 		flex-wrap: wrap;
@@ -897,9 +930,6 @@
 	}
 	.pri-star {
 		color: var(--limonite-ink);
-	}
-	.pri-legend {
-		margin-bottom: var(--space-2);
 	}
 	.shift-rows {
 		list-style: none;
@@ -1182,6 +1212,21 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2) var(--gap-item);
+	}
+	.usual-chip {
+		padding: var(--space-1) var(--space-2);
+	}
+	.saved-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding: 0 var(--space-2);
+		min-height: var(--control-min);
+		border: 1px solid var(--success-fill);
+		border-radius: var(--radius-key);
+		background: var(--success-wash);
+		color: var(--success);
+		font-weight: 700;
 	}
 	.dropped {
 		display: flex;

@@ -6,6 +6,7 @@ import {
 	isPriorityPlace,
 	PRIORITY_BADGE,
 	PRIORITY_LEGEND,
+	PRIORITY_ONLY_LEGEND,
 	priorityOfSpot,
 	priorityPrefix,
 	priorityRank,
@@ -115,6 +116,7 @@ describe('volunteer priority', () => {
 	});
 	test('the legend and badge words', () => {
 		expect(PRIORITY_LEGEND).toBe('★ Priority shift: please consider these first.');
+		expect(PRIORITY_ONLY_LEGEND).toBe('Only priority shifts are displayed below.');
 		expect(PRIORITY_BADGE).toBe('Priority shift');
 	});
 });

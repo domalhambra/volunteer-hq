@@ -5,7 +5,7 @@
  */
 import type { PublicShift } from '../server/app/volunteer';
 import { placeLine } from './calendarMonth';
-import { dayMonthWords, timeWords } from './dates';
+import { dayMonthWords, monthDayOrdinal, shortMonthWords, shortWeekdayWords, timeWords, weekdayWords } from './dates';
 import { compareVolunteerSpots } from './priorities';
 import { floating, overlapsHeld } from './spotFilter';
 
@@ -57,9 +57,38 @@ export function dayRows(date: string, open: PublicShift[], full: PublicShift[], 
 	return rows.sort((a, b) => compareVolunteerSpots(order(a), order(b)) || a.key.localeCompare(b.key));
 }
 
+export type TrayItem = {
+	key: string;
+	date: string;
+	weekday: string;
+	day: string;
+	month: string;
+	fullDate: string;
+	time: string;
+	place: string;
+	words: string;
+	removeHref: string;
+};
+
 /** A picked shift in the tray: "Saturday 12 Dec, 10 am · Union Market". */
 export function trayWords(s: PublicShift): string {
 	return `${dayMonthWords(s.date)}, ${clock(s.start)} · ${placeLine(s).title}`;
+}
+
+/** A picked shift in the tray, with separate fields for the card and date tile (D10). */
+export function trayItem(s: PublicShift, removeHref: string): TrayItem {
+	return {
+		key: s.key,
+		date: s.date,
+		weekday: shortWeekdayWords(s.date).toUpperCase(),
+		day: String(Number(s.date.slice(8, 10))),
+		month: shortMonthWords(s.date).toUpperCase(),
+		fullDate: `${weekdayWords(s.date)}, ${monthDayOrdinal(s.date)}`,
+		time: timeWords(s.start, s.end),
+		place: placeLine(s).title,
+		words: trayWords(s),
+		removeHref
+	};
 }
 
 /** "Saturday 12 Dec at Union Market": a shift named in a sentence (4.3). */

@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { PRIORITY_LEGEND } from '../schedule/priorities';
+	import { PRIORITY_LEGEND, PRIORITY_ONLY_LEGEND } from '../schedule/priorities';
+
+	let { only = false }: { only?: boolean } = $props();
 </script>
 
-<p class="priority-legend">{PRIORITY_LEGEND}</p>
+<p class="priority-legend">{only ? PRIORITY_ONLY_LEGEND : PRIORITY_LEGEND}</p>
 
 <style>
 	.priority-legend {
