@@ -130,7 +130,7 @@ Do these in order, all of them, before any audit case.
    3. Do not run `installEmailTriggers`. The Welcome triggers already run the shift emails.
 10. **The triggers are Dom's.** Every trigger on the Triggers page must be owned by Dom's account. The builder can't see another project's triggers, so this is checked by hand.
 11. **Wait for the first timed run,** within five minutes. It baselines the shift emails (`emailsBaselineDone`): every shift email already due is recorded "not sent, baseline", so nothing goes out for those rows.
-12. **The address check.** In the copy's Script Properties, set `addressCheckOn` to `yes` (see `docs/runbooks/workbook-email-sender.md`). After the next timed run, open the `Address check` tab. The made-up DC addresses should pass, and the Maryland address and the address that doesn't exist should be flagged.
+12. **The address check.** In the copy's Script Properties, set `addressCheckOn` to `yes` (see `docs/runbooks/workbook-email-sender.md`). After the next timed run, open the `Address check` tab. The made-up DC addresses (public buildings) should pass, and the Maryland address should be flagged. The address that doesn't exist should be flagged too, but passes until backlog row 18 is fixed.
 
 ### The test app
 
@@ -143,7 +143,7 @@ Do these in order, all of them, before any audit case.
     5. Press Check, and wait for a good read. The counts should match the made-up rows: 40 people, 60 Shifts rows, 12 places and 10 Sheet log rows, plus 20 Availability rows only if live still has that tab (it had none on 2026-12-12).
     6. In `/settings`, set the onboarding form link to the audit form copy's address, or leave it blank. Never leave it pointing at live's form.
     7. In `/settings`, turn on sync.
-15. **The app's writes.** Within a few minutes, the app fills Web app links on People and IDs on Shifts and Sheet log. Open a few Web app links: their host must be the test site, never live. Confirm in the test site's Netlify function log that `check-workbooks` ran a read for the group.
+15. **The app's writes.** Within a few minutes, the app fills IDs on Shifts and People, then Web app links on People, ten rows a run. It never stamps a Sheet log ID, so Sheet log rows read as `no-id` until backlog row 19 is settled. Open a few Web app links: their host must be the test site, never live. Confirm in the test site's Netlify function log that `check-workbooks` ran a read for the group.
 16. **Check safety again.** In the builder, run `checkSafetyAfterCase`. It must log `checkSafety ok`.
 17. **Settle, then name the reset point.**
     1. Wait until the app shows no pending writes and its last read is newer than the last sheet edit.
