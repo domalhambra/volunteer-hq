@@ -429,7 +429,7 @@ calendar (doubling as its legend; the Weekdays/Weekends filter is removed). On
 the scheduling page, `Pick this shift` lands on the shift just picked, the tray
 button reads `Next: sheets` and takes primary whenever the tray shows, the
 Sheets step gives the buddy box its own `h2` heading with neither radio checked
-in advance, adds `Choosing one of these books your shift.` under the sheet
+in advance, adds `Tapping 'I already have sheets' books your shift right away.` under the sheet
 buttons, and quotes `I need more sheets for this shift` in its intro line; the
 after-shift thank-you button names the next shift (`More sheets for <day>`).
 

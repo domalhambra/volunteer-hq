@@ -63,7 +63,7 @@
 		<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
 		<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
 	</div>
-	<p class="quiet">Choosing one of these books your {n === 1 ? 'shift' : 'shifts'}.</p>
+	<p class="quiet">Tapping 'I already have sheets' books your {n === 1 ? 'shift' : 'shifts'} right away.</p>
 	{#if want === 'need'}
 		<div class="paper panel">
 			<SheetsQuestions {typed} {addressOnFile} />

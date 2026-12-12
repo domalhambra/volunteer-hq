@@ -209,8 +209,8 @@ describe('the own link: steps', () => {
 		expect(body).toMatch(/role="group" aria-labelledby="sheets-have"/);
 		expect(t).toContain('I need sheets');
 		expect(t).toContain('I already have sheets');
-		expect(t).toContain('Choosing one of these books your shift.');
-		expect(body.indexOf('I already have sheets')).toBeLessThan(body.indexOf('Choosing one of these books your shift.'));
+		expect(t).toContain("Tapping 'I already have sheets' books your shift right away.");
+		expect(body.indexOf('I already have sheets')).toBeLessThan(body.indexOf("Tapping 'I already have sheets' books your shift right away."));
 		expect(t).not.toContain('Each sheet has 10 signature rows');
 	});
 
@@ -227,7 +227,7 @@ describe('the own link: steps', () => {
 		}).body;
 		const multiText = text(multi);
 		expect(multiText).toContain("Tell us below whether you need sheets for these 2 shifts. If you run low after they arrive, tap 'I need more sheets for this shift' on that shift on your Volunteer Scheduling Page.");
-		expect(multiText).toContain('Choosing one of these books your shifts.');
+		expect(multiText).toContain("Tapping 'I already have sheets' books your shifts right away.");
 		// Drift guard: extract the quoted button text from SheetsStep and compare with the live button on +page.svelte.
 		const quoted = multiText.match(/tap '([^']+)' on that shift/)?.[1];
 		expect(quoted).toBeTruthy();
