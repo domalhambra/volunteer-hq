@@ -1,6 +1,6 @@
 # Running shift emails through the Welcome triggers (zero new permissions)
 
-Date: 2026-12-10. Status: built and live (clasp version 21, bound script `bd54d82`). Extends `2026-12-07-welcome-email-script-design.md` and `2026-12-09-workbook-email-sender-design.md`.
+Date: 2026-12-10. Status: built and live (clasp version 21, bound script `bd54d82`). Extends `2026-12-07-welcome-email-script-design.md` and `2026-12-09-workbook-email-sender-design.md`. Note (2026-12-11): `Copy lost-link email for this person` and `script.container.ui` were removed on 2026-12-11 (`../../decisions.md`).
 
 ## Goal
 

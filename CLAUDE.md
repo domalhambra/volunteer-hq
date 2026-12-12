@@ -35,12 +35,14 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Work on a `claude/*` branch. Never commit to `main`.
 - Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
 - Quote only paths that exist. The docs check fails on a dead path.
+- When a rule or a column changes on a workbook tab, check every writer and reader of that tab against it (app sync, both scripts, formulas, filters, Home, Needs Attention), and add a guard test or a Needs Attention check that fails if it breaks. Say an action on the live sheet is safe only after checking the sheet itself.
 - When the app drops something Dennis and Lea don't want, its code, tests, fixtures, types and doc mentions go too. Ask Dom before keeping any of it for a changeover; anything he keeps gets a dated TODO naming the step that removes it.
 
 ## Working here
 
 - Before building, say who does each step: new app code (a screen, a module, a migration with its tests) goes to a worker on Gemini 4 Hydrogen per `docs/runbooks/pi-workers.md`, and to pi only when Dom asks; live workbook, Chrome, secrets and connector work, and the runbooks that drive them, stay in this session.
 - Before a runbook is called done, a fresh reviewer traces each step against the code it runs.
+- Before calling a plan done, check it item by item against the plan and this file's done rules (docs, the pitfalls doc, a live test), and list what is left.
 - `npm test` runs Vitest once, including the docs check.
 - `npm run check` and `npm run build` must also pass before a commit.
 - The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.

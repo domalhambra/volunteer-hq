@@ -1,5 +1,7 @@
 # Workbook changes from the Dec 6 review: implementation plan
 
+_Historical record (2026-12-07): the workbook `Problems` tab was renamed `Needs Attention` on 2026-12-11 (see `docs/decisions.md`)._
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the live Volunteer HQ workbook match the Dec 7 design (decisions D1 to D17) before Dom hands ownership to Dennis.

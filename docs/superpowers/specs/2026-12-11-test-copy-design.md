@@ -1,6 +1,6 @@
 # Volunteer HQ (audit): a test copy of the workbook and the app
 
-Status: approved design, 2026-12-11. Its plan is `docs/superpowers/plans/2026-12-11-audit-copy-builder.md`.
+Status: approved design, 2026-12-11. Its plan is `docs/superpowers/plans/2026-12-11-audit-copy-builder.md`. Note: later on 2026-12-11 the workbook's `Problems` tab was renamed `Needs Attention` and the `Volunteer HQ` menu (including `scMenuTurnOn` and the `lost-link` item) was removed (see `docs/decisions.md`).
 
 Sources: the 2026-12-11 design session with Dom; the cleanup of 2026-12-11 (test rows cleaned out of the live workbook by hand, around a real onboarding signup); the 2026-12-09 incident (a test Welcome draft reached Dennis's inbox); `docs/runbooks/rehearse-a-workbook.md`, `docs/runbooks/welcome-email-script.md`, `docs/runbooks/workbook-email-sender.md`; the workbook script backup at `~/Backups/volunteer-hq/script`. Real volunteer data appears nowhere in this document.
 
