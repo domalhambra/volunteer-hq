@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { saveReport, saveWayBack, sendReport } from '../../src/lib/server/app/report';
+import { nameCollector, saveReport, saveWayBack, sendReport } from '../../src/lib/server/app/report';
+import { saveAfter } from '../../src/lib/server/app/after';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { needsFor, sheetLogNeeds } from '../../src/lib/server/app/needs';
 import { updatesFor } from '../../src/lib/server/app/updates';
@@ -12,6 +13,7 @@ import { runRead } from '../../src/lib/server/mirror/run';
 import type { FollowUp } from '../../src/lib/schedule/followUp';
 import {
 	COLLECT_AT_HEADER,
+	COLLECTED_HEADER,
 	FOR_SHIFT_HEADER,
 	SCHEDULED_HEADER,
 	STACK_ID_HEADER,
@@ -36,6 +38,7 @@ const LOG = 'Sheet log';
 const CASEY = 'email:casey@example.org';
 const BY_CASEY = `volunteer:${CASEY}`;
 const CASEY_THU = 'row:id4';
+const CASEY_FRI = 'row:id9';
 const CASEY_SAT = 'row:id8';
 const DANA = 'dana@example.org';
 const SPOT = 'Sample Tenants Union';
@@ -57,13 +60,18 @@ const PICKUP_SEND: FollowUp = {
 const NEVER_WRITTEN = ['ID', 'Status', 'Signatures counted', 'Signatures verified', SCHEDULED_HEADER];
 
 /** A synced workbook with Stack ID on Shifts, For shift on Sheet log, and configurable Sheet log rows for Casey. */
-function makeSyncedWb(caseyRows: Record<string, Cell>[] = []): Workbook {
+function makeSyncedWb(caseyRows: Record<string, Cell>[] = [], extraShifts: Record<string, Cell>[] = []): Workbook {
 	let wb = syncedWorkbook();
 	if (!(wb['Shifts'][0] as string[]).includes(STACK_ID_HEADER)) {
 		wb = withExtraColumn(wb, 'Shifts', STACK_ID_HEADER, 99);
 	}
 	if (!(wb[LOG][0] as string[]).includes(FOR_SHIFT_HEADER)) {
 		wb = withExtraColumn(wb, LOG, FOR_SHIFT_HEADER, 99);
+	}
+	if (extraShifts.length > 0) {
+		const shiftsH = wb['Shifts'][0] as string[];
+		const makeShift = (r: Record<string, Cell>): Cell[] => shiftsH.map((h) => r[h] ?? null);
+		wb['Shifts'] = [...wb['Shifts'], ...extraShifts.map(makeShift)];
 	}
 	const sh = wb[LOG][0] as string[];
 	const makeRow = (r: Record<string, Cell>): Cell[] => sh.map((h) => r[h] ?? null);
@@ -74,12 +82,12 @@ function makeSyncedWb(caseyRows: Record<string, Cell>[] = []): Workbook {
 	return wb;
 }
 
-async function setupGroup(opts: { mode?: 'synced' | 'moved' | 'mirror'; caseyRows?: Record<string, Cell>[] } = {}) {
+async function setupGroup(opts: { mode?: 'synced' | 'moved' | 'mirror'; caseyRows?: Record<string, Cell>[]; extraShifts?: Record<string, Cell>[] } = {}) {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const mode = opts.mode ?? 'synced';
 	const db: Db = await testDb();
-	const wb = makeSyncedWb(opts.caseyRows ?? []);
+	const wb = makeSyncedWb(opts.caseyRows ?? [], opts.extraShifts ?? []);
 	const orgId = await seededGroup(db, shown(wb, syncedCompute));
 	await db.update(schema.org).set({ mode, petition_on: true, drop_spots: [{ name: SPOT, taker: null }] }).where(eq(schema.org.id, orgId));
 	const g = sheetsHolding(wb, syncedCompute);
@@ -678,6 +686,9 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('S0070');
 			expect(t.logCell('S0070', COLLECT_AT_HEADER)).toBe('300 Example St NE, Sunday morning');
 			expect(t.logCell('S0070', 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
+			// Linking a new pickup to the person's own closed stack reopens it while Collected on is blank.
+			const [reopened] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, 'S0070'));
+			expect(reopened.closed_at).toBeNull();
 		}
 
 		// Part 2: closed stack's open row plus a second open row -> write nothing new, keep Updates item.
@@ -940,5 +951,203 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		expect(await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU))).toEqual([]);
 		expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_THU))).toEqual([]);
 		expect(await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY))).toEqual([]);
+	});
+
+	test('closed pickup stack stays closed after re-saving way back, nameCollector, and Undo (Collected on filled, and retriever press), and a later count does not join it', async () => {
+		const SAT_AFTER = new Date('2025-12-06T20:00:00Z');
+		const satSecs = (n: number) => new Date(SAT_AFTER.getTime() + n * 1000);
+		const FRI_SHIFT: Record<string, Cell> = {
+			Date: 45996,
+			Start: '7am',
+			End: '8am',
+			Time: '=TIME',
+			Location: 'Test Plaza',
+			Spots: '=SPOTS(1)',
+			Volunteer: 'Casey Placeholder',
+			Status: 'Confirmed with sheets',
+			ID: 'id9'
+		};
+
+		// Part 1: Closed by Collected on filled in the workbook (checkStackLinks).
+		{
+			const t = await setupGroup({ caseyRows: [], extraShifts: [FRI_SHIFT] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'place', {}, { now: satSecs(1), writer: t.g.writer });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+
+			// Second shift links to the same pickup row via stack_sheet_id (no sheet_plan).
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_FRI, 'went', { went: 'yes' }, { now: satSecs(2), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_FRI, 'count', { signatures: 11 }, { now: satSecs(2), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_FRI,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday afternoon', whoKey: null, laterBooking: null },
+				{ now: satSecs(2), writer: t.g.writer }
+			);
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_FRI, 'place', {}, { now: satSecs(3), writer: t.g.writer });
+			expect(t.shiftCell('id9', STACK_ID_HEADER)).toBe(id);
+
+			// Workbook fills Collected on; read (after flush's wall-clock written_at) closes the stack via checkStackLinks.
+			t.setLogCell(id, COLLECTED_HEADER, 45997);
+			expect(await t.readAt(new Date(Date.now() + 1000))).toEqual({ ok: true });
+			const stackOf = async () => (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, id)))[0];
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Re-save the way back on the linked booking -> stack must stay closed.
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_FRI,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Monday morning', whoKey: null, laterBooking: null },
+				{ now: satSecs(15), writer: t.g.writer }
+			);
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Call nameCollector -> stack must stay closed.
+			await nameCollector(
+				t.db,
+				t.orgId,
+				DANA,
+				CASEY_THU,
+				{ who: 'Alex Sample', whoKind: 'name', where: null, day: null, when: null },
+				{ now: satSecs(16), writer: t.g.writer }
+			);
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Undo the stack_sheet_id-linked booking -> stack must stay closed.
+			const [friRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_FRI));
+			const [friLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, friRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, friLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(20));
+			expect((await stackOf()).closed_at).not.toBeNull();
+			expect(t.shiftCell('id9', STACK_ID_HEADER)).toBe(id);
+
+			// Undo the plan booking -> stack must still stay closed.
+			const [thuRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
+			const [thuLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, thuLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(25));
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Later count on Saturday must NOT join the collected row.
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: satSecs(30), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 9 }, { now: satSecs(30), writer: t.g.writer });
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBeNull();
+			const [satBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_SAT));
+			expect(satBooking.stack_sheet_id).toBeNull();
+		}
+
+		// Part 2: Closed by a retriever press (saveAfter -> takeReceipt), while Collected on is still blank.
+		{
+			const t = await setupGroup({ caseyRows: [], extraShifts: [FRI_SHIFT] });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'went', { went: 'yes' }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'count', { signatures: 14 }, { now: SAT_AFTER, writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_THU,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday morning', whoKey: null, laterBooking: null },
+				{ now: SAT_AFTER, writer: t.g.writer }
+			);
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_THU, 'place', {}, { now: satSecs(1), writer: t.g.writer });
+			const [created] = await t.logWrites();
+			const id = created.sheet_id;
+			const [thuPlan] = await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, CASEY_THU));
+			const stackId = thuPlan.stack_id!;
+
+			// Second shift links to the same pickup row via stack_sheet_id (no sheet_plan).
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_FRI, 'went', { went: 'yes' }, { now: satSecs(2), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_FRI, 'count', { signatures: 11 }, { now: satSecs(2), writer: t.g.writer });
+			await saveWayBack(
+				t.db,
+				t.orgId,
+				BY_CASEY,
+				CASEY_FRI,
+				{ how: 'pickup', where: '300 Example St NE', when: 'Sunday afternoon', whoKey: null, laterBooking: null },
+				{ now: satSecs(2), writer: t.g.writer }
+			);
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_FRI, 'place', {}, { now: satSecs(3), writer: t.g.writer });
+
+			// Retriever press on CASEY_THU closes the stack while Collected on remains blank.
+			const [thuBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+			await saveAfter(
+				t.db,
+				t.orgId,
+				DANA,
+				thuBooking.shift_key,
+				[{ bookingKey: CASEY_THU, attendance: 'showed', plusOne: false, signatures: 14, sheets: 'handed', dropWhere: null }],
+				null
+			);
+			const stackOf = async () => (await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stackId)))[0];
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Re-save the way back on CASEY_FRI (not locked -> calls syncStack) -> stack must stay closed.
+			expect(
+				await saveWayBack(
+					t.db,
+					t.orgId,
+					BY_CASEY,
+					CASEY_FRI,
+					{ how: 'pickup', where: '300 Example St NE', when: 'Monday morning', whoKey: null, laterBooking: null },
+					{ now: satSecs(15), writer: t.g.writer }
+				)
+			).toMatchObject({ ok: true });
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Attach a pickup-only plan for CASEY_FRI on the closed stack so nameCollector runs syncStack on it -> stack must stay closed.
+			const [friBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_FRI));
+			await t.scoped.insert(schema.sheet_plan, {
+				booking_key: CASEY_FRI,
+				person_key: CASEY,
+				shift_key: friBooking.shift_key,
+				has: null,
+				sheets: null,
+				stack_id: stackId,
+				return_how: 'pickup',
+				return_where: '300 Example St NE',
+				return_answered_at: satSecs(2),
+				answered_at: satSecs(2),
+				answered_by: BY_CASEY
+			});
+			expect(
+				await nameCollector(
+					t.db,
+					t.orgId,
+					DANA,
+					CASEY_FRI,
+					{ who: 'Alex Sample', whoKind: 'name', where: null, day: null, when: null },
+					{ now: satSecs(16), writer: t.g.writer }
+				)
+			).toMatchObject({ ok: true });
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Undo CASEY_FRI's report -> stack must stay closed.
+			const [friRep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_FRI));
+			const [friLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, friRep.id));
+			expect(await undoWithSheetLog(t.db, t.orgId, friLine.id, DANA)).toMatchObject({ ok: true });
+			await t.drain(satSecs(20));
+			expect((await stackOf()).closed_at).not.toBeNull();
+
+			// Later count on Saturday must NOT join the closed stack's row.
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'went', { went: 'yes' }, { now: satSecs(30), writer: t.g.writer });
+			await saveReport(t.db, t.orgId, BY_CASEY, CASEY_SAT, 'count', { signatures: 9 }, { now: satSecs(30), writer: t.g.writer });
+			expect(t.shiftCell('id8', STACK_ID_HEADER)).toBeNull();
+			const [satBooking] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, CASEY_SAT));
+			expect(satBooking.stack_sheet_id).toBeNull();
+		}
 	});
 });

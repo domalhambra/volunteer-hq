@@ -213,6 +213,16 @@ export async function linkPickupToOpenRow(t: Db, orgId: string, bookingKey: stri
 			stackId = made.id;
 		}
 	}
+	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stackId));
+	if (
+		stack &&
+		stack.person_key === b.person_key &&
+		stack.unlinked_at === null &&
+		stack.closed_at !== null &&
+		(await knownCell(t, orgId, SHEET_LOG_TAB, id, COLLECTED_HEADER)).trim() === ''
+	) {
+		await scoped.update(schema.sheet_stack, { closed_at: null }, eq(schema.sheet_stack.id, stackId));
+	}
 	await scoped.update(schema.booking, { stack_sheet_id: id }, eq(schema.booking.source_key, bookingKey));
 	let queued = false;
 	if (hasCol && sheetId && !same(known, id)) {

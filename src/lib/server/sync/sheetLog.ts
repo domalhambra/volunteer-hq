@@ -949,11 +949,8 @@ export async function syncStack(
 		if (clear && !rawCells && facts.pickupOnly && after && !after.sheet_log_id) {
 			if (await releasePickupStack(t, orgId, stackId, out.sheetId)) shiftsQueued = true;
 		} else {
-			if (facts.pickupOnly && after?.sheet_log_id && after.closed_at) {
-				await scoped.update(st, { closed_at: null }, eq(st.id, stackId));
-			}
 			const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId));
-			if (facts.pickupOnly && after?.sheet_log_id) {
+			if (facts.pickupOnly && after?.sheet_log_id && !after.closed_at) {
 				const pickupBookings = new Set(facts.reports.filter((r) => r.returnHow === 'pickup').map((r) => r.bookingKey));
 				if (pickupBookings.size > 0) {
 					const linked = await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, after.sheet_log_id));
@@ -1345,7 +1342,7 @@ async function stacksOf(t: Db, orgId: string, lines: ChangeRow[]): Promise<strin
 		const sheetIds = bookingRows.map((b) => (b.stack_sheet_id ?? '').trim()).filter((id) => id !== '');
 		if (sheetIds.length > 0) {
 			const st = schema.sheet_stack;
-			for (const s of await scoped.select(st, and(inArray(st.sheet_log_id, sheetIds), isNull(st.unlinked_at)))) add(s.id);
+			for (const s of await scoped.select(st, and(inArray(st.sheet_log_id, sheetIds), isNull(st.closed_at), isNull(st.unlinked_at)))) add(s.id);
 		}
 	}
 	return [...ids];
@@ -1376,7 +1373,7 @@ async function reportStacks(db: Db, orgId: string, changeId: string): Promise<st
 	const sheetIds = bookings.map((b) => (b.stack_sheet_id ?? '').trim()).filter((id) => id !== '');
 	if (sheetIds.length > 0) {
 		const st = schema.sheet_stack;
-		for (const s of await scoped.select(st, and(inArray(st.sheet_log_id, sheetIds), isNull(st.unlinked_at)))) {
+		for (const s of await scoped.select(st, and(inArray(st.sheet_log_id, sheetIds), isNull(st.closed_at), isNull(st.unlinked_at)))) {
 			stackIds.add(s.id);
 		}
 	}
