@@ -20,6 +20,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `mockup-parity.md` | You are changing a mockup, writing a spec or plan from one, briefing a screen task, or reviewing a built screen. |
 | `decisions.md` | You want to know why something is the way it is, or you are recording a decision. |
 | `audit-failure-modes.md` | You are running or recording cases in the Volunteer HQ (audit) failure-mode table: every plausible edit per tab, what breaks today, and what guard each needs. |
+| `runbooks/audit-chrome-handoff.md` | You are an agent running the remaining Chrome audit cases on Volunteer HQ (audit): what to skip, the safety rules, recording, reset, and when to stop and ask. |
 | `audit-backlog.md` | You are choosing, building or proving a fix the audit found: one row per root cause, with its cases and status. |
 | `audit-predictions/sheet-tabs.md` | You are about to run a People, Shifts, Places, Availability, Sheet log, Email templates, Home or formula case and want the code-reading prediction to confirm. |
 | `audit-predictions/web-app.md` | You are about to run a test web app (`W-`) case and want the code-reading prediction to confirm. |
