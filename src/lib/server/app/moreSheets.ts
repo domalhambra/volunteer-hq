@@ -1,8 +1,9 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
 import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { sheetsInHand } from '../../schedule/sheetsTag';
 import { plansFor } from './sheetPlan';
@@ -12,7 +13,9 @@ import type { Writer } from '../sync/outbox';
 import { flush } from './book';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, canChange, writesWorkbook } from './mode';
-import { myShifts } from './volunteer';
+import { describeShifts, type ShiftView } from './schedule';
+import { reportEndInstant } from './report';
+import { followBookingKey } from '../../workbook/keys';
 import { MAX_ASK } from '../../schedule/moreWords';
 
 export type SheetAsk = typeof schema.sheet_ask.$inferSelect;
@@ -24,38 +27,46 @@ type Person = typeof schema.person.$inferSelect;
 export { MAX_ASK };
 
 const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
+const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 /** The address on People, with the unit, or null. */
-const homeOf = (p: Person) => [p.home_address, p.unit].filter((v) => !blank(v)).map((v) => v!.trim()).join(', ') || null;
+export const homeOf = (p: Pick<Person, 'home_address' | 'unit'>) => [p.home_address, p.unit].filter((v) => !blank(v)).map((v) => v!.trim()).join(', ') || null;
 const sheetsWord = (n: number) => `${n} ${n === 1 ? 'sheet' : 'sheets'}`;
 /** A run still waiting for a runner: an ask may change or drop it. */
 const waiting = (r: Run | undefined): r is Run => !!r && !r.done_at && !r.runner_key && !r.runner && isLiveRun(r);
+const latest = (times: Date[]): Date | null => times.reduce<Date | null>((a, b) => (!a || b > a ? b : a), null);
+
+export type MoreAskInput = {
+	bookingKey: string;
+	count: number;
+	how: 'pickup' | 'dropoff';
+	deliveryInstructions?: string | null;
+};
 
 /**
- * "I need more sheets" (spec 4.5). One row per ask, with the next booked
- * shift; a second ask the same day (group time) changes the open row instead
- * (Review Focus 4). In a moved group a drop-off opens an unassigned delivery
- * run for the next shift's day (today with none) to the address on People; a
- * pickup opens none. In a synced group the ask starts a new lot of paper
- * (`sheet_stack`) with the count and writes it through `syncStack`, as a
- * booking's sheets answer does (13.5): the request reaches the Sheet log at
- * once, with its count, and the giver follows when named on the ask
- * (`giveAsk`, final review C1, 2026-12-09). One batch, under the group lock. Throws for mirror,
- * the petition off, an unknown person or a count outside 1 to 500: the page
- * checks those first.
+ * "I need more sheets" for one booked shift (D2, spec 4.5). One row per ask,
+ * tied to the chosen shift (`bookingKey`); a second ask the same day for the
+ * same shift changes the open row instead (Review Focus 4). In a moved group a
+ * drop-off opens an unassigned delivery run for the chosen shift's day to the
+ * address on People; a pickup opens none. In a synced group the ask starts a
+ * new lot of paper (`sheet_stack`) with the count and writes it through
+ * `syncStack` (carrying `For shift` and `Notes: Top-up for ...` without
+ * changing the shift's original Stack ID). One batch, under the group lock.
+ * Throws for mirror, the petition off, an unknown person, a missing/cancelled
+ * booking, or a count outside 1 to 500: the page checks those first.
  */
 export async function askMore(
 	db: Db,
 	group: Group,
 	personKey: string,
-	a: { count: number; how: 'pickup' | 'dropoff' },
+	a: MoreAskInput,
 	now: Date,
 	writer?: Writer
-): Promise<{ id: string; comingShifts: number; needSheets: number }> {
+): Promise<{ id: string }> {
 	const sent = { queued: false };
 	const result = await inGroup(db, group.id, async (t) => {
 		const done = await askMoreIn(t, group, personKey, a, now, { by: `volunteer:${personKey}`, batch: newBatch() });
 		sent.queued = done.queued;
-		return { id: done.id, comingShifts: done.comingShifts, needSheets: done.needSheets };
+		return { id: done.id };
 	});
 	if (sent.queued) await flush(db, group.id, now, writer);
 	return result;
@@ -73,10 +84,10 @@ export async function askMoreIn(
 	t: Db,
 	group: Group,
 	personKey: string,
-	a: { count: number; how: 'pickup' | 'dropoff' },
+	a: MoreAskInput,
 	now: Date,
 	who: { by: string; batch: string }
-): Promise<{ id: string; comingShifts: number; needSheets: number; queued: boolean }> {
+): Promise<{ id: string; queued: boolean }> {
 	if (!canChange(group.mode) || !group.petition_on) throw new Error('more sheets is not on for this group');
 	if (!Number.isInteger(a.count) || a.count < 1 || a.count > MAX_ASK) throw new Error('more sheets needs a count from 1 to 500');
 	if (a.how !== 'pickup' && a.how !== 'dropoff') throw new Error('more sheets needs pickup or dropoff');
@@ -85,27 +96,33 @@ export async function askMoreIn(
 	const scoped = forOrg(t, orgId);
 	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
 	if (!person) throw new Error('more sheets: no such person');
-	const coming = (await myShifts(t, group, personKey, now)).filter((m) => m.state !== 'cancelled');
-	const next = coming[0] ?? null;
+	const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, a.bookingKey));
+	if (!booking || booking.person_key !== personKey || !HOLDS_SPOT.includes(booking.state)) {
+		throw new Error('more sheets: no such shift');
+	}
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+	if (!shift) throw new Error('more sheets: no such shift');
+
 	const today = todayIn(group.time_zone, now);
 	const short = shortName(person.name);
-	const open = await newestAsk(t, orgId, personKey);
-	// Review Focus 4: a second ask the same day changes the first only while nobody has taken it on: no giver named
+	const instructions = a.how === 'dropoff' ? text(a.deliveryInstructions) : null;
+	const open = await newestAskForBooking(t, orgId, personKey, booking.source_key);
+	// Review Focus 4: a second ask the same day for the same shift changes the first only while nobody has taken it on: no giver named
 	// (a synced ask given is its own Sheet log row, fix round 2 N2) and still unanswered on the board's sense. Such an
 	// ask has no row and no runner, so rewriting it is what the volunteer said last. Otherwise it is a new ask (N6).
 	const same = open && todayIn(group.time_zone, open.asked_at) === today && !open.assigned_at && (await unanswered(t, group, open, now)) ? open : null;
 
-	// A second press of Send (A7): the same count and way as the open ask, for the same shift, changes nothing and
+	// A second press of Send (A7): the same count, way, shift, and delivery instructions as the open ask changes nothing and
 	// keeps its time. A different answer is a real change and goes on below.
-	if (same && same.count === a.count && same.how === a.how && same.booking_key === (next?.bookingKey ?? null)) {
-		return { ...(await needSheetsOf(t, orgId, group, personKey, coming, today)), id: same.id, comingShifts: coming.length, queued: false };
+	if (same && same.count === a.count && same.how === a.how && (same.delivery_instructions ?? null) === instructions) {
+		return { id: same.id, queued: false };
 	}
 
-	// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
+	// Moved: a drop-off has an unassigned delivery run for the chosen shift's date; a pickup has none (4.5).
 	let runId = same?.run_id ?? null;
 	if (appEdits(group.mode)) {
 		const [run] = runId ? await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId)) : [];
-		const date = next?.shift.date ?? today;
+		const date = shift.date;
 		const runWords = `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.`;
 		if (a.how === 'dropoff') {
 			if (waiting(run)) {
@@ -142,7 +159,22 @@ export async function askMoreIn(
 		}
 	}
 
-	const fields = { count: a.count, how: a.how, asked_at: now, booking_key: next?.bookingKey ?? null, run_id: runId, stack_id: stackId };
+	// Only a moved group owns People's Drop-off instructions; a synced group's note reaches the Sheet log only (B1, N7).
+	if (instructions && appEdits(group.mode) && blank(person.drop_off_instructions)) {
+		await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', personKey, {
+			drop_off_instructions: instructions
+		});
+	}
+
+	const fields = {
+		count: a.count,
+		how: a.how,
+		delivery_instructions: instructions,
+		asked_at: now,
+		booking_key: booking.source_key,
+		run_id: runId,
+		stack_id: stackId
+	};
 	const words = `${short} asks for ${sheetsWord(a.count)} more, ${a.how === 'pickup' ? 'to pick up' : 'to be dropped off'}.`;
 	let id: string;
 	if (same) {
@@ -157,22 +189,87 @@ export async function askMoreIn(
 		const r = await syncStack(t, orgId, stackId);
 		if (r && r.queued.length > 0) queued = true;
 	}
-	const { needSheets } = await needSheetsOf(t, orgId, group, personKey, coming, today);
-	return { id, comingShifts: coming.length, needSheets, queued };
+	return { id, queued };
 }
 
-/** The coming shifts with no sheets in hand: the ones the thanks says are not confirmed. Read as the tag reads, without this ask. */
-async function needSheetsOf(t: Db, orgId: string, group: Group, personKey: string, coming: { bookingKey: string }[], today: string): Promise<{ needSheets: number }> {
-	const { runs, handoffs } = await rowsOf(t, orgId, personKey);
-	const plans = await plansFor(t, orgId, personKey);
+/**
+ * Computes which of a person's bookings have sheets in hand using the app's
+ * sheets-in-hand signal (`sheetsInHand` in `sheetsTag.ts` and `handoffs.ts`).
+ */
+export async function sheetsInHandSet(
+	db: Db,
+	group: Group,
+	personKey: string,
+	bookings: { source_key: string; state: BookingState; stack_sheet_id: string | null }[],
+	now: Date
+): Promise<{
+	inHand: Set<string>;
+	plans: (typeof schema.sheet_plan.$inferSelect)[];
+	handoffs: (typeof schema.handoff.$inferSelect)[];
+	out: number;
+	delivered: boolean;
+	haveAt: Date | null;
+	askedAt: Date | null;
+}> {
+	const inHand = new Set<string>();
+	if (!group.petition_on) {
+		return { inHand, plans: [], handoffs: [], out: 0, delivered: false, haveAt: null, askedAt: null };
+	}
+	const scoped = forOrg(db, group.id);
+	const [plans, handoffs, runs, requests, moreAsk] = await Promise.all([
+		plansFor(db, group.id, personKey),
+		scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey)),
+		scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey)),
+		writesWorkbook(group.mode) ? scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, personKey)) : Promise.resolve([]),
+		newestOpenAsk(db, group, personKey, now)
+	]);
+	const today = todayIn(group.time_zone, now);
 	const delivered = runs.some((r) => r.kind === 'delivery' && !!r.done_at);
+	const out = sheetsOutFrom(handoffs);
 	const dropped = handoffs.filter((h) => h.date <= today);
-	const needSheets = coming.filter((m) => {
-		const plan = plans.find((p) => p.booking_key === m.bookingKey) ?? null;
-		const gotBlank = !!plan && sheetsOutFrom(handoffs) > 0 && droppedSince(dropped, todayIn(group.time_zone, plan.answered_at));
-		return !sheetsInHand({ petitionOn: true, has: plan?.has ?? null, delivered, gotBlank });
-	}).length;
-	return { needSheets };
+	const activeKeys = new Set(bookings.filter((b) => HOLDS_SPOT.includes(b.state)).map((b) => b.source_key));
+	const haveAt = latest(plans.filter((p) => activeKeys.has(p.booking_key) && p.has === 'have').map((p) => p.answered_at));
+	const askedAt = moreAsk && (!haveAt || moreAsk.asked_at.getTime() >= haveAt.getTime()) ? moreAsk.asked_at : null;
+
+	for (const b of bookings) {
+		if (!HOLDS_SPOT.includes(b.state)) continue;
+		const plan = plans.find((p) => p.booking_key === b.source_key) ?? null;
+		const stackDelivered = !plan && !!b.stack_sheet_id && requests.some((r) => r.sheet_id === b.stack_sheet_id && r.delivered);
+		const gotBlank = out > 0 && (plan ? droppedSince(dropped, todayIn(group.time_zone, plan.answered_at)) : stackDelivered);
+		const has = plan ? plan.has : haveAt ? 'have' : null;
+		if (sheetsInHand({ petitionOn: true, has, delivered, gotBlank })) inHand.add(b.source_key);
+	}
+	return { inHand, plans, handoffs, out, delivered, haveAt, askedAt };
+}
+
+/**
+ * Checks whether a person's booking is eligible for a per-shift "I need more sheets"
+ * request: petition on, changeable group, booking belongs to person and holds a spot,
+ * sheets are in hand for that booking, and shift has not ended yet (`reportEndInstant`).
+ */
+export async function moreShiftTarget(
+	db: Db,
+	group: Group,
+	personKey: string,
+	rawShiftKey: string,
+	now: Date
+): Promise<{ bookingKey: string; view: ShiftView; sameDay: boolean } | null> {
+	if (!canChange(group.mode) || !group.petition_on || !rawShiftKey.trim()) return null;
+	const scoped = forOrg(db, group.id);
+	const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
+	const known = bookings.map((b) => ({ key: b.source_key, shiftKey: b.shift_key, live: HOLDS_SPOT.includes(b.state) }));
+	const bookingKey = followBookingKey(rawShiftKey, personKey, known);
+	const booking = bookings.find((b) => b.source_key === bookingKey);
+	if (!booking || booking.person_key !== personKey || !HOLDS_SPOT.includes(booking.state)) return null;
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+	if (!shift) return null;
+	const [view] = await describeShifts(db, group.id, [shift], { seesPrivate: true }, group.time_zone, now);
+	if (!view) return null;
+	if (now.getTime() >= reportEndInstant(view.date, view.start, view.end, group.time_zone).getTime()) return null;
+	const { inHand } = await sheetsInHandSet(db, group, personKey, bookings, now);
+	if (!inHand.has(booking.source_key)) return null;
+	const sameDay = view.date === todayIn(group.time_zone, now);
+	return { bookingKey: booking.source_key, view, sameDay };
 }
 
 /** The person's runs and handoffs, for the two ask rules. */
@@ -263,6 +360,13 @@ export async function openAsks(db: Db, orgId: string): Promise<SheetAsk[]> {
 async function newestAsk(db: Db, orgId: string, personKey: string): Promise<SheetAsk | null> {
 	const sa = schema.sheet_ask;
 	const rows = await forOrg(db, orgId).select(sa, and(eq(sa.person_key, personKey), isNull(sa.closed_at)));
+	return rows.sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime())[0] ?? null;
+}
+
+/** A person's newest open ask for a specific booking, or null. */
+async function newestAskForBooking(db: Db, orgId: string, personKey: string, bookingKey: string): Promise<SheetAsk | null> {
+	const sa = schema.sheet_ask;
+	const rows = await forOrg(db, orgId).select(sa, and(eq(sa.person_key, personKey), eq(sa.booking_key, bookingKey), isNull(sa.closed_at)));
 	return rows.sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime())[0] ?? null;
 }
 

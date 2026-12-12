@@ -96,7 +96,7 @@
 						<li>Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.</li>
 					{/if}
 					<li>Book another shift when you are ready.</li>
-					{#if data.petitionOn}
+					{#if data.moreHref}
 						<li>Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.</li>
 					{/if}
 				</ul>

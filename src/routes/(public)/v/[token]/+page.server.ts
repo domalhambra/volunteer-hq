@@ -14,12 +14,11 @@ import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneW
 import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
-import { plansFor } from '../../../../lib/server/app/sheetPlan';
-import { holdsSheets, reportDue } from '../../../../lib/server/app/report';
+import { holdsSheets, reportDue, reportEndInstant } from '../../../../lib/server/app/report';
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
-import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
-import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
+import { droppedSince } from '../../../../lib/schedule/handoffs';
+import { homeOf, newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { DAY_WORDS, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
@@ -30,9 +29,6 @@ import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 
 const HOURS_48 = 48 * 3_600_000;
-
-/** The latest of some times, or null for none. */
-const latest = (times: Date[]): Date | null => times.reduce<Date | null>((a, b) => (!a || b > a ? b : a), null);
 
 async function who(token: string) {
 	const found = await fromPersonLink(getDb(), token);
@@ -65,7 +61,7 @@ export const load: PageServerLoad = async (event) => {
 	const q = event.url.searchParams;
 	const now = new Date();
 	const today = todayIn(group.time_zone, now);
-	const mine = await myShifts(getDb(), group, person.source_key, now);
+	const mine = await myShifts(getDb(), group, person.source_key, now, { untilEnd: true });
 	const live = mine.filter((m) => m.state !== 'cancelled');
 	// A synced group: Confirmed waits for the check-in (D4). Since book-first
 	// (2026-12-08) anyone on People books; the Onboarding form gates sheets only.
@@ -133,8 +129,6 @@ export const load: PageServerLoad = async (event) => {
 	const at = { ...base, day: selected };
 	const swapping = swap ? live.find((m) => m.bookingKey === swap)! : null;
 
-	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
-	// G21: a report due leads the page; the first one, oldest first. The band shows once the shift's end has passed (E3).
 	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now))[0] : undefined;
 	// Spec 7: a runner's second calendar, Sheet runs, behind the switch. A plain volunteer never gets it, whatever the address says.
 	const isRunner = runsSheets(group, person);
@@ -142,45 +136,24 @@ export const load: PageServerLoad = async (event) => {
 	const runner = isRunner ? await runnerView(group, person.source_key, token, today, q, runsView) : null;
 	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on).
 	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
-	// B15: what the volunteer holds, so a card whose sheets came reads as in hand.
-	const handoffs = group.petition_on ? await forOrg(getDb(), group.id).select(schema.handoff, eq(schema.handoff.person_key, person.source_key)) : [];
-	const out = sheetsOutFrom(handoffs);
 	// G21: one filled key: a report due, then "I got them" due today or past, then Next on the picked tray.
 	// On Sheet runs, Done on the next run due (M2) is the filled key there; the volunteer's keys are on the other view.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
 	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false });
-	// A5: the status tag, worked out from the plan, the done deliveries, the ledger and the newest open ask (4.4).
-	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
-	// Blank sheets that reached the person are theirs for every coming booking (4.4).
-	const delivered = doneRuns.length > 0;
-	// The newest ask nothing has reached since, by the tag's rule (`reached` in moreSheets): a done run for a moved
-	// drop-off, else a done delivery or a drop handoff dated the ask's day or later (I3, N1, N6).
-	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
-	// So while `moreAsk` is set, nothing has reached the person since it: the tag reads on the way, and no later
-	// delivery is passed in. Once something reaches them, `moreAsk` is null and the plan's own rule reads the tag.
-	// "I already have sheets" counts only from active (non-cancelled) bookings; a shift whose own plan asks for sheets stays
-	// Tentative until sheets reach the person, while a shift with no plan yet inherits an active "have" answer (R-e, 2026-12-10).
-	// An ask made at or after that answer, with nothing delivered since, turns them to on the way; an older ask was answered by it.
-	const activeKeys = group.petition_on
-		? new Set(
-				(await forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key)))
-					.filter((b) => HOLDS_SPOT.includes(b.state))
-					.map((b) => b.source_key)
-			)
-		: new Set<string>();
-	const haveAt = latest(plans.filter((p) => activeKeys.has(p.booking_key) && p.has === 'have').map((p) => p.answered_at));
-	const askedAt = moreAsk && (!haveAt || moreAsk.asked_at.getTime() >= haveAt.getTime()) ? moreAsk.asked_at : null;
+	// A5 & D2a: the status tag and per-shift sheets-in-hand signal, worked out from the plan, done deliveries, handoffs and newest open ask.
+	const bookings = group.petition_on ? await forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key)) : [];
+	const { inHand, plans, handoffs, out, delivered, haveAt, askedAt } = await sheetsInHandSet(getDb(), group, person.source_key, bookings, now);
 	/** B15: the shift card's sheets words, by the B2 rule: a named runner, then in hand. Never "in hand" under an "on the way" tag (final review M2). */
 	const cardLine = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const coming = sheetsComing.find((x) => x.bookingKey === bookingKey && !x.notCome);
 		const waitingMore = !!askedAt;
-		const inHand = !waitingMore && !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
-		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand });
+		const inHandCard = !waitingMore && !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
+		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand: inHandCard });
 	};
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
-		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
+		const gotIt = plan ? out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at)) : inHand.has(bookingKey) && !haveAt && !delivered;
 		const has = plan ? plan.has : haveAt ? 'have' : null;
 		const tag = sheetsTag({ petitionOn: group.petition_on, has, delivered, gotBlank: gotIt, moreAskedAt: askedAt, reachedAt: null });
 		return { tag, tagWords: tagWords(tag) };
@@ -208,28 +181,37 @@ export const load: PageServerLoad = async (event) => {
 				}
 			: null,
 		petitionOn: group.petition_on,
-		// 4.5: I need more sheets, under Your shifts, with the petition on and a coming booking.
-		moreHref: group.petition_on && canChange(group.mode) && live.length > 0 ? `/v/${token}/more` : null,
 		moved,
 		token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
+		addressOnFile: homeOf(person),
 		/** Arrived from the sign-up link (`?first=1`, spec 5): the first-visit line under the greeting. */
 		welcome: q.get('first') === '1' && screen === 'cal',
-		mine: mine.map((m) => ({
-			...m,
-			canConfirm: !synced && m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,
-			words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`,
-			day: dayMonthWords(m.shift.date),
-			from: timeWords(m.shift.start, ''),
-			to: m.shift.end ? timeWords(m.shift.end, '') : '',
-			place: placeLine(m.shift),
-			sheets: cardLine(m.bookingKey),
-			...tagOf(m.bookingKey),
-			// The booking's sheets answer, so its button names the switch (Dom, 2026-12-09): have (or print) or need.
-			sheetsAnswer: sheetsAnswerOf(plans.find((p) => p.booking_key === m.bookingKey)?.has ?? null),
-			// Change to another shift: moved groups only (13.4).
-			changeHref: moved ? `/v/${token}?${new URLSearchParams({ swap: m.bookingKey })}` : null
-		})),
+		mine: mine.map((m) => {
+			const started = m.start.getTime() <= now.getTime();
+			const ended = now.getTime() >= reportEndInstant(m.shift.date, m.shift.start, m.shift.end, group.time_zone).getTime();
+			return {
+				...m,
+				canConfirm: !synced && !started && m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,
+				canCancel: !started,
+				words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`,
+				day: dayMonthWords(m.shift.date),
+				from: timeWords(m.shift.start, ''),
+				to: m.shift.end ? timeWords(m.shift.end, '') : '',
+				place: placeLine(m.shift),
+				sheets: cardLine(m.bookingKey),
+				...tagOf(m.bookingKey),
+				// The booking's sheets answer, so its button names the switch (Dom, 2026-12-09): have (or print) or need.
+				sheetsAnswer: sheetsAnswerOf(plans.find((p) => p.booking_key === m.bookingKey)?.has ?? null),
+				// Change to another shift: moved groups only (13.4).
+				changeHref: moved && !started ? `/v/${token}?${new URLSearchParams({ swap: m.bookingKey })}` : null,
+				// D2a: per-shift top-up button after sheets are in hand and until the shift ends (`reportEndInstant`).
+				moreHref:
+					group.petition_on && canChange(group.mode) && m.state !== 'cancelled' && !ended && inHand.has(m.bookingKey)
+						? `/v/${token}/more?shift=${encodeURIComponent(m.bookingKey)}`
+						: null
+			};
+		}),
 		// The booking area (4.1 to 4.3).
 		screen,
 		picks,
@@ -237,7 +219,11 @@ export const load: PageServerLoad = async (event) => {
 		want,
 		sheetsError,
 		/** Sheets typed so far, to fill the form again: never a number nobody typed. */
-		typed: { n: sheets && !sheets.have ? String(sheets.count) : sent ? (q.get('n') ?? '') : '', how: sheets && !sheets.have ? sheets.how : (q.get('how') ?? '') },
+		typed: {
+			n: sheets && !sheets.have ? String(sheets.count) : sent ? (q.get('n') ?? '') : '',
+			how: sheets && !sheets.have ? sheets.how : (q.get('how') ?? ''),
+			instructions: sheets && !sheets.have && sheets.instructions ? sheets.instructions : sent ? (q.get('instructions') ?? '') : ''
+		},
 		title: swap ? 'Pick your new shift' : live.length ? 'Book more shifts' : 'Book a shift',
 		swapping: swapping ? { day: dayMonthWords(swapping.shift.date), where: placeLine(swapping.shift).title } : null,
 		today,

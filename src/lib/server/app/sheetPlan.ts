@@ -32,6 +32,7 @@ export type SheetAnswer = {
 	has: SheetHas;
 	sheets: number | null;
 	deliverTo: string | null;
+	deliveryInstructions?: string | null;
 	wantBy: string | null;
 	pickupAt: string | null;
 	/** A drop-off saves with no address: the sign-up page for a person matched by email or phone (S18, PF14), and booking all picks at once (`takeSpots`), where the address is asked for later. */
@@ -251,6 +252,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	if (a.sheets !== null && !isCount(a.sheets)) return { ok: false, why: 'Type a number of sheets.' };
 	const deliverTo = a.has === 'dropoff' ? text(a.deliverTo) : null;
 	if (a.has === 'dropoff' && !deliverTo && !a.addressLater) return { ok: false, why: 'We need an address to bring them to.' };
+	const deliveryInstructions = a.has === 'dropoff' ? text(a.deliveryInstructions) : null;
 	const pickupAt = a.has === 'pickup' ? text(a.pickupAt) : null;
 
 	const scoped = forOrg(t, orgId);
@@ -328,6 +330,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 			has: a.has,
 			sheets: a.sheets,
 			deliver_to: deliverTo,
+			delivery_instructions: deliveryInstructions,
 			want_by: wantBy,
 			pickup_at: pickupAt,
 			answered_at: now,
@@ -359,6 +362,15 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 			});
 			note(made.change);
 		}
+	}
+
+	// People's Drop-off instructions is the app's own only in a moved group; a synced group reads People and never writes it,
+	// so there the note goes only to the Sheet log's Delivery instructions (B1, N7).
+	if (deliveryInstructions && appEdits(group.mode) && blank(person.drop_off_instructions)) {
+		const inst = await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', person.source_key, {
+			drop_off_instructions: deliveryInstructions
+		});
+		if (inst) note(inst.change);
 	}
 
 	// A booking that joined an ask and now answers otherwise ("I already have sheets", or a stack of its own) takes its

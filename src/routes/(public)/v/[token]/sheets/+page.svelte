@@ -9,9 +9,9 @@
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	let { data, form }: PageProps = $props();
 	// A Save refused for a missing count or way keeps what was typed, with the questions open.
-	const sent = $derived<{ n: string; how: string } | null>(form && 'typed' in form ? (form.typed as { n: string; how: string }) : null);
+	const sent = $derived<{ n: string; how: string; instructions?: string } | null>(form && 'typed' in form ? (form.typed as { n: string; how: string; instructions?: string }) : null);
 	const want = $derived(data.off ? null : sent ? 'need' : data.want);
-	const typed = $derived<{ n: string; how: string }>(sent ?? (data.off ? { n: '', how: '' } : data.typed));
+	const typed = $derived<{ n: string; how: string; instructions?: string }>(sent ?? (data.off ? { n: '', how: '', instructions: '' } : data.typed));
 	const backHref = $derived(`/v/${data.token}`);
 </script>
 
@@ -35,7 +35,7 @@
 		</form>
 		{#if want === 'need'}
 			<form method="POST" action={`?/need&${data.bookingQs}`} class="paper panel">
-				<SheetsQuestions {typed} />
+				<SheetsQuestions {typed} addressOnFile={data.addressOnFile} />
 				{#if form?.error && sent}<p class="q err" role="alert">{form.error}</p>{/if}
 				<div class="q end">
 					<Button variant="primary">Save</Button>

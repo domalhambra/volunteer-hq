@@ -4,6 +4,7 @@ import { getDb } from '../../../../../lib/server/db/client';
 import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
 import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
 import { plansFor, saveSheetPlan } from '../../../../../lib/server/app/sheetPlan';
+import { homeOf } from '../../../../../lib/server/app/moreSheets';
 import { MAX_ASK, moreThanks } from '../../../../../lib/schedule/moreWords';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
 
@@ -46,9 +47,11 @@ export const load: PageServerLoad = async (event) => {
 		bookingQs: bookingQs(own.keys),
 		count: own.keys.length,
 		want,
+		addressOnFile: homeOf(link.person),
 		typed: {
 			n: saved === 'need' && plan?.sheets ? String(plan.sheets) : '',
-			how: saved === 'need' ? String(plan?.has ?? '') : ''
+			how: saved === 'need' ? String(plan?.has ?? '') : '',
+			instructions: saved === 'need' ? (plan?.delivery_instructions ?? '') : ''
 		}
 	};
 };
@@ -63,9 +66,9 @@ async function actionGround(event: Parameters<Actions[string]>[0]) {
 }
 
 /** Whether every one of these bookings already holds exactly this sheets answer: a repeated press changes nothing. */
-async function saidAlready(link: Link, keys: string[], has: 'have' | 'pickup' | 'dropoff', count: number | null): Promise<boolean> {
+async function saidAlready(link: Link, keys: string[], has: 'have' | 'pickup' | 'dropoff', count: number | null, instructions: string | null = null): Promise<boolean> {
 	const plans = await plansFor(getDb(), link.group.id, link.person.source_key);
-	return keys.every((k) => plans.some((p) => p.booking_key === k && p.has === has && p.sheets === count));
+	return keys.every((k) => plans.some((p) => p.booking_key === k && p.has === has && p.sheets === count && (p.delivery_instructions ?? null) === instructions));
 }
 
 export const actions: Actions = {
@@ -87,18 +90,24 @@ export const actions: Actions = {
 		if ('refusal' in g) return g.refusal;
 		const { link, own } = g;
 		const form = await event.request.formData();
-		const typed = { n: String(form.get('n') ?? '').trim(), how: String(form.get('how') ?? '') };
+		const typed = {
+			n: String(form.get('n') ?? '').trim(),
+			how: String(form.get('how') ?? ''),
+			instructions: String(form.get('instructions') ?? '').trim().slice(0, 500)
+		};
 		const n = Number(typed.n);
 		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { error: 'Type how many sheets you would like.', typed });
 		if (typed.how !== 'pickup' && typed.how !== 'dropoff') return fail(400, { error: 'Pick how you want to get them.', typed });
 		const how = typed.how;
-		// A second press (A7): the same count and way are already saved, so it lands on the same page and saves nothing.
-		if (await saidAlready(link, own.keys, how, n)) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, own.keys.length))}`);
-		// No address is asked (Dec 7): a drop-off saves with none, and the organizer calls.
+		const deliveryInstructions = how === 'dropoff' ? typed.instructions || null : null;
+		// A second press (A7): the same count, way, and delivery instructions are already saved, so it lands on the same page and saves nothing.
+		if (await saidAlready(link, own.keys, how, n, deliveryInstructions)) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, own.keys.length))}`);
+		// No address is asked (Dec 7): a drop-off saves with none (and optional N7 delivery instructions), and the organizer calls.
 		const done = await saveSheetPlan(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, {
 			has: how,
 			sheets: n,
 			deliverTo: null,
+			deliveryInstructions,
 			wantBy: null,
 			pickupAt: null,
 			...(how === 'dropoff' ? { addressLater: true as const } : {})

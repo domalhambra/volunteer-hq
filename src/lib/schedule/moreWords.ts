@@ -1,10 +1,11 @@
+import { monthDayOrdinal } from './dates';
+
 /** The most sheets one ask takes, as the count question on booking (A1 carry). */
 export const MAX_ASK = 500;
 
 /**
- * The thanks after "I need more sheets" (spec 4.5):
- * the count, how they come, and, with coming shifts, that they stay tentative until
- * pickup or drop-off is scheduled.
+ * The thanks after initial sheet selection on a booking (W10):
+ * the count, how they come, and that the shift stays tentative until pickup or drop-off is scheduled.
  */
 export function moreThanks(n: number, how: 'pickup' | 'dropoff', coming: number): string {
 	const unit = n === 1 ? 'sheet' : 'sheets';
@@ -13,6 +14,21 @@ export function moreThanks(n: number, how: 'pickup' | 'dropoff', coming: number)
 		how === 'pickup'
 			? `Sheet pickup requested (${n} ${unit}). We'll reach out soon to set a pickup time and place.`
 			: `Sheet drop-off requested (${n} ${unit}). We'll reach out soon to set a drop-off time.`;
-	if (coming === 0) return head;
 	return `${head} Your ${coming === 1 ? 'shift' : 'shifts'} will stay tentative until ${what} is scheduled.`;
+}
+
+/**
+ * The thanks after a top-up request for a specific shift (D2c):
+ * never tells the volunteer their shift is unconfirmed, because sheets are already delivered.
+ */
+export function topUpThanks(n: number, how: 'pickup' | 'dropoff', shift: { place: string; date: string; sameDay: boolean }): string {
+	const unit = n === 1 ? 'sheet' : 'sheets';
+	const way = how === 'pickup' ? 'pickup' : 'drop-off';
+	if (shift.sameDay) {
+		return `Request received for ${n} more ${unit} for your shift today at ${shift.place}. Because your shift is today, we'll do our best and reach out as soon as we can about ${way}.`;
+	}
+	if (how === 'pickup') {
+		return `Request received for ${n} more ${unit} for ${shift.place} on ${monthDayOrdinal(shift.date)}. You chose pickup. We'll reach out soon to set a pickup time and place.`;
+	}
+	return `Request received for ${n} more ${unit} for ${shift.place} on ${monthDayOrdinal(shift.date)}. You chose drop-off. We'll reach out soon to set a drop-off time.`;
 }

@@ -767,6 +767,7 @@ export const sheet_plan = pgTable(
 		// The guess; null when skipped.
 		sheets: integer('sheets'),
 		deliver_to: text('deliver_to'),
+		delivery_instructions: text('delivery_instructions'),
 		want_by: date('want_by', { mode: 'string' }),
 		pickup_at: text('pickup_at'),
 		return_how: text('return_how').$type<ReturnHow>(),
@@ -865,6 +866,7 @@ export const sheet_ask = pgTable('sheet_ask', {
 	person_key: text('person_key').notNull(),
 	count: integer('count').notNull(),
 	how: text('how', { enum: ['pickup', 'dropoff'] }).notNull(),
+	delivery_instructions: text('delivery_instructions'),
 	asked_at: timestamp('asked_at', { withTimezone: true }).notNull(),
 	// The person's next booked shift when they asked, if any.
 	booking_key: text('booking_key'),

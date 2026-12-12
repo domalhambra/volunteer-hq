@@ -5,6 +5,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
+import { reportEndInstant } from './report';
 import { isPriorityPlace, priorityOfSpot, type PriorityKind } from '../../schedule/priorities';
 import { loadPrioritySource } from './priorities';
 import { describeShifts, type ShiftView } from './schedule';
@@ -201,7 +202,7 @@ export async function countFull(db: Db, group: Group, keys: string[], self: stri
 }
 
 /** A volunteer's own shifts from today on, with the booking key and state. */
-export async function myShifts(db: Db, group: Group, personKey: string, now: Date) {
+export async function myShifts(db: Db, group: Group, personKey: string, now: Date, opts?: { untilEnd?: boolean }) {
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
@@ -228,7 +229,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 					start: zonedInstant(s.date, s.start, group.time_zone)
 				}));
 		})
-		.filter((x) => x.start > now)
+		.filter((x) => (opts?.untilEnd ? reportEndInstant(x.shift.date, x.shift.start, x.shift.end, group.time_zone) > now : x.start > now))
 		.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 

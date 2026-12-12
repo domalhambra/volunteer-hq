@@ -31,7 +31,9 @@
 	const isSheetsDone = $derived(
 		!data.off &&
 			!!data.done &&
-			(data.done.startsWith('Sheet pickup requested') || data.done.startsWith('Sheet drop-off requested'))
+			(data.done.startsWith('Sheet pickup requested') ||
+				data.done.startsWith('Sheet drop-off requested') ||
+				data.done.startsWith('Request received for '))
 	);
 </script>
 
@@ -236,6 +238,7 @@
 			buddy={data.buddy}
 			backHref={data.pickBackHref}
 			typed={data.typed}
+			addressOnFile={data.addressOnFile}
 			error={data.sheetsError}
 		/>
 	{:else if data.screen === 'check'}
@@ -273,6 +276,7 @@
 				{#if data.picks.sheets && !data.picks.sheets.have}
 					<input type="hidden" name="n" value={data.picks.sheets.count} />
 					<input type="hidden" name="how" value={data.picks.sheets.how} />
+					{#if data.picks.sheets.instructions}<input type="hidden" name="instructions" value={data.picks.sheets.instructions} />{/if}
 				{/if}
 				{#if data.picks.swap}<input type="hidden" name="swap" value={data.picks.swap} />{/if}
 				{#if data.buddy.askedOnSheets}
@@ -465,7 +469,7 @@
 			<div class="plate band"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
 			<ul class="shift-rows mine">
 				{#each data.mine as m (m.bookingKey)}
-					<li>
+					<li id={`shift-${encodeURIComponent(m.bookingKey)}`}>
 						{@render when(m.day, `${m.from}${m.to ? ` to ${m.to}` : ''}`)}
 						<div class="what">
 							<!-- A booked card shows only its sheets tag, which already says Booked (mockup); other states keep their word. -->
@@ -483,7 +487,7 @@
 										</form>
 									{/if}
 									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to another shift</Button>{/if}
-									<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
+									{#if m.canCancel}<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>{/if}
 									<!-- The sheets button names the switch from the booking's answer (Dom, 2026-12-09): have opens the count and the way; need saves sheets in hand at once. -->
 									{#if data.petitionOn}
 										{@const sheetsQs = `booking=${encodeURIComponent(m.bookingKey)}`}
@@ -497,6 +501,7 @@
 											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
 										{/if}
 									{/if}
+									{#if m.moreHref}<Button variant="row" href={m.moreHref}>I need more sheets for this shift</Button>{/if}
 								</div>
 								<!-- Going with a friend? (2026-12-11): per-shift Yes/No chip written to Shifts "Going with a friend", separate from People Buddy. -->
 								<form method="POST" action="?/friend" class="friend-row" aria-label="Going with a friend?">
@@ -510,9 +515,6 @@
 					</li>
 				{/each}
 			</ul>
-			{#if live}
-				{#if data.moreHref}<p class="more"><Button variant="row" href={data.moreHref}>I need more sheets</Button></p>{/if}
-			{/if}
 		</section>
 	{/if}
 
@@ -607,11 +609,6 @@
 	}
 	.shifts li:first-child {
 		border-top: 0;
-	}
-	.more {
-		margin: 0;
-		padding: var(--pad-card);
-		border-top: 1px solid var(--rule);
 	}
 	.buttons {
 		display: flex;

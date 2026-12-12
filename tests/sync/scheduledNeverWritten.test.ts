@@ -114,8 +114,8 @@ describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, Si
 		await step(
 			'more sheets',
 			async () => {
-				await askMore(t.db, await t.theGroup(), CASEY, { count: 7, how: 'dropoff' }, at(TUE, 3), t.g.writer);
-				await askMore(t.db, await t.theGroup(), CASEY, { count: 9, how: 'pickup' }, at(TUE, 4), t.g.writer);
+				await askMore(t.db, await t.theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff' }, at(TUE, 3), t.g.writer);
+				await askMore(t.db, await t.theGroup(), CASEY, { bookingKey: CASEY_THU, count: 9, how: 'pickup' }, at(TUE, 4), t.g.writer);
 			},
 			at(TUE, 5)
 		);

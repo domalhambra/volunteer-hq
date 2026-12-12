@@ -18,6 +18,7 @@
 		buddy = null,
 		backHref,
 		typed,
+		addressOnFile = null,
 		error = null
 	}: {
 		/** The scheduling link's address: the form goes back to it with the answer in the query. */
@@ -31,7 +32,8 @@
 		/** Want a buddy?, when this step books a shift; its answer so far. */
 		buddy?: { answer: 'yes' | 'no' | null } | null;
 		backHref: string;
-		typed: { n: string; how: string };
+		typed: { n: string; how: string; instructions?: string };
+		addressOnFile?: string | null;
 		error?: string | null;
 	} = $props();
 	const n = $derived(shifts.length);
@@ -55,7 +57,7 @@
 	</div>
 	{#if want === 'need'}
 		<div class="paper panel">
-			<SheetsQuestions {typed} />
+			<SheetsQuestions {typed} {addressOnFile} />
 			{#if error}<p class="q err" role="alert">{error}</p>{/if}
 			<div class="q end">
 				<Button variant="primary" name="step" value="check">Next</Button>

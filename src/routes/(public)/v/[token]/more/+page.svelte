@@ -1,16 +1,16 @@
 <script lang="ts">
-	// I need more sheets (spec 4.5; mockup moreHTML): the count and how
-	// questions of 4.3, then Send. Works without JavaScript.
+	// I need more sheets for this shift (spec 4.5, D2b, N7): the count and how
+	// questions of 4.3 (with drop-off details), then Send. Works without JavaScript.
 	import type { PageProps } from './$types';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
 	let { data, form }: PageProps = $props();
-	const typed = $derived(form?.typed ?? { n: '', how: '' });
+	const typed = $derived(form?.typed ?? { n: '', how: '', instructions: '' });
 </script>
 
 <svelte:head>
-	<title>{data.off ? 'This link is turned off' : 'More sheets'} | {data.group}</title>
+	<title>{data.off ? 'This link is turned off' : 'More sheets for your shift'} | {data.group}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -19,9 +19,14 @@
 {:else}
 	<main class="wrap">
 		<p><a class="back" href={`/v/${data.token}`}>Back</a></p>
-		<h1>More sheets</h1>
-		<form method="POST" action="?/send" class="paper panel">
-			<SheetsQuestions {typed} />
+		<h1>More sheets for your shift</h1>
+		<p class="quiet">{data.subline}</p>
+		{#if data.sameDay}
+			<p class="attention" role="status">Your shift is today, so timing is tight. We'll do our best to get extra sheets to you in time, and we'll let you know right away if we can't.</p>
+		{/if}
+		<form method="POST" action={`?/send&shift=${encodeURIComponent(data.shiftKey)}`} class="paper panel">
+			<input type="hidden" name="shift" value={data.shiftKey} />
+			<SheetsQuestions {typed} addressOnFile={data.addressOnFile} />
 			{#if form?.error}<p class="q err" role="alert">{form.error}</p>{/if}
 			<div class="q end">
 				<Button variant="primary">Send</Button>

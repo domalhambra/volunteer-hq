@@ -162,16 +162,19 @@ describe('the public link actions, pressed twice (A7)', () => {
 	});
 
 	test('I need more sheets: Send twice makes one ask, and a later different answer still changes it', async () => {
-		await book(DEVON, PLAZA_FRI);
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x', hasSheets: true });
+		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-02', sheets: 5, done_at: new Date() });
+		const key = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, DEVON), eq(schema.booking.shift_key, PLAZA_FRI))))[0].source_key;
 		const token = await personToken(db, orgId, DEVON);
-		const send = (n: string, how = 'pickup') => press(more, 'send', token, `/v/${token}/more`, { n, how });
+		const path = `/v/${token}/more?shift=${encodeURIComponent(key)}`;
+		const send = (n: string, how = 'pickup', instructions?: string) => press(more, 'send', token, path, { n, how, ...(instructions ? { instructions } : {}) });
 		await twice(() => send('5'));
-		await twice(() => send('5', 'dropoff'), { sameLocation: false });
+		await twice(() => send('5', 'dropoff', 'Side gate'), { sameLocation: false });
 		const asks = await db.select().from(schema.sheet_ask);
 		expect(asks).toHaveLength(1);
-		expect(asks[0]).toMatchObject({ count: 5, how: 'dropoff' });
+		expect(asks[0]).toMatchObject({ count: 5, how: 'dropoff', booking_key: key, delivery_instructions: 'Side gate' });
 		// A different count is a real change: it updates the same open ask.
-		await send('8', 'dropoff');
+		await send('8', 'dropoff', 'Side gate');
 		expect((await db.select().from(schema.sheet_ask)).map((a) => a.count)).toEqual([8]);
 	});
 

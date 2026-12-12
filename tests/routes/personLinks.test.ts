@@ -970,13 +970,12 @@ describe('the volunteer sheets screens after sign-up', () => {
 				'Next steps',
 				"Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.",
 				'Book another shift when you are ready.',
-				'Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.',
 				'Your answer about Test Plaza helps us time the next shift there.',
 				'Book another shift',
-				'I need more sheets',
 				'Know a good place to petition? (you can skip this)'
 			])
 				expect(t).toContain(w);
+			expect(t).not.toContain('I need more sheets');
 			expect(primaries(p.body)).toBe(1);
 			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, return_how: 'handover', go_back: 'yes', note: 'What was different: Came at noon · Better time: Evenings · Shady' });
 		});
@@ -1042,7 +1041,8 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(text(check.body)).toContain("No, I couldn't go");
 			await sendAt(token, check.at);
 			const t = text((await go(token, rbase(token, key))).body);
-			for (const w of ['Thanks, Devon', 'Thanks for telling us.', 'Keep any blank sheets for your next shift.', 'Book another shift', 'I need more sheets']) expect(t).toContain(w);
+			for (const w of ['Thanks, Devon', 'Thanks for telling us.', 'Keep any blank sheets for your next shift.', 'Book another shift']) expect(t).toContain(w);
+			expect(t).not.toContain('I need more sheets');
 			expect(await reportRow(key)).toMatchObject({ went: 'no', signatures: null, go_back: null });
 		});
 
@@ -1068,6 +1068,29 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(await db.select().from(schema.sheet_ask)).toEqual([]);
 			const [r] = await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key));
 			expect(r).toMatchObject({ went: 'yes', signatures: 4, return_how: 'pickup' });
+		});
+
+		test('1.6: Thanks screen I need more sheets button points to next booked shift (top-up if delivered, else scheduling page anchor) and hides with none', async () => {
+			await setup();
+			const { token, key } = await devon();
+			// Cancel Devon's pre-existing Monday shift so Devon has no next booked shift first.
+			await db.update(schema.booking).set({ state: 'cancelled' }).where(and(eq(schema.booking.person_key, DEVON), eq(schema.booking.shift_key, 'shift:place:test plaza:2025-12-08:11:00-14:00')));
+			dayAfter();
+			await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`);
+			let thanks = await go(token, rbase(token, key));
+			expect(text(thanks.body)).not.toContain('I need more sheets');
+
+			// Book a next shift without sheets delivered -> button links to volunteer page at that shift.
+			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+			const nextKey = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
+			thanks = await go(token, rbase(token, key));
+			expect(text(thanks.body)).toContain('I need more sheets');
+			expect(thanks.body).toContain(`href="/v/${token}#shift-${encodeURIComponent(nextKey)}"`);
+
+			// Once sheets are delivered for that next shift -> button links to its top-up request page.
+			await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-06', sheets: 4, done_at: new Date('2025-12-06T12:00:00Z') });
+			thanks = await go(token, rbase(token, key));
+			expect(thanks.body).toContain(`href="/v/${token}/more?shift=${encodeURIComponent(nextKey)}"`);
 		});
 
 		test('Send pressed twice saves once, and Back after Send shows Thanks again', async () => {

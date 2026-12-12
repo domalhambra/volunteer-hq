@@ -8,6 +8,7 @@ import { forOrg } from '../../../../../lib/server/db/scope';
 import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
 import { lockedWords, saveReport, sendReport } from '../../../../../lib/server/app/report';
+import { sheetsInHandSet } from '../../../../../lib/server/app/moreSheets';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
@@ -164,13 +165,21 @@ export const load: PageServerLoad = async (event) => {
 							: null,
 						!report.went_instead_to && report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];
+		let moreHref: string | null = null;
+		const nextShift = ahead[0];
+		if (group.petition_on && !ask && nextShift) {
+			const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, person.source_key));
+			const { inHand } = await sheetsInHandSet(db, group, person.source_key, bookings, now);
+			const nextKey = nextShift.bookingKey;
+			moreHref = inHand.has(nextKey) ? `/v/${token}/more?shift=${encodeURIComponent(nextKey)}` : `/v/${token}#shift-${encodeURIComponent(nextKey)}`;
+		}
 		return {
 			...base,
 			step: 'thanks' as const,
 			lines: lines.filter((l): l is string => !!l),
 			hasSignedSheets: sig !== null && sig > 0,
-			// "I need more sheets" shows unless this Send just asked for them (spec 6).
-			moreHref: group.petition_on && !ask ? `/v/${token}/more` : null,
+			// 1.6: "I need more sheets" opens the volunteer's next booked shift (top-up page if delivered, else their page at that shift).
+			moreHref,
 			places: report.places ?? '',
 			saved: q.get('saved') === '1'
 		};

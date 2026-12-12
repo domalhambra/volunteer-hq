@@ -21,7 +21,7 @@ import { appEdits, canChange, writesWorkbook } from './mode';
 import { handoffEffect, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
-import { publicShift, type PublicShift } from './volunteer';
+import { myShifts, publicShift, type PublicShift } from './volunteer';
 import { isCount } from '../../schedule/counts';
 import { MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
 import { askMoreIn } from './moreSheets';
@@ -897,7 +897,8 @@ export async function sendReport(
 		}
 
 		if (sheets && r.blank !== null && typeof r.blank === 'object') {
-			const asked = await askMoreIn(t, g, booking.person_key, r.blank, now, { by, batch });
+			const next = (await myShifts(t, g, booking.person_key, now)).find((m) => m.state !== 'cancelled' && m.bookingKey !== bookingKey);
+			const asked = await askMoreIn(t, g, booking.person_key, { ...r.blank, bookingKey: next?.bookingKey ?? bookingKey }, now, { by, batch });
 			if (asked.queued) sent.queued = true;
 		}
 		await finishReport(t, orgId, by, (await reportFor(t, orgId, bookingKey))!, now, batch);
