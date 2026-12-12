@@ -69,8 +69,9 @@ export type OpenSheetLogRow = {
  * Open Sheet log rows for a person (no Collected on): every open
  * `sheet_request` row for the person regardless of whether a stack (open or
  * closed) still holds its ID, plus any linked `sheet_stack` row not yet seen
- * by a read. Rows held by another person's stack are skipped so the app never
- * links a second stack to one Sheet log ID. Deduped by Sheet log ID.
+ * by a read. Rows held by another person's stack or by the person's own
+ * unlinked stack are skipped so the app never links a second stack to one
+ * Sheet log ID or writes to an unlinked stack. Deduped by Sheet log ID.
  */
 export async function openSheetLogRows(t: Db, orgId: string, personKey: string): Promise<OpenSheetLogRow[]> {
 	const scoped = forOrg(t, orgId);
