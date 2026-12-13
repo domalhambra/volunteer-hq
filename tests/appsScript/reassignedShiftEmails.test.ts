@@ -1,0 +1,442 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { describe, expect, test } from 'vitest';
+
+/* Audit backlog row 30: reassigned shift clears old volunteer's chips using People ID notes. Made-up rows only. */
+
+const WELCOME_CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
+const WELCOME_MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
+const CORE = readFileSync('apps-script/emails/Core.js', 'utf8');
+const MAIN = readFileSync('apps-script/emails/Main.js', 'utf8');
+
+function load(extra: Record<string, unknown> = {}, withMain = false, withWelcomeMain = withMain): any {
+	const ctx = vm.createContext({ console: { log: () => {} }, ...extra });
+	vm.runInContext(WELCOME_CORE, ctx, { filename: 'WelcomeCore.js' });
+	if (withWelcomeMain) vm.runInContext(WELCOME_MAIN, ctx, { filename: 'WelcomeMain.js' });
+	vm.runInContext(CORE, ctx, { filename: 'EmailsCore.js' });
+	if (withMain) vm.runInContext(MAIN, ctx, { filename: 'EmailsMain.js' });
+	return ctx;
+}
+
+const core = load();
+
+const LINK = 'https://example.com/v/made-up-token';
+const TODAY = '2026-12-10';
+const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'Email Status', 'ID'];
+const SHIFTS_HEADER = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'ID', 'Stack ID'];
+const VOLUNTEER_COL = 7;
+const SENT_COL = 9;
+const WITH_SHEETS = 'Confirmed with sheets';
+
+const shiftRow = (
+	date: string,
+	start: string,
+	end: string,
+	place: string,
+	volunteer: string,
+	status: string,
+	sent = '',
+	id = 'sh-1',
+	stack = ''
+) => [date, start, end, '', place, '1 of 1', volunteer, status, sent, id, stack];
+
+function peopleGrid() {
+	return [
+		PEOPLE_HEADER,
+		['Sam Rivera', 'Onboarding call done', 'sam@example.com', '202-555-0101', `${LINK}-1`, 'Welcome', 'p-1'],
+		['Alex Kim', 'Onboarding call done', 'alex@example.com', '202-555-0102', `${LINK}-2`, 'Welcome', 'p-2'],
+		['Casey Chen', 'Onboarding call done', 'casey@example.com', '202-555-0103', `${LINK}-3`, 'Welcome', 'p-3'],
+		['Devon Diaz', 'Onboarding call done', 'devon@example.com', '202-555-0104', `${LINK}-4`, 'Welcome', 'p-4']
+	];
+}
+
+function templateGrid(modes: Record<string, string> = {}) {
+	const rows: Record<string, string> = {
+		'booked subject': "You're booked: {place}, {date}",
+		'booked email': "Hi {first name}. You're booked.\n\n{shift}\n\nYour shifts: {your link}",
+		'booked-scheduled subject': "You're booked: {place}, {date}",
+		'booked-scheduled email': "Hi {first name}. You're booked.\n\n{shift}\n\n{sheets line}\n\nYour shifts: {your link}",
+		'reminder subject': 'See you tomorrow at {place}',
+		'reminder email': 'Hi {first name}. See you tomorrow.\n\n{shift}\n\n{your link}',
+		'report subject': 'How did it go: {place}, {date}',
+		'report email': 'Hi {first name}, report here: {report link}',
+		'welcome subject': 'Welcome, {first name}',
+		'welcome email': 'Hi. {your link}',
+		'welcome mode': 'Off',
+		'booked mode': 'Off',
+		'reminder mode': 'Off',
+		'report mode': 'Off',
+		'send as': 'organizer@example.com',
+		...Object.fromEntries(Object.entries(modes).map(([k, v]) => [`${k} mode`, v]))
+	};
+	return [['', 'Email templates', ''], ...Object.entries(rows).map(([k, v]) => [k, '', v])];
+}
+
+function makeHarness(o: {
+	shifts: unknown[][];
+	shiftNotes?: string[];
+	people?: unknown[][];
+	modes?: Record<string, string>;
+	now?: string;
+	props?: Record<string, string>;
+	spreadsheetId?: string;
+	liveId?: string;
+	auditSettings?: unknown[][];
+}) {
+	const shiftsValues = [SHIFTS_HEADER, ...o.shifts];
+	const shiftsNotes = shiftsValues.map((_, i) =>
+		SHIFTS_HEADER.map((__, colIdx) => (i > 0 && colIdx === SENT_COL - 1 ? (o.shiftNotes?.[i - 1] ?? '') : ''))
+	);
+	type Tab = { values: unknown[][]; notes?: string[][]; formulas?: string[][] };
+	const tabs: Record<string, Tab> = {
+		'Email templates': { values: templateGrid(o.modes ?? { booked: 'Send', reminder: 'Send', report: 'Send' }) },
+		People: { values: (o.people ?? peopleGrid()).map((r) => [...r]) },
+		Shifts: { values: shiftsValues, notes: shiftsNotes },
+		Places: { values: [['Name', 'Address'], ['Made-up Market', '1 Made-up St NW']] },
+		'Sheet log': { values: [['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on']] }
+	};
+	if (o.auditSettings) tabs['Audit settings'] = { values: o.auditSettings };
+	const notesOf = (t: Tab) => (t.notes ??= t.values.map((r) => r.map(() => '')));
+	const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
+	const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
+	const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
+	const mailed: { to: string; subject: string; body: string }[] = [];
+	const logs: string[] = [];
+	const props: Record<string, string> = {
+		liveSpreadsheetId: o.liveId ?? 'made-up-live-id',
+		emailsBaselineDone: '2026-12-09',
+		...(o.props ?? {})
+	};
+	const sheet = (name: string) => {
+		const t = tabs[name];
+		if (!t) return null;
+		return {
+			getName: () => name,
+			getLastRow: () => t.values.length,
+			getDataRange: () => ({
+				getValues: () => t.values.map((r) => [...r]),
+				getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? ''))),
+				getNotes: () => notesOf(t).map((r) => [...r])
+			}),
+			getRange: (row: number, col: number) => ({
+				getValue: () => t.values[row - 1]?.[col - 1] ?? '',
+				setValue: (value: unknown) => {
+					writes.push({ tab: name, row, col, value });
+					t.values[row - 1][col - 1] = value;
+				},
+				getFormula: () => t.formulas?.[row - 1]?.[col - 1] ?? '',
+				getNote: () => notesOf(t)[row - 1]?.[col - 1] ?? '',
+				setNote: (note: string) => {
+					noteWrites.push({ tab: name, row, col, note });
+					notesOf(t)[row - 1][col - 1] = note;
+				}
+			})
+		};
+	};
+	const ss = {
+		getId: () => o.spreadsheetId ?? 'made-up-live-id',
+		getName: () => 'Made-up workbook',
+		getSpreadsheetTimeZone: () => 'America/New_York',
+		getSheetByName: (n: string) => sheet(n)
+	};
+	const nowStamp = o.now ?? `${TODAY} 09:00`;
+	const ctx = load(
+		{
+			console: { log: (s: string) => logs.push(String(s)) },
+			LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+			SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {} },
+			Session: {
+				getEffectiveUser: () => ({ getEmail: () => 'organizer@example.com' }),
+				getScriptTimeZone: () => 'America/New_York'
+			},
+			Utilities: {
+				formatDate: (_d?: unknown, _tz?: unknown, fmt?: string) => (fmt === 'yyyy-MM-dd HH:mm' ? nowStamp : nowStamp.slice(0, 10)),
+				DigestAlgorithm: { SHA_256: 'SHA_256' },
+				Charset: { UTF_8: 'UTF_8' },
+				computeDigest: () => [1, 2, 3, 4]
+			},
+			MailApp: {
+				getRemainingDailyQuota: () => 100,
+				sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body })
+			},
+			GmailApp: {
+				getAliases: () => [],
+				sendEmail: (to: string, subject: string, body: string) => gmail.push({ kind: 'sent', to, subject, body }),
+				createDraft: (to: string, subject: string, body: string) => gmail.push({ kind: 'draft', to, subject, body })
+			},
+			PropertiesService: {
+				getScriptProperties: () => ({
+					getProperty: (k: string) => props[k] ?? null,
+					setProperty: (k: string, v: string) => {
+						props[k] = v;
+					},
+					setProperties: (map: Record<string, string>) => {
+						Object.assign(props, map);
+					},
+					getProperties: () => ({ ...props }),
+					deleteProperty: (k: string) => delete props[k]
+				})
+			}
+		},
+		true,
+		true
+	);
+	const editEvent = (tabName: string, row: number, col: number) => ({
+		range: {
+			getSheet: () => sheet(tabName),
+			getRow: () => row,
+			getLastRow: () => row,
+			getColumn: () => col,
+			getLastColumn: () => col
+		}
+	});
+	const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
+	const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
+	return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, props, sentCell, sentNote, editEvent };
+}
+
+const SECRETS = ['Sam', 'Rivera', 'Alex', 'Kim', 'Casey', 'Chen', 'Devon', 'Diaz', 'example.com', '555', LINK, 'Made-up Market', 'p-1', 'p-2', 'p-3', 'p-4'];
+
+describe('audit row 30: reassigned shift emails belong to the recipient', () => {
+	test('chip note records People ID (never name, email or phone), and emailsConfirmedAt_ still parses it', () => {
+		expect(core.emailsShiftNoteFor('booked', 'sent', '2026-12-10 09:00', 'p-1')).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]');
+		expect(core.emailsConfirmedAt_('Confirmation sent 2026-12-10 09:00 [id:p-1]')).toEqual({ date: '2026-12-10', minutes: 540 });
+		expect(core.emailsConfirmedAt_('Confirmation drafted 2026-12-10')).toEqual({ date: '2026-12-10', minutes: null });
+
+		const h = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)],
+			now: '2026-12-10 09:00'
+		});
+		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(1);
+		expect(h.sentCell(2)).toBe('Confirmation');
+		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]');
+		expect(h.sentNote(2)).not.toContain('Sam');
+		expect(h.sentNote(2)).not.toContain('example.com');
+		expect(h.sentNote(2)).not.toContain('555');
+		const log = h.logs.join('\n');
+		for (const s of SECRETS) expect(log).not.toContain(s);
+	});
+
+	test('reassigning a booked row with Confirmation and Day-before chips sends the new volunteer a confirmation and no stale reminder', () => {
+		// Reassigned on the morning of the shift (before 10am start): Confirmation is due, Day-before is not due.
+		const h = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(1);
+		expect(h.gmail[0]).toMatchObject({ kind: 'sent', to: 'alex@example.com', subject: "You're booked: Made-up Market, December 12th" });
+		expect(h.sentCell(2)).toBe('Confirmation');
+		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-12 08:00 [id:p-2]');
+		const log = h.logs.join('\n');
+		for (const s of SECRETS) expect(log).not.toContain(s);
+	});
+
+	test('reassigning preserves organizer notes and pre-change unattributed chips, clearing only mismatched chips', () => {
+		const h = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Organizer note: gate key\nConfirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11 [id:p-1]'],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		// Confirmation had no recorded recipient -> kept as is (never re-sent). Day-before had [id:p-1] -> cleared, not due today.
+		expect(h.gmail).toEqual([]);
+		expect(h.sentCell(2)).toBe('Confirmation');
+		expect(h.sentNote(2)).toBe('Organizer note: gate key\nConfirmation sent 2026-12-10 09:00');
+	});
+
+	test('an old chip without a recorded recipient is kept as is and never re-sent', () => {
+		const h = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11'],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		h.ctx.onEditWelcome(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
+		expect(h.sentCell(2)).toBe('Confirmation, Day-before');
+		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11');
+	});
+
+	test('onEditEmails and onEditWelcome on Shifts.Volunteer with chips run the check for that row only', () => {
+		// Both row 2 and row 3 have stale p-1 chips; editing row 3 checks row 3 only.
+		for (const trigger of ['onEditEmails', 'onEditWelcome'] as const) {
+			const h = makeHarness({
+				shifts: [
+					shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1'),
+					shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-2')
+				],
+				shiftNotes: [
+					'Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]',
+					'Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'
+				],
+				now: '2026-12-12 08:00'
+			});
+			h.ctx[trigger](h.editEvent('Shifts', 3, VOLUNTEER_COL));
+			expect(h.gmail).toHaveLength(1);
+			expect(h.gmail[0].subject).toBe("You're booked: Made-up Market, December 12th");
+			expect(h.gmail[0].body).toContain('1 to 3 pm');
+			expect(h.sentCell(3)).toBe('Confirmation');
+			expect(h.sentNote(3)).toBe('Confirmation sent 2026-12-12 08:00 [id:p-2]');
+			// Row 2 was not edited, so its chips and note stay untouched.
+			expect(h.sentCell(2)).toBe('Confirmation, Day-before');
+			expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]');
+			const log = h.logs.join('\n');
+			for (const s of SECRETS) expect(log).not.toContain(s);
+		}
+	});
+
+	test('People and Shifts sort guards still hold all sends and clear no chips', () => {
+		// People sort guard
+		const pPeople = peopleGrid();
+		const pBaseline = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			people: pPeople,
+			modes: { booked: 'Off', reminder: 'Off', report: 'Off' }
+		});
+		pBaseline.ctx.runEmails(); // stores People & Shifts fingerprints
+		const sortedPeople = [
+			pPeople[0],
+			[pPeople[2][0], ...pPeople[1].slice(1)],
+			[pPeople[3][0], ...pPeople[2].slice(1)],
+			[pPeople[1][0], ...pPeople[3].slice(1)],
+			pPeople[4]
+		];
+		const peopleHeld = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			people: sortedPeople,
+			props: pBaseline.props,
+			now: '2026-12-12 08:00'
+		});
+		peopleHeld.ctx.runEmails();
+		expect([peopleHeld.gmail, peopleHeld.writes, peopleHeld.noteWrites]).toEqual([[], [], []]);
+		expect(peopleHeld.sentCell(2)).toBe('Confirmation, Day-before');
+
+		// Shifts sort guard
+		const baseShifts = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1'),
+			shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-2'),
+			shiftRow('2026-12-12', '3pm', '5pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-3'),
+			shiftRow('2026-12-12', '5pm', '7pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-4')
+		];
+		const sBaseline = makeHarness({
+			shifts: baseShifts,
+			shiftNotes: [
+				'Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]',
+				'Confirmation sent 2026-12-10 09:00 [id:p-2]',
+				'Confirmation sent 2026-12-10 09:00 [id:p-3]',
+				'Confirmation sent 2026-12-10 09:00 [id:p-4]'
+			],
+			modes: { booked: 'Off', reminder: 'Off', report: 'Off' }
+		});
+		sBaseline.ctx.runEmails();
+		const sortedShifts = baseShifts.map((r, i) => {
+			const next = [...r];
+			next[VOLUNTEER_COL - 1] = baseShifts[(i + 1) % 4][VOLUNTEER_COL - 1];
+			return next;
+		});
+		const shiftsHeld = makeHarness({
+			shifts: sortedShifts,
+			shiftNotes: [
+				'Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]',
+				'Confirmation sent 2026-12-10 09:00 [id:p-2]',
+				'Confirmation sent 2026-12-10 09:00 [id:p-3]',
+				'Confirmation sent 2026-12-10 09:00 [id:p-4]'
+			],
+			props: sBaseline.props,
+			now: '2026-12-12 08:00'
+		});
+		shiftsHeld.ctx.runEmails();
+		expect([shiftsHeld.gmail, shiftsHeld.writes, shiftsHeld.noteWrites]).toEqual([[], [], []]);
+		expect(shiftsHeld.sentCell(2)).toBe('Confirmation, Day-before');
+	});
+
+	test('Off mode sends nothing and records the new volunteer People ID', () => {
+		const h = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			modes: { booked: 'Off', reminder: 'Off', report: 'Off' },
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+		expect(h.sentCell(2)).toBe('Confirmation');
+		expect(h.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-12 08:00 [id:p-2]');
+		const log = h.logs.join('\n');
+		for (const s of SECRETS) expect(log).not.toContain(s);
+	});
+
+	test('recipient guard stays intact: disallowed new volunteer gets no email, allowed new volunteer gets Confirmation', () => {
+		const blocked = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			spreadsheetId: 'copy-id',
+			liveId: '',
+			auditSettings: [['Allowed recipient'], ['sam@example.com']],
+			now: '2026-12-12 08:00'
+		});
+		blocked.ctx.runEmails();
+		expect(blocked.gmail).toEqual([]);
+		expect(blocked.sentCell(2)).toBe('');
+		const blockedLog = blocked.logs.join('\n');
+		for (const s of SECRETS) expect(blockedLog).not.toContain(s);
+
+		const allowed = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			spreadsheetId: 'copy-id',
+			liveId: '',
+			auditSettings: [['Allowed recipient'], ['alex@example.com']],
+			now: '2026-12-12 08:00'
+		});
+		allowed.ctx.runEmails();
+		expect(allowed.gmail).toHaveLength(1);
+		expect(allowed.gmail[0].to).toBe('alex@example.com');
+		expect(allowed.sentCell(2)).toBe('Confirmation');
+		expect(allowed.sentNote(2)).toBe('Confirmation sent 2026-12-12 08:00 [id:p-2]');
+	});
+
+	test('reassigning on the evening before sends Confirmation and marks Day-before booked late without double-sending', () => {
+		const h = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Confirmed, sheets scheduled', 'Confirmation, Day-before', 'sh-1', 'S-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			now: '2026-12-11 18:00'
+		});
+		h.tabs['Sheet log'].values.push(['S-1', '10', '2026-12-11', 'Kit Runner', 'Gate', '']);
+		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(1);
+		expect(h.gmail[0].to).toBe('alex@example.com');
+		expect(h.gmail[0].body).toContain('Kit drops off 10 sheets at Gate on Friday.');
+		expect(h.sentCell(2)).toBe('Confirmation, Day-before');
+		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-11 18:00 [id:p-2]\nDay-before not sent, booked late 2026-12-11 [id:p-2]');
+	});
+
+	test('an Emails sent cell holding a formula is never cleared or written, and After-shift clears for a new volunteer', () => {
+		const formula = makeHarness({
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]'],
+			now: '2026-12-12 08:00'
+		});
+		formula.tabs.Shifts.formulas = formula.tabs.Shifts.values.map((r) => r.map(() => ''));
+		formula.tabs.Shifts.formulas[1][SENT_COL - 1] = '=X1';
+		formula.ctx.runEmails();
+		expect([formula.gmail, formula.writes, formula.noteWrites]).toEqual([[], [], []]);
+
+		const report = makeHarness({
+			shifts: [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'After-shift', 'sh-2')],
+			shiftNotes: ['After-shift sent 2026-12-11 [id:p-1]'],
+			now: '2026-12-12 10:00'
+		});
+		report.ctx.runEmails();
+		expect(report.gmail).toHaveLength(1);
+		expect(report.gmail[0].to).toBe('alex@example.com');
+		expect(report.sentCell(2)).toBe('After-shift');
+		expect(report.sentNote(2)).toBe('After-shift sent 2026-12-12 [id:p-2]');
+	});
+});

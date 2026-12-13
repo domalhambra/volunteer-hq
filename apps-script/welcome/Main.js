@@ -45,10 +45,10 @@ function welcomePass_() {
 	}
 }
 
-function welcomeEmailsPass_(fromEdit) {
+function welcomeEmailsPass_(fromEdit, edit) {
 	if (typeof emailsRunLocked_ !== 'function') return;
 	try {
-		emailsRunLocked_(fromEdit);
+		emailsRunLocked_(fromEdit, edit);
 	} catch (err) {
 		if (typeof emailsFail_ === 'function') {
 			emailsFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
@@ -80,8 +80,9 @@ function onEditWelcome(e) {
 		typeof EMAILS_TABS !== 'undefined' &&
 		(name === EMAILS_TABS.shifts || name === EMAILS_TABS.sheetLog)
 	) {
+		var edit = typeof emailsEditTarget_ === 'function' ? emailsEditTarget_(e) : null;
 		welcomeWithLock_('Volunteer emails', function () {
-			welcomeEmailsPass_(true);
+			welcomeEmailsPass_(true, edit);
 		});
 	}
 }

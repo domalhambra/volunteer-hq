@@ -49,7 +49,7 @@ var EMAILS_NO_SHIFTS_ID_WORDS =
  * `fromEdit` is true, skips emailsAddressRun_() so edit triggers never stall
  * on Maps geocoding.
  */
-function emailsRunLocked_(fromEdit) {
+function emailsRunLocked_(fromEdit, edit) {
 	var ranBaseline = false;
 	try {
 		ranBaseline = emailsBaseline_();
@@ -61,11 +61,32 @@ function emailsRunLocked_(fromEdit) {
 	var ok = true;
 	try {
 		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-		ok = emailsRun_(false) !== false;
+		ok = emailsRun_(false, edit) !== false;
 	} catch (err) {
 		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
 	}
 	if (!fromEdit && ok) emailsAddressRun_();
+}
+
+/** Single-cell edit target { tab, row, col } when available, else null. */
+function emailsEditTarget_(e) {
+	var range = e && e.range;
+	var sheet = range && range.getSheet && range.getSheet();
+	if (!sheet) return null;
+	if (
+		typeof range.getRow !== 'function' ||
+		typeof range.getLastRow !== 'function' ||
+		typeof range.getColumn !== 'function' ||
+		typeof range.getLastColumn !== 'function'
+	) {
+		return null;
+	}
+	var r1 = range.getRow();
+	var r2 = range.getLastRow();
+	var c1 = range.getColumn();
+	var c2 = range.getLastColumn();
+	if (r1 < 2 || r1 !== r2 || c1 < 1 || c1 !== c2) return null;
+	return { tab: sheet.getName(), row: r1, col: c1 };
 }
 
 /** Run by the standalone timed trigger. One run at a time (the Welcome script shares the lock). */
@@ -90,13 +111,14 @@ function onEditEmails(e) {
 	var sheet = e && e.range && e.range.getSheet();
 	var name = sheet && sheet.getName();
 	if (name !== EMAILS_TABS.shifts && name !== EMAILS_TABS.sheetLog) return;
+	var edit = emailsEditTarget_(e);
 	var lock = LockService.getScriptLock();
 	if (!lock.tryLock(20000)) {
 		console.log('Volunteer emails: another run is going; this one stopped.');
 		return;
 	}
 	try {
-		emailsRunLocked_(true);
+		emailsRunLocked_(true, edit);
 	} finally {
 		lock.releaseLock();
 	}
@@ -331,7 +353,7 @@ function emailsSafeError_(words) {
  * emailed, whatever the modes say; it throws a tagged error when a tab cannot
  * be read, Shifts has no Emails sent column, or the time zones differ.
  */
-function emailsRun_(baseline) {
+function emailsRun_(baseline, edit) {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var data = emailsLoad_(ss);
 	if (!data.error && baseline && data.shiftColumns.sent < 0) data.error = 'Shifts is missing the Emails sent column.';
@@ -376,6 +398,19 @@ function emailsRun_(baseline) {
 		if (baseline) throw emailsSafeError_(EMAILS_SHIFTS_SORT_HOLD_WORDS);
 		emailsFail_(EMAILS_SHIFTS_SORT_HOLD_WORDS, EMAILS_SHIFTS_SORT_FAILURE_KEY);
 		return false;
+	}
+	var staleOnlyRow =
+		edit &&
+		edit.tab === EMAILS_TABS.shifts &&
+		edit.col === data.shiftColumns.volunteer + 1
+			? edit.row
+			: null;
+	if (data.shiftColumns.sent >= 0) {
+		var clearedRows = emailsClearStaleChips_(data, staleOnlyRow);
+		if (clearedRows.length) {
+			SpreadsheetApp.flush();
+			console.log('Volunteer emails: cleared stale chips on Shifts rows ' + clearedRows.join(', ') + '.');
+		}
 	}
 	var t = data.templates;
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
@@ -426,7 +461,7 @@ function emailsRun_(baseline) {
 				holdStep(s, 'booked-failed');
 				continue;
 			}
-			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now));
+			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now), s.person && s.person.id);
 			counts.marked++;
 			continue;
 		}
@@ -455,7 +490,7 @@ function emailsRun_(baseline) {
 		if (s.key === 'booked' || s.key === 'booked-scheduled') bookedRows[s.shiftRow] = true;
 		try {
 			// The record first, straight after the email, so a run that stops never sends twice.
-			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now));
+			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now), s.person && s.person.id);
 			SpreadsheetApp.flush();
 			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
 		} catch (err) {
@@ -541,13 +576,46 @@ function emailsDeliver_(mode, mail, gate, fromAddress) {
 }
 
 /**
- * The no-repeat record: adds the email's chip to a Shifts row's Emails sent
- * cell, keeping its other chips, and the note line "<chip> <outcome> <date>"
- * (Confirmation lines carry the time too: see emailsNoteStamp).
+ * Clears chips and their script notes on Shifts rows whose note records a
+ * different recipient People ID than the row's current volunteer. Updates both
+ * the sheet and `data.shifts` in memory so `emailsPlan` acts on the fresh
+ * state. Never overwrites formula cells.
  */
-function emailsRecord_(cell, key, outcome, today) {
+function emailsClearStaleChips_(data, onlyRow) {
+	var sentColIdx = data.shiftColumns.sent;
+	if (sentColIdx < 0) return [];
+	var sentCol = sentColIdx + 1;
+	var notes = data.shiftsGrid.notes;
+	var display = data.shiftsGrid.display;
+	var clearedRows = [];
+	for (var i = 0; i < data.shifts.length; i++) {
+		var shift = data.shifts[i];
+		if (!shift) continue;
+		if (onlyRow && shift.row !== onlyRow) continue;
+		if (!shift.sent || !shift.sent.length) continue;
+		var rawCell = display[shift.row - 1] ? display[shift.row - 1][sentColIdx] : '';
+		var rawNote = notes && notes[shift.row - 1] ? notes[shift.row - 1][sentColIdx] : '';
+		var res = emailsStaleChipsForRow(rawCell, rawNote, shift.volunteer, data.people);
+		if (!res.clear) continue;
+		var record = data.shiftsGrid.sheet.getRange(shift.row, sentCol);
+		if (String(record.getFormula() || '').trim() !== '') continue;
+		record.setValue(res.cell);
+		record.setNote(res.note);
+		shift.sent = emailsChips_(res.cell);
+		shift.confirmedAt = emailsConfirmedAt_(res.note);
+		clearedRows.push(shift.row);
+	}
+	return clearedRows;
+}
+
+/**
+ * The no-repeat record: adds the email's chip to a Shifts row's Emails sent
+ * cell, keeping its other chips, and the note line "<chip> <outcome> <date>
+ * [id:<personId>]" (Confirmation lines carry the time too: see emailsNoteStamp).
+ */
+function emailsRecord_(cell, key, outcome, today, personId) {
 	cell.setValue(addEmailChip(cell.getValue(), EMAILS_KINDS[key].shiftChip));
-	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today)));
+	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today, personId)));
 }
 
 /* ---------- The address check: read and flag only ---------- */
