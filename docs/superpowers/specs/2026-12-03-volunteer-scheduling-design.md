@@ -216,9 +216,9 @@ by email address, ignoring case, and then by phone digits. A match adds to that
 person and overwrites nothing: new answers are stored as sign-up answers for the
 organizer to read. No match makes a new person marked New.
 
-**After a shift**, each booking records showed up, came late, or didn't show. On the volunteer's Volunteer Scheduling Page, the after-shift report band and report page open once the shift ends (its End time, or start plus 3 hours when no End time is set), with separate `"Yes, at a different time"` and `"Yes, at a different place"` answers; `"Yes, at a different place"` asks `"Where did you go?"`, keeps Status `Went`, writes `Shifts` **Went instead to**, and leaves **Worth going back** blank for the booked place.
+**After a shift**, each booking records showed up, came late, or didn't show. On the volunteer's Volunteer Scheduling Page, the after-shift report band and report page open once the shift ends (its End time, or start plus 3 hours when no End time is set). The report's first page, **Your shift**, asks `"Did you go to your shift?"` with three answers, `"Yes, I went"`, `"I petitioned somewhere else"` and `"No, I couldn't make it"`, together with the signed-sheets questions (petition on); then **The place**, then **Check and send** (after No, Your shift and Check and send only). `"I petitioned somewhere else"` asks `"Where did you go?"` from the Places list, with `"Not on the list? Type the place"` beside it (one of the two is needed); it keeps Status `Went`, writes `Shifts` **Went instead to** only with a Places name, puts a typed place in **Report note** as `"Went instead to: ..."`, and leaves **Worth going back** blank for the booked place. The place fields and the signed-sheets questions are always in the page, each shown by CSS only when it applies, so the page needs no JavaScript. No band, report email or message asks about a shift dated before 11 December 2026 (`REPORTS_FROM`); a report link already sent still opens.
 
-Changed 2026-12-11, see decisions.md.
+Changed 2026-12-11, and on 2026-12-12 (Dennis round 2, B16 and B17), see decisions.md.
 
 **Time.** A group has one time zone. The reminder goes at 5 pm in that zone.
 
@@ -391,11 +391,12 @@ People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
 row; since 2026-12-09 also a reported booking of no stack, to the person's one
 open stack), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
 **Signatures reported** from the report, Shifts **Worth going back** (Yes or
-No, never Maybe, skipped when **Went instead to** is set), **Report note** from
+No, never Maybe, skipped when the volunteer petitioned somewhere else), **Report note** from
 the report's place answer and note (2026-12-09; in the same write as the count
 and Status, only over a blank cell or the app's last value, and skipped when the
-workbook has no such column), and **Went instead to** from `"Yes, at a different
-place"` reports, and People **Usual days** and **Usual times** from My usual days
+workbook has no such column; a place typed under `"I petitioned somewhere else"`
+goes here, 2026-12-12), and **Went instead to** with the Places name picked under
+`"I petitioned somewhere else"`, and People **Usual days** and **Usual times** from My usual days
 (the chip words, comma separated; since 2026-12-11 **Usual times** uses only
 **Morning** before 12:00, **Afternoon** 12:00 to before 17:00, and **Evening**
 17:00 or later). The app's writes to Status after the shift sit beside W2 to W13

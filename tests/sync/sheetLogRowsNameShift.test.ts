@@ -35,7 +35,6 @@ const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
 
 const REPORT_DONE: FollowUp = {
 	went: 'yes',
-	what: null,
 	signatures: 12,
 	back: 'bring',
 	blank: null,

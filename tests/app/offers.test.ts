@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { dismissMessage, markSent, offers, undoSent, type Offer } from '../../src/lib/server/app/outbox';
+import { dismissMessage, markSent, offers, oneMessage, undoSent, type Offer } from '../../src/lib/server/app/outbox';
 import { movePerson } from '../../src/lib/server/app/book';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -383,6 +383,27 @@ describe('How did it go', () => {
 		expect(evening5[0].note).toBe('No report yet');
 		expect(evening5[0].due.words).toBe('Last day to ask');
 		expect(thursday(await list(new Date('2025-12-10T14:00:00Z')))).toEqual([]);
+	});
+
+	test('never for a shift dated before 11 December 2026, once that day has come (B16)', async () => {
+		// The made-up Thursday shifts, moved to Wednesday 9 and Friday 11 December 2026.
+		const shifts = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.date, '2025-12-04'));
+		expect(shifts.length).toBeGreaterThan(1);
+		const [old, ...rest] = shifts;
+		await forOrg(db, orgId).update(schema.shift, { date: '2026-12-09' }, eq(schema.shift.id, old.id));
+		for (const x of rest) await forOrg(db, orgId).update(schema.shift, { date: '2026-12-11' }, eq(schema.shift.id, x.id));
+		const dates = async (now: Date) => [...new Set(kinds(await list(now), 'report').map((o) => o.shiftDate))].sort();
+		// Saturday 12 December 2026, noon in New York: the 11th is asked about, the 9th is not.
+		expect(await dates(new Date('2026-12-12T17:00:00Z'))).toEqual(['2026-12-11']);
+		// The 10th, before the fresh start: the 9th was still asked about, as it was then.
+		expect(await dates(new Date('2026-12-10T17:00:00Z'))).toEqual(['2026-12-09']);
+		// An organizer's Write the ask (/messages?only=report:...) cannot draft one for the 9th either.
+		const sat = new Date('2026-12-12T17:00:00Z');
+		const [oldBooking] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, old.source_key));
+		const [newBooking] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, rest[0].source_key));
+		expect(oldBooking && newBooking).toBeTruthy();
+		expect(await oneMessage(db, await group(), `report:${oldBooking.source_key}`, sat, ORIGIN)).toBeNull();
+		expect(await oneMessage(db, await group(), `report:${newBooking.source_key}`, sat, ORIGIN)).not.toBeNull();
 	});
 });
 

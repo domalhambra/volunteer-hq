@@ -268,6 +268,8 @@ From the shift's end until 14 days after, the own link's first panel is "How did
 
 ### 6.2 The volunteer's screens
 
+*Superseded in part on 2026-12-12 (Dennis round 2, B17; `docs/decisions.md`): the follow-up's first page, Your shift, asks "Did you go to your shift?" with "Yes, I went", "I petitioned somewhere else" (the Places list, or a typed place that goes to Report note) and "No, I couldn't make it", together with the count and the way back; then The place, then Check and send. The screens below are the first design.*
+
 One question per screen. Each step saves as it goes, so a volunteer who stops halfway has told us something.
 
 Every report screen starts with the quiet label "Your signature collection report" above its question (N1).

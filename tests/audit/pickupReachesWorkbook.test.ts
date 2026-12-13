@@ -49,7 +49,6 @@ const secs = (n: number) => new Date(FRI.getTime() + n * 1000);
 
 const PICKUP_SEND: FollowUp = {
 	went: 'yes',
-	what: null,
 	signatures: 14,
 	back: 'pickup',
 	blank: null,

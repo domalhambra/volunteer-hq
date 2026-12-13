@@ -36,7 +36,7 @@ const STACK = 'Stack ID';
 /** Friday morning in New York, after Casey's Thursday evening shift. */
 const FRI = new Date('2025-12-05T15:00:00Z');
 const secs = (n: number) => new Date(FRI.getTime() + n * 1000);
-const ANSWERED: FollowUp = { went: 'yes', what: null, signatures: 3, back: 'bring', blank: null, place: 'good', time: null, note: null };
+const ANSWERED: FollowUp = { went: 'yes', signatures: 3, back: 'bring', blank: null, place: 'good', time: null, note: null };
 
 const scoped = () => forOrg(db, orgId);
 const group = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];

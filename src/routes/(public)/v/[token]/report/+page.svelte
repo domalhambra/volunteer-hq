@@ -1,17 +1,16 @@
 <script lang="ts">
 	// The after-shift follow-up (spec 6; mockup "Own link, after a shift",
-	// fu1HTML to fuThanksHTML): three questions, then Check and send, then Thanks.
-	// Each step is a GET form back to this page with every answer in the
-	// address, so nothing is saved before Send and Back walks back a step.
+	// fu1HTML to fuThanksHTML; first page from Dennis round 2, mockup 6B): Your
+	// shift (Did you go, with the signed-sheets questions), The place, then Check
+	// and send, then Thanks. Each step is a GET form back to this page with every
+	// answer in the address, so nothing is saved before Send and Back walks back a step.
 	import type { PageProps } from './$types';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
-	import { OTHER_PLACE } from '../../../../../lib/schedule/followUp';
 	let { data, form }: PageProps = $props();
 	const titles: Record<string, string> = {
-		went: 'Did you go',
-		sheets: 'Signed sheets',
+		shift: 'Your shift report',
 		place: 'The place',
 		check: 'Check and send',
 		thanks: 'Thanks',
@@ -19,12 +18,6 @@
 	};
 	const self = $derived(data.off ? '' : `/v/${data.token}/report`);
 	const thanksAction = (name: string) => (data.off ? '' : `?/${name}&booking=${encodeURIComponent(data.bookingKey)}`);
-	const WENT = [
-		['yes', 'Yes, as planned'],
-		['time', 'Yes, at a different time'],
-		['place', 'Yes, at a different place'],
-		['no', "No, I couldn't go"]
-	] as const;
 	const PLACE = [
 		['good', 'Busy. Worth going back.'],
 		['time', 'Worth going back, at a different time'],
@@ -136,64 +129,75 @@
 			<form method="GET" action={self} class="flow">
 				{@render carried()}
 				{@render stepBar()}
-				{#if data.step === 'went'}
-					<h1 id="q-went">Did you go to your shift?</h1>
+				{#if data.step === 'shift'}
+					<h1>Your shift report</h1>
 					<p class="quiet">{data.when}</p>
 					{#if data.petitionOn}
 						<p>Answer a few quick questions so we can schedule pickup of your signed sheets and log your shift.</p>
 					{/if}
-					{@render choices('went', WENT, data.draft.went, 'q-went')}
-					{#if data.draft.went === 'time'}
-						<div class="field">
-							<label for="what">What time did you go? <span class="quiet">(you can skip this)</span></label>
-							<input id="what" name="what" type="text" maxlength="500" placeholder="For example: 2 pm to 4 pm" value={data.draft.what ?? ''} />
-						</div>
-					{:else if data.draft.went === 'place'}
-						<div class="field">
-							<label for="instead">Where did you go?</label>
-							<select id="instead" name="instead">
-								<option value="" selected={!data.draft.instead}>Pick a place</option>
-								{#each data.placeChoices as placeName (placeName)}
-									<option value={placeName} selected={data.draft.instead === placeName}>{placeName}</option>
-								{/each}
-								<option value={OTHER_PLACE} selected={data.draft.instead === OTHER_PLACE}>Somewhere not on the list</option>
-							</select>
-						</div>
-						<div class="field">
-							<label for="insteadOther">Type the place you went</label>
-							<input
-								id="insteadOther"
-								name="insteadOther"
-								type="text"
-								maxlength="500"
-								placeholder="Name of the place, Metro stop, or intersection"
-								value={data.draft.insteadOther ?? ''}
-							/>
-						</div>
-					{/if}
-				{:else if data.step === 'sheets'}
-					<h1>Signed sheets and pickup</h1>
-					<div class="field">
-						<label for="sig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine. (Each sheet holds up to 10 signatures.)</span></label>
-						<input id="sig" name="sig" type="number" inputmode="numeric" min="0" max="10000" value={data.draft.sig ?? ''} />
-					</div>
-					<fieldset class="field">
-						<legend><strong>Signed sheets are precious. How should they get back to us?</strong></legend>
-						<label class="choice"><input type="radio" name="back" value="pickup" checked={data.draft.back === 'pickup'} />Please pick them up from me</label>
-						<label class="choice"><input type="radio" name="back" value="bring" checked={data.draft.back === 'bring'} />I'll bring them to you</label>
-						<p class="quiet">You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets.</p>
-					</fieldset>
-					{#if data.nextDay}
-						<div class="field">
-							<p id="q-blank"><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
-							{@render choices('blank', BLANK, data.draft.blank, 'q-blank')}
-						</div>
-						{#if data.draft.blank === 'more'}
-							<div class="asks">
-								<SheetsQuestions typed={{ n: data.draft.n === null ? '' : String(data.draft.n), how: data.draft.how ?? '' }} />
+					<!-- B17, mockup 6B: one question, three answers, sent with Next. The place fields and the
+					     signed-sheets questions are always in the page; CSS :has() shows each only when it applies,
+					     and without :has() they stay in view, each labelled, so it works with no JavaScript. -->
+					<section class="paper panel">
+						<fieldset class="rq went">
+							<legend class="l">Did you go to your shift?</legend>
+							<div class="radios">
+								<label class="pick"><input type="radio" name="went" value="yes" checked={data.draft.went === 'yes'} />Yes, I went</label>
+								<label class="pick"><input type="radio" name="went" value="place" checked={data.draft.went === 'place'} />I petitioned somewhere else</label>
+								<div class="follow" role="group" aria-labelledby="follow-l">
+									<p class="if" id="follow-l">If you petitioned somewhere else</p>
+									<div class="field">
+										<label for="instead">Where did you go?</label>
+										<select id="instead" name="instead">
+											<option value="" selected={!data.draft.instead}>Pick a place</option>
+											{#each data.placeChoices as placeName (placeName)}
+												<option value={placeName} selected={data.draft.instead === placeName}>{placeName}</option>
+											{/each}
+										</select>
+									</div>
+									<div class="field">
+										<label for="insteadOther">Not on the list? Type the place</label>
+										<input
+											id="insteadOther"
+											name="insteadOther"
+											type="text"
+											maxlength="500"
+											placeholder="Name of the place, Metro stop, or intersection"
+											value={data.draft.insteadOther ?? ''}
+										/>
+									</div>
+								</div>
+								<label class="pick"><input type="radio" name="went" value="no" checked={data.draft.went === 'no'} />No, I couldn't make it</label>
+							</div>
+						</fieldset>
+						{#if data.petitionOn}
+							<div class="signed">
+								<div class="rq field">
+									<p class="if">If you petitioned</p>
+									<label for="sig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine. (Each sheet holds up to 10 signatures.)</span></label>
+									<input id="sig" name="sig" type="number" inputmode="numeric" min="0" max="10000" value={data.draft.sig ?? ''} />
+								</div>
+								<fieldset class="rq field">
+									<legend><strong>Signed sheets are precious. How should they get back to us?</strong></legend>
+									<label class="choice"><input type="radio" name="back" value="pickup" checked={data.draft.back === 'pickup'} />Please pick them up from me</label>
+									<label class="choice"><input type="radio" name="back" value="bring" checked={data.draft.back === 'bring'} />I'll bring them to you</label>
+									<p class="quiet">You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets.</p>
+								</fieldset>
+								{#if data.nextDay}
+									<div class="rq field">
+										<p id="q-blank"><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
+										{@render choices('blank', BLANK, data.draft.blank, 'q-blank')}
+									</div>
+									{#if data.draft.blank === 'more'}
+										<div class="asks">
+											<SheetsQuestions typed={{ n: data.draft.n === null ? '' : String(data.draft.n), how: data.draft.how ?? '' }} />
+										</div>
+									{/if}
+								{/if}
 							</div>
 						{/if}
-					{/if}
+						<div class="end">{@render foot()}</div>
+					</section>
 				{:else}
 					<h1 id="q-place">What was the place like?</h1>
 					<p class="quiet">This tells us whether to schedule it again, and when.</p>
@@ -208,8 +212,8 @@
 						<label for="note">Anything else about the place? <span class="quiet">(you can skip this)</span></label>
 						<textarea id="note" name="note" rows="2" maxlength="500">{data.draft.note ?? ''}</textarea>
 					</div>
+					{@render foot()}
 				{/if}
-				{@render foot()}
 			</form>
 		{/if}
 	</main>
@@ -372,6 +376,98 @@
 	.more-place {
 		padding-top: var(--space-4);
 		border-top: 1px solid var(--rule);
+	}
+	/* Your shift (B17, mockup 6B): the questions on one paper panel, a rule between them. */
+	.panel .rq {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		min-width: 0;
+		margin: 0;
+		padding: var(--pad-card);
+		border: 0;
+		border-top: 1px solid var(--rule);
+		border-radius: 0;
+	}
+	.panel > .rq:first-child {
+		border-top: 0;
+	}
+	.panel .rq > legend {
+		float: left;
+		width: 100%;
+		padding: 0;
+		margin-bottom: var(--space-2);
+	}
+	.l {
+		font-weight: 700;
+		color: var(--text-strong);
+	}
+	.radios {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	/* A radio card: the whole row is the target, at least 56px tall. */
+	.pick {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 56px;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--control-edge);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+		color: var(--text-strong);
+		cursor: pointer;
+	}
+	.pick input {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		margin: 0;
+		accent-color: var(--accent-fill);
+	}
+	.pick:has(input:checked) {
+		background: var(--azurite-wash);
+		border-color: var(--accent-fill);
+		box-shadow: inset 0 0 0 1px var(--accent-fill);
+		font-weight: 700;
+	}
+	.pick:has(input:focus-visible) {
+		outline: 3px solid var(--focus-ring);
+		outline-offset: 2px;
+	}
+	/* The place fields under "I petitioned somewhere else". */
+	.follow {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		margin-left: var(--space-3);
+		padding-left: var(--space-3);
+		border-left: 3px solid var(--accent-fill);
+	}
+	.if {
+		font-weight: 700;
+		color: var(--text-muted);
+	}
+	.panel .asks {
+		margin-inline: 0;
+	}
+	.end {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	/* Where :has() works, each follow-up shows only when it applies and needs no "If you ..." line.
+	   Where it does not, everything stays in view under those lines, and Send keeps only what applies. */
+	@supports selector(:has(*)) {
+		.went:not(:has(input[value='place']:checked)) .follow,
+		.panel:has(.went input[value='no']:checked) .signed,
+		.if {
+			display: none;
+		}
 	}
 	/* The form's default key for Enter: off screen, out of the tab order. */
 	.enter {

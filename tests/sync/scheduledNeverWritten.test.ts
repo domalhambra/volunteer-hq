@@ -43,7 +43,7 @@ const DANA = 'dana@example.org';
 const TUE = new Date('2025-12-02T15:00:00Z');
 const FRI = new Date('2025-12-05T15:00:00Z');
 const at = (base: Date, n: number) => new Date(base.getTime() + n * 60_000);
-const ANSWERED: FollowUp = { went: 'yes', what: null, signatures: 3, back: 'bring', blank: null, place: 'good', time: null, note: null };
+const ANSWERED: FollowUp = { went: 'yes', signatures: 3, back: 'bring', blank: null, place: 'good', time: null, note: null };
 
 afterEach(() => vi.restoreAllMocks());
 

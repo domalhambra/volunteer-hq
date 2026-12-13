@@ -55,8 +55,9 @@ export const EMAILS_SENT_HEADER = 'Emails sent';
 export const WORTH_GOING_BACK_HEADER = 'Worth going back';
 export const REPORT_NOTE_HEADER = 'Report note';
 /**
- * Shifts' optional "Went instead to" column (2026-12-11): the place name when
- * the volunteer's after-shift report says "Yes, at a different place".
+ * Shifts' optional "Went instead to" column (2026-12-11): the Places name when
+ * the volunteer's after-shift report says "I petitioned somewhere else" and
+ * picks from the list (2026-12-12). A typed place goes to Report note instead.
  */
 export const WENT_INSTEAD_TO_HEADER = 'Went instead to';
 

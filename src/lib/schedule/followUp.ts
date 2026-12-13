@@ -8,18 +8,49 @@
 import { MAX_ASK } from './moreWords';
 import { COUNT_MAX } from './counts';
 
-export type Went = 'yes' | 'time' | 'place' | 'no';
+/**
+ * Did you go to your shift? (B17, mockup 6B, 2026-12-12): "Yes, I went", "I
+ * petitioned somewhere else" and "No, I couldn't make it". The old "Yes, at a
+ * different time" is gone; an address that still carries it reads as unanswered.
+ */
+export type Went = 'yes' | 'place' | 'no';
 export type Back = 'pickup' | 'bring';
 export type PlaceAnswer = 'good' | 'time' | 'no';
 export type GetHow = 'pickup' | 'dropoff';
 
-export const OTHER_PLACE = '__other__';
+/**
+ * The fresh start for after-shift reports (B16, the call of 2026-12-12): a
+ * shift dated before it gets no report band, nudge or email.
+ */
+export const REPORTS_FROM = '2026-12-11';
 
-/** What Send saves (spec 6). Each answer is null when its question was not asked. */
+/**
+ * Whether a shift is too old to be asked about: dated before the fresh start,
+ * once the fresh start has begun (`today` is the group's day). Before it began,
+ * every shift was asked about, as it was then.
+ */
+export const beforeReportsFrom = (shiftDate: string, today: string) => today >= REPORTS_FROM && shiftDate < REPORTS_FROM;
+
+/**
+ * The Report note words for a place typed under "I petitioned somewhere else"
+ * (B17): Went instead to holds only a Places name, so a place not on the list
+ * goes in the note, after these words.
+ */
+export const ELSEWHERE_NOTE = 'Went instead to: ';
+
+/** Whether a saved report says the volunteer petitioned somewhere else: a Places name, or a typed place in the note. */
+export const wentElsewhere = (r: { went_instead_to: string | null; note: string | null }) =>
+	!!r.went_instead_to || (r.note ?? '').startsWith(ELSEWHERE_NOTE);
+
+/**
+ * What Send saves (spec 6). Each answer is null when its question was not
+ * asked. `instead` is a Places name picked from the list; `elsewhere` the place
+ * typed when it is not on the list (B17).
+ */
 export type FollowUp = {
 	went: Went;
-	what: string | null;
 	instead?: string | null;
+	elsewhere?: string | null;
 	signatures: number | null;
 	back: Back | null;
 	blank: 'enough' | { count: number; how: GetHow } | null;
@@ -31,7 +62,6 @@ export type FollowUp = {
 /** The answers so far, as the address holds them: anything not answered, or not valid, is null. */
 export type Draft = {
 	went: Went | null;
-	what: string | null;
 	instead: string | null;
 	insteadOther: string | null;
 	sig: number | null;
@@ -50,13 +80,16 @@ export type Draft = {
  */
 export type Shape = { petitionOn: boolean; nextShift: boolean };
 
-export type FuStep = 'went' | 'sheets' | 'place' | 'check';
+/**
+ * The steps (B17, mockup 6B): Your shift asks Did you go together with the
+ * signed-sheets questions (petition on), then The place, then Check and send.
+ */
+export type FuStep = 'shift' | 'place' | 'check';
 
 /** What a step says when a question is not answered: the mockup's words, shared with Send's own checks. */
 export const MISSING = {
 	went: 'Pick one answer.',
-	instead: 'Pick where you went, or choose "Somewhere not on the list".',
-	insteadOther: 'Type the name of the place you went.',
+	instead: 'Pick where you went, or type the place.',
 	signatures: 'Type how many signatures you got. A guess is fine.',
 	back: 'Pick how the signed sheets get back to us.',
 	blank: 'Say whether you have blank sheets left.',
@@ -68,12 +101,12 @@ export const MISSING = {
 /** The longest free text kept from the address. */
 export const MAX_TEXT = 500;
 
-const WENT = ['yes', 'time', 'place', 'no'] as const;
+const WENT = ['yes', 'place', 'no'] as const;
 const BACK = ['pickup', 'bring'] as const;
 const BLANK = ['enough', 'more'] as const;
 const HOW = ['pickup', 'dropoff'] as const;
 const PLACE = ['good', 'time', 'no'] as const;
-const STEPS = ['went', 'sheets', 'place', 'check'] as const;
+const STEPS = ['shift', 'place', 'check'] as const;
 
 const one = <T extends string>(list: readonly T[], v: string | null): T | null => list.find((x) => x === v) ?? null;
 const words = (v: string | null) => {
@@ -90,12 +123,10 @@ const whole = (v: string | null, min: number, max: number) => {
 /** Drops every answer that does not fit the answers before it, or the shape. */
 function tidy(d: Draft, shape: Shape): Draft {
 	const out = { ...d };
-	if (out.went !== 'time') out.what = null;
 	if (out.went !== 'place') {
 		out.instead = null;
 		out.insteadOther = null;
 	}
-	if (out.instead !== OTHER_PLACE) out.insteadOther = null;
 	const sheets = out.went !== null && out.went !== 'no' && shape.petitionOn;
 	if (!sheets) Object.assign(out, { sig: null, back: null, blank: null });
 	if (out.sig === null || out.sig === 0) out.back = null;
@@ -106,19 +137,17 @@ function tidy(d: Draft, shape: Shape): Draft {
 	return out;
 }
 
-/** The answers from the address. A value that is not one of the answers, or out of range, reads as unanswered. */
+/**
+ * The answers from the address. A value that is not one of the answers, or out
+ * of range, reads as unanswered: so does a place that is not in `places` (the
+ * group's Places names, when given), since Went instead to must match one.
+ */
 export function readDraft(q: URLSearchParams, shape: Shape, places?: readonly string[]): Draft {
 	const rawInstead = words(q.get('instead'));
-	const instead =
-		rawInstead === null
-			? null
-			: rawInstead === OTHER_PLACE || !places || places.includes(rawInstead)
-				? rawInstead
-				: null;
+	const instead = rawInstead !== null && (!places || places.includes(rawInstead)) ? rawInstead : null;
 	return tidy(
 		{
 			went: one(WENT, q.get('went')),
-			what: words(q.get('what')),
 			instead,
 			insteadOther: words(q.get('insteadOther')),
 			sig: whole(q.get('sig'), 0, COUNT_MAX),
@@ -141,23 +170,22 @@ export function draftQuery(d: Draft): string {
 	return q.toString();
 }
 
-/** The steps this person walks: three and Check and send; Did you go and Check and send after No. */
-export function stepsOf(d: Draft, shape: Shape): FuStep[] {
-	if (d.went === 'no') return ['went', 'check'];
-	return shape.petitionOn ? ['went', 'sheets', 'place', 'check'] : ['went', 'place', 'check'];
+/**
+ * The steps this person walks: Your shift, The place and Check and send; Your
+ * shift and Check and send after No. The petition only changes what Your shift
+ * asks (`_shape` stays for callers that pass it).
+ */
+export function stepsOf(d: Draft, _shape?: Shape): FuStep[] {
+	return d.went === 'no' ? ['shift', 'check'] : ['shift', 'place', 'check'];
 }
 
 /** What is missing on a step, in the mockup's words, or null when it is answered. */
 export function problemAt(step: FuStep, d: Draft, shape: Shape): string | null {
-	if (step === 'went') {
+	if (step === 'shift') {
 		if (!d.went) return MISSING.went;
-		if (d.went === 'place') {
-			if (!d.instead) return MISSING.instead;
-			if (d.instead === OTHER_PLACE && !d.insteadOther) return MISSING.insteadOther;
-		}
-		return null;
-	}
-	if (step === 'sheets') {
+		// Somewhere else needs a place: one from the list, or one typed.
+		if (d.went === 'place' && !d.instead && !d.insteadOther) return MISSING.instead;
+		if (d.went === 'no' || !shape.petitionOn) return null;
 		if (d.sig === null) return MISSING.signatures;
 		if (d.sig > 0 && !d.back) return MISSING.back;
 		if (shape.nextShift) {
@@ -179,7 +207,7 @@ export function gapOf(d: Draft, shape: Shape): FuStep {
 /** The step to show: the one asked for, unless it is not on this path or an earlier one is unanswered. */
 export function stepOf(asked: string | null, d: Draft, shape: Shape): FuStep {
 	const steps = stepsOf(d, shape);
-	const want = one(STEPS, asked) ?? 'went';
+	const want = one(STEPS, asked) ?? 'shift';
 	const gap = gapOf(d, shape);
 	if (!steps.includes(want)) return gap;
 	return steps.indexOf(want) <= steps.indexOf(gap) ? want : gap;
@@ -198,22 +226,12 @@ export function prevStep(step: FuStep, d: Draft, shape: Shape): FuStep | null {
 }
 
 /**
- * A choice pressed on a step (`went:time`, `went:place`, `blank:more`, `place:time`),
- * with what hung off the old choice cleared. Anything else changes nothing.
+ * A choice pressed on a step (`blank:more`, `place:time`), with what hung off
+ * the old choice cleared. Anything else changes nothing: Did you go is a set of
+ * radio buttons sent with Next (B17), and `readDraft` drops what does not fit it.
  */
 export function applySet(d: Draft, set: string | null): Draft {
 	const [k, v] = (set ?? '').split(':');
-	if (k === 'went' && one(WENT, v)) {
-		const went = v as Went;
-		const out = {
-			...d,
-			went,
-			what: went === 'time' ? d.what : null,
-			instead: went === 'place' ? d.instead : null,
-			insteadOther: went === 'place' ? d.insteadOther : null
-		};
-		return went === 'no' ? { ...out, sig: null, back: null, blank: null, n: null, how: null, place: null, time: null, note: null } : out;
-	}
 	if (k === 'blank' && one(BLANK, v)) return v === 'enough' ? { ...d, blank: 'enough', n: null, how: null } : { ...d, blank: 'more' };
 	if (k === 'place' && one(PLACE, v)) return { ...d, place: v as PlaceAnswer, time: v === 'time' ? d.time : null };
 	return d;
@@ -222,11 +240,11 @@ export function applySet(d: Draft, set: string | null): Draft {
 /** The answers Send takes, or null while any asked question is unanswered. */
 export function toFollowUp(d: Draft, shape: Shape): FollowUp | null {
 	if (!d.went || gapOf(d, shape) !== 'check') return null;
-	if (d.went === 'no') return { went: 'no', what: null, instead: null, signatures: null, back: null, blank: null, place: null, time: null, note: null };
+	if (d.went === 'no') return { went: 'no', instead: null, elsewhere: null, signatures: null, back: null, blank: null, place: null, time: null, note: null };
 	return {
 		went: d.went,
-		what: d.what,
-		instead: d.went === 'place' ? (d.instead === OTHER_PLACE ? d.insteadOther : d.instead) : null,
+		instead: d.went === 'place' ? d.instead : null,
+		elsewhere: d.went === 'place' ? d.insteadOther : null,
 		signatures: d.sig,
 		back: d.back,
 		blank: d.blank === 'enough' ? 'enough' : d.blank === 'more' && d.n !== null && d.how ? { count: d.n, how: d.how } : null,

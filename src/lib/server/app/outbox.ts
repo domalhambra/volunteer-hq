@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import { addDays, clockAt, daysBetween, dayWords, shortDateWords, timeWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { askSheets, booked, changed, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, type Message, type ShiftFacts } from '../../schedule/messages';
 import { isLiveRun, LATE } from '../../schedule/custody';
+import { beforeReportsFrom } from '../../schedule/followUp';
 import { shiftEnd } from '../../workbook/cells';
 import { dennisWords, type Line } from '../../schedule/dennisWords';
 import { byDue, dueFor, type Due } from '../../schedule/due';
@@ -205,7 +206,8 @@ export async function bookingMessages(db: Db, group: Group, now: Date, origin: s
  * one of the last `LATE.reportAskDays` days (calendar days in the group's zone,
  * so "Last day to ask" holds all of that day), whose report is not finished and
  * whose message was not dismissed. Never in Bcc. A link only where the
- * volunteer's pages exist (`canChange`); mirror asks for a reply.
+ * volunteer's pages exist (`canChange`); mirror asks for a reply. A shift
+ * dated before the fresh start (`REPORTS_FROM`, B16) is never asked about.
  */
 export async function reportMessages(db: Db, group: Group, now: Date, origin: string): Promise<Message[]> {
 	return (await reportItems(db, group, now, origin)).map((x) => x.message);
@@ -227,7 +229,7 @@ async function reportItems(
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	const ended = views.filter((v) => {
 		const end = zonedInstant(v.date, shiftEnd(v.start, v.end), group.time_zone);
-		return end <= now && daysBetween(v.date, today) <= LATE.reportAskDays;
+		return end <= now && daysBetween(v.date, today) <= LATE.reportAskDays && !beforeReportsFrom(v.date, today);
 	});
 	const bookingKeys = ended.flatMap((v) => v.people.map((p) => p.bookingKey));
 	if (!bookingKeys.length) return [];
@@ -283,6 +285,8 @@ export async function oneMessage(db: Db, group: Group, about: string, now: Date,
 	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, b.person_key));
 	if (!shift || !p) return null;
+	// No "How did it go?" for shifts before the fresh start (B16), even from an organizer's Write the ask.
+	if (kind === 'report' && beforeReportsFrom(shift.date, todayIn(group.time_zone, now))) return null;
 	const [v] = await describeShifts(db, group.id, [shift], { seesPrivate: true }, group.time_zone, now);
 	if (!v) return null;
 	const o = {
