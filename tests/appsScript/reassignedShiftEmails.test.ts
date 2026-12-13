@@ -611,4 +611,128 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(h.sentCell(2)).toBe('Confirmation');
 		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]');
 	});
+
+	test('typing a name into a blank row (onEditEmails or onEditWelcome) does not lift the 3-row stale-chip hold', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		for (const trigger of ['onEditEmails', 'onEditWelcome'] as const) {
+			const h = makeHarness({
+				shifts: [
+					shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+					shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+					shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3'),
+					shiftRow('2026-12-12', '7pm', '9pm', 'Made-up Market', '', WITH_SHEETS, '', 'sh-4')
+				],
+				shiftNotes: [note, note, note, ''],
+				props: { emailsFailureMailedOn: '2026-12-11' },
+				now: '2026-12-11 17:00'
+			});
+			h.ctx.runEmails();
+			expect(h.gmail).toEqual([]);
+			expect(h.mailed).toHaveLength(1);
+
+			// Organizer types a volunteer into blank row 5; only row 5 is emailed, rows 2-4 stay held.
+			h.tabs.Shifts.values[4][VOLUNTEER_COL - 1] = 'Sam Rivera';
+			h.ctx[trigger](h.editEvent('Shifts', 5, VOLUNTEER_COL));
+
+			expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
+				['sam@example.com', "You're booked: Made-up Market, December 12th"]
+			]);
+			expect(h.sentCell(5)).toBe('Confirmation, Day-before');
+			expect(h.sentNote(5)).toBe(
+				`Confirmation sent 2026-12-11 17:00 ${SAM_TAG}\nDay-before not sent, booked 2026-12-11 ${SAM_TAG}`
+			);
+			expect([h.sentCell(2), h.sentCell(3), h.sentCell(4)]).toEqual(['Confirmation', 'Confirmation', 'Confirmation']);
+			expect([h.sentNote(2), h.sentNote(3), h.sentNote(4)]).toEqual([note, note, note]);
+			for (const s of SECRETS) expect(h.logs.join('\n')).not.toContain(s);
+		}
+	});
+
+	test('editing stale rows one at a time clears only the edited row, holds remaining stale rows, and lets timed run clear once under cap', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+				shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3'),
+				shiftRow('2026-12-12', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-4')
+			],
+			shiftNotes: [note, note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 17:00'
+		});
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+
+		// Edit row 2: 3 remain -> rows 3, 4, 5 stay held (no Day-before sent).
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
+			['alex@example.com', "You're booked: Made-up Market, December 12th"]
+		]);
+		expect([h.sentCell(3), h.sentCell(4), h.sentCell(5)]).toEqual(['Confirmation', 'Confirmation', 'Confirmation']);
+
+		// Edit row 3: rows 4, 5 were not cleared on this single-row edit, so they stay held until cleared.
+		h.ctx.onEditEmails(h.editEvent('Shifts', 3, VOLUNTEER_COL));
+		expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
+			['alex@example.com', "You're booked: Made-up Market, December 12th"],
+			['casey@example.com', "You're booked: Made-up Market, December 12th"]
+		]);
+		expect([h.sentCell(4), h.sentCell(5)]).toEqual(['Confirmation', 'Confirmation']);
+
+		// Next timed run sees only 2 remaining (< 3), clears them, and sends You're booked cleanly.
+		h.ctx.runEmails();
+		expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
+			['alex@example.com', "You're booked: Made-up Market, December 12th"],
+			['casey@example.com', "You're booked: Made-up Market, December 12th"],
+			['devon@example.com', "You're booked: Made-up Market, December 12th"],
+			['alex@example.com', "You're booked: Made-up Market, December 12th"]
+		]);
+	});
+
+	test('when the stale-chip cap trips alongside a mismatched past row inside the report window, no How did it go? is planned for the past row', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-11', '9am', '11am', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-0'),
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+				shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3')
+			],
+			shiftNotes: [note, note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 17:00'
+		});
+		h.ctx.runEmails();
+		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('Shifts rows 3, 4, 5');
+		expect(h.mailed[0].body).not.toContain('rows 2');
+		for (const s of SECRETS) expect(h.mailed[0].body).not.toContain(s);
+	});
+
+	test('under the cap on a timed run, a mismatched past row inside the report window stays held until a single Volunteer edit clears it', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-11', '9am', '11am', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-0'),
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-1')
+			],
+			shiftNotes: [note, note],
+			now: '2026-12-11 17:00'
+		});
+		h.ctx.runEmails();
+		expect(h.mailed).toEqual([]);
+		expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
+			['casey@example.com', "You're booked: Made-up Market, December 12th"]
+		]);
+		expect(h.sentCell(2)).toBe('Confirmation');
+		expect(h.sentNote(2)).toBe(note);
+
+		// A single Volunteer edit on the past row clears it and sends How did it go? to Alex Kim.
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
+			['casey@example.com', "You're booked: Made-up Market, December 12th"],
+			['alex@example.com', 'How did it go: Made-up Market, Friday, December 11th']
+		]);
+		expect(h.sentCell(2)).toBe('After-shift');
+	});
 });

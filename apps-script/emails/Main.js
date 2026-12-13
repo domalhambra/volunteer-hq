@@ -674,10 +674,12 @@ function emailsDeliver_(mode, mail, gate, fromAddress) {
 
 /**
  * Clears chips and their script notes on Shifts rows whose note records a
- * different recipient People ID than the row's current volunteer. Updates both
- * the sheet and `data.shifts` in memory so `emailsPlan` acts on the fresh
- * state. Never overwrites formula cells. Returns `{ cleared, held }`, where
- * `held` lists the mismatched future rows when the cap trips.
+ * different recipient People ID and Volunteer hash than the row's current
+ * volunteer. Updates both the sheet and `data.shifts` in memory so `emailsPlan`
+ * acts on the fresh state. Never overwrites formula cells. Returns
+ * `{ cleared, held }`, where `held` lists every mismatched row (future and past)
+ * that stayed un-cleared so `emailsPlan` holds them instead of emailing on
+ * stale chips.
  */
 function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 	var sentColIdx = data.shiftColumns.sent;
@@ -690,21 +692,21 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 	for (var i = 0; i < data.shifts.length; i++) {
 		var shift = data.shifts[i];
 		if (!shift) continue;
-		if (onlyRow && shift.row !== onlyRow) continue;
 		if (!shift.sent || !shift.sent.length) continue;
 		var rawCell = display[shift.row - 1] ? display[shift.row - 1][sentColIdx] : '';
 		var rawNote = notes && notes[shift.row - 1] ? notes[shift.row - 1][sentColIdx] : '';
 		var res = emailsStaleChipsForRow(rawCell, rawNote, shift.volunteer, data.people);
 		if (res.clear) found.push({ shift: shift, res: res });
 	}
-	// A timed run that finds many reassigned future rows at once is more likely
-	// a sort the guard missed than real reassignments: clear none, alert once a
-	// day naming the future rows, and let an edit to one row's Volunteer clear it.
+	var refNow = now || emailsNow_();
+	var futureFound = found.filter(function (item) {
+		return emailsNotStarted_(item.shift, refNow);
+	});
+	var toClear;
 	if (!onlyRow) {
-		var refNow = now || emailsNow_();
-		var futureFound = found.filter(function (item) {
-			return emailsNotStarted_(item.shift, refNow);
-		});
+		// A timed run that finds many reassigned future rows at once is more likely
+		// a sort the guard missed than real reassignments: clear none, alert once a
+		// day naming the future rows, and hold every mismatched row (future and past).
 		if (futureFound.length >= EMAILS_MAX_STALE_ROWS) {
 			var futureRows = futureFound.map(function (item) { return item.shift.row; });
 			console.log(
@@ -719,15 +721,20 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 					EMAILS_STALE_CHIPS_KEY
 				);
 			}
-			return { cleared: [], held: futureRows };
+			return { cleared: [], held: found.map(function (item) { return item.shift.row; }) };
 		}
 		// The timed path clears future shifts only; a past shift changes only by a
-		// single Volunteer edit, so a stale past row never re-plans an email.
-		found = futureFound;
+		// single Volunteer edit, and un-cleared past mismatched rows stay held.
+		toClear = futureFound;
+	} else {
+		// A single Volunteer edit clears only that row while keeping every other
+		// mismatched row held in the plan so single-row edits never lift the hold.
+		toClear = found.filter(function (item) { return item.shift.row === onlyRow; });
 	}
-	for (var k = 0; k < found.length; k++) {
-		var shift = found[k].shift;
-		var res = found[k].res;
+	var clearedSet = {};
+	for (var k = 0; k < toClear.length; k++) {
+		var shift = toClear[k].shift;
+		var res = toClear[k].res;
 		var record = data.shiftsGrid.sheet.getRange(shift.row, sentCol);
 		if (String(record.getFormula() || '').trim() !== '') continue;
 		record.setValue(res.cell);
@@ -736,8 +743,14 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 		shift.sent = emailsChips_(res.cell);
 		shift.confirmedAt = emailsConfirmedAt_(res.note);
 		clearedRows.push(shift.row);
+		clearedSet[shift.row] = true;
 	}
-	return { cleared: clearedRows, held: [] };
+	var heldRows = [];
+	for (var h = 0; h < found.length; h++) {
+		var rowNum = found[h].shift.row;
+		if (!clearedSet[rowNum]) heldRows.push(rowNum);
+	}
+	return { cleared: clearedRows, held: heldRows };
 }
 
 function emailsPatchShiftsSent_(shiftsGrid, row, colIdx, cellVal, noteVal) {
