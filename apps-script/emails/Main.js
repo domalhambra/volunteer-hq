@@ -36,6 +36,7 @@ var EMAILS_SORT_FAILURE_KEY = 'emailsSortHoldMailedOn';
 var EMAILS_SHIFTS_SORT_FAILURE_KEY = 'emailsShiftsSortHoldMailedOn';
 var EMAILS_NO_ID_KEY = 'emailsNoIdAlertedOn';
 var EMAILS_NO_SHIFTS_ID_KEY = 'emailsNoShiftsIdAlertedOn';
+var EMAILS_STALE_CHIPS_KEY = 'emailsStaleChipsAlertedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 var EMAILS_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
@@ -402,6 +403,7 @@ function emailsRun_(baseline, edit) {
 		emailsFail_(EMAILS_SHIFTS_SORT_HOLD_WORDS, EMAILS_SHIFTS_SORT_FAILURE_KEY);
 		return false;
 	}
+	var now = emailsNow_();
 	var staleOnlyRow =
 		edit &&
 		edit.tab === EMAILS_TABS.shifts &&
@@ -410,8 +412,9 @@ function emailsRun_(baseline, edit) {
 			: null;
 	// Reassignment clearing needs the Shifts sort guard on (an ID column): without
 	// it, a one-column sort would look like many reassignments.
+	var clearedRows = [];
 	if (data.shiftColumns.sent >= 0 && emailsShiftsIdColumn_(data.shiftsGrid.values[0]) >= 0) {
-		var clearedRows = emailsClearStaleChips_(data, staleOnlyRow);
+		clearedRows = emailsClearStaleChips_(data, staleOnlyRow, now, baseline);
 		if (clearedRows.length) {
 			SpreadsheetApp.flush();
 			console.log('Volunteer emails: cleared stale chips on Shifts rows ' + clearedRows.join(', ') + '.');
@@ -421,7 +424,6 @@ function emailsRun_(baseline, edit) {
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
 	var fromAddressOk = !baseline && anyOn && sendAsOk ? emailsFromAddressOk_(t) : true;
-	var now = emailsNow_();
 	var plan = emailsPlan({
 		templates: t,
 		shifts: data.shifts,
@@ -586,7 +588,7 @@ function emailsDeliver_(mode, mail, gate, fromAddress) {
  * the sheet and `data.shifts` in memory so `emailsPlan` acts on the fresh
  * state. Never overwrites formula cells.
  */
-function emailsClearStaleChips_(data, onlyRow) {
+function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 	var sentColIdx = data.shiftColumns.sent;
 	if (sentColIdx < 0) return [];
 	var sentCol = sentColIdx + 1;
@@ -604,12 +606,30 @@ function emailsClearStaleChips_(data, onlyRow) {
 		var res = emailsStaleChipsForRow(rawCell, rawNote, shift.volunteer, data.people);
 		if (res.clear) found.push({ shift: shift, res: res });
 	}
-	// A timed run that finds many reassigned rows at once is more likely a sort
-	// the guard missed than real reassignments: clear none, and let an edit to
-	// one row's Volunteer clear that row.
-	if (!onlyRow && found.length >= EMAILS_MAX_STALE_ROWS) {
-		console.log('Volunteer emails: ' + found.length + ' Shifts rows have chips for a different volunteer; cleared none. Edit each row\'s Volunteer to clear it.');
-		return [];
+	// A timed run that finds many reassigned future rows at once is more likely
+	// a sort the guard missed than real reassignments: clear none, alert once a
+	// day naming the future rows, and let an edit to one row's Volunteer clear it.
+	if (!onlyRow) {
+		var refNow = now || emailsNow_();
+		var futureFound = found.filter(function (item) {
+			return emailsNotStarted_(item.shift, refNow);
+		});
+		if (futureFound.length >= EMAILS_MAX_STALE_ROWS) {
+			var futureRows = futureFound.map(function (item) { return item.shift.row; });
+			console.log(
+				'Volunteer emails: ' + futureFound.length + ' future Shifts rows have chips for a different volunteer (rows ' +
+				futureRows.join(', ') + '); cleared none. Edit each row\'s Volunteer to clear it.'
+			);
+			if (!baseline) {
+				emailsFail_(
+					'Shifts rows ' + futureRows.join(', ') +
+					' have Emails sent chips for a different volunteer, so the script left them alone and is not emailing those shifts. ' +
+					'Edit each row\'s Volunteer cell or clear its Emails sent cell if you meant to reassign them. If nobody meant to change them, ask Dom.',
+					EMAILS_STALE_CHIPS_KEY
+				);
+			}
+			return [];
+		}
 	}
 	for (var k = 0; k < found.length; k++) {
 		var shift = found[k].shift;

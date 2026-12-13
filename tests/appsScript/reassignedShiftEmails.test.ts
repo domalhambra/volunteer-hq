@@ -489,7 +489,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(report.sentNote(2)).toBe(`After-shift sent 2026-12-12 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 	});
 
-	test('a timed run that finds three or more reassigned rows clears no chips and sends nothing (it looks like a sort)', () => {
+	test('a timed run that finds three or more future reassigned rows clears no chips, sends one daily alert naming rows, and sends no volunteer emails', () => {
 		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		const h = makeHarness({
 			shifts: [
@@ -498,15 +498,66 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 				shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3')
 			],
 			shiftNotes: [note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-12' },
 			now: '2026-12-12 08:00'
 		});
 		h.ctx.runEmails();
 		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
-		expect(h.logs.join('\n')).toContain('3 Shifts rows');
+		expect(h.logs.join('\n')).toContain('3');
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].to).toBe('organizer@example.com');
+		expect(h.mailed[0].body).toContain('Shifts rows 2, 3, 4');
+		expect(h.mailed[0].body).not.toMatch(/[—–]/);
+		for (const s of SECRETS) expect(h.mailed[0].body).not.toContain(s);
+		for (const s of SECRETS) expect(h.logs.join('\n')).not.toContain(s);
+
+		// A second run on the same day does not send another alert.
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+
 		// An edit to one row's Volunteer still clears that row alone.
 		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
 		expect(h.gmail.map((m) => m.to)).toEqual(['alex@example.com']);
 		expect([h.sentCell(3), h.sentCell(4)]).toEqual(['Confirmation', 'Confirmation']);
+	});
+
+	test('past mismatched shifts do not count toward the 3-row cap, and 3 future rows alongside past rows alert naming only future rows', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const underCap = makeHarness({
+			shifts: [
+				shiftRow('2026-12-08', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+				shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+				shiftRow('2026-12-12', '7am', '9am', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3'),
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-4'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-5')
+			],
+			shiftNotes: [note, note, note, note, note],
+			now: '2026-12-12 08:00'
+		});
+		underCap.ctx.runEmails();
+		expect(underCap.mailed).toEqual([]);
+		expect(underCap.gmail.map((m) => m.to)).toEqual(['alex@example.com', 'casey@example.com']);
+
+		const overCap = makeHarness({
+			shifts: [
+				shiftRow('2026-12-09', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+				shiftRow('2026-12-12', '7am', '9am', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-3'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-4'),
+				shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-5')
+			],
+			shiftNotes: [note, note, note, note, note],
+			now: '2026-12-12 08:00'
+		});
+		overCap.ctx.runEmails();
+		expect([overCap.gmail, overCap.writes, overCap.noteWrites]).toEqual([[], [], []]);
+		expect(overCap.mailed).toHaveLength(1);
+		expect(overCap.mailed[0].body).toContain('Shifts rows 4, 5, 6');
+		expect(overCap.mailed[0].body).not.toContain('rows 2');
+		for (const s of SECRETS) expect(overCap.mailed[0].body).not.toContain(s);
+
+		overCap.ctx.runEmails();
+		expect(overCap.mailed).toHaveLength(1);
 	});
 
 	test('with no Shifts ID column the Shifts sort guard is off, so no chips are cleared', () => {
