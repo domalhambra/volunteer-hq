@@ -244,12 +244,19 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 		expect(fp['sh-001']).not.toContain('confirmed');
 		expect(fp['sh-001'].split('.')).toHaveLength(6);
 
-		// Normalization matches across whitespace/case/time formatting.
+		// Normalization matches across whitespace/case/time formatting, and both scripts match on text dates.
 		const normalized = [
 			SHIFTS_HEADER,
 			['12/12/2026', ' 10:00 AM ', '12pm', '', '  made-up   market ', '1 of 1', ' avery  alvarez ', ' confirmed  with sheets ', ' confirmation ', 'sh-001', '']
 		];
 		expect(core.emailsShiftsFingerprint(normalized)).toEqual(fp);
+		expect(core.emailsShiftsFingerprint(normalized)).toEqual(core.welcomeShiftsFingerprint(normalized));
+		const textDates = [
+			SHIFTS_HEADER,
+			['1/5/2026', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Avery Alvarez', 'Tentative', '', 'sh-002', ''],
+			['2026-1-5', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Blake Brooks', 'Tentative', '', 'sh-003', '']
+		];
+		expect(core.emailsShiftsFingerprint(textDates)).toEqual(core.welcomeShiftsFingerprint(textDates));
 
 		// Byte-identical to welcomeShiftsFingerprint and packed under emailsShiftsFp:.
 		expect(core.EMAILS_SHIFTS_FP_PREFIX).toBe('emailsShiftsFp:');

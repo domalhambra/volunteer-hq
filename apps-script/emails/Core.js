@@ -1262,6 +1262,28 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 	return out;
 }
 
+function emailsTextDate_(v) {
+	if (typeof v !== 'string') return null;
+	var text = v.trim();
+	var y, mo, d;
+	var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+	if (iso) {
+		y = Number(iso[1]);
+		mo = Number(iso[2]);
+		d = Number(iso[3]);
+	} else {
+		var us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+		if (!us) return null;
+		y = Number(us[3]);
+		mo = Number(us[1]);
+		d = Number(us[2]);
+	}
+	if (y < 1000 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+	var probe = new Date(Date.UTC(y, mo - 1, d));
+	if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null;
+	return String(y) + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+}
+
 /**
  * Compact 6-field fingerprint of Shifts per unique ID:
  * `"<volunteer>.<date>.<time>.<location>.<status>.<sent>"`, where each slot
