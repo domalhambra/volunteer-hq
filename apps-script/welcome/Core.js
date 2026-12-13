@@ -499,7 +499,7 @@ var WELCOME_SORT_GUARD = { minRows: 3 };
 
 /** Alert words used when the People sort guard holds a Welcome run. */
 var WELCOME_SORT_HOLD_WORDS =
-	'Welcome emails held: People names look sorted on their own. Undo the sort, or sort whole rows only. Nothing was sent.';
+	'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
 
 /** Script Properties prefix for chunked People fingerprints (shared with the shift-email script). */
 var WELCOME_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';

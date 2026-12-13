@@ -1181,7 +1181,7 @@ var EMAILS_SORT_GUARD = { minRows: 3 };
 
 /** Alert words used when the People sort guard holds a run. */
 var EMAILS_SORT_HOLD_WORDS =
-	'Volunteer emails held: People names look sorted on their own (names moved but IDs and emails stayed). Undo the sort, or sort whole rows only. Nothing was sent.';
+	'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
 
 /** Script Properties prefix for chunked People fingerprints. */
 var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';

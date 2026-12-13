@@ -202,6 +202,9 @@ function fakes(o: {
 				setProperty: (k: string, v: string) => {
 					props[k] = v;
 				},
+				setProperties: (map: Record<string, string>) => {
+					Object.assign(props, map);
+				},
 				getProperties: () => ({ ...props }),
 				deleteProperty: (k: string) => delete props[k]
 			})

@@ -892,6 +892,12 @@ describe('Main.js', () => {
 						events.push(`property ${k}`);
 						props[k] = v;
 					},
+					setProperties: (map: Record<string, string>) => {
+						for (const [k, v] of Object.entries(map)) {
+							events.push(`property ${k}`);
+							props[k] = v;
+						}
+					},
 					getProperties: () => ({ ...props }),
 					getKeys: () => Object.keys(props),
 					deleteProperty: (k: string) => delete props[k]

@@ -605,6 +605,9 @@ describe('Main.js', () => {
 				getScriptProperties: () => ({
 					getProperty: (k: string) => props[k] ?? null,
 					setProperty: (k: string, v: string) => (props[k] = v),
+					setProperties: (map: Record<string, string>) => {
+						for (const [k, v] of Object.entries(map)) props[k] = v;
+					},
 					getProperties: () => ({ ...props }),
 					deleteProperty: (k: string) => {
 						delete props[k];
@@ -1281,7 +1284,13 @@ describe('People one-column sort guard', () => {
 			['welcome mode', '', 'Send'],
 			['send as', '', 'organizer@example.com']
 		];
-		const props: Record<string, string> = { liveSpreadsheetId: 'made-up-live-id' };
+		const props: Record<string, string> = {
+			liveSpreadsheetId: 'made-up-live-id',
+			welcomeFailureMailedOn: '2026-12-08',
+			[core.WELCOME_PEOPLE_FP_PREFIX + '99']: 'stale-chunk'
+		};
+		let setPropertiesCalls = 0;
+		const setPropertyCalls: string[] = [];
 		const writes: { row: number; col: number; value: unknown }[] = [];
 		const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
@@ -1338,7 +1347,14 @@ describe('People one-column sort guard', () => {
 				PropertiesService: {
 					getScriptProperties: () => ({
 						getProperty: (k: string) => props[k] ?? null,
-						setProperty: (k: string, v: string) => (props[k] = v),
+						setProperty: (k: string, v: string) => {
+							setPropertyCalls.push(k);
+							props[k] = v;
+						},
+						setProperties: (map: Record<string, string>) => {
+							setPropertiesCalls++;
+							for (const [k, v] of Object.entries(map)) props[k] = v;
+						},
 						getProperties: () => ({ ...props }),
 						deleteProperty: (k: string) => {
 							delete props[k];
@@ -1349,14 +1365,21 @@ describe('People one-column sort guard', () => {
 			true
 		) as Core & vm.Context & { runWelcome(): void; onEditWelcome(e: unknown): void };
 
-		// First run sends normally and stores the People fingerprint.
+		// First run sends normally and stores the People fingerprint in one setProperties call, cleaning stale chunks.
 		ctx.runWelcome();
 		expect(gmail).toHaveLength(1);
 		expect(gmail[0].to).toBe('person1@example.org');
 		expect(mailed).toEqual([]);
+		expect(setPropertiesCalls).toBe(1);
+		expect(setPropertyCalls.some((k) => k.startsWith(core.WELCOME_PEOPLE_FP_PREFIX))).toBe(false);
+		expect(props[core.WELCOME_PEOPLE_FP_PREFIX + '99']).toBeUndefined();
 		const fpKeys = Object.keys(props).filter((k) => k.startsWith(core.WELCOME_PEOPLE_FP_PREFIX));
 		expect(fpKeys.length).toBeGreaterThan(0);
 		const savedFp = Object.fromEntries(fpKeys.map((k) => [k, props[k]]));
+
+		// A no-op repeat run skips rewriting unchanged fingerprint chunks.
+		ctx.runWelcome();
+		expect(setPropertiesCalls).toBe(1);
 
 		// Mark person 2 due (person 1 already got Welcome on the first run), then sort the first 5 names on their own.
 		people[0] = { ...people[0], stamp: 'Welcome' };
@@ -1365,13 +1388,15 @@ describe('People one-column sort guard', () => {
 		grid.splice(0, grid.length, ...gridFor(rotated));
 		const writesBefore = writes.length;
 
+		// Even though welcomeFailureMailedOn already recorded a failure today, the sort hold uses its own daily key and alerts once.
 		ctx.runWelcome();
 		expect(gmail).toHaveLength(1);
 		expect(writes).toHaveLength(writesBefore);
 		expect(mailed).toHaveLength(1);
 		expect(mailed[0].body).toContain(
-			'Welcome emails held: People names look sorted on their own. Undo the sort, or sort whole rows only. Nothing was sent.'
+			'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.'
 		);
+		expect(mailed[0].body).not.toMatch(/[—–]/);
 		for (const k of fpKeys) expect(props[k]).toBe(savedFp[k]);
 		const logText = logs.join('\n');
 		for (const p of people) {
@@ -1379,9 +1404,10 @@ describe('People one-column sort guard', () => {
 			expect(logText).not.toContain(p.email);
 		}
 
-		// Edit trigger on People also holds while sorted.
+		// Edit trigger on People also holds while sorted, and does not resend the same day's sort alert.
 		ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'People' }) } });
 		expect(gmail).toHaveLength(1);
+		expect(mailed).toHaveLength(1);
 
 		// Undo the sort -> next run resumes and sends person 2's Welcome email with person 2's own name.
 		grid.splice(0, grid.length, ...gridFor(people));
@@ -1411,7 +1437,13 @@ describe('People one-column sort guard', () => {
 			['welcome mode', '', 'Send'],
 			['send as', '', 'organizer@example.com']
 		];
-		const props: Record<string, string> = { liveSpreadsheetId: 'made-up-live-id' };
+		const props: Record<string, string> = {
+			liveSpreadsheetId: 'made-up-live-id',
+			welcomeFailureMailedOn: '2026-12-08',
+			[core.WELCOME_PEOPLE_FP_PREFIX + '99']: 'stale-chunk'
+		};
+		let setPropertiesCalls = 0;
+		const setPropertyCalls: string[] = [];
 		const gmail: { kind: string; to: string }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
@@ -1469,6 +1501,9 @@ describe('People one-column sort guard', () => {
 					getScriptProperties: () => ({
 						getProperty: (k: string) => props[k] ?? null,
 						setProperty: (k: string, v: string) => (props[k] = v),
+						setProperties: (map: Record<string, string>) => {
+							for (const [k, v] of Object.entries(map)) props[k] = v;
+						},
 						getProperties: () => ({ ...props }),
 						deleteProperty: (k: string) => {
 							delete props[k];

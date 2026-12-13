@@ -13,6 +13,7 @@
 var WELCOME_PEOPLE = 'People';
 var WELCOME_TEMPLATES = 'Email templates';
 var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
+var WELCOME_SORT_FAILURE_KEY = 'welcomeSortHoldMailedOn';
 var WELCOME_NO_ID_KEY = 'welcomeNoIdAlertedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
 var WELCOME_NO_ID_WORDS =
@@ -223,7 +224,7 @@ function welcomeRun_() {
 	var sortCheck = welcomeCheckPeopleSort(storedFp, currentFp);
 	if (sortCheck.hold) {
 		console.log('Welcome email: People sort guard triggered (' + sortCheck.changed + ' of ' + sortCheck.anchored + ' rows); holding all emails.');
-		welcomeFail_(WELCOME_SORT_HOLD_WORDS);
+		welcomeFail_(WELCOME_SORT_HOLD_WORDS, WELCOME_SORT_FAILURE_KEY);
 		return;
 	}
 	var rows = values.slice(1);
@@ -300,20 +301,37 @@ function welcomeReadPeopleFp_(props) {
 	return typeof props.getProperties === 'function' ? welcomeUnpackFingerprint(props.getProperties()) : null;
 }
 
-/** Stores the People fingerprint across chunked Script Properties, removing any stale extra chunks. */
+/** Stores the People fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
 function welcomeWritePeopleFp_(props, fp) {
 	var packed = welcomePackFingerprint(fp);
 	var keys = Object.keys(packed);
-	if (!keys.length) return;
-	keys.forEach(function (k) {
-		props.setProperty(k, packed[k]);
+	if (typeof props.getProperties !== 'function' || typeof props.setProperties !== 'function') {
+		if (!keys.length) return;
+		keys.forEach(function (k) {
+			props.setProperty(k, packed[k]);
+		});
+		return;
+	}
+	var existing = props.getProperties();
+	var stale = [];
+	var existingCount = 0;
+	var unchanged = true;
+	Object.keys(existing).forEach(function (k) {
+		if (k.indexOf(WELCOME_PEOPLE_FP_PREFIX) !== 0) return;
+		existingCount++;
+		if (!Object.prototype.hasOwnProperty.call(packed, k)) {
+			stale.push(k);
+			unchanged = false;
+		} else if (existing[k] !== packed[k]) {
+			unchanged = false;
+		}
 	});
-	if (typeof props.getProperties === 'function' && typeof props.deleteProperty === 'function') {
-		var existing = props.getProperties();
-		Object.keys(existing).forEach(function (k) {
-			if (k.indexOf(WELCOME_PEOPLE_FP_PREFIX) === 0 && !Object.prototype.hasOwnProperty.call(packed, k)) {
-				props.deleteProperty(k);
-			}
+	if (existingCount !== keys.length) unchanged = false;
+	if (unchanged) return;
+	if (keys.length) props.setProperties(packed);
+	if (typeof props.deleteProperty === 'function') {
+		stale.forEach(function (k) {
+			props.deleteProperty(k);
 		});
 	}
 }
@@ -433,13 +451,14 @@ function welcomeAlertOnce_(props, propKey, words) {
 	}
 }
 
-/** Logs the problem, and mails the account running the script at most once a day. */
-function welcomeFail_(words) {
+/** Logs the problem, and mails the account running the script at most once a day per property key. */
+function welcomeFail_(words, propKey) {
 	console.log('Welcome email stopped: ' + words);
 	try {
 		var props = PropertiesService.getScriptProperties();
 		var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-		if (props.getProperty(WELCOME_FAILURE_KEY) === today) return;
+		var key = propKey || WELCOME_FAILURE_KEY;
+		if (props.getProperty(key) === today) return;
 		var me = Session.getEffectiveUser().getEmail();
 		if (!me) return;
 		var gate = welcomeMailGate_();
@@ -455,7 +474,7 @@ function welcomeFail_(words) {
 				'Fix it in the workbook and the script tries again within five minutes. ' +
 				'You get this email at most once a day.'
 		);
-		props.setProperty(WELCOME_FAILURE_KEY, today);
+		props.setProperty(key, today);
 	} catch (err) {
 		console.log('Welcome email: the failure email could not be sent: ' + welcomeErrorKind_(err) + '.');
 	}

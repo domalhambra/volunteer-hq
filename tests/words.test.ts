@@ -75,9 +75,11 @@ describe('readErrorWords', () => {
 	});
 
 	test('a suspected one-column People sort has its own plain-language guidance', () => {
-		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
-			'People names look sorted on their own: names moved but IDs and emails stayed. Undo the sort (Ctrl+Z or Version history), or sort whole rows only. The app is holding its changes until then.'
+		const words = readErrorWords('people-sorted', '5 of 20');
+		expect(words).toBe(
+			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
 		);
+		expect(words).not.toMatch(/[—–]/);
 	});
 
 	test('anything else gets the fallback', () => {

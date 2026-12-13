@@ -98,6 +98,7 @@ function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Reco
 		emailsBaselineDone: '2026-12-09',
 		...(o.props ?? {})
 	};
+	const propWrites: { method: 'setProperty' | 'setProperties' | 'deleteProperty'; keys: string[] }[] = [];
 	const sheetFor = (name: string) => {
 		const t = tabs[name];
 		if (!t) return null;
@@ -156,11 +157,17 @@ function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Reco
 				getScriptProperties: () => ({
 					getProperty: (k: string) => props[k] ?? null,
 					setProperty: (k: string, v: string) => {
+						propWrites.push({ method: 'setProperty', keys: [k] });
 						props[k] = v;
+					},
+					setProperties: (map: Record<string, string>) => {
+						propWrites.push({ method: 'setProperties', keys: Object.keys(map) });
+						Object.assign(props, map);
 					},
 					getProperties: () => ({ ...props }),
 					getKeys: () => Object.keys(props),
 					deleteProperty: (k: string) => {
+						propWrites.push({ method: 'deleteProperty', keys: [k] });
 						delete props[k];
 					}
 				})
@@ -168,7 +175,7 @@ function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Reco
 		},
 		true
 	);
-	return { ctx, tabs, writes, gmail, mailed, logs, props };
+	return { ctx, tabs, writes, gmail, mailed, logs, props, propWrites };
 }
 
 describe('Core.js People sort guard (pure functions)', () => {
@@ -308,8 +315,9 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		// Existing failure-alert path fired with exact words.
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain(
-			'Volunteer emails held: People names look sorted on their own (names moved but IDs and emails stayed). Undo the sort, or sort whole rows only. Nothing was sent.'
+			'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.'
 		);
+		expect(h.mailed[0].body).not.toMatch(/[—–]/);
 
 		// Stored fingerprint was NOT updated while signal held.
 		for (const k of fpKeys) expect(h.props[k]).toBe(savedFpSnapshot[k]);
@@ -396,5 +404,47 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		h.tabs.People.values = withoutId;
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(2);
+	});
+
+	test('sort hold uses its own daily alert key even if another failure already emailed today', () => {
+		const people = twentyPeople(20);
+		const h = makeHarness({
+			people: peopleGrid(people),
+			shifts: [],
+			props: { emailsFailureMailedOn: TODAY }
+		});
+		h.ctx.runEmails();
+		expect(h.mailed).toEqual([]);
+
+		// Trigger sort hold on the same day another failure already alerted.
+		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
+		h.tabs.People.values = peopleGrid(rotated);
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('Volunteer emails held: People looks sorted one column at a time.');
+
+		// A second sort hold on the same day does not send another alert.
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+	});
+
+	test('fingerprint writes use one setProperties call, skip when unchanged, and delete stale chunks in the same pass', () => {
+		const people = twentyPeople(20);
+		const h = makeHarness({
+			people: peopleGrid(people),
+			shifts: [],
+			props: { 'emailsPeopleFp:0': '{}', 'emailsPeopleFp:1': '{"stale":"a.b.c.d.e"}' }
+		});
+		h.ctx.runEmails();
+		const fpSetProps = h.propWrites.filter((w) => w.method === 'setProperties');
+		const fpSetSingle = h.propWrites.filter((w) => w.method === 'setProperty' && w.keys.some((k) => k.startsWith('emailsPeopleFp:')));
+		expect(fpSetProps).toHaveLength(1);
+		expect(fpSetSingle).toEqual([]);
+		expect(h.props['emailsPeopleFp:1']).toBeUndefined();
+
+		// Second run with unchanged People skips writing fingerprint completely.
+		const writesBefore = h.propWrites.length;
+		h.ctx.runEmails();
+		expect(h.propWrites.slice(writesBefore)).toEqual([]);
 	});
 });

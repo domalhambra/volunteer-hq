@@ -32,6 +32,7 @@ var EMAILS_TABS = {
 	templates: 'Email templates'
 };
 var EMAILS_FAILURE_KEY = 'emailsFailureMailedOn';
+var EMAILS_SORT_FAILURE_KEY = 'emailsSortHoldMailedOn';
 var EMAILS_NO_ID_KEY = 'emailsNoIdAlertedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 var EMAILS_NO_ID_WORDS =
@@ -284,7 +285,7 @@ function emailsRun_(baseline) {
 	if (sortCheck.hold) {
 		console.log('Volunteer emails: People sort guard triggered (' + sortCheck.changed + ' of ' + sortCheck.anchored + ' rows); holding all emails.');
 		if (baseline) throw emailsSafeError_(EMAILS_SORT_HOLD_WORDS);
-		emailsFail_(EMAILS_SORT_HOLD_WORDS);
+		emailsFail_(EMAILS_SORT_HOLD_WORDS, EMAILS_SORT_FAILURE_KEY);
 		return false;
 	}
 	var t = data.templates;
@@ -394,19 +395,29 @@ function emailsReadPeopleFp_(props) {
 	return emailsUnpackFingerprint(props.getProperties());
 }
 
-/** Stores the People fingerprint across chunked Script Properties, removing any stale extra chunks. */
+/** Stores the People fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
 function emailsWritePeopleFp_(props, fp) {
 	var packed = emailsPackFingerprint(fp);
 	var keys = Object.keys(packed);
-	if (!keys.length) return;
-	keys.forEach(function (k) {
-		props.setProperty(k, packed[k]);
-	});
 	var existing = props.getProperties();
+	var stale = [];
+	var existingCount = 0;
+	var unchanged = true;
 	Object.keys(existing).forEach(function (k) {
-		if (k.indexOf(EMAILS_PEOPLE_FP_PREFIX) === 0 && !Object.prototype.hasOwnProperty.call(packed, k)) {
-			props.deleteProperty(k);
+		if (k.indexOf(EMAILS_PEOPLE_FP_PREFIX) !== 0) return;
+		existingCount++;
+		if (!Object.prototype.hasOwnProperty.call(packed, k)) {
+			stale.push(k);
+			unchanged = false;
+		} else if (existing[k] !== packed[k]) {
+			unchanged = false;
 		}
+	});
+	if (existingCount !== keys.length) unchanged = false;
+	if (unchanged) return;
+	if (keys.length) props.setProperties(packed);
+	stale.forEach(function (k) {
+		props.deleteProperty(k);
 	});
 }
 
@@ -553,13 +564,14 @@ function emailsAlertOnce_(props, propKey, words) {
 	}
 }
 
-/** Logs the problem, and mails the account running the script at most once a day. */
-function emailsFail_(words) {
+/** Logs the problem, and mails the account running the script at most once a day per property key. */
+function emailsFail_(words, propKey) {
 	console.log('Volunteer emails need a look: ' + words);
 	try {
 		var props = PropertiesService.getScriptProperties();
 		var today = emailsNow_().date;
-		if (props.getProperty(EMAILS_FAILURE_KEY) === today) return;
+		var key = propKey || EMAILS_FAILURE_KEY;
+		if (props.getProperty(key) === today) return;
 		var me = Session.getEffectiveUser().getEmail();
 		if (!me) return;
 		var gate = emailsMailGate_();
@@ -575,7 +587,7 @@ function emailsFail_(words) {
 				'Fix it in the workbook and the script tries again within five minutes. ' +
 				'You get this email at most once a day.'
 		);
-		props.setProperty(EMAILS_FAILURE_KEY, today);
+		props.setProperty(key, today);
 	} catch (err) {
 		console.log('Volunteer emails: the failure email could not be sent: ' + emailsErrorKind_(err) + '.');
 	}
