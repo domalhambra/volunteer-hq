@@ -988,7 +988,7 @@
 		border-top: 1px solid var(--section-300);
 		border-bottom: 1px solid var(--rule);
 	}
-	.plate + .group-head {
+	.day > .group-head:first-of-type {
 		border-top: 0;
 	}
 	.group-head.pri {
