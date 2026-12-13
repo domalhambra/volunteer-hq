@@ -32,7 +32,7 @@ const renderSpots = (spots: never[]) =>
 	render(OpenSpots as never, {
 		props: { spots, total: spots.length, held: [], query: { when: '2w', tod: 'any', part: null }, action: '?/take' } as never
 	}).body;
-const LEGEND = '★ Priority shift: please consider these first.';
+const PRI_HEAD = '★ Priority shifts: please consider these first';
 
 describe('the priority star on the open-spots list', () => {
 	const body = renderSpots([
@@ -97,14 +97,24 @@ describe('the priority star on the open-spots list', () => {
 		expect(laterRow).toMatch(/class="[^"]*is-priority/);
 		expect(laterRow).toContain('priority-badge');
 	});
-	it('shows the legend once, above the list', () => {
-		expect(text.split(LEGEND).length).toBe(2);
-		expect(body.indexOf('priority-legend')).toBeLessThan(body.indexOf('class="spots'));
+	it('splits the day in two headed groups, priority first, and drops the old legend line (2026-12-13)', () => {
+		expect(body).not.toContain('priority-legend');
+		expect(text).not.toContain('Priority shift: please consider these first.');
+		expect(text).toContain(`${PRI_HEAD} 2 shifts`);
+		expect(text).toContain('Other shifts this day 2 shifts');
+		const priAt = body.search(/<li class="grouphead[^"]*\bpri\b/);
+		const otherAt = body.indexOf('Other shifts this day');
+		expect(priAt).toBeGreaterThan(body.indexOf('class="dayhead'));
+		expect(priAt).toBeLessThan(body.indexOf('value="c"'));
+		expect(otherAt).toBeGreaterThan(body.indexOf('value="b"'));
+		expect(otherAt).toBeLessThan(body.indexOf('value="d"'));
 	});
 	it('no ticked spot: no legend and no badge', () => {
 		const other = renderSpots([pri('a', '10:00', 'Example Market', {}), pri('d', '09:00', 'Another Place', { priority: 'star' })]);
 		expect(other).not.toContain('Priority shift');
 		expect(other).not.toContain('priority-badge');
 		expect(other).not.toContain('aria-label="Priority"');
+		// A day with no priority shift keeps its date alone: no group headings.
+		expect(other).not.toContain('grouphead');
 	});
 });

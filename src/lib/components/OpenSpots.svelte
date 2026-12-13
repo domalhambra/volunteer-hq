@@ -3,10 +3,10 @@
 	import { overlapsHeld, TIME_WORDS, wardParam, widerWhen, type SpotQuery } from '../schedule/spotFilter';
 	import type { Ward } from '../schedule/wards';
 	import { compareVolunteerSpots } from '../schedule/priorities';
+	import { dayGroups } from '../schedule/dayGroups';
 	import { dateWords, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
 	import PriorityStar from './PriorityStar.svelte';
-	import PriorityLegend from './PriorityLegend.svelte';
 	import SwitchBank from './SwitchBank.svelte';
 
 	// The open spots as a volunteer sees them: filters as links, a count, and one
@@ -69,7 +69,7 @@
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
 			date,
 			list: spots.filter((s) => s.date === date).sort((a, b) => compareVolunteerSpots({ priority: !!a.placePriority, start: a.start, place: a.where }, { priority: !!b.placePriority, start: b.start, place: b.where }))
-		}))
+		})).map((d) => ({ ...d, groups: dayGroups(d.list, (s) => !!s.placePriority) }))
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));
 	const later = $derived(days.slice(SHOWN_DAYS));
@@ -101,6 +101,15 @@
 			Take this shift
 		</label>
 	</li>
+{/snippet}
+
+{#snippet day(d: (typeof days)[number])}
+	<li class="dayhead">{dateWords(d.date)}</li>
+	<!-- A day with priority shifts splits in two groups, as on the Volunteer Scheduling Page (2026-12-13); a day without keeps its date alone. -->
+	{#each d.groups as g (g.kind)}
+		{#if d.groups[0].kind === 'priority'}<li class="grouphead" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
+		{#each g.rows as s (s.key)}{@render row(s)}{/each}
+	{/each}
 {/snippet}
 
 <section class="paper panel" id="open-spots">
@@ -148,21 +157,14 @@
 			{#if spots.length === 0}
 				<p class="quiet">No open shifts match. Try another filter{wider ? ' or show more days' : ''}.</p>
 			{:else}
-				{#if spots.some((s) => s.placePriority)}<PriorityLegend />{/if}
 				<ul class="spots">
-					{#each first as d (d.date)}
-						<li class="dayhead">{dateWords(d.date)}</li>
-						{#each d.list as s (s.key)}{@render row(s)}{/each}
-					{/each}
+					{#each first as d (d.date)}{@render day(d)}{/each}
 				</ul>
 				{#if later.length}
 					<details class="later">
 						<summary>Later days · {laterCount} more {laterCount === 1 ? 'shift' : 'shifts'}</summary>
 						<ul class="spots">
-							{#each later as d (d.date)}
-								<li class="dayhead">{dateWords(d.date)}</li>
-								{#each d.list as s (s.key)}{@render row(s)}{/each}
-							{/each}
+							{#each later as d (d.date)}{@render day(d)}{/each}
 						</ul>
 					</details>
 				{/if}
@@ -216,7 +218,36 @@
 		padding: var(--space-3) 0 var(--space-1);
 		border-bottom: 1px solid var(--rule);
 	}
-	.spots > li:not(.dayhead) {
+	.grouphead {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--space-1) var(--space-3);
+		padding: var(--space-2);
+		font-weight: 700;
+		line-height: var(--lh-tight);
+		background: var(--bg);
+		border-bottom: 1px solid var(--rule);
+	}
+	.grouphead.pri {
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
+		border-bottom-color: var(--limonite-fill);
+	}
+	.grouphead .count {
+		font-weight: 400;
+		color: var(--text-muted);
+	}
+	.grouphead.pri .count {
+		color: var(--limonite-ink);
+	}
+	@media (prefers-contrast: more), (forced-colors: active), print {
+		.grouphead.pri {
+			background: var(--surface-raised);
+			color: var(--text-strong);
+		}
+	}
+	.spots > li:not(.dayhead):not(.grouphead) {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
