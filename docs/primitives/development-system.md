@@ -1,8 +1,9 @@
-# The development system for the next Volunteer HQ
+# The development system for VHQ 2.0
 
 ## How to read this
 
-This page is a draft of how the future Volunteer HQ web app is built, checked and released.
+This page is a draft of how VHQ 2.0 is built, checked and released.
+VHQ 2.0 is the working name (Dom, 2026-12-13) for the version of Volunteer HQ with no spreadsheet, its own messages, and panels fitted to a campaign's steps.
 It exists so that Claude Code, Antigravity and people all work the same way, and so that nothing reaches Live until it is ready.
 Written 2026-12-13 as a draft for Dom. It changes nothing in the current app, the current campaign or the structure lock.
 Section 8 lists what each rule fixes, from the last two weeks of records. Section 9 lists what Dom still has to decide.
@@ -51,7 +52,7 @@ Rules:
 3. **Words for work are reserved.** Release, Change and Task mean only the above. Wave, round, tier, phase, batch, lot, slice, pass and sprint are not used to label work.
 4. **Step means a step of the campaign's workflow,** as in `docs/primitives/model.md` section 3, and nothing else.
 5. **Inside a document,** sections are numbered 1, 2, 3. If rows need their own names, the document says so in its first section and uses a whole word: Case 12, Question 3. Bare codes such as S-2, B23 or 2.3 are not used.
-6. **A check enforces this.** It reads branch names, pull request titles and the documents for the next app, and fails on a banned label.
+6. **A check enforces this.** It reads branch names, pull request titles and the documents for VHQ 2.0, and fails on a banned label.
 
 The five evidence documents in this folder were written before this rule and keep their part letters and case codes.
 
@@ -132,11 +133,13 @@ From the repo's history and the session log, 2 to 13 December 2026.
 Each has one recommendation.
 
 1. **A new repository, or this one?** Recommended: a new one. Benefit: the system above is in place before the first line of code, and the current app stays untouched through the campaign. Cost: setting up hosting and a database again. Risk of sharing this one: the old history, branches and habits come along.
+   **Decided (Dom, 2026-12-13):** A new repository. "I think we should approach it without looking at the old code, so we can focus on the primitives work freshly."
 2. **What is the register?** Recommended: GitHub issues in the new repository. One issue is one Change, and its number is the Change number. Benefit: GitHub hands out numbers one at a time, so both agents stay in step with no file to fight over. Cost: one more place beside Basecamp. Risk of a file in the repo: two agents take the same number on two branches.
    **Decided (Dom, 2026-12-13):** "Makes sense." GitHub issues are the register.
 3. **Who walks the Sandbox before a release?** Recommended: Dom for the first releases, with a written list of what to walk taken from the changed steps. Benefit: one clear owner of "satisfied". Cost: Dom's time at each release. Risk of leaving it open: a release goes out on passing checks alone.
    **Decided (Dom, 2026-12-13):** "Sounds good." Dom walks the Sandbox before the first releases, from a written list.
 4. **Adopt the labels now, in this repo?** Recommended: yes, for the primitives work only, starting with its first pull request. Benefit: the habit is formed before the new app starts. Cost: none for the live campaign. Risk of waiting: the contracts add more improvised labels.
+   **Decided (Dom, 2026-12-13):** "Sounds good." The labels start now, for the primitives work only. In this repository the counter is shared with pull requests, so the first Change is about Change 138. In the new repository the count starts at 1.
 
 To confirm before building, because the lead session is not sure:
 

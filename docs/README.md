@@ -19,8 +19,8 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
 | `mockup-parity.md` | You are changing a mockup, writing a spec or plan from one, briefing a screen task, or reviewing a built screen. |
 | `decisions.md` | You want to know why something is the way it is, or you are recording a decision. |
-| `primitives/model.md` | You are writing a primitive's contract or any design for the future web app. It states the model in one page: the decisions, the steps, the things, where special cases live, and what is still assumed. Start here, then read the five evidence documents it lists. |
-| `primitives/development-system.md` | You are setting up or working on the future web app and need how work moves: the three places, preview before main, the Release, Change and Task labels, the checks, a release, and the rules both agents follow. Draft for Dom. |
+| `primitives/model.md` | You are writing a primitive's contract or any design for VHQ 2.0, the working name for the future web app. It states the model in one page: the decisions, the steps, the things, where special cases live, and what is still assumed. Start here, then read the five evidence documents it lists. |
+| `primitives/development-system.md` | You are setting up or working on VHQ 2.0 and need how work moves: the three places, preview before main, the Release, Change and Task labels, the checks, a release, and the rules both agents follow. Draft for Dom. |
 | `primitives/interface-inventory.md` | You are defining primitives for the future web app, or want to know every piece of interface the app has and which jobs are built more than once. |
 | `primitives/primitive-evidence.md` | You are writing the object map or a primitive's contract and need what the code shows about each job and each object. |
 | `primitives/object-map.md` | You are writing a primitive's contract and need the objects it can show, what each holds and can do, and the one word for each. |

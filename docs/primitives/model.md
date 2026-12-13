@@ -1,8 +1,9 @@
-# The model for the next Volunteer HQ
+# The model for VHQ 2.0
 
 ## How to read this
 
-This page states the model for the future Volunteer HQ web app in one place.
+This page states the model for VHQ 2.0 in one place.
+VHQ 2.0 is the working name (Dom, 2026-12-13) for the version of Volunteer HQ with no spreadsheet, its own messages, and panels fitted to a campaign's steps.
 Primitive contracts and later designs are written against it.
 Written 2026-12-13. It changes nothing in the current app or the current campaign.
 Section 2 holds what Dom decided. Section 9 holds what is only assumed.
@@ -25,8 +26,10 @@ A later version might let organizers do some of the fitting. This model does not
 | Who customizes, and when | "The campaign determines its steps and then sees how primitives/panels fit into each step. They were trying to finalize something, not constantly customize. We customize the tool around the established campaign workflow to reduce friction." |
 | Organizers operating the kit | "In a future version, it could be that. For now, it's about making Volunteer HQ much more quickly customizable to the needs of an organization." |
 | The spreadsheet | "The web app in its future state will completely remove the spreadsheet from the workflow." |
-| Messages | The next app sends its own messages, with manual copy, draft or auto send set for each step. Answer: "Yes, in the app." |
+| Messages | VHQ 2.0 sends its own messages, with manual copy, draft or auto send set for each step. Answer: "Yes, in the app." |
 | The steps | Six core steps plus two optional ones. Answer: "Accept the model." |
+| The name | "We'll call it VHQ 2.0 for now." |
+| A fresh start | VHQ 2.0 gets a new repository. "I think we should approach it without looking at the old code, so we can focus on the primitives work freshly." |
 | Order of work | Stay in code and documents, with no screenshots or visual design, until each primitive's role and responsibilities are defined. |
 
 None of these changes the current campaign. Its organizers stay in the workbook, the current app still sends no email, and the structure lock holds.
