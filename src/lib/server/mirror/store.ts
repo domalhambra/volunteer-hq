@@ -1076,7 +1076,7 @@ function incomingTabRows<T>(
 	if (!cols) return [];
 	return result.originals
 		.filter((o) => o.tab === tab)
-		.sort((a, b) => a.row_number - b.row_number)
+		.sort((a, b) => a.row - b.row)
 		.map((o) => mapRow(o.cells, cols));
 }
 

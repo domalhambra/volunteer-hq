@@ -122,7 +122,7 @@ function workbookWithShifts(
 			if (h === 'Spots') return '1 of 1';
 			if (h === 'Volunteer') return s.volunteer;
 			if (h === 'Status') return s.status;
-			if (h === 'Emails sent') return s.sent ?? s.emailsSent ?? '';
+			if (h === 'Emails sent') return s.emailsSent ?? '';
 			if (h === 'Stack ID') return s.stackId ?? '';
 			return null;
 		})
