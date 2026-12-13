@@ -83,10 +83,12 @@ function makeHarness(o: {
 	spreadsheetId?: string;
 	liveId?: string;
 	auditSettings?: unknown[][];
+	shiftsHeader?: string[];
 }) {
-	const shiftsValues = [SHIFTS_HEADER, ...o.shifts];
+	const header = o.shiftsHeader ?? SHIFTS_HEADER;
+	const shiftsValues = [header, ...o.shifts];
 	const shiftsNotes = shiftsValues.map((_, i) =>
-		SHIFTS_HEADER.map((__, colIdx) => (i > 0 && colIdx === SENT_COL - 1 ? (o.shiftNotes?.[i - 1] ?? '') : ''))
+		header.map((__, colIdx) => (i > 0 && colIdx === SENT_COL - 1 ? (o.shiftNotes?.[i - 1] ?? '') : ''))
 	);
 	type Tab = { values: unknown[][]; notes?: string[][]; formulas?: string[][] };
 	const tabs: Record<string, Tab> = {
@@ -438,5 +440,40 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(report.gmail[0].to).toBe('alex@example.com');
 		expect(report.sentCell(2)).toBe('After-shift');
 		expect(report.sentNote(2)).toBe('After-shift sent 2026-12-12 [id:p-2]');
+	});
+
+	test('a timed run that finds three or more reassigned rows clears no chips and sends nothing (it looks like a sort)', () => {
+		const note = 'Confirmation sent 2026-12-10 09:00 [id:p-1]';
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+				shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3')
+			],
+			shiftNotes: [note, note, note],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
+		expect(h.logs.join('\n')).toContain('3 Shifts rows');
+		// An edit to one row's Volunteer still clears that row alone.
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect(h.gmail.map((m) => m.to)).toEqual(['alex@example.com']);
+		expect([h.sentCell(3), h.sentCell(4)]).toEqual(['Confirmation', 'Confirmation']);
+	});
+
+	test('with no Shifts ID column the Shifts sort guard is off, so no chips are cleared', () => {
+		const header = SHIFTS_HEADER.map((h) => (h === 'ID' ? 'Not the ID' : h));
+		const h = makeHarness({
+			shiftsHeader: header,
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1')],
+			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]'],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect(h.gmail).toEqual([]);
+		expect(h.sentCell(2)).toBe('Confirmation');
+		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]');
 	});
 });

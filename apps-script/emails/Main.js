@@ -39,6 +39,9 @@ var EMAILS_NO_SHIFTS_ID_KEY = 'emailsNoShiftsIdAlertedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 var EMAILS_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
+/** A timed run clears reassigned chips on fewer rows than this; more looks like a sort. */
+var EMAILS_MAX_STALE_ROWS = 3;
+
 var EMAILS_NO_SHIFTS_ID_WORDS =
 	'Shifts has no ID column; the Shifts sort guard is off. Add the ID column back to protect against one-column sorts.';
 
@@ -405,7 +408,9 @@ function emailsRun_(baseline, edit) {
 		edit.col === data.shiftColumns.volunteer + 1
 			? edit.row
 			: null;
-	if (data.shiftColumns.sent >= 0) {
+	// Reassignment clearing needs the Shifts sort guard on (an ID column): without
+	// it, a one-column sort would look like many reassignments.
+	if (data.shiftColumns.sent >= 0 && emailsShiftsIdColumn_(data.shiftsGrid.values[0]) >= 0) {
 		var clearedRows = emailsClearStaleChips_(data, staleOnlyRow);
 		if (clearedRows.length) {
 			SpreadsheetApp.flush();
@@ -588,6 +593,7 @@ function emailsClearStaleChips_(data, onlyRow) {
 	var notes = data.shiftsGrid.notes;
 	var display = data.shiftsGrid.display;
 	var clearedRows = [];
+	var found = [];
 	for (var i = 0; i < data.shifts.length; i++) {
 		var shift = data.shifts[i];
 		if (!shift) continue;
@@ -596,7 +602,18 @@ function emailsClearStaleChips_(data, onlyRow) {
 		var rawCell = display[shift.row - 1] ? display[shift.row - 1][sentColIdx] : '';
 		var rawNote = notes && notes[shift.row - 1] ? notes[shift.row - 1][sentColIdx] : '';
 		var res = emailsStaleChipsForRow(rawCell, rawNote, shift.volunteer, data.people);
-		if (!res.clear) continue;
+		if (res.clear) found.push({ shift: shift, res: res });
+	}
+	// A timed run that finds many reassigned rows at once is more likely a sort
+	// the guard missed than real reassignments: clear none, and let an edit to
+	// one row's Volunteer clear that row.
+	if (!onlyRow && found.length >= EMAILS_MAX_STALE_ROWS) {
+		console.log('Volunteer emails: ' + found.length + ' Shifts rows have chips for a different volunteer; cleared none. Edit each row\'s Volunteer to clear it.');
+		return [];
+	}
+	for (var k = 0; k < found.length; k++) {
+		var shift = found[k].shift;
+		var res = found[k].res;
 		var record = data.shiftsGrid.sheet.getRange(shift.row, sentCol);
 		if (String(record.getFormula() || '').trim() !== '') continue;
 		record.setValue(res.cell);
