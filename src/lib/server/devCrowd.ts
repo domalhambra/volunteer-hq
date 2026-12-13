@@ -150,7 +150,8 @@ export async function seedCrowdRecords(db: Db, orgId: string) {
  */
 export const CASES = {
 	runnerLink: 'preview-link-for-a-made-up-runner-000000',
-	notComeLink: 'preview-link-for-a-made-up-volunteer-000001',
+	/** Its own series, so it never meets the numbered links `seed()` in `dev.ts` gives. */
+	notComeLink: 'preview-link-for-a-made-up-late-dropoff-000000',
 	/** Fenn's drop-off, Corin named: its message is at `/petition/plan?run=<id>`. */
 	dropOffRun: '00000000-0000-4000-8000-00000000ca01',
 	pickupRun: '00000000-0000-4000-8000-00000000ca02',
