@@ -1400,7 +1400,7 @@ describe('People one-column sort guard', () => {
 		expect(writes).toHaveLength(writesBefore);
 		expect(mailed).toHaveLength(1);
 		expect(mailed[0].body).toContain(
-			'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.'
+			'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
 		);
 		expect(mailed[0].body).not.toMatch(/[—–]/);
 		for (const k of fpKeys) expect(props[k]).toBe(savedFp[k]);

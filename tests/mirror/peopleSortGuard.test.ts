@@ -296,7 +296,7 @@ describe('People one-column sort guard (app)', () => {
 	test('organizer-facing words for people-sorted match exact wording', () => {
 		const words = readErrorWords('people-sorted', '5 of 20');
 		expect(words).toBe(
-			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
 		);
 		expect(words).not.toMatch(/[—–]/);
 	});

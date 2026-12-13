@@ -368,7 +368,7 @@ describe('Shifts one-column sort guard (app)', () => {
 	test('organizer-facing words for shifts-sorted match exact wording', () => {
 		const words = readErrorWords('shifts-sorted', '4 of 6');
 		expect(words).toBe(
-			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
 		);
 		expect(words).not.toMatch(/[—–]/);
 	});
@@ -454,8 +454,38 @@ describe('Sheet log one-column sort guard (app)', () => {
 	test('organizer-facing words for sheet-log-sorted match exact wording', () => {
 		const words = readErrorWords('sheet-log-sorted', '4 of 6');
 		expect(words).toBe(
-			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
 		);
 		expect(words).not.toMatch(/[—–]/);
+	});
+
+	test('Sheet log Status chain does not hold, and interleaved blanks sorted alone hold', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const base: FakeSheetLog[] = Array.from({ length: 10 }, (_, i) => ({
+			id: `S${String(i + 1).padStart(4, '0')}`,
+			status: ['Need sheets', 'Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Need sheets', 'Need sheets', 'Need sheets', 'Need sheets', 'Need sheets', 'Need sheets'][i],
+			circulator: VOLS[i % VOLS.length],
+			sheets: 5,
+			whoDelivers: i % 2 === 0 ? `Runner ${String.fromCharCode(74 - i)}` : ''
+		}));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithSheetLog(base)), options)).toEqual({ ok: true });
+
+		// 4 rows each advance one Status step -> no hold.
+		const chain = base.map((l, i) => ({
+			...l,
+			status: ['Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Collection scheduled', 'Need sheets', 'Need sheets', 'Need sheets', 'Need sheets', 'Need sheets', 'Need sheets'][i]
+		}));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(chain)), options)).toEqual({ ok: true });
+
+		// Sorting Who delivers (half blank) alone -> hold.
+		const delivs = chain.map((l) => l.whoDelivers ?? '');
+		const sortedDelivs = delivs.filter(Boolean).sort().concat(delivs.filter((d) => !d));
+		const sorted = chain.map((l, i) => ({ ...l, whoDelivers: sortedDelivs[i] }));
+		const res = await runRead(db, orgId, AFTER, fakeGoogle(workbookWithSheetLog(sorted)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('sheet-log-sorted');
 	});
 });

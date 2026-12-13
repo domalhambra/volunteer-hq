@@ -45,7 +45,7 @@ export function problemWords(p: Problem): string {
 }
 
 const sortErrorWords = (tab: string) =>
-	`${tab} looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.`;
+	`${tab} looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.`;
 
 /**
  * The words for why the last read failed. `kind` and `detail` come from

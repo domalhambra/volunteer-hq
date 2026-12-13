@@ -21,11 +21,12 @@ import { parseReadError } from '../../words';
 
 /**
  * Suspected partial or one-column sort of a guarded tab (`People`, `Shifts`,
- * `Sheet log`): for each tracked field, count changed rows whose new value is
- * an old value of another changed row (each old value once). Hold when any
- * field has at least `minRows` moved values, making up at least three quarters
- * of that field's changed rows. One or two swaps, or genuine new-value edits,
- * stay under the threshold and still go through.
+ * `Sheet log`): for each tracked field, check whether the changed rows' old
+ * values and new values are the exact same multiset reshuffled (blanks
+ * included). Hold when any field is reshuffled with at least `minRows`
+ * non-blank values that changed rows. One or two swaps, genuine new-value
+ * edits, and Status pipeline chains stay under or fail the multiset check
+ * and still go through.
  */
 export const PEOPLE_SORT_GUARD = {
 	minRows: 3
@@ -219,19 +220,22 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 			oldCounts.set(oldVal, (oldCounts.get(oldVal) ?? 0) + 1);
 			newVals.push(newVal);
 		}
-		// Multiset match: each old value can be claimed once. A sort moves the
-		// changed rows' own values between them; real edits bring new values or
-		// shift how many rows hold each value (a Status pipeline update).
-		let moved = 0;
+		if (changedCount === 0) continue;
+		// Set test (blanks included): a sort reshuffles the changed rows' own
+		// multiset (including blanks); Status chains and genuine edits change counts.
+		let nonBlankMoved = 0;
+		let sameMultiset = true;
 		for (const v of newVals) {
 			const left = oldCounts.get(v) ?? 0;
-			if (v !== '' && left > 0) {
-				oldCounts.set(v, left - 1);
-				moved++;
+			if (left <= 0) {
+				sameMultiset = false;
+				break;
 			}
+			oldCounts.set(v, left - 1);
+			if (v !== '') nonBlankMoved++;
 		}
-		if (moved * 4 < changedCount * 3) continue;
-		if (moved > maxMoved) maxMoved = moved;
+		if (!sameMultiset) continue;
+		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
 	}
 
 	return {

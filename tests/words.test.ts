@@ -83,13 +83,13 @@ describe('readErrorWords', () => {
 
 	test('a suspected one-column People sort has its own plain-language guidance', () => {
 		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
-			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
 		);
 		expect(readErrorWords('shifts-sorted', '4 of 6')).toBe(
-			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
 		);
 		expect(readErrorWords('sheet-log-sorted', '4 of 6')).toBe(
-			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
 		);
 		expect(readErrorWords('shifts-sorted')).not.toMatch(/[—–]/);
 		expect(readErrorWords('sheet-log-sorted')).not.toMatch(/[—–]/);

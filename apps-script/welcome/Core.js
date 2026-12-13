@@ -499,11 +499,11 @@ var WELCOME_SORT_GUARD = { minRows: 3 };
 
 /** Alert words used when the People sort guard holds a Welcome run. */
 var WELCOME_SORT_HOLD_WORDS =
-	'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
+	'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
 
 /** Alert words used when the Shifts sort guard holds a Welcome run. */
 var WELCOME_SHIFTS_SORT_HOLD_WORDS =
-	'Welcome emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
+	'Welcome emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
 
 /** Script Properties prefix for chunked People fingerprints (shared with the shift-email script). */
 var WELCOME_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
@@ -819,7 +819,7 @@ function welcomeUnpackFingerprint(props, prefix) {
 	return parsedAny ? out : null;
 }
 
-/** Shared multiset-match sort detector for any fixed-slot tab fingerprint. */
+/** Shared multiset sort detector for any fixed-slot tab fingerprint. */
 function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
@@ -842,22 +842,27 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 			var newVal = pairs[i].newParts[f];
 			if (oldVal === '-' || newVal === '-' || oldVal === newVal) continue;
 			changedCount++;
-			oldCounts['h:' + oldVal] = (oldCounts['h:' + oldVal] || 0) + 1;
+			var oldKey = 'h:' + oldVal;
+			oldCounts[oldKey] = (oldCounts[oldKey] || 0) + 1;
 			newVals.push(newVal);
 		}
-		// Multiset match: each old value can be claimed once. A sort moves the
-		// changed rows' own values between them; real edits bring new values or
-		// shift how many rows hold each value (a Status pipeline update).
-		var moved = 0;
+		if (!changedCount) continue;
+		// Set test (blanks included): a sort reshuffles the changed rows' own
+		// multiset (including blanks); Status chains and genuine edits change counts.
+		var nonBlankMoved = 0;
+		var sameMultiset = true;
 		for (var j = 0; j < newVals.length; j++) {
-			var key = 'h:' + newVals[j];
-			if (newVals[j] !== '' && oldCounts[key] > 0) {
-				oldCounts[key]--;
-				moved++;
+			var v = newVals[j];
+			var key = 'h:' + v;
+			if (!oldCounts[key]) {
+				sameMultiset = false;
+				break;
 			}
+			oldCounts[key]--;
+			if (v !== '') nonBlankMoved++;
 		}
-		if (moved * 4 < changedCount * 3) continue;
-		if (moved > maxMoved) maxMoved = moved;
+		if (!sameMultiset) continue;
+		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
 	}
 	var hold = maxMoved >= WELCOME_SORT_GUARD.minRows;
 	return { hold: hold, firstRun: false, changed: maxMoved, anchored: anchored };

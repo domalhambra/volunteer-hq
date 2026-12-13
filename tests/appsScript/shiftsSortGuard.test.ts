@@ -355,7 +355,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		// Uses its own daily alert key and exact wording.
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain(
-			'Volunteer emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.'
+			'Volunteer emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
 		);
 		expect(h.mailed[0].body).not.toMatch(/[—–]/);
 		expect(h.props.emailsShiftsSortHoldMailedOn).toBe(TODAY);
@@ -401,7 +401,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		expect(h.gmail).toEqual([]); // Welcome email for row 7 was held!
 		expect(h.mailed).toHaveLength(2);
 		expect(h.mailed[1].body).toContain(
-			'Welcome emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.'
+			'Welcome emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
 		);
 		expect(h.props.welcomeShiftsSortHoldMailedOn).toBe(TODAY);
 
@@ -455,5 +455,39 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		h.tabs.Shifts.values = withoutId;
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(2);
+	});
+
+	test('script confirm moves plus Status pipeline steps do not trigger a hold', () => {
+		const people = makePeople(6);
+		const shifts: FakeShift[] = [
+			{ id: 'sh-001', date: '2026-12-12', start: '9am', end: '11am', location: 'Made-up Market', volunteer: people[0].name, status: 'Tentative', sent: '', stackId: 'S-1' },
+			{ id: 'sh-002', date: '2026-12-12', start: '10am', end: '12pm', location: 'Made-up Market', volunteer: people[1].name, status: 'Tentative', sent: '', stackId: 'S-2' },
+			{ id: 'sh-003', date: '2026-12-12', start: '11am', end: '1pm', location: 'Made-up Market', volunteer: people[2].name, status: 'Tentative', sent: '', stackId: 'S-3' },
+			{ id: 'sh-004', date: '2026-12-12', start: '12pm', end: '2pm', location: 'Made-up Market', volunteer: people[3].name, status: 'Confirmed, sheets scheduled', sent: 'Confirmation', stackId: '' },
+			{ id: 'sh-005', date: '2026-12-12', start: '1pm', end: '3pm', location: 'Made-up Market', volunteer: people[4].name, status: 'Confirmed with sheets', sent: 'Confirmation', stackId: '' }
+		];
+		const h = makeHarness({
+			people: peopleGrid(people),
+			shifts: shiftsGrid(shifts),
+			sheetLog: [['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on']],
+			modes: { booked: 'Send' }
+		});
+		// First run establishes baseline while rows 2-4 are Tentative (no Sheet log scheduled date yet).
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+
+		// Schedule all 3 stacks and advance row 5 to Confirmed with sheets and row 6 to Went in one window.
+		h.tabs['Sheet log'].values.push(
+			['S-1', '10', '2026-12-11', 'Kit Runner', 'Gate', ''],
+			['S-2', '10', '2026-12-11', 'Kit Runner', 'Gate', ''],
+			['S-3', '10', '2026-12-11', 'Kit Runner', 'Gate', '']
+		);
+		shifts[3].status = 'Confirmed with sheets';
+		shifts[4].status = 'Went';
+		h.tabs.Shifts.values = shiftsGrid(shifts);
+
+		h.ctx.runEmails();
+		expect(h.mailed).toEqual([]);
+		expect(h.gmail).toHaveLength(3);
 	});
 });

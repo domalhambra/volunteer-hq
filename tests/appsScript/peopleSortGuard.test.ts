@@ -326,7 +326,7 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		// Existing failure-alert path fired with exact words.
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain(
-			'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.'
+			'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
 		);
 		expect(h.mailed[0].body).not.toMatch(/[—–]/);
 
