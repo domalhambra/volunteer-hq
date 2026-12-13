@@ -1407,3 +1407,14 @@ Nine volunteer booking page improvements on `src/routes/(public)/v/[token]/` (P-
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | On every volunteer page, a POST press marks the pressed button "Saving…" (the `data-saving` attribute, drawn by CSS so the button keeps its size and its label stays in the page), and the public layout shows "Saving. One moment…" (`role="status"`) after a 0.3 second pause until the next page arrives; a page change by link or filter shows "Loading…". It reuses the A7 guard in `src/lib/submitOnce.ts` and clears with it. | Dennis, 2026-12-12: a few presses took several seconds, long enough that a volunteer could think the page was stuck and press again or go back. The pause keeps a fast page from flashing the line. | A slow page still looks stuck for 0.3 seconds; the line covers the top bar while it shows, which holds only the app's name. |
+
+## 2026-12-12 Dennis's annotated feedback
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The sheets count box has no example number. It starts empty and needs a number. | Dennis read the grey 4 as a filled-in answer, pressed Next, and the browser's required-field bubble stopped the form with nothing he noticed. The hint above already says most people use 3 to 5. | A volunteer unsure how many to ask for has no number in the box; the hint is right above it. |
+| Day labels read "Saturday, Dec 12th" ("Saturday, December 12th" in the long form) everywhere the app names a day. | Dennis: the ordinal reads more easily, and "Saturday 12" over "Dec" wrapped badly. | One format across pages; a page that wanted the old calendar style would need its own helper. |
+| The buddy question reads "Would you like to request a buddy?", its help "We'll do our best to match you up. We'll let you know.", and the thanks "Thanks. You requested a buddy. If we find one, we'll let you know!" | Dennis's words from his annotated feedback. | Wording only. |
+| Drop-off shows "We'll message you soon." under the choice. "You'll hear from us soon to schedule pickup or drop-off." is gone from the sheets questions; the after-shift report keeps its own line. | Dennis: "soon" now sits under the choice, so the extra line repeats it. | Wording only. |
+| The address on file reads street, unit, then "Washington, DC" and the ZIP for a DC ZIP (200 to 205), or the ZIP alone for any other. Display only: what the app writes to the Sheet log is unchanged. | Dennis asked for the full address. Writes keep their old form so nothing in the workbook moves during the freeze. | A non-DC volunteer sees a bare ZIP after the street. |
+

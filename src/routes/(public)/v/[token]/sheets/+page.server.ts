@@ -4,7 +4,7 @@ import { getDb } from '../../../../../lib/server/db/client';
 import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
 import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
 import { plansFor, saveSheetPlan } from '../../../../../lib/server/app/sheetPlan';
-import { homeOf } from '../../../../../lib/server/app/moreSheets';
+import { addressOnFileOf } from '../../../../../lib/server/app/moreSheets';
 import { MAX_ASK, moreThanks } from '../../../../../lib/schedule/moreWords';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
 
@@ -47,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		bookingQs: bookingQs(own.keys),
 		count: own.keys.length,
 		want,
-		addressOnFile: homeOf(link.person),
+		addressOnFile: addressOnFileOf(link.person),
 		typed: {
 			n: saved === 'need' && plan?.sheets ? String(plan.sheets) : '',
 			how: saved === 'need' ? String(plan?.has ?? '') : '',

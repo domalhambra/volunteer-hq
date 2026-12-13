@@ -19,7 +19,7 @@ import { holdsSheets, reportDue, reportEndInstant } from '../../../../lib/server
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
 import { droppedSince } from '../../../../lib/schedule/handoffs';
-import { homeOf, newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
+import { addressOnFileOf, newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
@@ -191,7 +191,7 @@ export const load: PageServerLoad = async (event) => {
 		moved,
 		token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
-		addressOnFile: homeOf(person),
+		addressOnFile: addressOnFileOf(person),
 		/** Arrived from the sign-up link (`?first=1`, spec 5): the first-visit line under the greeting. */
 		welcome: q.get('first') === '1' && screen === 'cal',
 		mine: mine.map((m) => {

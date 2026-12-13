@@ -35,7 +35,7 @@ describe('trayItem (D10)', () => {
 			fullDate: 'Saturday, December 12th',
 			time: '3 pm',
 			place: 'Sample Community Center and Annex',
-			words: 'Saturday 12 Dec, 3 pm · Sample Community Center and Annex',
+			words: 'Saturday, Dec 12th, 3 pm · Sample Community Center and Annex',
 			removeHref: '/v/demo?rm=1'
 		});
 

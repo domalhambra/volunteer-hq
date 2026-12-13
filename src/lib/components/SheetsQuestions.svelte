@@ -17,12 +17,12 @@
 <div class="q">
 	<label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
 	<p class="quiet" id="need-hint">Most people use 3 to 5 sheets a shift.</p>
-	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" placeholder="4" required aria-describedby="need-hint" value={typed.n} />
+	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" required aria-describedby="need-hint" value={typed.n} />
 </div>
 <fieldset class="q">
 	<legend class="l">How do you want to get them?</legend>
 	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll figure out who you can get them from.</small></span></label>
-	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off</span></label>
+	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off <small>We'll message you soon.</small></span></label>
 	<div class="dropoff-details">
 		{#if addressOnFile}
 			<p class="quiet">Address we have on file: {addressOnFile}</p>
@@ -41,7 +41,6 @@
 			>{typed.instructions ?? ''}</textarea>
 		</div>
 	</div>
-	<p class="quiet">You'll hear from us soon to schedule pickup or drop-off.</p>
 </fieldset>
 
 <style>

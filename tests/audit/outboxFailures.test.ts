@@ -264,7 +264,7 @@ describe('Row 13: W-42 volunteer notices cover confirmed and pencilled bookings'
 		expect((await runRead(db, orgId, min(2), g.fetch, { token })).ok).toBe(true);
 		const notices = await volunteerNotices(db, orgId, AVERY);
 		expect(notices).toHaveLength(1);
-		expect(notices[0].words).toBe('Your spot on Thursday 4 Dec at Example Market was taken in the sheet before it saved. Pick another.');
+		expect(notices[0].words).toBe('Your spot on Thursday, Dec 4th at Example Market was taken in the sheet before it saved. Pick another.');
 	});
 
 	test('W-42: a held or given-up pencilled booking dropped by a read builds a volunteer notice', async () => {
@@ -291,7 +291,7 @@ describe('Row 13: W-42 volunteer notices cover confirmed and pencilled bookings'
 		expect((await runRead(db, orgId, min(1), g.fetch, { token })).ok).toBe(true);
 		const notices = await volunteerNotices(db, orgId, BLAKE);
 		expect(notices).toHaveLength(1);
-		expect(notices[0].words).toBe('Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.');
+		expect(notices[0].words).toBe('Your spot on Friday, Dec 5th at Test Plaza was taken in the sheet before it saved. Pick another.');
 	});
 });
 
@@ -323,7 +323,7 @@ describe('Row 13: volunteer notices match the real failure cause', () => {
 			expect((await runRead(db, orgId, min(1), g.fetch, { token })).ok).toBe(true);
 			const notices = await volunteerNotices(db, orgId, CASEY);
 			expect(notices).toHaveLength(1);
-			expect(notices[0].words).toBe('Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.');
+			expect(notices[0].words).toBe('Your spot on Friday, Dec 5th at Test Plaza was taken in the sheet before it saved. Pick another.');
 		}
 	);
 
@@ -354,7 +354,7 @@ describe('Row 13: volunteer notices match the real failure cause', () => {
 			expect((await runRead(db, orgId, min(1), g.fetch, { token })).ok).toBe(true);
 			const notices = await volunteerNotices(db, orgId, CASEY);
 			expect(notices).toHaveLength(1);
-			expect(notices[0].words).toBe('Your spot on Friday 5 Dec at Test Plaza did not save to the sheet before it updated. Pick another.');
+			expect(notices[0].words).toBe('Your spot on Friday, Dec 5th at Test Plaza did not save to the sheet before it updated. Pick another.');
 		}
 	);
 });

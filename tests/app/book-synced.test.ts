@@ -685,7 +685,7 @@ describe('a booking the workbook did not take', () => {
 		expect(updateItem!.words).toContain('Shifts row');
 		expect(updateItem!.words).not.toContain('Avery');
 		const notices = await volunteerNotices(db, orgId, CASEY);
-		expect(notices.map((n) => n.words)).toEqual(['Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.']);
+		expect(notices.map((n) => n.words)).toEqual(['Your spot on Friday, Dec 5th at Test Plaza was taken in the sheet before it saved. Pick another.']);
 		// Names stay on the organizer's screen: none is logged, and sheet text never leaks.
 		expect(errors.mock.calls.flat().map(String).join(' ')).not.toMatch(/Casey|Avery|Test Plaza/);
 	});
@@ -706,7 +706,7 @@ describe('a booking the workbook did not take', () => {
 		expect(dropped).toHaveLength(1);
 		expect(dropped[0]).toMatchObject({ tab: 'Shifts', kind: 'not-written', about: CASEY_LATE, personKey: CASEY });
 		expect((await volunteerNotices(db, orgId, CASEY)).map((n) => n.words)).toEqual([
-			'Your spot on Friday 5 Dec at Test Plaza did not save to the sheet before it updated. Pick another.'
+			'Your spot on Friday, Dec 5th at Test Plaza did not save to the sheet before it updated. Pick another.'
 		]);
 		expect(await dismissVolunteerNotice(db, orgId, CASEY, dropped[0].id)).toBe(true);
 		expect(await volunteerNotices(db, orgId, CASEY)).toEqual([]);

@@ -11,8 +11,8 @@
 </script>
 
 <fieldset class="q" aria-describedby="buddy-help">
-	<legend class="l">If somebody is available, would you like to be paired with a buddy?</legend>
-	<p class="help" id="buddy-help">If another volunteer is free for the same shift, we'll try to pair you up.</p>
+	<legend class="l">Would you like to request a buddy?</legend>
+	<p class="help" id="buddy-help">We'll do our best to match you up. We'll let you know.</p>
 	<div class="yn">
 		<input type="radio" id="buddy-yes" name="buddy" value="yes" {form} checked={answer === 'yes'} />
 		<label class="choice" for="buddy-yes">Yes</label>

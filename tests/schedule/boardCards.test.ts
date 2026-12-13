@@ -51,8 +51,8 @@ describe("a card's words (spec 8.2)", () => {
 	test('titles match the spec', () => {
 		expect(cardWords(base).title).toBe('4 blank sheets to Casey');
 		expect(cardWords({ ...base, kind: 'pick', who: 'Sam' }).title).toBe('About 4 signed sheets from Sam');
-		expect(cardWords({ ...base, kind: 'shift', who: 'Morgan', day: '2026-12-16' }).title).toBe("Morgan can't make the Wednesday 16 Dec shift");
-		expect(cardWords({ ...base, kind: 'report', who: 'Taylor', day: '2026-12-12' }).title).toBe("Taylor hasn't said how the Saturday 12 Dec shift went");
+		expect(cardWords({ ...base, kind: 'shift', who: 'Morgan', day: '2026-12-16' }).title).toBe("Morgan can't make the Wednesday, Dec 16th shift");
+		expect(cardWords({ ...base, kind: 'report', who: 'Taylor', day: '2026-12-12' }).title).toBe("Taylor hasn't said how the Saturday, Dec 12th shift went");
 		expect(cardWords({ ...base, kind: 'bring', column: 'prog', who: 'Sam', sheets: 3 }).title).toBe('Sam is bringing about 3 signed sheets');
 		expect(cardWords({ ...base, kind: 'pick', blank: true, who: 'Morgan', sheets: 6 }).title).toBe('6 blank sheets back from Morgan');
 		expect(cardWords({ ...base, sheets: 1 }).title).toBe('1 blank sheet to Casey');

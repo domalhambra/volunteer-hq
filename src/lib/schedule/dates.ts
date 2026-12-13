@@ -102,9 +102,9 @@ export const shortWeekdayWords = (iso: string) => formatUtc(iso, { weekday: 'sho
 /** "Dec". */
 export const shortMonthWords = (iso: string) => formatUtc(iso, { month: 'short' });
 
-/** "Saturday 12 Dec", or "Saturday 12 December" with `long`: the calendar's way of naming a day. */
+/** "Saturday, Dec 12th", or "Saturday, December 12th" with `long` (Dennis, 2026-12-12). */
 export const dayMonthWords = (iso: string, long = false) =>
-	`${formatUtc(iso, { weekday: 'long' })} ${Number(iso.slice(8, 10))} ${formatUtc(iso, { month: long ? 'long' : 'short' })}`;
+	`${formatUtc(iso, { weekday: 'long' })}, ${formatUtc(iso, { month: long ? 'long' : 'short' })} ${ordinal(Number(iso.slice(8, 10)))}`;
 
 /** "Dec 4". */
 export const shortDateWords = (iso: string) => formatUtc(iso, { month: 'short', day: 'numeric' });

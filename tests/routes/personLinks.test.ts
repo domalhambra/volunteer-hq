@@ -188,7 +188,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
 		const r = await book(token, { pick: [LIBRARY_NEXT, MARKET_NEXT] });
-		expect(doneOf(r)).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
+		expect(doneOf(r)).toBe('Thursday, Dec 11th at Sample Library filled up before you booked.');
 		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
 		expect(await bookingOf(DEVON, MARKET_NEXT)).toBeUndefined();
 	});
@@ -198,7 +198,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
 		const full = await book(token, { pick: [LIBRARY_NEXT] });
-		expect(doneOf(full)).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
+		expect(doneOf(full)).toBe('Thursday, Dec 11th at Sample Library filled up before you booked.');
 		const past = await book(token, { pick: ['shift:past'] });
 		expect(doneOf(past)).toBe('1 of those spots was not open any more.');
 	});
@@ -212,7 +212,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 	test('none open books nothing and says so', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await book(token, { pick: [MARKET_THU] });
-		expect(doneOf(r)).toBe('Thursday 4 Dec at Example Market filled up before you booked.');
+		expect(doneOf(r)).toBe('Thursday, Dec 4th at Example Market filled up before you booked.');
 		expect(await bookingOf(DEVON, MARKET_THU)).toBeUndefined();
 	});
 
@@ -252,7 +252,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		// A new spot booked: the old one is cancelled for the reason swapped, and the Booked screen says where from.
 		const r = await book(token, { pick: [LIBRARY_NEXT], swap: old });
 		expect(r.thrown).toMatchObject({ status: 303 });
-		expect(where(r).get('moved')).toBe('We moved you from Friday 5 Dec, Test Plaza. That shift is open for someone else now.');
+		expect(where(r).get('moved')).toBe('We moved you from Friday, Dec 5th, Test Plaza. That shift is open for someone else now.');
 		const gone = await bookingOf(DEVON, PLAZA_FRI);
 		expect(gone).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
 		expect((await bookingOf(DEVON, LIBRARY_NEXT)).state).toBe('booked');
@@ -1423,7 +1423,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		let day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday, December 2nd"')));
 		expect(day).toContain('Dana asked the runners');
 		// The mockup's asked run: what, when, then "part · near street" (review M4).
-		expect(day).toContain('Pick up signed sheets After a shift, from Tuesday 2 Dec Southwest · near Fixture Rd SW');
+		expect(day).toContain('Pick up signed sheets After a shift, from Tuesday, Dec 2nd Southwest · near Fixture Rd SW');
 		expect(day).toContain("I'll call them");
 		// Only the street until it is Casey's: no name, no house number, no phone.
 		expect(day).not.toContain('Devon');
@@ -1476,8 +1476,8 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		let words = text(body);
 		expect(words).toContain('Sheet runs 2 yours');
 		const still = text(body.slice(body.indexOf('aria-label="Still to do"'), body.indexOf('Your sheet runs')));
-		expect(still).toContain('Drop off Due Wednesday 26 Nov Drop off 40 blank sheets for Avery');
-		expect(still).toContain('Pick up Due Friday 28 Nov Pick up signed sheets from Blake');
+		expect(still).toContain('Drop off Due Wednesday, Nov 26th Drop off 40 blank sheets for Avery');
+		expect(still).toContain('Pick up Due Friday, Nov 28th Pick up signed sheets from Blake');
 		expect(words.indexOf('Still to do')).toBeLessThan(words.indexOf('Your sheet runs'));
 		// Done from there: the count screen, then Save.
 		const href = body.match(new RegExp(`href="([^"]*finish=${averyRun})"`))![1].replace(/&amp;/g, '&');
@@ -1495,7 +1495,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		await db.update(schema.sheet_run).set({ date: '2025-11-30' }).where(eq(schema.sheet_run.id, devonRun));
 		({ body } = await runsPage(CASEY));
 		const asked = text(body.slice(body.indexOf('aria-label="Still to do"'), body.indexOf('Your sheet runs')));
-		expect(asked).toContain("Pick up Due Sunday 30 Nov Dana asked the runners Pick up signed sheets After a shift, from Sunday 30 Nov Southwest · near Fixture Rd SW I'll call them");
+		expect(asked).toContain("Pick up Due Sunday, Nov 30th Dana asked the runners Pick up signed sheets After a shift, from Sunday, Nov 30th Southwest · near Fixture Rd SW I'll call them");
 		expect(text(body)).toContain('Sheet runs 0 yours, 1 asked');
 	});
 
@@ -1898,7 +1898,7 @@ describe('synced volunteer booking race and immediate new-row availability on /v
 				const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true });
 				return render(minePage as never, { props: { data: await mine.load(ev as never), form: null } as never }).body;
 			};
-			const expected = 'Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.';
+			const expected = 'Your spot on Friday, Dec 5th at Test Plaza was taken in the sheet before it saved. Pick another.';
 			expect(text(await getBody())).toContain(expected);
 			expect(text(await getBody())).toContain(expected);
 

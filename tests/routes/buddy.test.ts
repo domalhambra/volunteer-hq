@@ -122,12 +122,12 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?pick=${encodeURIComponent(PLAZA_FRI)}&step=check` }));
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('If somebody is available, would you like to be paired with a buddy?');
+		expect(body).toContain('Would you like to request a buddy?');
 		expect(body).toMatch(/for="buddy-yes">Yes<\/label>/);
 		expect(body).toMatch(/for="buddy-no">No<\/label>/);
 		expect(body).not.toContain('Wants Buddy');
 		expect(body).not.toContain('No Buddy Wanted');
-		expect(body).toMatch(/id="buddy-help">If another volunteer is free for the same shift, we(&#39;|')ll try to pair you up\.<\/p>/);
+		expect(body).toMatch(/id="buddy-help">We(&#39;|')ll do our best to match you up\. We(&#39;|')ll let you know\.<\/p>/);
 		expect(body).toMatch(/aria-describedby="buddy-help"/);
 		expect(body).toMatch(/name="buddy" value="yes"/);
 		expect(body).toMatch(/name="buddy" value="no"/);

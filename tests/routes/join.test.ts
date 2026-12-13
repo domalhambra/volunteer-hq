@@ -785,7 +785,7 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 	test('the form shows the buddy question with no name box (Dom, 2026-12-09), in the sign-up form', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
-		expect(text(body)).toContain('If somebody is available, would you like to be paired with a buddy?');
+		expect(text(body)).toContain('Would you like to request a buddy?');
 		expect(text(body)).not.toContain('Anyone in mind?');
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*form="join-form"/);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="no"[^>]*form="join-form"/);
@@ -805,7 +805,7 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 		expect(rowan.wants_buddy).toBe(true);
 		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
 		expect(rowan.requested_buddy).toBeNull();
-		expect(yes.buddy).toBe("Thanks. If another volunteer is free for the same shift, we'll try to pair you up.");
+		expect(yes.buddy).toBe("Thanks. You requested a buddy. If we find one, we'll let you know!");
 		const no = await signUp({ name: 'Sky Example', email: 'sky@example.org', shift: PLAZA_FRI, buddy: 'no', mate: 'Ignored Name' });
 		const sky = await personOf('sky@example.org');
 		expect(sky.wants_buddy).toBe(false);

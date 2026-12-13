@@ -30,6 +30,15 @@ const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 /** The address on People, with the unit, or null. */
 export const homeOf = (p: Pick<Person, 'home_address' | 'unit'>) => [p.home_address, p.unit].filter((v) => !blank(v)).map((v) => v!.trim()).join(', ') || null;
+/** The address on file as a volunteer reads it: street, unit, then city and ZIP (Dennis, 2026-12-12).
+ * A DC ZIP (200 to 205) reads "Washington, DC 20009"; another ZIP stands alone. Display only: writes keep homeOf. */
+export const addressOnFileOf = (p: Pick<Person, 'home_address' | 'unit' | 'zip'>) => {
+	const home = homeOf(p);
+	if (!home) return null;
+	const zip = text(p.zip);
+	if (!zip) return home;
+	return /^20[0-5]/.test(zip) ? `${home}, Washington, DC ${zip}` : `${home}, ${zip}`;
+};
 const sheetsWord = (n: number) => `${n} ${n === 1 ? 'sheet' : 'sheets'}`;
 /** A run still waiting for a runner: an ask may change or drop it. */
 const waiting = (r: Run | undefined): r is Run => !!r && !r.done_at && !r.runner_key && !r.runner && isLiveRun(r);

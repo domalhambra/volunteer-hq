@@ -111,7 +111,7 @@ describe('I already have sheets books straight away (S2-9)', () => {
 		await placePerson(db, orgId, ZONE, { personKey: CASEY, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
 		const r = await book(token, haveForm(LIBRARY_NEXT));
 		const to = locationOf(r);
-		const words = 'Thursday 11 Dec at Sample Library filled up before you booked.';
+		const words = 'Thursday, Dec 11th at Sample Library filled up before you booked.';
 		// The same words as Book on Check and book.
 		const fromCheck = locationOf(await book(token, { pick: [LIBRARY_NEXT], have: '1' }));
 		expect(to.searchParams.get('done')).toBe(words);
@@ -138,7 +138,7 @@ describe('I already have sheets books straight away (S2-9)', () => {
 		const old = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
 		const { data, body } = await page(token, `?${q(MARKET_NEXT)}&step=check&swap=${enc(old)}`);
 		expect(data.screen).toBe('sheets');
-		expect(text(body)).toContain('This replaces your Friday 5 Dec shift at Test Plaza.');
+		expect(text(body)).toContain('This replaces your Friday, Dec 5th shift at Test Plaza.');
 		expect(body).toContain(`name="swap" value="${old}"`);
 		const r = await book(token, haveForm(MARKET_NEXT, { swap: old }));
 		const to = locationOf(r);
@@ -155,8 +155,8 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		const form = body.match(/<form method="GET"[\s\S]*?<\/form>/)![0];
 		expect(form).toMatch(/<h2[^>]*>Want a buddy\?<\/h2>/);
-		expect(form.indexOf('If somebody is available, would you like to be paired with a buddy?')).toBeGreaterThan(-1);
-		expect(form.indexOf('If somebody is available, would you like to be paired with a buddy?')).toBeLessThan(form.indexOf('I need sheets'));
+		expect(form.indexOf('Would you like to request a buddy?')).toBeGreaterThan(-1);
+		expect(form.indexOf('Would you like to request a buddy?')).toBeLessThan(form.indexOf('I need sheets'));
 		expect(form.indexOf('I need sheets')).toBeLessThan(form.indexOf('I already have sheets'));
 		expect(form).toMatch(/name="buddy" value="yes"/);
 		expect(form).not.toMatch(/id="buddy-yes"[^>]*checked/);
