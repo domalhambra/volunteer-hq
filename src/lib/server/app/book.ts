@@ -12,7 +12,7 @@ import { flagForBooking } from './runFlags';
 import { writesWorkbook } from './mode';
 import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
-import { rowKey } from '../../workbook/keys';
+import { norm, rowKey } from '../../workbook/keys';
 import { EMAILS_SENT_HEADER, ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
@@ -161,6 +161,7 @@ async function verifyOpenRows(
 	);
 	const shiftCols = runs[0]?.columns?.['Shifts'];
 	const hasStartCol = !!shiftCols && Object.keys(shiftCols).some((h) => h.trim().toLowerCase() === 'start');
+	const idCol = shiftCols ? Object.entries(shiftCols).find(([h]) => norm(h) === norm(ID_HEADER))?.[1] : undefined;
 
 	const verifiedByShift = new Map<string, string>();
 	const takenShifts = new Set<string>();
@@ -186,7 +187,7 @@ async function verifyOpenRows(
 
 			let res: Awaited<ReturnType<typeof checkRow>>;
 			try {
-				res = await checker(group.workbookId, 'Shifts', rowId, expect);
+				res = await checker(group.workbookId, 'Shifts', rowId, expect, idCol !== undefined ? { idCol } : undefined);
 			} catch (error) {
 				if (error instanceof ServiceAccountConfigError) return null;
 				throw error;

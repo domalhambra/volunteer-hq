@@ -4,7 +4,7 @@ import { isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { writesWorkbook } from '../app/mode';
-import { tokenFor } from '../mirror/fetch';
+import { dropCachedToken, tokenFor } from '../mirror/fetch';
 import { runRead, type RunResult } from '../mirror/run';
 import { parseReadError } from '../../words';
 import { drainWrites, hasPendingWrites, writerFor, type Writer } from './outbox';
@@ -104,13 +104,19 @@ export async function driveCheck(workbookId: string, opts: SheetOptions = {}): P
 			promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
 		});
 	try {
-		const bearer = await within(token());
-		const res = await within(
-			fetchFn(`${DRIVE}/${encodeURIComponent(workbookId)}?fields=modifiedTime&supportsAllDrives=true`, {
-				signal,
-				headers: { authorization: `Bearer ${bearer}` }
-			})
-		);
+		let bearer = await within(token());
+		const send = (b: string) =>
+			within(
+				fetchFn(`${DRIVE}/${encodeURIComponent(workbookId)}?fields=modifiedTime&supportsAllDrives=true`, {
+					signal,
+					headers: { authorization: `Bearer ${b}` }
+				})
+			);
+		let res = await send(bearer);
+		if (res.status === 401 && dropCachedToken(token, bearer)) {
+			bearer = await within(token());
+			res = await send(bearer);
+		}
 		if (res.status === 403 || res.status === 404) return { ok: false, kind: 'not-shared' };
 		if (res.status < 200 || res.status >= 300) return { ok: false, kind: 'drive-error' };
 		const body = (await within(res.json())) as { modifiedTime?: unknown };

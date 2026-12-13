@@ -69,16 +69,75 @@ export function serviceAccountEmailOrNull(): string | null {
 	}
 }
 
+const REFRESH_BEFORE_MS = 5 * 60_000;
+const DEFAULT_TOKEN_TTL_MS = 60 * 60_000;
+
+type CachedToken = {
+	email: string;
+	key: string;
+	token: string;
+	expiresAt: number;
+};
+
+const tokenCache = new Map<string, CachedToken>();
+const inFlightTokens = new Map<string, { email: string; key: string; promise: Promise<string> }>();
+const tokenInvalidators = new WeakMap<TokenProvider, (failedBearer: string) => void>();
+
+/**
+ * Drops a cached token created by `tokenFor` when Google rejects it with 401.
+ * Returns true if `provider` came from `tokenFor` (so the caller may fetch a
+ * fresh token and retry once), or false for a caller-supplied `TokenProvider`.
+ */
+export function dropCachedToken(provider: TokenProvider, failedBearer: string): boolean {
+	const drop = tokenInvalidators.get(provider);
+	if (!drop) return false;
+	drop(failedBearer);
+	return true;
+}
+
 /** A token path for the service account, asking for the given scopes only. */
-export const tokenFor =
-	(scopes: string[]): TokenProvider =>
-	async () => {
+export const tokenFor = (scopes: string[]): TokenProvider => {
+	const scopeList = [...new Set(scopes)].sort();
+	const scopeKey = scopeList.join('\0');
+	const provider: TokenProvider = async () => {
 		const { client_email, private_key } = serviceAccount();
-		const client = new JWT({ email: client_email, key: private_key, scopes });
-		const { token } = await client.getAccessToken();
-		if (!token) throw new Error('no token');
-		return token;
+		const now = Date.now();
+		const cached = tokenCache.get(scopeKey);
+		if (
+			cached &&
+			cached.email === client_email &&
+			cached.key === private_key &&
+			now < cached.expiresAt - REFRESH_BEFORE_MS
+		) {
+			return cached.token;
+		}
+		const pending = inFlightTokens.get(scopeKey);
+		if (pending && pending.email === client_email && pending.key === private_key) {
+			return pending.promise;
+		}
+		const promise = (async () => {
+			const client = new JWT({ email: client_email, key: private_key, scopes: scopeList });
+			const { token } = await client.getAccessToken();
+			if (!token) throw new Error('no token');
+			const rawExpiry = (client as { credentials?: { expiry_date?: unknown } }).credentials?.expiry_date;
+			const expiresAt =
+				typeof rawExpiry === 'number' && Number.isFinite(rawExpiry) ? rawExpiry : Date.now() + DEFAULT_TOKEN_TTL_MS;
+			tokenCache.set(scopeKey, { email: client_email, key: private_key, token, expiresAt });
+			return token;
+		})();
+		inFlightTokens.set(scopeKey, { email: client_email, key: private_key, promise });
+		try {
+			return await promise;
+		} finally {
+			if (inFlightTokens.get(scopeKey)?.promise === promise) inFlightTokens.delete(scopeKey);
+		}
 	};
+	tokenInvalidators.set(provider, (failedBearer) => {
+		const cached = tokenCache.get(scopeKey);
+		if (cached && cached.token === failedBearer) tokenCache.delete(scopeKey);
+	});
+	return provider;
+};
 
 /** The production token path for reads: the service account, asking for `SCOPE` only. */
 export const googleToken: TokenProvider = tokenFor([SCOPE]);
@@ -129,8 +188,14 @@ export async function fetchWorkbook(
 			if (signal.aborted) return { ok: false, kind: 'timeout' };
 			return { ok: false, kind: 'google-error' };
 		}
-		const call = (url: string) =>
-			within(fetchFn(url, { signal, headers: { authorization: `Bearer ${bearer}` } }));
+		const call = async (url: string) => {
+			const res = await within(fetchFn(url, { signal, headers: { authorization: `Bearer ${bearer}` } }));
+			if (res.status === 401 && dropCachedToken(token, bearer)) {
+				bearer = await within(token());
+				return within(fetchFn(url, { signal, headers: { authorization: `Bearer ${bearer}` } }));
+			}
+			return res;
+		};
 		const failure = (status: number): FetchFailure | null =>
 			status === 403 ? 'not-shared' : status === 404 ? 'not-found' : status >= 200 && status < 300 ? null : 'google-error';
 		const id = encodeURIComponent(sheetId);

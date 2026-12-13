@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+	dropCachedToken,
 	ServiceAccountConfigError,
 	tokenFor,
 	type FetchOptions,
@@ -46,7 +47,9 @@ function isIdentityHeader(tab: string, name: string): boolean {
 }
 type Why = Extract<WriteResult, { ok: false }>['why'];
 
-export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
+export type SheetOptions = FetchOptions & { fetch?: typeof fetch; idCol?: number };
+
+const idColumnCache = new Map<string, number>();
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -102,13 +105,19 @@ function session(opts: SheetOptions) {
 	const call = async (url: string, init: RequestInit = {}): Promise<any> => {
 		try {
 			bearer ??= await within(token());
-			const res = await within(
-				fetchFn(url, {
-					...init,
-					signal,
-					headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }
-				})
-			);
+			const send = (b: string) =>
+				within(
+					fetchFn(url, {
+						...init,
+						signal,
+						headers: { authorization: `Bearer ${b}`, 'content-type': 'application/json' }
+					})
+				);
+			let res = await send(bearer);
+			if (res.status === 401 && dropCachedToken(token, bearer)) {
+				bearer = await within(token());
+				res = await send(bearer);
+			}
 			if (res.status < 200 || res.status >= 300) throw new Failure('google-error');
 			return await within(res.json());
 		} catch (error) {
@@ -131,17 +140,6 @@ const finish = async (run: () => Promise<WriteResult>): Promise<WriteResult> => 
 		throw error;
 	}
 };
-
-/** The header row, as text. */
-async function readHeaders(
-	g: ReturnType<typeof session>,
-	id: string,
-	tab: string
-): Promise<string[]> {
-	const range = `${quoteTab(tab)}!${headerRowOf(tab)}:${headerRowOf(tab)}`;
-	const body = await g.get(`${API}/${id}/values/${encodeURIComponent(range)}`);
-	return ((body.values?.[0] ?? []) as unknown[]).map((c) => String(c ?? ''));
-}
 
 /**
  * The 0-based column of a header, or -1. An exact trimmed match first, then
@@ -247,27 +245,70 @@ async function put(
 /** A cell read with valueRenderOption=FORMULA that holds a formula. */
 const isFormula = (v: unknown) => typeof v === 'string' && v.trim().startsWith('=');
 
-/** Reads headers, locates one row by hidden ID, and batch-reads the named cells as formulas. */
+/** Fetches the header row and one other range in a single `values:batchGet` call. */
+async function batchGetTwo(
+	g: ReturnType<typeof session>,
+	sheet: string,
+	tab: string,
+	secondRange: string,
+	renderParams = ''
+): Promise<{ headers: string[]; idCol: number; secondRows: unknown[][] }> {
+	const headerRow = headerRowOf(tab);
+	const headerRange = `${quoteTab(tab)}!${headerRow}:${headerRow}`;
+	const prefix = renderParams ? `${renderParams}&` : '';
+	const body = await g.get(
+		`${API}/${sheet}/values:batchGet?${prefix}ranges=${encodeURIComponent(headerRange)}&ranges=${encodeURIComponent(secondRange)}`
+	);
+	const ranges = (body.valueRanges ?? []) as { values?: unknown[][] }[];
+	if (ranges.length < 2) throw new Failure('google-error');
+	const headers = ((ranges[0].values?.[0] ?? []) as unknown[]).map((c) => String(c ?? ''));
+	const idCol = columnOf(headers, ID_HEADER, tab);
+	return { headers, idCol, secondRows: (ranges[1].values ?? []) as unknown[][] };
+}
+
+/** Reads headers and IDs in one batchGet, locates one row by hidden ID, and batch-reads the named cells as formulas. */
 async function readRowCells(
 	g: ReturnType<typeof session>,
 	sheet: string,
 	tab: string,
 	id: string,
-	names: string[]
+	names: string[],
+	hintedIdCol?: number
 ): Promise<
 	| { ok: true; rowNumber: number; cols: number[]; values: unknown[] }
 	| { ok: false; why: 'no-row' | 'no-column' | 'duplicate' }
 > {
-	const headers = await readHeaders(g, sheet, tab);
-	const idCol = columnOf(headers, ID_HEADER, tab);
-	const cols = names.map((name) => columnOf(headers, name, tab));
-	if (idCol < 0 || cols.some((c) => c < 0)) return { ok: false, why: 'no-column' };
+	const headerRow = headerRowOf(tab);
+	const cacheKey = `${sheet}\0${tab}`;
+	const knownIdCol = hintedIdCol ?? idColumnCache.get(cacheKey);
+	const secondRange =
+		knownIdCol !== undefined && knownIdCol >= 0
+			? `${quoteTab(tab)}!${columnLetter(knownIdCol)}:${columnLetter(knownIdCol)}`
+			: quoteTab(tab);
 
-	const letter = columnLetter(idCol);
-	const idRange = `${quoteTab(tab)}!${letter}:${letter}`;
-	const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(idRange)}`);
-	const rows = (ids.values ?? []) as unknown[][];
-	const matches = rows.flatMap((r, i) => (i >= headerRowOf(tab) && text(r?.[0]) === id ? [i] : []));
+	const { headers, idCol, secondRows } = await batchGetTwo(g, sheet, tab, secondRange);
+	const cols = names.map((name) => columnOf(headers, name, tab));
+	if (idCol < 0) {
+		idColumnCache.delete(cacheKey);
+		return { ok: false, why: 'no-column' };
+	}
+	idColumnCache.set(cacheKey, idCol);
+	if (cols.some((c) => c < 0)) return { ok: false, why: 'no-column' };
+
+	let matches: number[];
+	if (knownIdCol !== undefined && knownIdCol >= 0) {
+		let idRows = secondRows;
+		if (idCol !== knownIdCol) {
+			// The ID column moved since the hint or cache: read the real ID column.
+			const realRange = `${quoteTab(tab)}!${columnLetter(idCol)}:${columnLetter(idCol)}`;
+			const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(realRange)}`);
+			idRows = (ids.values ?? []) as unknown[][];
+		}
+		matches = idRows.flatMap((r, i) => (i >= headerRow && text(r?.[0]) === id ? [i] : []));
+	} else {
+		matches = secondRows.flatMap((r, i) => (i >= headerRow && text(r?.[idCol]) === id ? [i] : []));
+	}
+
 	if (matches.length === 0) return { ok: false, why: 'no-row' };
 	// A copied row carries the hidden ID too: which row is meant is not known, so nothing is written.
 	if (matches.length > 1) return { ok: false, why: 'duplicate' };
@@ -300,7 +341,7 @@ export async function checkRow(
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
 		const entries = Object.entries(expect);
-		const found = await readRowCells(g, sheet, tab, id, entries.map(([name]) => name));
+		const found = await readRowCells(g, sheet, tab, id, entries.map(([name]) => name), opts.idCol);
 		if (!found.ok) return found;
 		const mismatch = entries.some(([, value], i) => !holdsIdentity(found.values[i], value));
 		return mismatch ? { ok: false, why: 'changed', row: found.rowNumber } : { ok: true };
@@ -322,7 +363,7 @@ export async function writeRow(
 	return finish(async () => {
 		const wantEntries = Object.entries(cells);
 		const expectEntries = Object.entries(opts.expect ?? {});
-		const found = await readRowCells(g, sheet, tab, id, [...wantEntries, ...expectEntries].map(([name]) => name));
+		const found = await readRowCells(g, sheet, tab, id, [...wantEntries, ...expectEntries].map(([name]) => name), opts.idCol);
 		if (!found.ok) return found;
 		const { rowNumber, cols, values } = found;
 		if (cols.length === 0) return { ok: true };
@@ -386,14 +427,12 @@ export async function appendRow(
 	const g = session(opts);
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
-		const headers = await readHeaders(g, sheet, tab);
-		const idCol = columnOf(headers, ID_HEADER, tab);
+		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
+		const { headers, idCol, secondRows: grid } = await batchGetTwo(g, sheet, tab, quoteTab(tab), 'valueRenderOption=FORMULA');
 		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name, tab), value }));
 		if (idCol < 0 || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+		idColumnCache.set(`${sheet}\0${tab}`, idCol);
 		const columns = [idCol, ...placed.map((c) => c.col)];
-		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
-		const grid = (body.values ?? []) as unknown[][];
-		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
 		const mine = grid.slice(firstData).filter((row) => text(row?.[idCol]) === id).length;
 		if (mine > 1) return { ok: false, why: 'duplicate' };
 		// `when`: add the row only once another row (named by its ID) holds these cells,
@@ -437,7 +476,7 @@ export type Stamp = { row: number; id: string; read: Cell[]; replace?: string };
  * stamps a row only when every cell still holds what the read saw (unformatted,
  * as the reader got it) and its ID cell is still blank; any other row answers
  * `changed` and is left for the next read. All stamps on the tab go in one
- * write, so a first sync of many rows costs three calls. The ID is written as
+ * write, so a first sync of many rows costs two calls. The ID is written as
  * typed (RAW), so Sheets never turns it into a number. Answers one result per stamp.
  */
 export async function stampIds(
@@ -450,13 +489,15 @@ export async function stampIds(
 	const g = session(opts);
 	const sheet = encodeURIComponent(workbookId);
 	try {
-		const headers = await readHeaders(g, sheet, tab);
-		const idCol = columnOf(headers, ID_HEADER, tab);
-		if (idCol < 0) return stamps.map(() => ({ ok: false, why: 'no-column' }));
-		const body = await g.get(
-			`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`
+		const { idCol, secondRows: grid } = await batchGetTwo(
+			g,
+			sheet,
+			tab,
+			quoteTab(tab),
+			'valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER'
 		);
-		const grid = (body.values ?? []) as unknown[][];
+		if (idCol < 0) return stamps.map(() => ({ ok: false, why: 'no-column' }));
+		idColumnCache.set(`${sheet}\0${tab}`, idCol);
 		const results: WriteResult[] = stamps.map(({ row, read, replace }) => {
 			const now = grid[row - 1] ?? [];
 			const width = Math.max(now.length, read.length);

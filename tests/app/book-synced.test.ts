@@ -9,7 +9,7 @@ import { upkeep } from '../../src/lib/server/app/settings';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { dismissVolunteerNotice, drainWrites, droppedBookingWrites, parityProblems, queueWrite, volunteerNotices, writeProblems } from '../../src/lib/server/sync/outbox';
 import { ServiceAccountConfigError } from '../../src/lib/server/mirror/fetch';
-import { appendRow, writeRow, type Cells, type WriteResult } from '../../src/lib/server/sync/sheets';
+import { appendRow, checkRow, writeRow, type Cells, type WriteResult } from '../../src/lib/server/sync/sheets';
 import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
@@ -940,6 +940,39 @@ describe('live sheet pre-check before booking (Bug 2)', () => {
 		expect(checked).toEqual(['open1', 'open3']);
 		expect((await bookingOf(CASEY, PLAZA_LATE))?.sheet_id).toBe('open3');
 		expect(cellOf(g, 'open3', 'Volunteer')).toBe('Casey Placeholder');
+	});
+
+	test('booking uses checkRow with known ID column and writeRow with one batchGet each (5 Sheets requests total)', async () => {
+		const g = sheetsHolding(wb, compute);
+		const urls: string[] = [];
+		const countingFetch = ((input: string | URL | Request, init?: RequestInit) => {
+			urls.push(String(input));
+			return g.fetch(input, init);
+		}) as typeof fetch;
+		const writer = {
+			writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: countingFetch })) as typeof writeRow,
+			appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: countingFetch })) as typeof appendRow,
+			checkRow: ((w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...o, token, fetch: countingFetch })) as typeof checkRow
+		};
+		// Use a unique workbook ID so no cached ID column from other tests exists.
+		await db.update(schema.org).set({ workbook_id: 'made-up-sheet-count-check' }).where(eq(schema.org.id, orgId));
+		const res = await placePerson(db, orgId, ZONE, {
+			personKey: CASEY,
+			shiftKey: PLAZA_LATE,
+			source: 'volunteer',
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer
+		});
+		expect(res.ok).toBe(true);
+		// checkRow: 2 GETs (batchGet headers+ID column, batchGet row cells); writeRow: 2 GETs + 1 POST (batchUpdate).
+		expect(urls).toHaveLength(5);
+		expect(urls[0]).toContain('values:batchGet');
+		const idHeaderIdx = (wb['Shifts'][0] as string[]).indexOf('ID');
+		const idLetter = String.fromCharCode(65 + idHeaderIdx);
+		expect(new URL(urls[0]).searchParams.getAll('ranges')).toEqual(["'Shifts'!1:1", `'Shifts'!${idLetter}:${idLetter}`]);
+		expect(urls[2]).toContain('values:batchGet');
+		expect(new URL(urls[2]).searchParams.getAll('ranges')).toEqual(["'Shifts'!1:1", `'Shifts'!${idLetter}:${idLetter}`]);
 	});
 
 	test('when the only open row is filled or shifted in the sheet, placePerson and takeSpots return JUST_TAKEN and book nothing for it', async () => {
