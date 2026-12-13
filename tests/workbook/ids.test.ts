@@ -42,18 +42,20 @@ describe('row IDs', () => {
 		expect(rowsMissingIds(result)).toEqual([{ tab: 'Shifts', sourceRow: 3 }]);
 	});
 
-	test('a Sheet log row with a blank ID is never listed for stamping', () => {
+	test('a Sheet log row with a blank ID is listed for stamping', () => {
 		const wb = withShiftIds(ALL_ROWS);
 		const log = wb['Sheet log'];
-		if (!log) return;
 		const col = log[0].indexOf('ID');
+		const statusCol = log[0].indexOf('Status');
 		const grid = log.map((row, i) => {
 			const copy = row.slice();
-			if (i > 0 && col >= 0) copy[col] = '';
+			if (i === 2 && col >= 0) copy[col] = '';
 			return copy;
 		});
-		const result = ok(readWorkbook({ ...wb, 'Sheet log': grid }));
-		expect(rowsMissingIds(result).filter((r) => r.tab !== 'Shifts' && r.tab !== 'People')).toEqual([]);
+		// A leftover row with only a computed Status and blank ID is blank and not listed.
+		const blankRow = log[0].map((_, c) => (c === statusCol ? 'Needs a sheet count' : ''));
+		const result = ok(readWorkbook({ ...wb, 'Sheet log': [...grid, blankRow] }));
+		expect(rowsMissingIds(result)).toEqual([{ tab: 'Sheet log', sourceRow: 3 }]);
 	});
 
 	test('two Shifts or People rows with the same ID are each listed as same-id-twice, under ID', () => {

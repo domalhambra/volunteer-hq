@@ -336,3 +336,35 @@ describe('a report sent before the booking has a row ID links once the ID arrive
 		expect(await writesTo(stampedId)).toHaveLength(1);
 	});
 });
+
+describe('own-sheets volunteer with no prior Sheet log row claims one on report (audit row 22)', () => {
+	test('own-sheets volunteer with sheets: null and no prior Sheet log row claims an open row and queues Shifts.Stack ID', async () => {
+		const { g, cell, logCell, readAt } = await synced({ planned: false });
+		await saveSheetPlan(
+			db,
+			orgId,
+			BY,
+			[CASEY_THU],
+			{ has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null },
+			{ now: FRI, writer: g.writer }
+		);
+		expect(await stackOf()).toMatchObject({ sheets: null, sheet_log_id: null });
+		expect(logCell('S0009', 'Circulator')).toBeNull();
+		expect(cell('id4', STACK)).toBeNull();
+
+		await caseyStep('went', { went: 'yes' }, g);
+		expect(await caseyStep('count', { signatures: 3 }, g)).toMatchObject({ ok: true });
+
+		expect(await stackOf()).toMatchObject({ sheets: null, sheet_log_id: 'S0009' });
+		expect(logCell('S0009', 'Circulator')).toBe('Casey Placeholder');
+		expect(logCell('S0009', 'Sheets')).toBeNull();
+		expect(logCell('S0009', 'Notes')).toBe('Own sheets');
+		expect(cell('id4', STACK)).toBe('S0009');
+		expect((await writesTo('id4')).some((w) => w.cells[STACK] === 'S0009')).toBe(true);
+
+		// A subsequent read picks up Shifts.Stack ID and keeps the link (wall clock matches flush's written_at).
+		expect(await readAt(new Date(Date.now() + 1000))).toEqual({ ok: true });
+		expect(await stackOf()).toMatchObject({ sheet_log_id: 'S0009' });
+		expect((await bookingOf(CASEY_THU)).stack_sheet_id).toBe('S0009');
+	});
+});

@@ -310,6 +310,18 @@ describe('the Places tab', () => {
 		]);
 	});
 
+	test('an Event with an unambiguous text date (12/17/2026) logs date-as-text yet keeps the event placed (Row 4)', () => {
+		const result = read(
+			withPlacesAdded([
+				{ Name: 'Text Date Fair', Type: 'Event', 'Date (events)': '12/17/2026', Hours: '10am–12pm', 'Send volunteers': true }
+			])
+		);
+		expect(result.problems).toEqual([
+			{ tab: 'Places', row: 8, kind: 'date-as-text', column: 'Date (events)' }
+		]);
+		expect(result.events.find((e) => e.event === 'Text Date Fair')).toMatchObject({ date: '2026-12-17', bookable: true });
+	});
+
 	test('a row with only automatic values or checkboxes is blank', () => {
 		const workbook = withLeftoverRows(withPlaces());
 		expect(workbook['Places']).toHaveLength(9);

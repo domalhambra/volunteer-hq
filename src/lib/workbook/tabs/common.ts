@@ -2,6 +2,7 @@ import {
 	isBlank,
 	isBlankRow,
 	parseDate,
+	parseFullYearTextDate,
 	parseNumber,
 	parseText,
 	parseTimeRange,
@@ -79,10 +80,18 @@ export class RowReader {
 	problem(kind: ProblemKind, column: string) {
 		this.problems.push({ tab: this.tab, row: this.sourceRow, kind, column });
 	}
-	/** Text or an impossible number is a problem, blank is null. The caller decides whether a null date blocks the row. */
+	/**
+	 * Text or an impossible number is a problem, blank is null. Unambiguous
+	 * `YYYY-MM-DD` or US `M/D/YYYY` text dates keep the `date-as-text` problem
+	 * while returning ISO so the row is not dropped.
+	 */
 	softDate(header: string): string | null {
 		const date = parseDate(this.cell(header));
 		if (date.ok) return date.iso;
+		if (date.kind === 'date-as-text') {
+			this.problem('date-as-text', header);
+			return parseFullYearTextDate(this.cell(header));
+		}
 		if (date.kind !== 'blank') this.problem(date.kind, header);
 		return null;
 	}
