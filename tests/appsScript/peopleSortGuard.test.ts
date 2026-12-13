@@ -229,37 +229,38 @@ describe('Core.js People sort guard (pure functions)', () => {
 		// First run (no stored fingerprint).
 		expect(core.emailsCheckPeopleSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
 
-		// 5 of 20 names rotated -> HOLD.
-		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(rotated)))).toMatchObject({ hold: true, changed: 5, anchored: 20 });
+		// 4 of 20 names sorted descending -> HOLD.
+		const sorted4 = people.map((p, i) => (i < 4 ? { ...p, name: people[3 - i].name } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(sorted4)))).toMatchObject({ hold: true, changed: 4, anchored: 20 });
 
-		// Email alone sorted -> HOLD.
-		const emailSorted = people.map((p, i) => (i < 4 ? { ...p, email: people[(i + 1) % 4].email } : p));
+		// Email alone sorted descending -> HOLD.
+		const emailSorted = people.map((p, i) => (i < 4 ? { ...p, email: people[3 - i].email } : p));
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(emailSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// Phone alone sorted -> HOLD.
-		const phoneSorted = people.map((p, i) => (i < 4 ? { ...p, phone: people[(i + 1) % 4].phone } : p));
+		// Phone alone sorted descending -> HOLD.
+		const phoneSorted = people.map((p, i) => (i < 4 ? { ...p, phone: people[3 - i].phone } : p));
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(phoneSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// Web app link alone sorted -> HOLD.
-		const linkSorted = people.map((p, i) => (i < 4 ? { ...p, link: people[(i + 1) % 4].link } : p));
+		// Web app link alone sorted descending -> HOLD.
+		const linkSorted = people.map((p, i) => (i < 4 ? { ...p, link: people[3 - i].link } : p));
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(linkSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// Status alone sorted -> HOLD.
-		const statusSorted = people.map((p, i) => (i < 4 ? { ...p, status: people[(i + 1) % 4].status } : p));
-		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(statusSorted)))).toMatchObject({ hold: true, changed: 4 });
+		// Status alone sorted descending across first 5 rows -> HOLD.
+		const statusDesc = ['Paused', 'Onboarding call done', 'New', 'Left message', 'Active'];
+		const statusSorted = people.map((p, i) => (i < 5 ? { ...p, status: statusDesc[i] } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(statusSorted)))).toMatchObject({ hold: true, changed: 5 });
 
-		// 3-column block without ID sorted -> HOLD.
+		// 3-column block without ID sorted descending -> HOLD.
 		const blockSorted = people.map((p, i) =>
-			i < 4 ? { ...p, name: people[(i + 1) % 4].name, email: people[(i + 1) % 4].email, phone: people[(i + 1) % 4].phone } : p
+			i < 4 ? { ...p, name: people[3 - i].name, email: people[3 - i].email, phone: people[3 - i].phone } : p
 		);
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(blockSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// 3-row sub-range in 500 rows -> HOLD (no minShare).
+		// 3-row sub-range in 500 rows sorted ascending -> HOLD (no minShare).
 		const people500 = twentyPeople(500);
-		const fp500 = core.emailsPeopleFingerprint(peopleGrid(people500));
-		const sub3 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
-		expect(core.emailsCheckPeopleSort(fp500, core.emailsPeopleFingerprint(peopleGrid(sub3)))).toMatchObject({ hold: true, changed: 3, anchored: 500 });
+		const unsorted500 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
+		const fp500 = core.emailsPeopleFingerprint(peopleGrid(unsorted500));
+		expect(core.emailsCheckPeopleSort(fp500, core.emailsPeopleFingerprint(peopleGrid(people500)))).toMatchObject({ hold: true, changed: 3, anchored: 500 });
 
 		// 3 genuine renames (new values) -> OK.
 		const threeRenames = people.map((p, i) => (i < 3 ? { ...p, name: `${p.name} Jr` } : p));
@@ -311,10 +312,10 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		expect(fpKeys.length).toBeGreaterThan(0);
 		const savedFpSnapshot = Object.fromEntries(fpKeys.map((k) => [k, h.props[k]]));
 
-		// Add a second shift for person 2, then simulate a one-column sort of the first 5 names.
+		// Add a second shift for person 2, then simulate a one-column sort of the first 4 names descending.
 		h.tabs.Shifts.values.push(bookedShift(people[1].name));
-		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		h.tabs.People.values = peopleGrid(rotated);
+		const sorted = people.map((p, i) => (i < 4 ? { ...p, name: people[3 - i].name } : p));
+		h.tabs.People.values = peopleGrid(sorted);
 
 		const writesBefore = h.writes.length;
 		h.ctx.runEmails();
@@ -428,8 +429,8 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		expect(h.mailed).toEqual([]);
 
 		// Trigger sort hold on the same day another failure already alerted.
-		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		h.tabs.People.values = peopleGrid(rotated);
+		const sorted = people.map((p, i) => (i < 4 ? { ...p, name: people[3 - i].name } : p));
+		h.tabs.People.values = peopleGrid(sorted);
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain('Volunteer emails held: People looks sorted one column at a time.');
@@ -475,9 +476,9 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		h.ctx.runEmails();
 		expect(h.props['emailsPeopleFp:99']).toBeUndefined();
 
-		// Rotate 5 names -> both runEmails and runWelcome hold with their own alerts.
-		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		h.tabs.People.values = pGrid(rotated);
+		// Sort first 4 names descending -> both runEmails and runWelcome hold with their own alerts.
+		const sorted = people.map((p, i) => (i < 4 ? { ...p, name: people[3 - i].name } : p));
+		h.tabs.People.values = pGrid(sorted);
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain('Volunteer emails held:');
@@ -492,7 +493,7 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		h.ctx.acceptPeopleAsIs();
 		const acceptLogs = h.logs.slice(logStart).join('\n');
 		expect(acceptLogs).toContain('20');
-		for (const p of rotated) {
+		for (const p of sorted) {
 			expect(acceptLogs).not.toContain(p.name);
 			expect(acceptLogs).not.toContain(p.email);
 			expect(acceptLogs).not.toContain(p.phone ?? '');

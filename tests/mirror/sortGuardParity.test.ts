@@ -217,10 +217,10 @@ const PEOPLE_CASES: { name: string; before: PersonRow[]; after: PersonRow[]; exp
 	},
 	{
 		name: 'real People Name sort: hold',
-		before: ['Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Devon Diaz', 'Ellis Evans'].map((name, i) =>
+		before: ['Devon Diaz', 'Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Ellis Evans'].map((name, i) =>
 			makePerson(i, { name })
 		),
-		after: ['Devon Diaz', 'Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Ellis Evans'].map((name, i) =>
+		after: ['Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Devon Diaz', 'Ellis Evans'].map((name, i) =>
 			makePerson(i, { name })
 		),
 		expectedHold: true
@@ -245,6 +245,28 @@ const PEOPLE_CASES: { name: string; before: PersonRow[]; after: PersonRow[]; exp
 		name: '2 non-blank values and 2 blanks reshuffled on People: no hold',
 		before: ['a@example.com', 'b@example.com', '', ''].map((email, i) => makePerson(i, { email })),
 		after: ['', '', 'a@example.com', 'b@example.com'].map((email, i) => makePerson(i, { email })),
+		expectedHold: false
+	},
+	{
+		name: 'two separate 2-person Name swaps on People: no hold',
+		before: ['Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Devon Diaz', 'Ellis Evans'].map((name, i) =>
+			makePerson(i, { name })
+		),
+		after: ['Blake Brooks', 'Avery Alvarez', 'Devon Diaz', 'Casey Chen', 'Ellis Evans'].map((name, i) =>
+			makePerson(i, { name })
+		),
+		expectedHold: false
+	},
+	{
+		name: 'three Status values moved to blank rows on People: no hold',
+		before: ['New', 'Active', 'New', '', '', ''].map((status, i) => makePerson(i, { status })),
+		after: ['', '', '', 'New', 'Active', 'New'].map((status, i) => makePerson(i, { status })),
+		expectedHold: false
+	},
+	{
+		name: 'one move plus one swap on People Status: no hold',
+		before: ['New', 'Paused', 'Active', '', 'New'].map((status, i) => makePerson(i, { status })),
+		after: ['', 'Active', 'Paused', 'New', 'New'].map((status, i) => makePerson(i, { status })),
 		expectedHold: false
 	}
 ];
@@ -313,6 +335,60 @@ const SHIFTS_CASES: { name: string; before: ShiftRow[]; after: ShiftRow[]; expec
 			.reverse()
 			.map((v, i) => makeShift(i, { volunteer: v, sent: 'Confirmation' })),
 		expectedHold: true
+	},
+	{
+		name: 'Shifts Volunteer sorted descending with blanks first: hold',
+		before: ['Ann', '', 'Bob', '', 'Cal', ''].map((volunteer, i) => makeShift(i, { volunteer })),
+		after: ['', '', '', 'Cal', 'Bob', 'Ann'].map((volunteer, i) => makeShift(i, { volunteer })),
+		expectedHold: true
+	},
+	{
+		name: 'two separate 2-person Volunteer swaps: no hold',
+		before: ['Ann', 'Bob', 'Cal', 'Dee', 'Eve'].map((volunteer, i) => makeShift(i, { volunteer })),
+		after: ['Bob', 'Ann', 'Dee', 'Cal', 'Eve'].map((volunteer, i) => makeShift(i, { volunteer })),
+		expectedHold: false
+	},
+	{
+		name: 'three volunteers moved to open rows: no hold',
+		before: ['Ann', 'Cal', 'Bob', '', '', ''].map((volunteer, i) => makeShift(i, { volunteer })),
+		after: ['', '', '', 'Ann', 'Cal', 'Bob'].map((volunteer, i) => makeShift(i, { volunteer })),
+		expectedHold: false
+	},
+	{
+		name: 'one move plus one swap on Volunteer: no hold',
+		before: ['Ann', 'Cal', 'Bob', '', 'Dee'].map((volunteer, i) => makeShift(i, { volunteer })),
+		after: ['', 'Bob', 'Cal', 'Ann', 'Dee'].map((volunteer, i) => makeShift(i, { volunteer })),
+		expectedHold: false
+	},
+	{
+		name: 'two separate 2-row Status swaps on Shifts: no hold',
+		before: ['Tentative', 'Went', 'Tentative', 'Went', 'Confirmed with sheets'].map((status, i) =>
+			makeShift(i, { status })
+		),
+		after: ['Went', 'Tentative', 'Went', 'Tentative', 'Confirmed with sheets'].map((status, i) =>
+			makeShift(i, { status })
+		),
+		expectedHold: false
+	},
+	{
+		name: 'three Status values moved to open rows on Shifts: no hold',
+		before: ['Tentative', 'Confirmed with sheets', 'Tentative', '', '', ''].map((status, i) =>
+			makeShift(i, { status })
+		),
+		after: ['', '', '', 'Tentative', 'Confirmed with sheets', 'Tentative'].map((status, i) =>
+			makeShift(i, { status })
+		),
+		expectedHold: false
+	},
+	{
+		name: 'one move plus one swap on Shifts Status: no hold',
+		before: ['Tentative', 'Went', 'Confirmed with sheets', '', 'Tentative'].map((status, i) =>
+			makeShift(i, { status })
+		),
+		after: ['', 'Confirmed with sheets', 'Went', 'Tentative', 'Tentative'].map((status, i) =>
+			makeShift(i, { status })
+		),
+		expectedHold: false
 	}
 ];
 

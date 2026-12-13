@@ -657,6 +657,7 @@ function welcomePeopleFingerprint(grid) {
 	var statusCol = heads.indexOf('status');
 	if (idCol < 0 || nameCol < 0) return out;
 	var idCount = {};
+	var rawById = {};
 	var i;
 	for (i = 1; i < values.length; i++) {
 		var seenId = welcomeTrim_((values[i] || [])[idCol]);
@@ -682,7 +683,15 @@ function welcomePeopleFingerprint(grid) {
 			slot(linkCol, link),
 			slot(statusCol, status)
 		].join('.');
+		rawById[id] = [
+			name,
+			emailCol >= 0 ? email : '-',
+			phoneCol >= 0 ? phone : '-',
+			linkCol >= 0 ? link : '-',
+			statusCol >= 0 ? status : '-'
+		];
 	}
+	welcomeAttachOrderRanks_(out, rawById, 5);
 	return out;
 }
 
@@ -737,6 +746,7 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 		return '';
 	}
 	var hasTimeCol = startCol >= 0 || timeCol >= 0;
+	var rawById = {};
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
 		var d = display[i] || v;
@@ -757,7 +767,16 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 			slot(statusCol >= 0, status),
 			slot(sentCol >= 0, sent)
 		].join('.');
+		rawById[id] = [
+			volunteer,
+			date,
+			hasTimeCol ? time : '-',
+			locCol >= 0 ? location : '-',
+			statusCol >= 0 ? status : '-',
+			sentCol >= 0 ? sent : '-'
+		];
 	}
+	welcomeAttachOrderRanks_(out, rawById, 6);
 	return out;
 }
 
@@ -818,17 +837,90 @@ function welcomeUnpackFingerprint(props, prefix) {
 	return parsedAny ? out : null;
 }
 
-/** Shared multiset sort detector for any fixed-slot tab fingerprint. */
+function welcomeAttachOrderRanks_(out, rawById, slotCount) {
+	var ids = Object.keys(rawById);
+	if (!ids.length) return;
+	var ranks = {};
+	for (var f = 0; f < slotCount; f++) {
+		var seen = {};
+		var vals = [];
+		for (var i = 0; i < ids.length; i++) {
+			var v = rawById[ids[i]][f];
+			if (v === '-' || v === '') continue;
+			var k = 'v:' + v;
+			if (!seen[k]) {
+				seen[k] = true;
+				vals.push(v);
+			}
+		}
+		vals.sort(function (a, b) {
+			return a < b ? -1 : a > b ? 1 : 0;
+		});
+		var map = {};
+		for (var j = 0; j < vals.length; j++) map['v:' + vals[j]] = j + 1;
+		for (var m = 0; m < ids.length; m++) {
+			var id = ids[m];
+			if (!ranks[id]) ranks[id] = [];
+			var cell = rawById[id][f];
+			ranks[id][f] = cell === '-' ? -1 : cell === '' ? 0 : map['v:' + cell];
+		}
+	}
+	Object.defineProperty(out, '_ranks', { value: ranks, enumerable: false });
+}
+
+function welcomeRanksSorted_(ranks) {
+	if (ranks.length <= 1) return true;
+	var blanks = 0;
+	var i;
+	for (i = 0; i < ranks.length; i++) {
+		if (ranks[i] === 0) blanks++;
+	}
+	var nonBlanks = [];
+	if (blanks > 0) {
+		var blanksFirst = true;
+		var blanksLast = true;
+		for (i = 0; i < blanks; i++) {
+			if (ranks[i] !== 0) {
+				blanksFirst = false;
+				break;
+			}
+		}
+		for (i = ranks.length - blanks; i < ranks.length; i++) {
+			if (ranks[i] !== 0) {
+				blanksLast = false;
+				break;
+			}
+		}
+		if (!blanksFirst && !blanksLast) return false;
+		for (i = 0; i < ranks.length; i++) {
+			if (ranks[i] !== 0) nonBlanks.push(ranks[i]);
+		}
+	} else {
+		nonBlanks = ranks;
+	}
+	if (nonBlanks.length <= 1) return true;
+	var asc = true;
+	var desc = true;
+	for (i = 1; i < nonBlanks.length; i++) {
+		if (nonBlanks[i - 1] > nonBlanks[i]) asc = false;
+		if (nonBlanks[i - 1] < nonBlanks[i]) desc = false;
+		if (!asc && !desc) return false;
+	}
+	return true;
+}
+
+/** Shared multiset + sorted-order sort detector for any fixed-slot tab fingerprint. */
 function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
+	var curRanks = cur._ranks || null;
 	var pairs = [];
 	Object.keys(cur).forEach(function (id) {
 		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
 		var oldParts = String(storedFp[id] || '').split('.');
 		var newParts = String(cur[id] || '').split('.');
 		if (oldParts.length !== slotCount || newParts.length !== slotCount) return;
-		pairs.push({ oldParts: oldParts, newParts: newParts });
+		pairs.push({ id: id, oldParts: oldParts, newParts: newParts });
 	});
 	var anchored = pairs.length;
 	var maxMoved = 0;
@@ -836,6 +928,7 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 		var changedCount = 0;
 		var oldCounts = {};
 		var newVals = [];
+		var newRanks = [];
 		for (var i = 0; i < pairs.length; i++) {
 			var oldVal = pairs[i].oldParts[f];
 			var newVal = pairs[i].newParts[f];
@@ -844,6 +937,7 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 			var oldKey = 'h:' + oldVal;
 			oldCounts[oldKey] = (oldCounts[oldKey] || 0) + 1;
 			newVals.push(newVal);
+			if (curRanks && curRanks[pairs[i].id]) newRanks.push(curRanks[pairs[i].id][f]);
 		}
 		if (!changedCount) continue;
 		// Set test (blanks included): a sort reshuffles the changed rows' own
@@ -861,6 +955,7 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 			if (v !== '') nonBlankMoved++;
 		}
 		if (!sameMultiset) continue;
+		if (curRanks && !welcomeRanksSorted_(newRanks)) continue;
 		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
 	}
 	var hold = maxMoved >= WELCOME_SORT_GUARD.minRows;

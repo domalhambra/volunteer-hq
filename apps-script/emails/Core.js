@@ -1323,6 +1323,7 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 	var values = people.values || [];
 	var c = people.columns;
 	var idCount = {};
+	var rawById = {};
 	var i;
 	for (i = 1; i < values.length; i++) {
 		var seenId = emailsTrim_((values[i] || [])[c.id]);
@@ -1348,7 +1349,15 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 			slot(c.link, link),
 			slot(c.status, status)
 		].join('.');
+		rawById[id] = [
+			name,
+			c.email >= 0 ? email : '-',
+			c.phone >= 0 ? phone : '-',
+			c.link >= 0 ? link : '-',
+			c.status >= 0 ? status : '-'
+		];
 	}
+	emailsAttachOrderRanks_(out, rawById, 5);
 	return out;
 }
 
@@ -1421,6 +1430,7 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 		return '';
 	}
 	var hasTimeCol = c.start >= 0 || c.time >= 0;
+	var rawById = {};
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
 		var d = display[i] || v;
@@ -1441,7 +1451,16 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 			slot(c.status >= 0, status),
 			slot(c.sent >= 0, sent)
 		].join('.');
+		rawById[id] = [
+			volunteer,
+			date,
+			hasTimeCol ? time : '-',
+			c.location >= 0 ? location : '-',
+			c.status >= 0 ? status : '-',
+			c.sent >= 0 ? sent : '-'
+		];
 	}
+	emailsAttachOrderRanks_(out, rawById, 6);
 	return out;
 }
 
@@ -1471,6 +1490,7 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 		if (!present) return '-';
 		return val ? emailsShortHash_(val) : '';
 	}
+	var rawById = {};
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
 		var d = display[i] || v;
@@ -1488,7 +1508,15 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 			slot(c.to >= 0, to),
 			slot(c.delivered >= 0, delivered)
 		].join('.');
+		rawById[id] = [
+			c.sheets >= 0 ? sheets : '-',
+			c.plan >= 0 ? plan : '-',
+			c.who >= 0 ? who : '-',
+			c.to >= 0 ? to : '-',
+			c.delivered >= 0 ? delivered : '-'
+		];
 	}
+	emailsAttachOrderRanks_(out, rawById, 5);
 	return out;
 }
 
@@ -1555,17 +1583,90 @@ function emailsUnpackFingerprint(props, prefix) {
 	return parsedAny ? out : null;
 }
 
-/** Shared multiset sort detector for any fixed-slot tab fingerprint. */
+function emailsAttachOrderRanks_(out, rawById, slotCount) {
+	var ids = Object.keys(rawById);
+	if (!ids.length) return;
+	var ranks = {};
+	for (var f = 0; f < slotCount; f++) {
+		var seen = {};
+		var vals = [];
+		for (var i = 0; i < ids.length; i++) {
+			var v = rawById[ids[i]][f];
+			if (v === '-' || v === '') continue;
+			var k = 'v:' + v;
+			if (!seen[k]) {
+				seen[k] = true;
+				vals.push(v);
+			}
+		}
+		vals.sort(function (a, b) {
+			return a < b ? -1 : a > b ? 1 : 0;
+		});
+		var map = {};
+		for (var j = 0; j < vals.length; j++) map['v:' + vals[j]] = j + 1;
+		for (var m = 0; m < ids.length; m++) {
+			var id = ids[m];
+			if (!ranks[id]) ranks[id] = [];
+			var cell = rawById[id][f];
+			ranks[id][f] = cell === '-' ? -1 : cell === '' ? 0 : map['v:' + cell];
+		}
+	}
+	Object.defineProperty(out, '_ranks', { value: ranks, enumerable: false });
+}
+
+function emailsRanksSorted_(ranks) {
+	if (ranks.length <= 1) return true;
+	var blanks = 0;
+	var i;
+	for (i = 0; i < ranks.length; i++) {
+		if (ranks[i] === 0) blanks++;
+	}
+	var nonBlanks = [];
+	if (blanks > 0) {
+		var blanksFirst = true;
+		var blanksLast = true;
+		for (i = 0; i < blanks; i++) {
+			if (ranks[i] !== 0) {
+				blanksFirst = false;
+				break;
+			}
+		}
+		for (i = ranks.length - blanks; i < ranks.length; i++) {
+			if (ranks[i] !== 0) {
+				blanksLast = false;
+				break;
+			}
+		}
+		if (!blanksFirst && !blanksLast) return false;
+		for (i = 0; i < ranks.length; i++) {
+			if (ranks[i] !== 0) nonBlanks.push(ranks[i]);
+		}
+	} else {
+		nonBlanks = ranks;
+	}
+	if (nonBlanks.length <= 1) return true;
+	var asc = true;
+	var desc = true;
+	for (i = 1; i < nonBlanks.length; i++) {
+		if (nonBlanks[i - 1] > nonBlanks[i]) asc = false;
+		if (nonBlanks[i - 1] < nonBlanks[i]) desc = false;
+		if (!asc && !desc) return false;
+	}
+	return true;
+}
+
+/** Shared multiset + sorted-order sort detector for any fixed-slot tab fingerprint. */
 function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
+	var curRanks = cur._ranks || null;
 	var pairs = [];
 	Object.keys(cur).forEach(function (id) {
 		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
 		var oldParts = String(storedFp[id] || '').split('.');
 		var newParts = String(cur[id] || '').split('.');
 		if (oldParts.length !== slotCount || newParts.length !== slotCount) return;
-		pairs.push({ oldParts: oldParts, newParts: newParts });
+		pairs.push({ id: id, oldParts: oldParts, newParts: newParts });
 	});
 	var anchored = pairs.length;
 	var maxMoved = 0;
@@ -1573,6 +1674,7 @@ function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 		var changedCount = 0;
 		var oldCounts = {};
 		var newVals = [];
+		var newRanks = [];
 		for (var i = 0; i < pairs.length; i++) {
 			var oldVal = pairs[i].oldParts[f];
 			var newVal = pairs[i].newParts[f];
@@ -1581,6 +1683,7 @@ function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 			var oldKey = 'h:' + oldVal;
 			oldCounts[oldKey] = (oldCounts[oldKey] || 0) + 1;
 			newVals.push(newVal);
+			if (curRanks && curRanks[pairs[i].id]) newRanks.push(curRanks[pairs[i].id][f]);
 		}
 		if (!changedCount) continue;
 		// Set test (blanks included): a sort reshuffles the changed rows' own
@@ -1598,6 +1701,7 @@ function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 			if (v !== '') nonBlankMoved++;
 		}
 		if (!sameMultiset) continue;
+		if (curRanks && !emailsRanksSorted_(newRanks)) continue;
 		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
 	}
 	var hold = maxMoved >= EMAILS_SORT_GUARD.minRows;

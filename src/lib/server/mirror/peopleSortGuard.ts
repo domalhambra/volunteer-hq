@@ -24,10 +24,11 @@ import { parseReadError } from '../../words';
  * Suspected partial or one-column sort of a guarded tab (`People`, `Shifts`,
  * `Sheet log`): for each tracked field, check whether the changed rows' old
  * values and new values are the exact same multiset reshuffled (blanks
- * included). Hold when any field is reshuffled with at least `minRows`
- * non-blank values that changed rows. One or two swaps, genuine new-value
- * edits, and Status pipeline chains stay under or fail the multiset check
- * and still go through.
+ * included) AND the changed rows' new values are in sorted order (ascending or
+ * descending, blanks all first or all last). Hold when any field matches with at
+ * least `minRows` non-blank values that changed rows. Swaps, moves to open
+ * rows, genuine new-value edits, and Status pipeline chains fail one of those
+ * checks and still go through.
  */
 export const PEOPLE_SORT_GUARD = {
 	minRows: 3
@@ -171,6 +172,30 @@ const SHEET_LOG_FIELDS: readonly FieldSpec<SheetLogIdentity>[] = [
 	{ read: (l) => l.forShift, normalize: normTrim }
 ];
 
+function isSortedOrder(vals: readonly string[]): boolean {
+	if (vals.length <= 1) return true;
+	let blanks = 0;
+	for (const v of vals) if (v === '') blanks++;
+	const nonBlanks: string[] = [];
+	if (blanks > 0) {
+		const blanksFirst = vals.slice(0, blanks).every((v) => v === '');
+		const blanksLast = vals.slice(vals.length - blanks).every((v) => v === '');
+		if (!blanksFirst && !blanksLast) return false;
+		for (const v of vals) if (v !== '') nonBlanks.push(v);
+	} else {
+		nonBlanks.push(...vals);
+	}
+	if (nonBlanks.length <= 1) return true;
+	let asc = true;
+	let desc = true;
+	for (let i = 1; i < nonBlanks.length; i++) {
+		if (nonBlanks[i - 1] > nonBlanks[i]) asc = false;
+		if (nonBlanks[i - 1] < nonBlanks[i]) desc = false;
+		if (!asc && !desc) return false;
+	}
+	return true;
+}
+
 function detectTabSort<T extends { sheetId?: string | null }>(
 	existing: readonly T[],
 	incoming: readonly T[],
@@ -236,6 +261,7 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 			if (v !== '') nonBlankMoved++;
 		}
 		if (!sameMultiset) continue;
+		if (!isSortedOrder(newVals)) continue;
 		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
 	}
 

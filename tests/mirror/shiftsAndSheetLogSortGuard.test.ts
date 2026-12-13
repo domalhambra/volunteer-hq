@@ -211,9 +211,9 @@ describe('Shifts one-column sort guard (app)', () => {
 			cells: { Status: 'Confirmed with sheets' }
 		});
 
-		// Rotate Volunteer across first 4 rows while ID, Date, Start, Location stay in place.
-		const rotated = original.map((s, i) => (i < 4 ? { ...s, volunteer: original[(i + 1) % 4].volunteer } : s));
-		const failed = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(rotated)), options);
+		// Sort Volunteer descending across first 4 rows while ID, Date, Start, Location stay in place.
+		const sorted = original.map((s, i) => (i < 4 ? { ...s, volunteer: original[3 - i].volunteer } : s));
+		const failed = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(sorted)), options);
 
 		expect(failed.ok).toBe(false);
 		expect(failed.kind).toBe('shifts-sorted');
@@ -243,11 +243,11 @@ describe('Shifts one-column sort guard (app)', () => {
 	});
 
 	test.each([
-		['Date alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, date: all[(i + 1) % 4].date } : s)],
-		['Start alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[(i + 1) % 4].start } : s)],
-		['Place (Location) alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, location: all[(i + 1) % 4].location } : s)],
-		['Status alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, status: all[(i + 1) % 4].status } : s)],
-		['Emails sent alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, emailsSent: all[(i + 1) % 4].emailsSent } : s)]
+		['Date alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, date: all[3 - i].date } : s)],
+		['Start alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[3 - i].start } : s)],
+		['Place (Location) alone', (s: FakeShift, i: number) => ({ ...s, location: ['Example Market', 'Example Market', 'Sample Library', 'Sample Library', 'Test Plaza', 'Test Plaza'][i] })],
+		['Status alone', (s: FakeShift, i: number) => (i < 5 ? { ...s, status: ['Went', 'Tentative', 'No-show', 'Confirmed, sheets scheduled', 'Confirmed with sheets'][i] } : s)],
+		['Emails sent alone', (s: FakeShift, i: number) => (i < 4 ? { ...s, emailsSent: ['Day-before', 'Confirmation, Day-before, After-shift', 'Confirmation, Day-before', 'Confirmation'][i] } : s)]
 	])('sorting %s triggers shifts-sorted', async (_label, mutate) => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -275,7 +275,7 @@ describe('Shifts one-column sort guard (app)', () => {
 		const original = makeShifts(6);
 		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(original, { withStart: false })), options)).toEqual({ ok: true });
 
-		const mutated = original.map((s, i) => (i < 4 ? { ...s, time: original[(i + 1) % 4].time } : s));
+		const mutated = original.map((s, i) => (i < 4 ? { ...s, time: original[3 - i].time } : s));
 		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(mutated, { withStart: false })), options);
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('shifts-sorted');
@@ -309,6 +309,20 @@ describe('Shifts one-column sort guard (app)', () => {
 			status: i < 3 ? 'Confirmed, sheets scheduled' : 'Went'
 		}));
 		expect(await runRead(db, orgId, T5, fakeGoogle(workbookWithShifts(pipeNext)), options)).toEqual({ ok: true });
+
+		// Two separate 2-person Volunteer swaps and three volunteers moved to open rows -> no hold.
+		const T6 = new Date(T5.getTime() + 60_000);
+		const T7 = new Date(T6.getTime() + 60_000);
+		const swappedTwoPairs = pipeNext.map((s, i) => ({
+			...s,
+			volunteer: [VOLS[1], VOLS[0], VOLS[3], VOLS[2], VOLS[4], ''][i]
+		}));
+		expect(await runRead(db, orgId, T6, fakeGoogle(workbookWithShifts(swappedTwoPairs)), options)).toEqual({ ok: true });
+		const movedThree = swappedTwoPairs.map((s, i) => ({
+			...s,
+			volunteer: [VOLS[1], '', '', '', VOLS[2], VOLS[0]][i]
+		}));
+		expect(await runRead(db, orgId, T7, fakeGoogle(workbookWithShifts(movedThree)), options)).toEqual({ ok: true });
 	});
 
 	test('missing Shifts ID column records no-id-column without stopping reads, and clears when restored', async () => {
@@ -350,8 +364,8 @@ describe('Shifts one-column sort guard (app)', () => {
 			appendRow: async () => ({ ok: true }) as never
 		};
 
-		const rotated = original.map((s, i) => (i < 4 ? { ...s, volunteer: original[(i + 1) % 4].volunteer } : s));
-		expect((await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(rotated)), options)).kind).toBe('shifts-sorted');
+		const sorted = original.map((s, i) => (i < 4 ? { ...s, volunteer: original[3 - i].volunteer } : s));
+		expect((await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(sorted)), options)).kind).toBe('shifts-sorted');
 		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
 
 		const EIGHT_DAYS_LATER = new Date(AFTER.getTime() + 8 * 86_400_000);
@@ -376,19 +390,19 @@ describe('Shifts one-column sort guard (app)', () => {
 
 describe('Sheet log one-column sort guard (app)', () => {
 	test.each([
-		['Circulator', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, circulator: all[(i + 1) % 4].circulator } : l)],
-		['Sheets', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, sheets: all[(i + 1) % 4].sheets } : l)],
-		['Status', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, status: all[(i + 1) % 4].status } : l)],
-		['Who delivers', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, whoDelivers: all[(i + 1) % 4].whoDelivers } : l)],
-		['Handoff location', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, handoffLocation: all[(i + 1) % 4].handoffLocation } : l)],
-		['Delivery instructions', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, deliveryInstructions: all[(i + 1) % 4].deliveryInstructions } : l)],
-		['Delivered on', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, deliveredOn: all[(i + 1) % 4].deliveredOn } : l)],
-		['Collection scheduled', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectionScheduled: all[(i + 1) % 4].collectionScheduled } : l)],
-		['Who collects', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, whoCollects: all[(i + 1) % 4].whoCollects } : l)],
-		['Collect at', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectAt: all[(i + 1) % 4].collectAt } : l)],
-		['Collected on', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectedOn: all[(i + 1) % 4].collectedOn } : l)],
-		['Notes', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, notes: all[(i + 1) % 4].notes } : l)],
-		['For shift', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, forShift: all[(i + 1) % 4].forShift } : l)]
+		['Circulator', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, circulator: all[3 - i].circulator } : l)],
+		['Sheets', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, sheets: all[3 - i].sheets } : l)],
+		['Status', (l: FakeSheetLog, i: number) => (i < 4 ? { ...l, status: ['Back', 'Due for pickup', 'Out', 'Waiting to go out'][i] } : l)],
+		['Who delivers', (l: FakeSheetLog, i: number) => ({ ...l, whoDelivers: VOLS[i] })],
+		['Handoff location', (l: FakeSheetLog, i: number) => ({ ...l, handoffLocation: ['Example Market', 'Example Market', 'Sample Library', 'Sample Library', 'Test Plaza', 'Test Plaza'][i] })],
+		['Delivery instructions', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, deliveryInstructions: all[3 - i].deliveryInstructions } : l)],
+		['Delivered on', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, deliveredOn: all[3 - i].deliveredOn } : l)],
+		['Collection scheduled', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectionScheduled: all[3 - i].collectionScheduled } : l)],
+		['Who collects', (l: FakeSheetLog, i: number) => ({ ...l, whoCollects: VOLS[i] })],
+		['Collect at', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectAt: all[3 - i].collectAt } : l)],
+		['Collected on', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectedOn: all[3 - i].collectedOn } : l)],
+		['Notes', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, notes: all[3 - i].notes } : l)],
+		['For shift', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, forShift: all[3 - i].forShift } : l)]
 	])('sorting %s alone triggers sheet-log-sorted', async (_label, mutate) => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -429,8 +443,8 @@ describe('Sheet log one-column sort guard (app)', () => {
 			cells: { Notes: 'Test' }
 		});
 
-		const rotated = original.map((l, i) => (i < 4 ? { ...l, circulator: original[(i + 1) % 4].circulator } : l));
-		const failed = await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(rotated)), options);
+		const sorted = original.map((l, i) => (i < 4 ? { ...l, circulator: original[3 - i].circulator } : l));
+		const failed = await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(sorted)), options);
 		expect(failed.ok).toBe(false);
 		expect(failed.kind).toBe('sheet-log-sorted');
 		expect(await forOrg(db, orgId).select(schema.sheet_request)).toEqual(beforeRequests);

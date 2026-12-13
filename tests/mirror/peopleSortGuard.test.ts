@@ -100,8 +100,8 @@ describe('People one-column sort guard (app)', () => {
 			cells: { 'Usual days': 'Mon, Tue' }
 		});
 
-		// Rotate the first 5 names while IDs, emails, and phones stay on their original rows.
-		const sorted = original.map((p, i) => (i < 5 ? { ...p, name: original[(i + 1) % 5].name } : p));
+		// Sort the first 4 names descending while IDs, emails, and phones stay on their original rows.
+		const sorted = original.map((p, i) => (i < 4 ? { ...p, name: original[3 - i].name } : p));
 		const wbSorted = workbookWithPeople(sorted);
 		const failed = await runRead(db, orgId, LATER, fakeGoogle(wbSorted), options);
 
@@ -132,7 +132,7 @@ describe('People one-column sort guard (app)', () => {
 		expect(writeSpy).not.toHaveBeenCalled();
 
 		// Logs carry error kind and counts only, never a name, email, or cell value.
-		expect(lines.some((l) => l.includes('people-sorted') && l.includes('5') && l.includes('20'))).toBe(true);
+		expect(lines.some((l) => l.includes('people-sorted') && l.includes('4') && l.includes('20'))).toBe(true);
 		for (const secret of cellValues(wb1)) {
 			for (const line of lines) expect(line).not.toContain(secret);
 		}
@@ -203,11 +203,11 @@ describe('People one-column sort guard (app)', () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 
-		const original = twentyPeople(500);
+		const target = twentyPeople(500);
+		const original = target.map((p, i) => (i < 3 ? { ...p, name: target[(i + 1) % 3].name } : p));
 		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
 
-		const rotated3 = original.map((p, i) => (i < 3 ? { ...p, name: original[(i + 1) % 3].name } : p));
-		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(rotated3)), options);
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(target)), options);
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('people-sorted');
 	});
@@ -225,14 +225,14 @@ describe('People one-column sort guard (app)', () => {
 	});
 
 	test.each([
-		['Email alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, email: all[(i + 1) % 4].email } : p)],
-		['Phone alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, phone: all[(i + 1) % 4].phone } : p)],
-		['Web app link alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, link: all[(i + 1) % 4].link } : p)],
-		['Status alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, status: all[(i + 1) % 4].status } : p)],
+		['Email alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, email: all[3 - i].email } : p)],
+		['Phone alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, phone: all[3 - i].phone } : p)],
+		['Web app link alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, link: all[3 - i].link } : p)],
+		['Status alone', (p: FakePerson, i: number) => (i < 4 ? { ...p, status: ['Active', 'Left message', 'New', 'Onboarding call done'][i] } : p)],
 		[
 			'3-column block without ID',
 			(p: FakePerson, i: number, all: FakePerson[]) =>
-				i < 4 ? { ...p, name: all[(i + 1) % 4].name, email: all[(i + 1) % 4].email, phone: all[(i + 1) % 4].phone } : p
+				i < 4 ? { ...p, name: all[3 - i].name, email: all[3 - i].email, phone: all[3 - i].phone } : p
 		]
 	])('sorting %s triggers people-sorted', async (_label, mutate) => {
 		const { db, orgId } = await linkedOrg('mirror');
@@ -256,13 +256,13 @@ describe('People one-column sort guard (app)', () => {
 		const original = twentyPeople(20);
 		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original, { withoutLink: true })), options)).toEqual({ ok: true });
 
-		const emailSorted = original.map((p, i) => (i < 4 ? { ...p, email: original[(i + 1) % 4].email } : p));
+		const emailSorted = original.map((p, i) => (i < 4 ? { ...p, email: original[3 - i].email } : p));
 		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(emailSorted, { withoutLink: true })), options);
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('people-sorted');
 	});
 
-	test('phone-only rows with 5 of 20 names rotated also trigger people-sorted', async () => {
+	test('phone-only rows with 4 of 20 names sorted descending also trigger people-sorted', async () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -270,8 +270,8 @@ describe('People one-column sort guard (app)', () => {
 		const original = twentyPeople(20, { phoneOnly: true });
 		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
 
-		const rotated = original.map((p, i) => (i < 5 ? { ...p, name: original[(i + 1) % 5].name } : p));
-		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(rotated)), options);
+		const sorted = original.map((p, i) => (i < 4 ? { ...p, name: original[3 - i].name } : p));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(sorted)), options);
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('people-sorted');
 	});
@@ -346,8 +346,8 @@ describe('People one-column sort guard (app)', () => {
 		};
 
 		// One-column sort triggers people-sorted hold.
-		const rotated = original.map((p, i) => (i < 5 ? { ...p, name: original[(i + 1) % 5].name } : p));
-		expect((await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(rotated)), options)).kind).toBe('people-sorted');
+		const sorted = original.map((p, i) => (i < 4 ? { ...p, name: original[3 - i].name } : p));
+		expect((await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(sorted)), options)).kind).toBe('people-sorted');
 		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
 		expect(written).toEqual([]);
 

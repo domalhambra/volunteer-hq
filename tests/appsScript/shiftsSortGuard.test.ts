@@ -277,13 +277,16 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 		expect(core.emailsCheckShiftsSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
 		expect(core.welcomeCheckShiftsSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
 
+		const statusDesc = ['Went', 'Tentative', 'No-show', 'Confirmed, sheets scheduled', 'Confirmed with sheets'];
+		const sentDesc = ['Day-before', 'Confirmation, Day-before, After-shift', 'Confirmation, Day-before', 'Confirmation'];
+		const locAsc = ['Fourth Place', 'Made-up Market', 'Sample Library', 'Test Plaza'];
 		for (const mutate of [
-			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, volunteer: all[(i + 1) % 4].volunteer } : s),
-			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, date: all[(i + 1) % 4].date } : s),
-			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[(i + 1) % 4].start } : s),
-			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, location: all[(i + 1) % 4].location } : s),
-			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, status: all[(i + 1) % 4].status } : s),
-			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, sent: all[(i + 1) % 4].sent } : s)
+			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, volunteer: all[3 - i].volunteer } : s),
+			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, date: all[3 - i].date } : s),
+			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[(i + 3) % 4].start } : s),
+			(s: FakeShift, i: number) => (i < 4 ? { ...s, location: locAsc[i] } : s),
+			(s: FakeShift, i: number) => (i < 5 ? { ...s, status: statusDesc[i] } : s),
+			(s: FakeShift, i: number) => (i < 4 ? { ...s, sent: sentDesc[i] } : s)
 		]) {
 			const nextFp = core.emailsShiftsFingerprint(shiftsGrid(shifts.map((s, i) => mutate(s, i, shifts))));
 			expect(core.emailsCheckShiftsSort(fp1, nextFp)).toMatchObject({ hold: true, changed: 4, anchored: 6 });
@@ -292,7 +295,7 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 
 		// Time alone when Start is absent -> HOLD.
 		const fpTime1 = core.emailsShiftsFingerprint(shiftsGrid(shifts, { withStart: false }));
-		const timeSorted = shifts.map((s, i) => (i < 4 ? { ...s, time: shifts[(i + 1) % 4].time } : s));
+		const timeSorted = shifts.map((s, i) => (i < 4 ? { ...s, time: shifts[3 - i].time } : s));
 		expect(core.emailsCheckShiftsSort(fpTime1, core.emailsShiftsFingerprint(shiftsGrid(timeSorted, { withStart: false })))).toMatchObject({ hold: true, changed: 4 });
 
 		// 2 swapped rows -> OK.
@@ -331,7 +334,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		expect(fpKeys.length).toBeGreaterThan(0);
 		const savedSnapshot = Object.fromEntries(fpKeys.map((k) => [k, h.props[k]]));
 
-		// Add a newly due shift and a new Tentative stack shift, then rotate Volunteer across first 4 rows.
+		// Add a newly due shift and a new Tentative stack shift, then sort Volunteer descending across first 4 rows.
 		const updatedShifts = makeShifts(6);
 		updatedShifts[0].sent = 'Confirmation';
 		updatedShifts[1].sent = 'Confirmation';
@@ -341,7 +344,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		updatedShifts[4].status = 'Tentative';
 		updatedShifts[4].stackId = 'S-1';
 		updatedShifts[4].sent = '';
-		const sorted = updatedShifts.map((s, i) => (i < 4 ? { ...s, volunteer: updatedShifts[(i + 1) % 4].volunteer } : s));
+		const sorted = updatedShifts.map((s, i) => (i < 4 ? { ...s, volunteer: updatedShifts[3 - i].volunteer } : s));
 		h.tabs.Shifts.values = shiftsGrid(sorted);
 
 		const writesBefore = h.writes.length;

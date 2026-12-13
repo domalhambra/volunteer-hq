@@ -1216,31 +1216,32 @@ describe('People one-column sort guard', () => {
 		const fp1 = core.welcomePeopleFingerprint(gridFor(people));
 		expect(core.welcomeCheckPeopleSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
 
-		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(rotated)))).toMatchObject({
+		const sorted4 = people.map((p, i) => (i < 4 ? { ...p, name: people[3 - i].name } : p));
+		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(sorted4)))).toMatchObject({
 			hold: true,
-			changed: 5,
+			changed: 4,
 			anchored: 20
 		});
 
-		const emailSorted = people.map((p, i) => (i < 4 ? { ...p, email: people[(i + 1) % 4].email } : p));
+		const emailSorted = people.map((p, i) => (i < 4 ? { ...p, email: people[3 - i].email } : p));
 		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(emailSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		const linkSorted = people.map((p, i) => (i < 4 ? { ...p, link: people[(i + 1) % 4].link } : p));
+		const linkSorted = people.map((p, i) => (i < 4 ? { ...p, link: people[3 - i].link } : p));
 		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(linkSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		const statusSorted = people.map((p, i) => (i < 4 ? { ...p, status: people[(i + 1) % 4].status } : p));
+		const statusOrder = ['Active', 'Already handled', 'Left message', 'New'];
+		const statusSorted = people.map((p, i) => (i < 4 ? { ...p, status: statusOrder[i] } : p));
 		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(statusSorted)))).toMatchObject({ hold: true, changed: 4 });
 
 		const blockSorted = people.map((p, i) =>
-			i < 4 ? { ...p, name: people[(i + 1) % 4].name, phone: people[(i + 1) % 4].phone, email: people[(i + 1) % 4].email } : p
+			i < 4 ? { ...p, name: people[3 - i].name, phone: people[3 - i].phone, email: people[3 - i].email } : p
 		);
 		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(blockSorted)))).toMatchObject({ hold: true, changed: 4 });
 
 		const people500 = twentyPeople(500);
-		const fp500 = core.welcomePeopleFingerprint(gridFor(people500));
-		const sub3 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
-		expect(core.welcomeCheckPeopleSort(fp500, core.welcomePeopleFingerprint(gridFor(sub3)))).toMatchObject({
+		const unsorted500 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
+		const fp500 = core.welcomePeopleFingerprint(gridFor(unsorted500));
+		expect(core.welcomeCheckPeopleSort(fp500, core.welcomePeopleFingerprint(gridFor(people500)))).toMatchObject({
 			hold: true,
 			changed: 3,
 			anchored: 500
@@ -1387,11 +1388,11 @@ describe('People one-column sort guard', () => {
 		ctx.runWelcome();
 		expect(setPropertiesCalls).toBe(1);
 
-		// Mark person 2 due (person 1 already got Welcome on the first run), then sort the first 5 names on their own.
+		// Mark person 2 due (person 1 already got Welcome on the first run), then sort the first 4 names descending on their own.
 		people[0] = { ...people[0], stamp: 'Welcome' };
 		people[1] = { ...people[1], status: DONE, stamp: '' };
-		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		grid.splice(0, grid.length, ...gridFor(rotated));
+		const sorted = people.map((p, i) => (i < 4 ? { ...p, name: people[3 - i].name } : p));
+		grid.splice(0, grid.length, ...gridFor(sorted));
 		const writesBefore = writes.length;
 
 		// Even though welcomeFailureMailedOn already recorded a failure today, the sort hold uses its own daily key and alerts once.
