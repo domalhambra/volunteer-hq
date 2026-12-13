@@ -442,11 +442,18 @@ describe('Shifts one-column sort guard (app)', () => {
 		expect(written).toHaveLength(1);
 	});
 
-	test('organizer-facing words for shifts-sorted match exact wording', () => {
+	test('organizer-facing words for shifts-sorted match exact wording and carry no cell values', () => {
 		const words = readErrorWords('shifts-sorted', '4 of 6');
 		expect(words).toBe(
-			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
+			'On Shifts, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.'
 		);
+		expect(words).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(words).toContain('If it was a sort, undo it');
+		expect(words).toContain('Otherwise, ask Dom to release the hold');
+		for (const s of makeShifts(4)) {
+			expect(words).not.toContain(s.volunteer);
+			expect(words).not.toContain(s.location);
+		}
 		expect(words).not.toMatch(/[—–]/);
 	});
 });
@@ -574,11 +581,18 @@ describe('Sheet log one-column sort guard (app)', () => {
 		expect(writeSpy).toHaveBeenCalledTimes(1);
 	});
 
-	test('organizer-facing words for sheet-log-sorted match exact wording', () => {
+	test('organizer-facing words for sheet-log-sorted match exact wording and carry no cell values', () => {
 		const words = readErrorWords('sheet-log-sorted', '4 of 6');
 		expect(words).toBe(
-			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
+			'On Sheet log, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.'
 		);
+		expect(words).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(words).toContain('If it was a sort, undo it');
+		expect(words).toContain('Otherwise, ask Dom to release the hold');
+		for (const l of makeSheetLogs(4)) {
+			expect(words).not.toContain(l.circulator);
+			expect(words).not.toContain(l.handoffLocation ?? 'MISSING');
+		}
 		expect(words).not.toMatch(/[—–]/);
 	});
 

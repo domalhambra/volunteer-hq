@@ -52,7 +52,7 @@ function meetsMovedThreshold(nonBlankMoved: number, distinctMovedCount: number):
 	return false;
 }
 
-// Review item 4: 5+ moved/pasted values hold here; alert wording and hold release wait on Dom.
+// 5+ moved or pasted values hold here; Dom releases holds after checking the sheet.
 function isBulkMoveHold(nonBlankMoved: number): boolean {
 	return nonBlankMoved > PEOPLE_SORT_GUARD.orderMaxRows;
 }

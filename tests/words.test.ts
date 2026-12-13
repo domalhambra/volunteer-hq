@@ -81,19 +81,24 @@ describe('readErrorWords', () => {
 		);
 	});
 
-	test('a suspected one-column People sort has its own plain-language guidance', () => {
-		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
-			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
-		);
-		expect(readErrorWords('shifts-sorted', '4 of 6')).toBe(
-			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
-		);
-		expect(readErrorWords('sheet-log-sorted', '4 of 6')).toBe(
-			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
-		);
-		expect(readErrorWords('shifts-sorted')).not.toMatch(/[—–]/);
-		expect(readErrorWords('sheet-log-sorted')).not.toMatch(/[—–]/);
-		expect(readErrorWords('people-sorted')).not.toMatch(/[—–]/);
+	test('a suspected sort or bulk-move hold has plain-language guidance without cell values', () => {
+		const cases: [string, string][] = [
+			['people-sorted', 'People'],
+			['shifts-sorted', 'Shifts'],
+			['sheet-log-sorted', 'Sheet log']
+		];
+		for (const [kind, tab] of cases) {
+			const words = readErrorWords(kind, '5 of 20');
+			expect(words).toBe(
+				`On ${tab}, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.`
+			);
+			expect(words).toContain('this may be a one-column sort, or several names moved or pasted at once');
+			expect(words).toContain('If it was a sort, undo it');
+			expect(words).toContain('Otherwise, ask Dom to release the hold');
+			expect(words).not.toContain('5 of 20');
+			expect(words).not.toMatch(/[—–]/);
+			expect(words).not.toMatch(/\b(he|him|his|she|her|hers)\b/i);
+		}
 	});
 
 	test('anything else gets the fallback', () => {

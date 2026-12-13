@@ -1420,12 +1420,22 @@ describe('People one-column sort guard', () => {
 		expect(writes).toHaveLength(writesBefore);
 		expect(mailed).toHaveLength(1);
 		expect(mailed[0].body).toContain(
-			'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
+			'Welcome emails held: on People, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
+		);
+		expect(mailed[0].body).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(mailed[0].body).toContain('If it was a sort, undo it');
+		expect(mailed[0].body).toContain('Otherwise, ask Dom to release the hold');
+		expect(core.WELCOME_SHIFTS_SORT_HOLD_WORDS).toBe(
+			'Welcome emails held: on Shifts, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
 		);
 		expect(mailed[0].body).not.toMatch(/[—–]/);
 		for (const k of fpKeys) expect(props[k]).toBe(savedFp[k]);
 		const logText = logs.join('\n');
 		for (const p of people) {
+			expect(mailed[0].body).not.toContain(p.name);
+			expect(mailed[0].body).not.toContain(p.email);
+			expect(mailed[0].body).not.toContain(p.phone ?? '');
+			expect(mailed[0].body).not.toContain(p.link ?? '');
 			expect(logText).not.toContain(p.name);
 			expect(logText).not.toContain(p.email);
 		}

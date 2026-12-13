@@ -349,8 +349,16 @@ describe('Main.js Sheet log sort guard (end-to-end)', () => {
 
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain(
-			'Volunteer emails held: Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
+			'Volunteer emails held: on Sheet log, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
 		);
+		expect(h.mailed[0].body).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(h.mailed[0].body).toContain('If it was a sort, undo it');
+		expect(h.mailed[0].body).toContain('Otherwise, ask Dom to release the hold');
+		for (const r of logs) {
+			expect(h.mailed[0].body).not.toContain(r.circulator);
+			expect(h.mailed[0].body).not.toContain(r.who);
+			expect(h.mailed[0].body).not.toContain(r.to);
+		}
 		expect(h.mailed[0].body).not.toMatch(/[—–]/);
 		expect(h.props.emailsSheetLogSortHoldMailedOn).toBe(TODAY);
 
@@ -401,7 +409,7 @@ describe('Main.js Sheet log sort guard (end-to-end)', () => {
 		expect(h.tabs.Shifts.values[2][7]).toBe('Tentative');
 		expect(h.gmail).toHaveLength(1);
 		expect(h.mailed).toHaveLength(1);
-		expect(h.mailed[0].body).toContain('Sheet log looks sorted one column at a time.');
+		expect(h.mailed[0].body).toContain('on Sheet log, this may be a one-column sort, or several names moved or pasted at once.');
 
 		// acceptSheetLogAsIs updates baseline, logs count only, cleans stale chunks, and unblocks.
 		const logStart = h.logs.length;

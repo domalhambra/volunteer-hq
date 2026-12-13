@@ -218,9 +218,10 @@ function installEmailTriggers() {
 }
 
 /**
- * Organizer exit when 3+ genuine renames or an intentional bulk edit triggered
- * the People sort guard: stores the current People fingerprint as the new
- * baseline for both email scripts and logs only the row count.
+ * Dom-only exit when 3+ genuine renames, 5+ moved/pasted names, or an intentional
+ * bulk edit triggered the People sort guard: stores the current People
+ * fingerprint as the new baseline for both email scripts and logs only the row
+ * count.
  */
 function acceptPeopleAsIs() {
 	var lock = LockService.getScriptLock();
@@ -244,9 +245,10 @@ function acceptPeopleAsIs() {
 }
 
 /**
- * Organizer exit when 3+ genuine Shifts edits or an intentional bulk edit
- * triggered the Shifts sort guard: stores the current Shifts fingerprint as
- * the new baseline for both email scripts and logs only the row count.
+ * Dom-only exit when 3+ genuine Shifts edits, 5+ moved/pasted names, or an
+ * intentional bulk edit triggered the Shifts sort guard: stores the current
+ * Shifts fingerprint as the new baseline for both email scripts and logs only
+ * the row count.
  */
 function acceptShiftsAsIs() {
 	var lock = LockService.getScriptLock();
@@ -270,9 +272,9 @@ function acceptShiftsAsIs() {
 }
 
 /**
- * Organizer exit when 3+ genuine Sheet log edits or an intentional bulk edit
- * triggered the Sheet log sort guard: stores the current Sheet log fingerprint
- * as the new baseline and logs only the row count.
+ * Dom-only exit when 3+ genuine Sheet log edits, 5+ moved/pasted names, or an
+ * intentional bulk edit triggered the Sheet log sort guard: stores the current
+ * Sheet log fingerprint as the new baseline and logs only the row count.
  */
 function acceptSheetLogAsIs() {
 	var lock = LockService.getScriptLock();

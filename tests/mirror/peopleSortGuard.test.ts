@@ -332,11 +332,19 @@ describe('People one-column sort guard (app)', () => {
 		}
 	});
 
-	test('organizer-facing words for people-sorted match exact wording', () => {
+	test('organizer-facing words for people-sorted match exact wording and carry no cell values', () => {
 		const words = readErrorWords('people-sorted', '5 of 20');
 		expect(words).toBe(
-			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then. If nobody sorted, ask Dom.'
+			'On People, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.'
 		);
+		expect(words).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(words).toContain('If it was a sort, undo it');
+		expect(words).toContain('Otherwise, ask Dom to release the hold');
+		for (const p of twentyPeople(4)) {
+			expect(words).not.toContain(p.name);
+			expect(words).not.toContain(p.email);
+			expect(words).not.toContain(p.phone);
+		}
 		expect(words).not.toMatch(/[—–]/);
 	});
 

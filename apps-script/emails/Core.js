@@ -1270,17 +1270,23 @@ function emailsAddressSheetRows(flags) {
  */
 var EMAILS_SORT_GUARD = { minRows: 4, minDistinct: 3, twoValueMinRows: 8, orderMaxRows: 4 };
 
-/** Alert words used when the People sort guard holds a run (review item 4: moved/pasted wording waits on Dom). */
-var EMAILS_SORT_HOLD_WORDS =
-	'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
+/** Shared alert wording when a tab sort guard holds a run. */
+function emailsSortHoldWords_(tab) {
+	return (
+		'Volunteer emails held: on ' +
+		tab +
+		', this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
+	);
+}
+
+/** Alert words used when the People sort guard holds a run. */
+var EMAILS_SORT_HOLD_WORDS = emailsSortHoldWords_('People');
 
 /** Alert words used when the Shifts sort guard holds a run. */
-var EMAILS_SHIFTS_SORT_HOLD_WORDS =
-	'Volunteer emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
+var EMAILS_SHIFTS_SORT_HOLD_WORDS = emailsSortHoldWords_('Shifts');
 
 /** Alert words used when the Sheet log sort guard holds a run. */
-var EMAILS_SHEET_LOG_SORT_HOLD_WORDS =
-	'Volunteer emails held: Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
+var EMAILS_SHEET_LOG_SORT_HOLD_WORDS = emailsSortHoldWords_('Sheet log');
 
 /** Script Properties prefix for chunked People fingerprints. */
 var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
@@ -1836,7 +1842,7 @@ function emailsMeetsMovedThreshold_(nonBlankMoved, distinctCount) {
 	return false;
 }
 
-// Review item 4: 5+ moved/pasted values hold here; alert wording and hold release wait on Dom.
+// 5+ moved or pasted values hold here; Dom releases holds after checking the sheet.
 function emailsIsBulkMoveHold_(nonBlankMoved) {
 	return nonBlankMoved > EMAILS_SORT_GUARD.orderMaxRows;
 }

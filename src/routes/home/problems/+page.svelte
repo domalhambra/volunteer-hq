@@ -56,6 +56,7 @@
 				{#if hold.accepted}
 					<p>Marked to keep {hold.tab} as it is. Waiting for the next workbook read.</p>
 				{:else}
+					<p>Only Dom releases this hold, after checking the workbook.</p>
 					<form method="POST" action={hold.action}>
 						<Button variant="quiet" type="submit">Keep {hold.tab} as it is</Button>
 					</form>

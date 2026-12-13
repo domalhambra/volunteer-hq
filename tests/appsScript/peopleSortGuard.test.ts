@@ -342,11 +342,20 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		expect(h.gmail).toHaveLength(1);
 		expect(h.writes).toHaveLength(writesBefore);
 
-		// Existing failure-alert path fired with exact words.
+		// Existing failure-alert path fired with exact words and no cell values.
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain(
-			'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
+			'Volunteer emails held: on People, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
 		);
+		expect(h.mailed[0].body).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(h.mailed[0].body).toContain('If it was a sort, undo it');
+		expect(h.mailed[0].body).toContain('Otherwise, ask Dom to release the hold');
+		for (const p of people) {
+			expect(h.mailed[0].body).not.toContain(p.name);
+			expect(h.mailed[0].body).not.toContain(p.email);
+			expect(h.mailed[0].body).not.toContain(p.phone ?? '');
+			expect(h.mailed[0].body).not.toContain(p.link ?? '');
+		}
 		expect(h.mailed[0].body).not.toMatch(/[—–]/);
 
 		// Stored fingerprint was NOT updated while signal held.
@@ -451,7 +460,7 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		h.tabs.People.values = peopleGrid(sorted);
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(1);
-		expect(h.mailed[0].body).toContain('Volunteer emails held: People looks sorted one column at a time.');
+		expect(h.mailed[0].body).toContain('Volunteer emails held: on People, this may be a one-column sort, or several names moved or pasted at once.');
 
 		// A second sort hold on the same day does not send another alert.
 		h.ctx.runEmails();

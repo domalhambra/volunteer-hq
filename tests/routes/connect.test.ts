@@ -306,6 +306,13 @@ describe('problems and home', () => {
 		expect(probBefore.peopleSortAccepted).toBe(false);
 		const htmlBefore = render(problemsPage as never, { props: { data: probBefore, form: null } as never }).body;
 		expect(htmlBefore).toContain('?/acceptPeople');
+		expect(htmlBefore).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(htmlBefore).toContain('If it was a sort, undo it');
+		expect(htmlBefore).toContain('Otherwise, ask Dom to release the hold');
+		expect(htmlBefore).toContain('Only Dom releases this hold, after checking the workbook.');
+		for (let i = 1; i < p.length; i++) {
+			expect(htmlBefore).not.toContain(String(p[i][0] ?? ''));
+		}
 
 		// A viewer gets 403.
 		await expect(Promise.resolve().then(() => problemsActions.acceptPeople(event('viewer')))).rejects.toMatchObject({ status: 403 });
@@ -357,7 +364,9 @@ describe('problems and home', () => {
 		const probShifts = (await problemsLoad(event('organizer'))) as never as { shiftsSortHeld: boolean; shiftsSortAccepted: boolean };
 		expect(probShifts.shiftsSortHeld).toBe(true);
 		expect(probShifts.shiftsSortAccepted).toBe(false);
-		expect(render(problemsPage as never, { props: { data: probShifts, form: null } as never }).body).toContain('?/acceptShifts');
+		const shiftsHtml = render(problemsPage as never, { props: { data: probShifts, form: null } as never }).body;
+		expect(shiftsHtml).toContain('?/acceptShifts');
+		expect(shiftsHtml).toContain('Only Dom releases this hold, after checking the workbook.');
 		await expect(Promise.resolve().then(() => problemsActions.acceptShifts(event('viewer')))).rejects.toMatchObject({ status: 403 });
 
 		const withCookies = Object.assign(event('organizer'), { cookies: { get: () => undefined, set: () => {}, delete: () => {} } });
@@ -382,7 +391,9 @@ describe('problems and home', () => {
 		const probLog = (await problemsLoad(event('organizer'))) as never as { sheetLogSortHeld: boolean; sheetLogSortAccepted: boolean };
 		expect(probLog.sheetLogSortHeld).toBe(true);
 		expect(probLog.sheetLogSortAccepted).toBe(false);
-		expect(render(problemsPage as never, { props: { data: probLog, form: null } as never }).body).toContain('?/acceptSheetLog');
+		const logHtml = render(problemsPage as never, { props: { data: probLog, form: null } as never }).body;
+		expect(logHtml).toContain('?/acceptSheetLog');
+		expect(logHtml).toContain('Only Dom releases this hold, after checking the workbook.');
 		await expect(Promise.resolve().then(() => problemsActions.acceptSheetLog(event('viewer')))).rejects.toMatchObject({ status: 403 });
 
 		await expect(Promise.resolve().then(() => problemsActions.acceptSheetLog(withCookies as never))).rejects.toMatchObject({ status: 303 });
