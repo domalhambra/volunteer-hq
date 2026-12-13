@@ -1269,7 +1269,7 @@ function emailsAddressSheetRows(flags) {
  */
 var EMAILS_SORT_GUARD = { minRows: 4, minDistinct: 3, orderMaxRows: 4 };
 
-/** Alert words used when the People sort guard holds a run. */
+/** Alert words used when the People sort guard holds a run (review item 4: moved/pasted wording waits on Dom). */
 var EMAILS_SORT_HOLD_WORDS =
 	'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
 
@@ -1825,6 +1825,16 @@ function emailsRanksSorted_(ranks) {
 	return true;
 }
 
+// Review item 2: columns with only 2 distinct values skip here; proposed 8+ moved-value rule waits on Dom.
+function emailsMeetsMovedThreshold_(nonBlankMoved, distinctCount) {
+	return nonBlankMoved >= EMAILS_SORT_GUARD.minRows && distinctCount >= EMAILS_SORT_GUARD.minDistinct;
+}
+
+// Review item 4: 5+ moved/pasted values hold here; alert wording and hold release wait on Dom.
+function emailsIsBulkMoveHold_(nonBlankMoved) {
+	return nonBlankMoved > EMAILS_SORT_GUARD.orderMaxRows;
+}
+
 /** Shared multiset + sorted-order sort detector for any fixed-slot tab fingerprint. */
 function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
@@ -1913,11 +1923,11 @@ function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 			if (atPosF && atPosF[f] !== pairs[chPos].newParts[f]) changedAtPosField++;
 		}
 		var fieldSorted = changedAtPosField >= 2 && (!curRanks || emailsRanksSorted_(newRanks));
-		if (nonBlankMoved < EMAILS_SORT_GUARD.minRows || distinctCount < EMAILS_SORT_GUARD.minDistinct) {
+		if (!emailsMeetsMovedThreshold_(nonBlankMoved, distinctCount)) {
 			if (fieldSorted && nonBlankMoved > maxCandidate) maxCandidate = nonBlankMoved;
 			continue;
 		}
-		var hasSortEvidence = nonBlankMoved > EMAILS_SORT_GUARD.orderMaxRows || fieldSorted;
+		var hasSortEvidence = emailsIsBulkMoveHold_(nonBlankMoved) || fieldSorted;
 		if (!hasSortEvidence && curRanks) {
 			var allMovedId = changedIdx.every(function (p) { return pairs[p].oldIdAtPos !== pairs[p].id; });
 			if (allMovedId) {

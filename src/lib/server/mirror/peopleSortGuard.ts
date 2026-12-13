@@ -39,6 +39,17 @@ export const PEOPLE_SORT_GUARD = {
 	orderMaxRows: 4
 } as const;
 
+// Review item 2: columns with only 2 distinct values (e.g. 2 sites/slots, Status,
+// Emails sent) skip below; proposed rule holds at 8+ moved values (waits on Dom).
+function meetsMovedThreshold(nonBlankMoved: number, distinctMovedCount: number): boolean {
+	return nonBlankMoved >= PEOPLE_SORT_GUARD.minRows && distinctMovedCount >= PEOPLE_SORT_GUARD.minDistinct;
+}
+
+// Review item 4: 5+ moved/pasted values hold here; alert wording and hold release wait on Dom.
+function isBulkMoveHold(nonBlankMoved: number): boolean {
+	return nonBlankMoved > PEOPLE_SORT_GUARD.orderMaxRows;
+}
+
 export const SORT_ERROR_KINDS = ['people-sorted', 'shifts-sorted', 'sheet-log-sorted'] as const;
 export type SortErrorKind = (typeof SORT_ERROR_KINDS)[number];
 
@@ -367,12 +378,12 @@ function detectTabSort<T extends { sheetId?: string | null; sheetIdRaw?: string 
 		}
 		const fieldSorted = changedAtPosField >= 2 && isSortedSortKeys(changedIdx.map((p) => toSortKey(rawRead(pairs[p].next))));
 
-		if (nonBlankMoved < PEOPLE_SORT_GUARD.minRows || distinctMoved.size < PEOPLE_SORT_GUARD.minDistinct) {
+		if (!meetsMovedThreshold(nonBlankMoved, distinctMoved.size)) {
 			if (fieldSorted && nonBlankMoved > maxCandidate) maxCandidate = nonBlankMoved;
 			continue;
 		}
 
-		let hasSortEvidence = nonBlankMoved > PEOPLE_SORT_GUARD.orderMaxRows || fieldSorted;
+		let hasSortEvidence = isBulkMoveHold(nonBlankMoved) || fieldSorted;
 		if (!hasSortEvidence && changedIdx.every((p) => pairs[p].oldIdAtPos !== pairs[p].id)) {
 			const idKeys = changedIdx.map((p) => toSortKey(pairs[p].idRaw));
 			const distinctIds = new Set(idKeys.map(sortKeyId).filter(Boolean));
