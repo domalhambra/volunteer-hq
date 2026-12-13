@@ -524,7 +524,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect([h.sentCell(3), h.sentCell(4)]).toEqual(['Confirmation', 'Confirmation']);
 	});
 
-	test('past mismatched shifts do not count toward the 3-row cap, and 3 future rows alongside past rows alert naming only future rows', () => {
+	test('past mismatched shifts do not count toward the 3-row cap, and 3 future rows alongside past rows alert naming future and held past rows', () => {
 		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		const underCap = makeHarness({
 			shifts: [
@@ -559,7 +559,8 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect([overCap.gmail, overCap.writes, overCap.noteWrites]).toEqual([[], [], []]);
 		expect(overCap.mailed).toHaveLength(1);
 		expect(overCap.mailed[0].body).toContain('Shifts rows 4, 5, 6');
-		expect(overCap.mailed[0].body).not.toContain('rows 2');
+		expect(overCap.mailed[0].body).toContain('Past Shifts rows 2, 3');
+		expect(overCap.mailed[0].body).not.toMatch(/[—–]/);
 		for (const s of SECRETS) expect(overCap.mailed[0].body).not.toContain(s);
 
 		overCap.ctx.runEmails();
@@ -647,7 +648,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		}
 	});
 
-	test('editing stale rows one at a time clears only the edited row, holds remaining stale rows, and lets timed run clear once under cap', () => {
+	test('editing stale rows one at a time clears only the edited row, while latched rows stay held across timed runs until each is edited or released', () => {
 		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		const h = makeHarness({
 			shifts: [
@@ -678,17 +679,25 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		]);
 		expect([h.sentCell(4), h.sentCell(5)]).toEqual(['Confirmation', 'Confirmation']);
 
-		// Next timed run sees only 2 remaining (< 3), clears them, and sends You're booked cleanly.
+		// Next timed run sees only 2 remaining (< 3), yet both remain latched so neither clears or sends.
 		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(2);
+		expect([h.sentCell(4), h.sentCell(5)]).toEqual(['Confirmation', 'Confirmation']);
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-3', 'sh-4']);
+
+		// Editing rows 4 and 5 individually clears each and drops the latch when empty.
+		h.ctx.onEditEmails(h.editEvent('Shifts', 4, VOLUNTEER_COL));
+		h.ctx.onEditEmails(h.editEvent('Shifts', 5, VOLUNTEER_COL));
 		expect(h.gmail.map((m: any) => [m.to, m.subject])).toEqual([
 			['alex@example.com', "You're booked: Made-up Market, December 12th"],
 			['casey@example.com', "You're booked: Made-up Market, December 12th"],
 			['devon@example.com', "You're booked: Made-up Market, December 12th"],
 			['alex@example.com', "You're booked: Made-up Market, December 12th"]
 		]);
+		expect(h.props.emailsStaleHeldIds).toBeUndefined();
 	});
 
-	test('when the stale-chip cap trips alongside a mismatched past row inside the report window, no How did it go? is planned for the past row', () => {
+	test('when the stale-chip cap trips alongside a mismatched past row inside the report window, no How did it go? is planned and the past row is named in the alert', () => {
 		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		const h = makeHarness({
 			shifts: [
@@ -705,7 +714,8 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain('Shifts rows 3, 4, 5');
-		expect(h.mailed[0].body).not.toContain('rows 2');
+		expect(h.mailed[0].body).toContain('Past Shifts row 2');
+		expect(h.mailed[0].body).not.toMatch(/[—–]/);
 		for (const s of SECRETS) expect(h.mailed[0].body).not.toContain(s);
 	});
 
@@ -734,5 +744,197 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 			['alex@example.com', 'How did it go: Made-up Market, Friday, December 11th']
 		]);
 		expect(h.sentCell(2)).toBe('After-shift');
+	});
+
+	test('review scenario: fixing one of 3 cap-held rows by hand does not release the other two on the next timed run', () => {
+		const tag = (n: string, id: string) => `Confirmation sent 2026-12-10 09:00 [id:${id} v:${core.emailsShortHash_(n)}]`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-101'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-102'),
+				shiftRow('2026-12-13', '4pm', '6pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-103')
+			],
+			shiftNotes: [tag('alex kim', 'p-2'), tag('casey chen', 'p-3'), tag('devon diaz', 'p-4')],
+			props: { emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 09:00'
+		});
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+		expect(h.mailed).toHaveLength(1);
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-101', 'sh-102', 'sh-103']);
+
+		// Organizer fixes row 2 by hand (puts Alex Kim back via onEditEmails) -> drops only sh-101.
+		h.tabs.Shifts.values[1][VOLUNTEER_COL - 1] = 'Alex Kim';
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect(h.gmail).toEqual([]);
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-102', 'sh-103']);
+
+		// Next timed run sees 2 mismatched rows (< 3), yet clears neither and sends nothing to them.
+		h.ctx.runEmails();
+		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
+		expect([h.sentCell(3), h.sentCell(4)]).toEqual(['Confirmation', 'Confirmation']);
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-102', 'sh-103']);
+
+		// Also verify fixing by hand via clearing Emails sent (without Volunteer edit) drops only that ID.
+		h.tabs.Shifts.values[2][SENT_COL - 1] = '';
+		h.tabs.Shifts.notes[2][SENT_COL - 1] = '';
+		h.ctx.runEmails();
+		expect(h.gmail.map((m: any) => m.to)).toEqual(['devon@example.com']); // cleared row 3 now sends normally
+		expect(h.sentCell(4)).toBe('Confirmation');
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-103']);
+	});
+
+	test('latch survives a timed run where count is 1, even if row numbers shift, and stores IDs only', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-201'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-202'),
+				shiftRow('2026-12-13', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-203')
+			],
+			shiftNotes: [note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 09:00'
+		});
+		h.ctx.runEmails();
+		const propVal = h.props.emailsStaleHeldIds;
+		expect(JSON.parse(propVal)).toEqual(['sh-201', 'sh-202', 'sh-203']);
+		for (const s of SECRETS) expect(propVal).not.toContain(s);
+		expect(propVal).not.toMatch(/\b[234]\b/); // holds Shifts IDs, not row numbers
+
+		// Fix two rows by hand (restore Sam Rivera on rows 2 and 3), leaving count = 1 (sh-203),
+		// and insert an open row above so sh-203 shifts from row 4 to row 5.
+		h.tabs.Shifts.values[1][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.tabs.Shifts.values[2][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.tabs.Shifts.values.splice(1, 0, shiftRow('2026-12-13', '8am', '10am', 'Made-up Market', '', '', '', 'sh-200'));
+		h.tabs.Shifts.notes.splice(1, 0, h.tabs.Shifts.notes[0].map(() => ''));
+
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+		expect(h.sentCell(5)).toBe('Confirmation');
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-203']);
+	});
+
+	test('one-row Volunteer edit (onEditEmails and onEditWelcome) clears only its own row and drops only its own ID', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		for (const trigger of ['onEditEmails', 'onEditWelcome'] as const) {
+			const h = makeHarness({
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-301'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-302'),
+					shiftRow('2026-12-13', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-303')
+				],
+				shiftNotes: [note, note, note],
+				props: { emailsFailureMailedOn: '2026-12-11' },
+				now: '2026-12-11 09:00'
+			});
+			h.ctx.runEmails();
+			expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-301', 'sh-302', 'sh-303']);
+
+			h.ctx[trigger](h.editEvent('Shifts', 3, VOLUNTEER_COL));
+			expect(h.gmail.map((m: any) => m.to)).toEqual(['casey@example.com']);
+			expect(h.sentCell(2)).toBe('Confirmation');
+			expect(h.sentCell(3)).toBe('Confirmation');
+			expect(h.sentNote(3)).toContain(`[id:p-3 v:${core.emailsShortHash_('casey chen')}]`);
+			expect(h.sentCell(4)).toBe('Confirmation');
+			expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-301', 'sh-303']);
+
+			// Subsequent timed run still holds sh-301 and sh-303.
+			h.ctx.runEmails();
+			expect(h.gmail).toHaveLength(1);
+			expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-301', 'sh-303']);
+		}
+	});
+
+	test('acceptShiftsAsIs drops the stale-chip latch so remaining unlatched rows under the cap clear on the next timed run', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-401'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-402'),
+				shiftRow('2026-12-13', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-403')
+			],
+			shiftNotes: [note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 09:00'
+		});
+		h.ctx.runEmails();
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-401', 'sh-402', 'sh-403']);
+
+		// Fix 1 row by hand, then Dom runs acceptShiftsAsIs().
+		h.tabs.Shifts.values[1][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.ctx.acceptShiftsAsIs();
+		expect(h.props.emailsStaleHeldIds).toBeUndefined();
+
+		// Next timed run sees 2 unlatched rows (< 3) and clears & emails them.
+		h.ctx.runEmails();
+		expect(h.gmail.map((m: any) => m.to)).toEqual(['casey@example.com', 'devon@example.com']);
+		expect(h.props.emailsStaleHeldIds).toBeUndefined();
+	});
+
+	test('fresh mismatch under the cap with no latch (and alongside a single latched row) still clears as before', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const noLatch = makeHarness({
+			shifts: [
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-501'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-502')
+			],
+			shiftNotes: [note, note],
+			now: '2026-12-11 09:00'
+		});
+		noLatch.ctx.runEmails();
+		expect(noLatch.gmail.map((m: any) => m.to)).toEqual(['alex@example.com', 'casey@example.com']);
+		expect(noLatch.props.emailsStaleHeldIds).toBeUndefined();
+
+		// With 1 latched row (sh-501) and 1 fresh unlatched mismatch (sh-503), only sh-503 clears.
+		const withOneLatch = makeHarness({
+			shifts: [
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-501'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-503')
+			],
+			shiftNotes: [note, note],
+			props: { emailsStaleHeldIds: JSON.stringify(['sh-501']), emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 09:00'
+		});
+		withOneLatch.ctx.runEmails();
+		expect(withOneLatch.gmail.map((m: any) => m.to)).toEqual(['casey@example.com']);
+		expect(withOneLatch.sentNote(2)).toBe(note);
+		expect(JSON.parse(withOneLatch.props.emailsStaleHeldIds)).toEqual(['sh-501']);
+		expect(withOneLatch.mailed).toHaveLength(1);
+		expect(withOneLatch.mailed[0].body).toContain('Shifts row 2');
+		for (const s of SECRETS) expect(withOneLatch.mailed[0].body).not.toContain(s);
+	});
+
+	test('on a later day, a latched past row left after fixing future rows still alerts once a day naming its row number', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-11', '9am', '11am', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-600'),
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-601'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-602'),
+				shiftRow('2026-12-13', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-603')
+			],
+			shiftNotes: [note, note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11', emailsStaleChipsAlertedOn: '2026-12-10' },
+			now: '2026-12-11 17:00'
+		});
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('Shifts rows 3, 4, 5');
+		expect(h.mailed[0].body).toContain('Past Shifts row 2');
+
+		// Fix the 3 future rows by hand, leaving only latched past row sh-600, then run on the next day.
+		h.tabs.Shifts.values[2][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.tabs.Shifts.values[3][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.tabs.Shifts.values[4][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.ctx.Utilities.formatDate = (_d?: unknown, _tz?: unknown, fmt?: string) =>
+			fmt === 'yyyy-MM-dd HH:mm' ? '2026-12-12 09:00' : '2026-12-12';
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+		expect(h.mailed).toHaveLength(2);
+		expect(h.mailed[1].body).toContain('Past Shifts row 2');
+		expect(h.mailed[1].body).not.toMatch(/[—–]/);
+		for (const s of SECRETS) expect(h.mailed[1].body).not.toContain(s);
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-600']);
 	});
 });

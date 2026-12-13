@@ -19,9 +19,10 @@
  * and its own hidden Address check tab. It never writes to People: People's
  * Email Status records the Welcome email only (2026-12-10), which the Welcome
  * script writes. Script Properties hold only the baseline date, the failure
- * email's date, the hashed People fingerprint and the address check's cache.
- * The address check reads People's Home address and never writes to People. Logs
- * carry row numbers and counts, never a name, an email, an address or a link.
+ * email's date, the hashed fingerprints, latched stale-chip Shifts IDs and the
+ * address check's cache. The address check reads People's Home address and never
+ * writes to People. Logs carry row numbers and counts, never a name, an email,
+ * an address or a link.
  */
 
 var EMAILS_TABS = {
@@ -39,6 +40,7 @@ var EMAILS_NO_ID_KEY = 'emailsNoIdAlertedOn';
 var EMAILS_NO_SHIFTS_ID_KEY = 'emailsNoShiftsIdAlertedOn';
 var EMAILS_NO_SHEET_LOG_ID_KEY = 'emailsNoSheetLogIdAlertedOn';
 var EMAILS_STALE_CHIPS_KEY = 'emailsStaleChipsAlertedOn';
+var EMAILS_STALE_HELD_IDS_KEY = 'emailsStaleHeldIds';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 var EMAILS_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
@@ -245,10 +247,11 @@ function acceptPeopleAsIs() {
 }
 
 /**
- * Dom-only exit when 3+ genuine Shifts edits, 5+ moved/pasted names, or an
- * intentional bulk edit triggered the Shifts sort guard: stores the current
- * Shifts fingerprint as the new baseline for both email scripts and logs only
- * the row count.
+ * Dom-only exit when 3+ genuine Shifts edits, 5+ moved/pasted values, or an
+ * intentional bulk edit triggered the Shifts sort guard or latched the
+ * stale-chip hold: stores the current Shifts fingerprint as the new baseline
+ * for both email scripts, deletes `emailsStaleHeldIds` so latched stale-chip
+ * holds release, and logs only the row count.
  */
 function acceptShiftsAsIs() {
 	var lock = LockService.getScriptLock();
@@ -263,8 +266,13 @@ function acceptShiftsAsIs() {
 			console.log('Volunteer emails: Shifts has no ID column; add the ID column back before accepting Shifts as-is.');
 			return;
 		}
+		var props = PropertiesService.getScriptProperties();
 		var fp = emailsShiftsFingerprint(shiftsGrid);
-		emailsWriteShiftsFp_(PropertiesService.getScriptProperties(), fp);
+		emailsWriteShiftsFp_(props, fp);
+		if (props.getProperty(EMAILS_STALE_HELD_IDS_KEY) != null) {
+			if (typeof props.deleteProperty === 'function') props.deleteProperty(EMAILS_STALE_HELD_IDS_KEY);
+			else props.setProperty(EMAILS_STALE_HELD_IDS_KEY, '');
+		}
 		console.log('Volunteer emails: accepted current Shifts rows as baseline (' + Object.keys(fp).length + ' rows with ID).');
 	} finally {
 		lock.releaseLock();
@@ -477,7 +485,7 @@ function emailsRun_(baseline, edit) {
 	var clearedRows = [];
 	var staleRows = {};
 	if (data.shiftColumns.sent >= 0 && emailsShiftsIdColumn_(data.shiftsGrid.values[0]) >= 0) {
-		var staleRes = emailsClearStaleChips_(data, staleOnlyRow, now, baseline);
+		var staleRes = emailsClearStaleChips_(data, staleOnlyRow, now, baseline, props);
 		clearedRows = staleRes.cleared;
 		staleRes.held.forEach(function (r) { staleRows[r] = true; });
 		if (clearedRows.length) {
@@ -677,19 +685,106 @@ function emailsDeliver_(mode, mail, gate, fromAddress) {
 	return 'drafted';
 }
 
+/** Reads latched Shifts IDs held by the stale-chip cap from Script Properties. */
+function emailsReadStaleHeldIds_(props) {
+	var raw = props && typeof props.getProperty === 'function' ? props.getProperty(EMAILS_STALE_HELD_IDS_KEY) : null;
+	var map = {};
+	var list = [];
+	if (!raw) return { raw: raw, map: map, list: list };
+	var parsed = null;
+	try {
+		parsed = JSON.parse(raw);
+	} catch (_err) {
+		parsed = String(raw).split(',');
+	}
+	if (!Array.isArray(parsed)) parsed = [];
+	for (var i = 0; i < parsed.length; i++) {
+		var id = emailsTrim_(parsed[i]);
+		if (!id || map[id]) continue;
+		map[id] = true;
+		list.push(id);
+	}
+	return { raw: raw, map: map, list: list };
+}
+
+/** Updates latched stale-chip Shifts IDs in Script Properties only when changed. */
+function emailsWriteStaleHeldIds_(props, prevRaw, ids) {
+	if (!props) return;
+	if (!ids.length) {
+		if (prevRaw != null) {
+			if (typeof props.deleteProperty === 'function') props.deleteProperty(EMAILS_STALE_HELD_IDS_KEY);
+			else if (prevRaw !== '') props.setProperty(EMAILS_STALE_HELD_IDS_KEY, '');
+		}
+		return;
+	}
+	var nextRaw = JSON.stringify(ids);
+	if (nextRaw === prevRaw) return;
+	props.setProperty(EMAILS_STALE_HELD_IDS_KEY, nextRaw);
+}
+
+function emailsRowListWords_(rows) {
+	return (rows.length === 1 ? 'row ' : 'rows ') + rows.join(', ');
+}
+
+/** Plain daily alert naming held future and past Shifts row numbers (never cell values). */
+function emailsStaleAlertWords_(futureRows, pastRows) {
+	var total = futureRows.length + pastRows.length;
+	var lead;
+	if (futureRows.length) {
+		lead =
+			'Shifts ' +
+			emailsRowListWords_(futureRows) +
+			(futureRows.length === 1 ? ' has' : ' have') +
+			' Emails sent chips for a different volunteer, so the script left ' +
+			(futureRows.length === 1 ? 'it' : 'them') +
+			' alone and is not emailing ' +
+			(futureRows.length === 1 ? 'that shift.' : 'those shifts.');
+		if (pastRows.length) {
+			lead +=
+				' Past Shifts ' +
+				emailsRowListWords_(pastRows) +
+				(pastRows.length === 1 ? ' is' : ' are') +
+				' also held.';
+		}
+	} else {
+		lead =
+			'Past Shifts ' +
+			emailsRowListWords_(pastRows) +
+			(pastRows.length === 1 ? ' has' : ' have') +
+			' Emails sent chips for a different volunteer, so the script left ' +
+			(pastRows.length === 1 ? 'it' : 'them') +
+			' alone and is not emailing ' +
+			(pastRows.length === 1 ? 'that shift.' : 'those shifts.');
+	}
+	return (
+		lead +
+		(total === 1
+			? " Edit its Volunteer cell or clear its Emails sent cell if you meant to reassign it. If nobody meant to change it, ask Dom."
+			: " Edit each row's Volunteer cell or clear its Emails sent cell if you meant to reassign them. If nobody meant to change them, ask Dom.")
+	);
+}
+
 /**
  * Clears chips and their script notes on Shifts rows whose note records a
  * different recipient People ID and Volunteer hash than the row's current
  * volunteer. Updates both the sheet and `data.shifts` in memory so `emailsPlan`
- * acts on the fresh state. Never overwrites formula cells. Returns
- * `{ cleared, held }`, where `held` lists every mismatched row (future and past)
- * that stayed un-cleared so `emailsPlan` holds them instead of emailing on
- * stale chips.
+ * acts on the fresh state. Never overwrites formula cells. When the timed cap
+ * trips (`EMAILS_MAX_STALE_ROWS` or more future rows), latches the held rows'
+ * Shifts IDs in `emailsStaleHeldIds` so later timed runs keep holding them
+ * whatever the remaining count until edited one row at a time, fixed by hand,
+ * or released by `acceptShiftsAsIs`. Returns `{ cleared, held }`, where `held`
+ * lists every mismatched row (future and past) that stayed un-cleared so
+ * `emailsPlan` holds them instead of emailing on stale chips.
  */
-function emailsClearStaleChips_(data, onlyRow, now, baseline) {
+function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 	var sentColIdx = data.shiftColumns.sent;
 	if (sentColIdx < 0) return { cleared: [], held: [] };
+	var idCol = emailsShiftsIdColumn_(data.shiftsGrid.values[0]);
+	if (idCol < 0) return { cleared: [], held: [] };
+	var store = props || PropertiesService.getScriptProperties();
+	var latch = emailsReadStaleHeldIds_(store);
 	var sentCol = sentColIdx + 1;
+	var values = data.shiftsGrid.values;
 	var notes = data.shiftsGrid.notes;
 	var display = data.shiftsGrid.display;
 	var clearedRows = [];
@@ -701,36 +796,30 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 		var rawCell = display[shift.row - 1] ? display[shift.row - 1][sentColIdx] : '';
 		var rawNote = notes && notes[shift.row - 1] ? notes[shift.row - 1][sentColIdx] : '';
 		var res = emailsStaleChipsForRow(rawCell, rawNote, shift.volunteer, data.people);
-		if (res.clear) found.push({ shift: shift, res: res });
+		if (res.clear) {
+			var rowId = values[shift.row - 1] ? emailsTrim_(values[shift.row - 1][idCol]) : '';
+			found.push({ shift: shift, res: res, id: rowId });
+		}
 	}
 	var refNow = now || emailsNow_();
-	var futureFound = found.filter(function (item) {
-		return emailsNotStarted_(item.shift, refNow);
-	});
+	var futureFound = [];
+	var pastFound = [];
+	for (var f = 0; f < found.length; f++) {
+		if (emailsNotStarted_(found[f].shift, refNow)) futureFound.push(found[f]);
+		else pastFound.push(found[f]);
+	}
+	function isLatched(item) {
+		return !!(item.id && latch.map[item.id]);
+	}
+	var capTripped = !onlyRow && futureFound.length >= EMAILS_MAX_STALE_ROWS;
 	var toClear;
 	if (!onlyRow) {
 		// A timed run that finds many reassigned future rows at once is more likely
-		// a sort the guard missed than real reassignments: clear none, alert once a
-		// day naming the future rows, and hold every mismatched row (future and past).
-		if (futureFound.length >= EMAILS_MAX_STALE_ROWS) {
-			var futureRows = futureFound.map(function (item) { return item.shift.row; });
-			console.log(
-				'Volunteer emails: ' + futureFound.length + ' future Shifts rows have chips for a different volunteer (rows ' +
-				futureRows.join(', ') + '); cleared none. Edit each row\'s Volunteer to clear it.'
-			);
-			if (!baseline) {
-				emailsFail_(
-					'Shifts rows ' + futureRows.join(', ') +
-					' have Emails sent chips for a different volunteer, so the script left them alone and is not emailing those shifts. ' +
-					'Edit each row\'s Volunteer cell or clear its Emails sent cell if you meant to reassign them. If nobody meant to change them, ask Dom.',
-					EMAILS_STALE_CHIPS_KEY
-				);
-			}
-			return { cleared: [], held: found.map(function (item) { return item.shift.row; }) };
-		}
-		// The timed path clears future shifts only; a past shift changes only by a
-		// single Volunteer edit, and un-cleared past mismatched rows stay held.
-		toClear = futureFound;
+		// a sort the guard missed than real reassignments: clear none, latch their IDs,
+		// alert once a day naming all held rows (future and past), and hold them all.
+		// Latched rows from an earlier cap trip also stay held on timed runs whatever
+		// the count, while unlatched rows under the cap clear as usual.
+		toClear = capTripped ? [] : futureFound.filter(function (item) { return !isLatched(item); });
 	} else {
 		// A single Volunteer edit clears only that row while keeping every other
 		// mismatched row held in the plan so single-row edits never lift the hold.
@@ -751,9 +840,43 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 		clearedSet[shift.row] = true;
 	}
 	var heldRows = [];
+	var nextLatchedIds = [];
+	var nextLatchedSet = {};
+	var latchedFutureRows = [];
+	var latchedPastRows = [];
 	for (var h = 0; h < found.length; h++) {
-		var rowNum = found[h].shift.row;
-		if (!clearedSet[rowNum]) heldRows.push(rowNum);
+		var item = found[h];
+		var rowNum = item.shift.row;
+		if (clearedSet[rowNum]) continue;
+		heldRows.push(rowNum);
+		if (capTripped || isLatched(item)) {
+			if (item.id && !nextLatchedSet[item.id]) {
+				nextLatchedSet[item.id] = true;
+				nextLatchedIds.push(item.id);
+			}
+			if (emailsNotStarted_(item.shift, refNow)) latchedFutureRows.push(rowNum);
+			else latchedPastRows.push(rowNum);
+		}
+	}
+	emailsWriteStaleHeldIds_(store, latch.raw, nextLatchedIds);
+	if (!onlyRow && (capTripped || latchedFutureRows.length || latchedPastRows.length)) {
+		var alertFuture = capTripped
+			? futureFound.map(function (item) { return item.shift.row; })
+			: latchedFutureRows;
+		var alertPast = capTripped
+			? pastFound.map(function (item) { return item.shift.row; })
+			: latchedPastRows;
+		var logParts = [];
+		if (alertFuture.length) {
+			logParts.push(alertFuture.length + ' future Shifts rows have chips for a different volunteer (rows ' + alertFuture.join(', ') + ')');
+		}
+		if (alertPast.length) {
+			logParts.push(alertPast.length + ' past Shifts rows held (rows ' + alertPast.join(', ') + ')');
+		}
+		console.log('Volunteer emails: ' + logParts.join('; ') + '; cleared none of those. Edit each row\'s Volunteer to clear it.');
+		if (!baseline) {
+			emailsFail_(emailsStaleAlertWords_(alertFuture, alertPast), EMAILS_STALE_CHIPS_KEY);
+		}
 	}
 	return { cleared: clearedRows, held: heldRows };
 }
