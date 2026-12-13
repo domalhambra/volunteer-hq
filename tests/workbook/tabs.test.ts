@@ -169,6 +169,20 @@ describe('People', () => {
 		expect(JSON.stringify(result.problems)).not.toContain('example.com');
 	});
 
+	test('a semicolon-separated email and an address with no dot are bad-email problems', () => {
+		const w = withRows('People', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			copy[0][2] = 'a@example.com; b@example.com';
+			copy[1][2] = 'a@b';
+			return copy;
+		});
+		const result = parsePeople(w['People'], columnsOf(w).people);
+		expect(result.problems).toEqual([
+			{ tab: 'People', row: 2, kind: 'bad-email', column: 'Email' },
+			{ tab: 'People', row: 3, kind: 'bad-email', column: 'Email' }
+		]);
+	});
+
 	test('a blank email is not a problem', () => {
 		const w = withRows('People', (rows) => {
 			const copy = rows.map((r) => r.slice());

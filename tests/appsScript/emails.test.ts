@@ -1097,6 +1097,24 @@ describe('Main.js', () => {
 		expect(f.logs.join('\n')).not.toContain('example.com');
 	});
 
+	test('A whole date in a time-formatted reminder time cell is still flagged, not read as midnight', () => {
+		const loadWith = (cell: unknown, shown: string) => {
+			const templates = templateGrid({ reminder: 'Draft' }, { 'reminder time': cell });
+			const templateDisplay = templateGrid({ reminder: 'Draft' }, { 'reminder time': shown }).map((r) => r.map((c) => String(c ?? '')));
+			const f = fakes({ templates, templateDisplay, shifts: [] });
+			return f.ctx.emailsLoad_(f.ctx.SpreadsheetApp.getActiveSpreadsheet()).templates;
+		};
+		const dateOnly = loadWith(new Date(2026, 11, 14), '12:00:00 AM');
+		expect(dateOnly.reminderTimeBad).toBe(true);
+
+		const dateAndTime = loadWith(new Date(2026, 11, 14, 17, 0, 0), '12/14/2026 17:00:00');
+		expect(dateAndTime.reminderTimeBad).toBe(true);
+
+		const narrowSpace = loadWith(new Date(1899, 11, 30, 17, 0, 0), '5:00\u202fPM');
+		expect(narrowSpace.reminderTimeBad).toBe(false);
+		expect(narrowSpace.reminderMinutes).toBe(17 * 60);
+	});
+
 	test('Date cells in reminder time and report time parse cleanly via display values (EM-5 to EM-8)', () => {
 		const reminderDate = new Date(1899, 11, 30, 17, 0, 0);
 		const reportDate = new Date(1899, 11, 30, 9, 0, 0);
