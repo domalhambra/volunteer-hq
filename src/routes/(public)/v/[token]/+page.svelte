@@ -13,6 +13,7 @@
 	import SheetsStep from '../../../../lib/components/SheetsStep.svelte';
 	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
+	import { dayGroups } from '../../../../lib/schedule/dayGroups';
 	import { MORE_SHEETS_BUTTON } from '../../../../lib/schedule/moreWords';
 	import { CONTACT } from '../../../../lib/schedule/contact';
 	import CallDennis from '../../../../lib/components/CallDennis.svelte';
@@ -90,10 +91,55 @@
 		{/if}
 	{/snippet}
 
+	{#snippet shiftRow(r: (typeof data.rows)[number], at: 'side' | 'sheet')}
+				{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
+				{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace('#pick-', '#sheet-pick-') : r.pickHref}
+				<li id={rowId} tabindex="-1" class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
+					{@render when(r.from, r.to ? `to ${r.to}` : '')}
+					<div class="what">
+						{@render where(r)}
+						<div class="acts">
+							{#if r.kind === 'open'}
+								{#if !r.lastHour}<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>{/if}
+								{@render spots(r)}
+							{:else}
+								<!-- A full shift shows the Full tag alone (Dom, 2026-12-12). -->
+								{#if r.kind !== 'full'}{@render spots(r)}{/if}
+								{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
+								{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-reset="false">Never mind, remove this shift</a>
+								{:else if r.kind === 'full'}<span class="tag">Full</span>
+								{:else}<span class="quiet">You have a shift at this time.</span>{/if}
+							{/if}
+						</div>
+					</div>
+					{#if r.kind === 'open' && r.lastHour}
+						<!-- B2 and C1, mockup 1B (2026-12-12): a shift starting within the hour shows two numbered ways to book, to everyone. -->
+						<div class="two-ways">
+							<p class="head">{r.lastHour}: two ways to book</p>
+							<div class="path">
+								<span class="n" aria-hidden="true">1</span>
+								<div class="body">
+									<h3>I already have petition sheets</h3>
+									<div class="acts"><Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button></div>
+								</div>
+							</div>
+							<div class="path">
+								<span class="n" aria-hidden="true">2</span>
+								<div class="body">
+									<h3>I need petition sheets</h3>
+									<p>There isn't time to get sheets to you online. Call or text {CONTACT.name} to book this shift.</p>
+									<CallDennis />
+								</div>
+							</div>
+						</div>
+					{/if}
+				</li>
+	{/snippet}
+
 	{#snippet dayPanel(at: 'side' | 'sheet')}
 		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3, D2b+D3). -->
 		{@const showPriFilter = data.hasPriority || data.priOnly}
-		{@const showPriLegend = data.priOnly || data.rows.some((r) => r.priority)}
+		{@const showPriLegend = data.priOnly}
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
 			{#if showPriFilter || showPriLegend}
 				<div class="day-pri">
@@ -103,52 +149,13 @@
 			{/if}
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
 			{#if data.rows.length}
-				<ul class="shift-rows">
-					{#each data.rows as r (r.key)}
-						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
-						{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace('#pick-', '#sheet-pick-') : r.pickHref}
-						<li id={rowId} tabindex="-1" class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
-							{@render when(r.from, r.to ? `to ${r.to}` : '')}
-							<div class="what">
-								{@render where(r)}
-								<div class="acts">
-									{#if r.kind === 'open'}
-										{#if !r.lastHour}<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>{/if}
-										{@render spots(r)}
-									{:else}
-										<!-- A full shift shows the Full tag alone (Dom, 2026-12-12). -->
-										{#if r.kind !== 'full'}{@render spots(r)}{/if}
-										{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
-										{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-reset="false">Never mind, remove this shift</a>
-										{:else if r.kind === 'full'}<span class="tag">Full</span>
-										{:else}<span class="quiet">You have a shift at this time.</span>{/if}
-									{/if}
-								</div>
-							</div>
-							{#if r.kind === 'open' && r.lastHour}
-								<!-- B2 and C1, mockup 1B (2026-12-12): a shift starting within the hour shows two numbered ways to book, to everyone. -->
-								<div class="two-ways">
-									<p class="head">{r.lastHour}: two ways to book</p>
-									<div class="path">
-										<span class="n" aria-hidden="true">1</span>
-										<div class="body">
-											<h3>I already have petition sheets</h3>
-											<div class="acts"><Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button></div>
-										</div>
-									</div>
-									<div class="path">
-										<span class="n" aria-hidden="true">2</span>
-										<div class="body">
-											<h3>I need petition sheets</h3>
-											<p>There isn't time to get sheets to you online. Call or text {CONTACT.name} to book this shift.</p>
-											<CallDennis />
-										</div>
-									</div>
-								</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<!-- Two groups, priority shifts first (Dennis, 2026-12-12; mockup panel 2, 2026-12-13). -->
+				{#each dayGroups(data.rows) as g (g.kind)}
+					<h3 class="group-head" class:pri={g.kind === 'priority'}><span>{g.head}</span><span class="count">{g.count}</span></h3>
+					<ul class="shift-rows">
+						{#each g.rows as r (r.key)}{@render shiftRow(r, at)}{/each}
+					</ul>
+				{/each}
 			{:else}
 				<p class="pad quiet">{data.filtering ? 'No shifts this day match the filters. Pick a different day or change a filter.' : 'No shifts this day. Pick a different day.'}</p>
 			{/if}
@@ -966,6 +973,41 @@
 	}
 	.pri-star {
 		color: var(--limonite-ink);
+	}
+	.group-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--space-1) var(--space-3);
+		margin: 0;
+		padding: var(--space-2) var(--pad-card);
+		font-size: var(--fs-body);
+		font-weight: 700;
+		line-height: var(--lh-tight);
+		background: var(--bg);
+		border-top: 1px solid var(--section-300);
+		border-bottom: 1px solid var(--rule);
+	}
+	.plate + .group-head {
+		border-top: 0;
+	}
+	.group-head.pri {
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
+		border-bottom-color: var(--limonite-fill);
+	}
+	.group-head .count {
+		font-weight: 400;
+		color: var(--text-muted);
+	}
+	.group-head.pri .count {
+		color: var(--limonite-ink);
+	}
+	@media (prefers-contrast: more), (forced-colors: active), print {
+		.group-head.pri {
+			background: var(--surface-raised);
+			color: var(--text-strong);
+		}
 	}
 	.shift-rows {
 		list-style: none;
