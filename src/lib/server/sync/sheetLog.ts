@@ -1312,7 +1312,7 @@ export async function sheetLogDiffers(
 	const where = only.personKey ? and(isNotNull(st.sheet_log_id), eq(st.person_key, only.personKey)) : isNotNull(st.sheet_log_id);
 	const stacks = (await forOrg(db, orgId).select(st, where)).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
 	const headers = SHEET_LOG_WRITES.filter(
-		(h) => h !== 'Circulator' && !(SHEET_LOG_ON as readonly string[]).includes(h) && (!only.headers || only.headers.includes(h))
+		(h) => h !== 'Circulator' && !(SHEET_LOG_ON as readonly string[]).includes(h) && (only.headers ? only.headers.includes(h) : h !== 'Sheets')
 	);
 	const out: { stackId: string; personKey: string; header: SheetLogHeader; app: string; workbook: string }[] = [];
 	for (const s of stacks) {
