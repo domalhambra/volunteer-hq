@@ -14,6 +14,7 @@ export type ProblemKind =
 	| 'date-unreadable'
 	| 'time-unreadable'
 	| 'short-phone'
+	| 'bad-email'
 	| 'no-name'
 	| 'no-date'
 	| 'unknown-person'
