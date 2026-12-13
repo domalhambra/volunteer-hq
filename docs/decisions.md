@@ -1467,3 +1467,9 @@ Nine volunteer booking page improvements on `src/routes/(public)/v/[token]/` (P-
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The three places are named Live, Sandbox and Local, and every reported change starts with where it lands (`CLAUDE.md`, Rules). | "Audit" meant both the copy of the workbook and Antigravity's job on it, and "test" also meant code tests and test rows on the live workbook, so Dom could not tell which changes reached real volunteers. | Little: a fourth place would need a name added here. |
+
+## 2026-12-13 keep the site warm
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A scheduled function (`netlify/functions/keep-warm.mts`, calling `pingWarm` in `src/lib/server/warm.ts`) pings `/warm` (`src/routes/warm/+server.ts`) every 5 minutes, 6 am to midnight Eastern (`*/5 0-4,11-23 * * *`, the read's hours). `/warm` loads the booking code and answers 204. Neon stays asleep unless `KEEP_DB_WARM` is `1`; it is off, and nothing turns it on. | Measured on the Sandbox app after 20 quiet minutes: the app took about 4 s to start every time, a sleeping Neon database added about 1.7 s, and a warm page took about 0.6 s. The ping removes the app's ~4 s. Neon's ~1.7 s stays, because the 2026-12-02 cost decision on Neon stands: Neon's free plan counts 100 CU-hours per project, and a read every 5 minutes kept the compute awake past it. | About 6,500 function runs a month (216 a day). With the switch on, Neon compute through those hours, past the free plan. |

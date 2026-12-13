@@ -48,8 +48,8 @@ The report could not split the cold pause between the Netlify function starting 
   `neonctl api /projects/cold-recipe-58213455/endpoints`, using the Neon key from Keychain. Record `current_state`.
 - [ ] **Step 3:** Time `GET /no-such-page` (a 404 the server renders with no database, since no sign-in cookie is sent), then the test volunteer's page right after. The first shows the function's cold start alone; the gap between the second and a warm load shows Neon waking. Run three idle rounds.
 - [ ] **Step 4:** Read Neon's compute used this month for the whole project, audit branch included. On 2026-12-13 it was 149,122 compute-seconds, about 41 CU-hours since 1 December. Check the free plan's current monthly limit on Neon's pricing page; do not assume it. Record the split and both figures in a short note in the shared notes folder. Then ask Dom:
-  - **Function only (`KEEP_DB_WARM` off):** costs about 3,300 function runs a month and removes the function's share.
-  - **Function and database (`KEEP_DB_WARM=1` on live):** also removes Neon's share. It keeps the live compute awake about 19 hours a day, which is past the free plan's compute (decisions, 2026-12-02), so it needs a paid Neon plan.
+  - **Function only (`KEEP_DB_WARM` off):** costs about 6,500 function runs a month (216 a day) and removes the function's share.
+  - **Function and database (`KEEP_DB_WARM=1` on live):** also removes Neon's share. It keeps the live compute awake about 18 hours a day, which is past the free plan's compute (decisions, 2026-12-02), so it needs a paid Neon plan.
   - Give the measured seconds for each.
 
 ### Task 2: The `/warm` route
@@ -119,7 +119,7 @@ The report could not split the cold pause between the Netlify function starting 
   - In `docs/decisions.md`, add `## 2026-12-13 keep the site warm` with this row:
     - Decision: A scheduled function pings `/warm` every 5 minutes, 6 am to midnight Eastern. Neon stays asleep unless `KEEP_DB_WARM` is `1`.
     - Why: The first click after a quiet spell took about 5 s (timing report, 2026-12-13). The 2026-12-02 cost decision on Neon stands unless Dom turns the switch on.
-    - Cost if wrong: About 3,300 function runs a month; with the switch on, Neon compute through those hours.
+    - Cost if wrong: About 6,500 function runs a month; with the switch on, Neon compute through those hours.
   - Add the function's row to `docs/architecture.md`, next to `check-workbooks.mts`.
 - [ ] **Step 6: Run the full gate, then commit.**
 
