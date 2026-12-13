@@ -209,9 +209,9 @@ function madeUpRows(headers, opts) {
 
 	// Recipient volunteer: 4 shifts across past, tomorrow, and upcoming weeks
 	var recipientName = peopleRecords[0].Name;
-	addShiftRecord({ Date: today - 2, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Signatures reported': 18, 'Worth going back': 'Yes', 'Report note': 'Steady foot traffic', Buddy: 'Wants Buddy', 'Going with a friend': 'No' });
-	addShiftRecord({ Date: today + 1, Start: '10:00 AM', End: '12:00 PM', Location: 'Sample Library', Volunteer: recipientName, Status: 'Confirmed, sheets scheduled', Buddy: 'Wants Buddy', 'Going with a friend': 'Yes' });
-	addShiftRecord({ Date: today + 4, Start: '12:00 PM', End: '2:00 PM', Location: 'Test Plaza', Volunteer: recipientName, Status: 'Tentative', Buddy: 'No Buddy Wanted', 'Going with a friend': 'No' });
+	addShiftRecord({ Date: today - 2, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Signatures reported': 18, 'Worth going back': 'Yes', 'Report note': 'Steady foot traffic', Buddy: 'Wants Buddy' });
+	addShiftRecord({ Date: today + 1, Start: '10:00 AM', End: '12:00 PM', Location: 'Sample Library', Volunteer: recipientName, Status: 'Confirmed, sheets scheduled', Buddy: 'Wants Buddy' });
+	addShiftRecord({ Date: today + 4, Start: '12:00 PM', End: '2:00 PM', Location: 'Test Plaza', Volunteer: recipientName, Status: 'Tentative', Buddy: 'No Buddy Wanted' });
 	addShiftRecord({ Date: today + 7, Start: '2:00 PM', End: '4:00 PM', Location: 'Fixture Park', Volunteer: recipientName, Status: 'Confirmed with sheets' });
 
 	// One shift that is full (2 of 2 spots)
@@ -317,8 +317,7 @@ function madeUpRows(headers, opts) {
 			Status: shiftStatus,
 			'Signatures reported': sigs,
 			'Worth going back': worth,
-			'Report note': rNote,
-			'Going with a friend': k % 4 === 0 ? 'Yes' : k % 4 === 2 ? 'No' : null
+			'Report note': rNote
 		});
 	}
 

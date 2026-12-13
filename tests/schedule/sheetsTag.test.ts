@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { sheetsInHand, sheetsTag, tagWords } from '../../src/lib/schedule/sheetsTag';
+import { sheetsInHand, sheetsTag, tagWords, withScheduled } from '../../src/lib/schedule/sheetsTag';
 
 const base = { petitionOn: true, has: null, delivered: false, gotBlank: false, moreAskedAt: null, reachedAt: null };
 
@@ -39,10 +39,18 @@ describe('sheetsTag (4.4)', () => {
 });
 
 describe('tagWords and sheetsInHand', () => {
-	test('the on-the-way tag reads as tentative', () => {
-		expect(tagWords('on-the-way')).toBe("Tentative: we'll call about sheets");
+	test('the on-the-way tag says we will contact them, never Tentative (B6, 2026-12-12)', () => {
+		expect(tagWords('on-the-way')).toBe('We will contact you to make sure you have sheets.');
 		expect(tagWords('in-hand')).toBe('Booked, sheets in hand');
+		expect(tagWords('scheduled')).toBe('Booked');
 		expect(tagWords(null)).toBe('Booked');
+	});
+	test('a scheduled drop-off or pickup reads Booked, unless an ask for more is open (B7)', () => {
+		expect(withScheduled('on-the-way', true, false)).toBe('scheduled');
+		expect(withScheduled('on-the-way', false, false)).toBe('on-the-way');
+		expect(withScheduled('on-the-way', true, true)).toBe('on-the-way');
+		expect(withScheduled('in-hand', true, false)).toBe('in-hand');
+		expect(withScheduled(null, true, false)).toBeNull();
 	});
 	test('in hand means have, print, or the tag read without an ask', () => {
 		expect(sheetsInHand({ petitionOn: true, has: 'have', delivered: false, gotBlank: false })).toBe(true);

@@ -7,7 +7,13 @@
 	// posts (`?/sheets`), so a drop-off note never rides in the address; the server
 	// sends the rest on by GET (2026-12-11). "I already have sheets" is a POST to
 	// Book: it books the picked shift at once, so a link preview or a reload never can.
+	// A shift that starts within the hour (B2 and C1, 2026-12-12) shows a call-or-text
+	// card where "I need sheets" was; "I already have sheets" still books.
 	import Button from './Button.svelte';
+	import CallDennis from './CallDennis.svelte';
+	import { SHEETS_INTRO } from '../schedule/moreWords';
+	import { CONTACT } from '../schedule/contact';
+	import { LATE_SHEETS } from '../schedule/lastHour';
 	import BuddyQuestion from './BuddyQuestion.svelte';
 	import SheetsQuestions from './SheetsQuestions.svelte';
 	import { MORE_SHEETS_BUTTON } from '../schedule/moreWords';
@@ -22,7 +28,9 @@
 		backHref,
 		typed,
 		addressOnFile = null,
-		error = null
+		error = null,
+		countError = null,
+		lastHour = null
 	}: {
 		/** The scheduling link's address: the form goes back to it with the answer in the query (by way of `?/sheets` once the questions are open). */
 		action: string;
@@ -38,15 +46,19 @@
 		typed: { n: string; how: string; instructions?: string };
 		addressOnFile?: string | null;
 		error?: string | null;
+		/** B4: under the count box, when Next was pressed with it empty or unusable. */
+		countError?: string | null;
+		/** B2: the picked shift starts within the hour; `refused` when a sheets request was just turned away. */
+		lastHour?: { minutes: number; start: string; where: string; refused: boolean } | null;
 	} = $props();
 	const n = $derived(shifts.length);
 </script>
 
 <h1>Petition sheets</h1>
-<p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
+<p>{SHEETS_INTRO}</p>
 <p class="quiet">Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap '{MORE_SHEETS_BUTTON}.'</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. Your old shift opens for someone else.</p>{/if}
-<form method={want === 'need' ? 'POST' : 'GET'} action={want === 'need' ? '?/sheets' : action} class="sheets">
+<form method={want === 'need' ? 'POST' : 'GET'} action={want === 'need' ? '?/sheets' : action} class="sheets" novalidate>
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->
 	{#if want === 'need'}<button class="enter" name="step" value="check" tabindex="-1" aria-hidden="true">Next</button>{/if}
 	{#each shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
@@ -59,14 +71,27 @@
 		</section>
 	{/if}
 	<h2 id="sheets-have">Do you have petition sheets?</h2>
-	<div class="choose" role="group" aria-labelledby="sheets-have">
-		<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
-		<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
-	</div>
+	{#if lastHour}
+		<p class="soon"><b>Your shift at {lastHour.where} starts at {lastHour.start}, in {lastHour.minutes} {lastHour.minutes === 1 ? 'minute' : 'minutes'}.</b></p>
+		{#if lastHour.refused}<p class="attention" role="alert">{LATE_SHEETS}</p>{/if}
+		<div class="call-card">
+			<h3>I need sheets</h3>
+			<p>It starts too soon for us to get sheets to you online. Call or text {CONTACT.name} to book this shift.</p>
+			<CallDennis />
+		</div>
+		<div class="choose" role="group" aria-labelledby="sheets-have">
+			<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate>I already have sheets</button>
+		</div>
+	{:else}
+		<div class="choose" role="group" aria-labelledby="sheets-have">
+			<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
+			<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
+		</div>
+	{/if}
 	<p class="quiet">Tapping 'I already have sheets' books your {n === 1 ? 'shift' : 'shifts'} right away.</p>
-	{#if want === 'need'}
+	{#if want === 'need' && !lastHour}
 		<div class="paper panel">
-			<SheetsQuestions {typed} {addressOnFile} />
+			<SheetsQuestions {typed} {addressOnFile} {countError} />
 			{#if error}<p class="q err" role="alert">{error}</p>{/if}
 			<div class="q end">
 				<Button variant="primary" name="step" value="check">Next</Button>
@@ -112,6 +137,23 @@
 		font-size: var(--fs-h2);
 		justify-content: center;
 		text-decoration: none;
+	}
+	.call-card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border: 2px solid var(--accent-fill);
+		border-radius: var(--radius);
+		background: var(--azurite-wash);
+	}
+	.call-card h3 {
+		margin: 0;
+		font-size: var(--fs-h2);
+		color: var(--text-strong);
+	}
+	.soon {
+		color: var(--text-strong);
 	}
 	.big[aria-current='true'] {
 		background: var(--azurite-wash);

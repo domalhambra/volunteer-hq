@@ -269,13 +269,13 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 	});
 
-	test("Can't make it offers I want another shift instead", async () => {
+	test("Can't make it offers I want a different shift instead", async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
 		const data = await cant.load((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never);
 		const body = render(cantPage as never, { props: { data, form: null } as never }).body;
 		expect(body).toContain(`href="/v/${token}?swap=${encodeURIComponent(key)}#open-spots"`);
-		expect(text(body)).toContain('I want another shift instead');
+		expect(text(body)).toContain('I want a different shift instead');
 		expect(text(body)).toContain('your current shift stays yours until you choose');
 	});
 
@@ -641,7 +641,12 @@ describe('the volunteer sheets screens after sign-up', () => {
 		await setup();
 		const { token, key } = await devon();
 		const none = await post(token, [key], 'has', 'need', { n: '', how: 'pickup' });
-		expect(none.returned).toMatchObject({ status: 400, data: { error: 'Type how many sheets you would like.', typed: { n: '', how: 'pickup' } } });
+		// B4 (2026-12-12): the count's own message, shown under the box.
+		expect(none.returned).toMatchObject({ status: 400, data: { countError: 'How many sheets? Type a number.', typed: { n: '', how: 'pickup' } } });
+		const noneData = await sheets.load((await ev(token, `/v/${token}/sheets${qs([key], 'has')}`)) as never);
+		const noneBody = render(sheetsPage as never, { props: { data: noneData, form: (none.returned as { data: unknown }).data } as never }).body;
+		expect(noneBody.indexOf('How many sheets? Type a number.')).toBeGreaterThan(noneBody.indexOf('name="n"'));
+		expect(noneBody).toContain('aria-invalid="true"');
 		const noWay = await post(token, [key], 'has', 'need', { n: '4' });
 		expect(noWay.returned).toMatchObject({ status: 400, data: { error: 'Pick how you want to get them.' } });
 		expect(await plan(key)).toBeUndefined();
@@ -662,26 +667,28 @@ describe('the volunteer sheets screens after sign-up', () => {
 		// Several bookings read as several.
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 		const key2 = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
-		expect(text((await view(token, [key, key2], 'has')).body)).toContain('This covers your 2 shifts. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.');
+		// B3 and B18 (2026-12-12): the Sheets step's own lines, not "This covers your shifts...".
+		const both = text((await view(token, [key, key2], 'has')).body);
+		expect(both).toContain('Use only the official sheets we give you, or use a printer that can print 8½ × 14.');
+		expect(both).toContain("Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap 'I need more sheets for this shift.'");
+		expect(both).not.toContain('This covers your');
 		expect(doneOf(await post(token, [key, key2], 'has', 'have', {}))).toBe('Thanks. Your shifts show sheets in hand.');
 		expect((await plan(key2)).has).toBe('have');
 	});
 
-	test('the scheduling page names the switch: need sheets shows I actually don\'t need sheets, which saves sheets in hand (Dom, 2026-12-09)', async () => {
+	test('B9 (2026-12-12): a need-sheets booking offers no I actually don\'t need sheets on the scheduling page', async () => {
 		await setup();
 		const { token, key } = await devon();
 		await post(token, [key], 'has', 'need', { n: '30', how: 'dropoff' });
 		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
 		const t = text(body);
-		expect(t).toContain('Needs a drop-off');
-		expect(t).toContain("I actually don't need sheets");
+		expect(t).toContain('You need 30 petition sheets by');
+		expect(t).toContain('You asked for a drop-off. We will message you to schedule it.');
+		expect(t).not.toContain("I actually don't need sheets");
 		expect(t).not.toContain('I actually need sheets');
 		expect(t).not.toContain('Change sheets');
-		// Its own POST form to the booking's have action: no JavaScript needed.
-		expect(body).toContain(`action="/v/${token}/sheets?/have&amp;booking=${encodeURIComponent(key)}"`);
-		expect(doneOf(await post(token, [key], 'has', 'have', {}))).toBe('Thanks. Your shift shows sheets in hand.');
-		expect((await plan(key)).has).toBe('have');
+		expect(body).not.toContain(`/sheets?/have&amp;booking=${encodeURIComponent(key)}`);
 	});
 
 	test('have sheets shows I actually need sheets, a link that opens the count and the way', async () => {
@@ -830,26 +837,30 @@ describe('the volunteer sheets screens after sign-up', () => {
 			// 2:01 pm on the shift's own day -> band shows and the report page accepts it.
 			vi.setSystemTime(new Date('2025-12-05T19:01:00Z'));
 			const sameDay = await ownPage(token);
+			// C3 (mockup 5B, 2026-12-12): with the petition on the band leads with getting the signed sheets back.
 			expect(sameDay.data.report).toMatchObject({
 				bookingKey: key,
-				question: 'How did your shift at Test Plaza go?',
-				line: 'It was Friday, December 5th, from 11 am to 2 pm. Send a short report and schedule a pickup for your signed sheets.'
+				question: 'Next: get your signed sheets back to us',
+				where: 'Test Plaza',
+				when: 'Friday, December 5th, 11 am to 2 pm',
+				line: 'Signed sheets only count once they reach us, so someone has to be scheduled to collect them.'
 			});
 			expect((await go(token, rbase(token, key))).data.step).toBe('went');
 			// Also still shows the day after with exact W6a-W6c copy, until Send.
 			dayAfter();
 			const { data, body } = await ownPage(token);
-			expect(data.report).toMatchObject({
-				bookingKey: key,
-				question: 'How did your shift at Test Plaza go?',
-				line: 'It was Friday, December 5th, from 11 am to 2 pm. Send a short report and schedule a pickup for your signed sheets.'
-			});
+			expect(data.report).toMatchObject({ bookingKey: key, question: 'Next: get your signed sheets back to us', where: 'Test Plaza' });
 			const t = text(body);
 			expect(body).toMatch(/class="fu-band[ "]/);
-			expect(body).toContain('aria-label="Signed sheets pickup and shift report"');
-			expect(t).toContain('Send report and schedule pickup');
-			expect(body).toContain(`href="/v/${token}/report?booking=${encodeURIComponent(key)}"`);
-			expect(body.indexOf('Send report and schedule pickup')).toBeLessThan(body.indexOf('Your shifts'));
+			expect(body).toContain('aria-label="Return your signed sheets"');
+			expect(t).toContain('Next: get your signed sheets back to us');
+			expect(controls(body).find((c) => c.text === 'Return sheets')?.attrs.href).toBe(`/v/${token}/report?booking=${encodeURIComponent(key)}`);
+			expect(t).not.toContain('Send report and schedule pickup');
+			// Order as in the mockup: heading, the shift chip, the key, then the line.
+			const band = body.slice(body.indexOf('class="fu-band'));
+			expect(band.indexOf('Test Plaza')).toBeLessThan(band.indexOf('Return sheets'));
+			expect(band.indexOf('Return sheets')).toBeLessThan(band.indexOf('Signed sheets only count once they reach us'));
+			expect(body.indexOf('Return sheets')).toBeLessThan(body.indexOf('Your shifts'));
 			expect(await sendAt(token, `${rbase(token, key)}&${FULL}`)).toMatchObject({ thrown: { status: 303 } });
 			expect((await ownPage(token)).data.report).toBeNull();
 		});
@@ -862,9 +873,12 @@ describe('the volunteer sheets screens after sign-up', () => {
 			vi.setSystemTime(new Date('2025-12-05T18:59:00Z'));
 			expect((await ownPage(token)).data.report).toBeNull();
 			vi.setSystemTime(new Date('2025-12-05T19:01:00Z'));
+			expect((await ownPage(token)).data.report).toMatchObject({ question: 'Next: get your signed sheets back to us', when: 'Friday, December 5th, 11 am' });
+			// With the petition off the band keeps its question and the day in a sentence.
+			await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
 			expect((await ownPage(token)).data.report).toMatchObject({
 				question: 'How did your shift at Test Plaza go?',
-				line: 'It was Friday, December 5th, at 11 am. Send a short report and schedule a pickup for your signed sheets.'
+				line: 'It was Friday, December 5th, at 11 am. Send a short report.'
 			});
 		});
 
@@ -1728,11 +1742,15 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		let words = text((await page(AVERY)).body);
 		const card = () => words.slice(words.indexOf('Your shifts'));
 		expect(card()).not.toContain('Needs a drop-off');
-		expect(card()).toContain('Sheets: Casey brings 40, Thu Dec 4');
+		// B7 (2026-12-12): a named runner reads as scheduled, in the volunteer's words and with no date.
+		expect(card()).toContain('Drop-off is scheduled.');
+		expect(card()).not.toContain('Casey');
+		expect(card()).not.toContain('We will contact you to make sure you have sheets.');
 		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
 		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 303 });
 		words = text((await page(AVERY)).body);
-		expect(card()).toContain('Sheets: 40 in hand');
+		expect(card()).toContain('You have your petition sheets. Bring them to your shift, with a pen.');
+		expect(card()).toContain('Booked, sheets in hand');
 	});
 
 	test('the Updates item for sheets that have not come names the shift', async () => {

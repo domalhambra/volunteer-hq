@@ -122,6 +122,37 @@ export async function knownCells(t: Db, orgId: string, tab: string, sheetId: str
 	return out;
 }
 
+/**
+ * Cells of several rows as the last good read saw them, in one pass: one read
+ * of the import tables, not one per row (B7, 2026-12-12: the Volunteer
+ * Scheduling Page reads every booking's Sheet log row). Writes are not laid
+ * over, so use it only for cells the app never writes, such as Drop-off/pickup
+ * scheduled and Delivered on. A row the read did not see is left out.
+ */
+export async function readCellsOfRows(t: Db, orgId: string, tab: string, sheetIds: readonly string[], headers: readonly string[]): Promise<Map<string, Cells>> {
+	const out = new Map<string, Cells>();
+	const wanted = new Set(sheetIds.filter(Boolean));
+	if (!wanted.size) return out;
+	const scoped = forOrg(t, orgId);
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
+	const latest = runs[0];
+	const columns = latest?.columns?.[tab];
+	const idCol = columns ? columnOf(columns, ID_HEADER) : undefined;
+	if (!latest || !columns || idCol === undefined) return out;
+	const rows = await scoped.select(schema.import_row, and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, tab)));
+	for (const row of rows) {
+		const id = textOf(row.cells[idCol]);
+		if (!wanted.has(id)) continue;
+		const cells: Cells = {};
+		for (const h of headers) {
+			const col = columnOf(columns, h, tab);
+			if (col !== undefined) cells[h] = cellText(row.cells[col]);
+		}
+		out.set(id, cells);
+	}
+	return out;
+}
+
 /** The identity cells of one row as the app last saw them (`knownCells`). A cell known from neither is not checked. */
 async function identityOf(t: Db, orgId: string, tab: string, sheetId: string): Promise<Cells> {
 	const headers = IDENTITY[tab];

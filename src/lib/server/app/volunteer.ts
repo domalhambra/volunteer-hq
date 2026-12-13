@@ -16,6 +16,9 @@ import { inGroup, updateTracked } from './history';
 import { knownCells, queueWrite, replaceUntried, type Writer } from '../sync/outbox';
 import { usualDaysCell, usualTimesCell } from '../../schedule/usualDays';
 import type { Ward } from '../../schedule/wards';
+import { inLastHour } from '../../schedule/lastHour';
+import { tidyAddress } from '../../schedule/address';
+import { followBookingKey } from '../../workbook/keys';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
@@ -149,7 +152,8 @@ export function publicShift(s: ShiftView, priority: PriorityKind = null, placePr
 		start: s.start,
 		end: s.end,
 		where: s.where.name,
-		address: s.where.address,
+		// B5 and C9: a venue address with no ZIP (or any blank piece) shows with no stray comma.
+		address: tidyAddress(s.where.address),
 		part: partOfTown(s.where.quadrant),
 		ward: s.where.ward ?? null,
 		filled: s.people.length,
@@ -178,6 +182,15 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
  */
 export async function fullSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<PublicShift[]> {
 	return (await bookable(db, group, now, days, self)).filter((s) => s.open <= 0);
+}
+
+/**
+ * `openSpots` and `fullSpots` from one read (B20, 2026-12-12): the page needs both, and each
+ * alone reads and describes every shift in the window.
+ */
+export async function openAndFullSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<{ open: OpenSpot[]; full: PublicShift[] }> {
+	const all = await bookable(db, group, now, days, self);
+	return { open: all.filter((s) => s.open > 0), full: all.filter((s) => s.open <= 0) };
 }
 
 /** Every shift a volunteer may see to book, full or not, that this person does not hold. */
@@ -238,12 +251,45 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 					bookingKey: p.bookingKey,
 					state: p.state,
 					plusOne: p.plusOne,
-					goingWithFriend: p.goingWithFriend ?? null,
 					start: zonedInstant(s.date, s.start, group.time_zone)
 				}));
 		})
 		.filter((x) => (opts?.untilEnd ? reportEndInstant(x.shift.date, x.shift.start, x.shift.end, group.time_zone) > now : x.start > now))
 		.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/** B1 (Dennis, 2026-12-12): the notice a volunteer reads when a per-shift page is opened or pressed after the shift started. */
+export const STARTED_NOTICE = "Oops! This shift has already started, so it can't be changed here. Please book another shift.";
+
+/**
+ * Whether `asked` names a booking of this person's whose shift has started (B1).
+ * The per-shift pages count only shifts still ahead (`myShifts`), so a booking
+ * that started meanwhile reads as not theirs; this tells the two apart, so they
+ * go to their page with `STARTED_NOTICE`, not a 404. The booking is left as it
+ * is (C2): Lea or Dennis set Cancelled by hand if it ever matters.
+ */
+export async function startedBooking(db: Db, group: Group, personKey: string, asked: string[], now: Date): Promise<boolean> {
+	const wanted = asked.filter(Boolean);
+	if (!wanted.length) return false;
+	const scoped = forOrg(db, group.id);
+	const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
+	const known = bookings.map((b) => ({ key: b.source_key, shiftKey: b.shift_key, live: schema.HOLDS_SPOT.includes(b.state) }));
+	const found = wanted.map((k) => bookings.find((b) => b.source_key === followBookingKey(k, personKey, known))).filter((b) => !!b);
+	if (!found.length) return false;
+	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(found.map((b) => b.shift_key))]));
+	return shifts.some((s) => zonedInstant(s.date, s.start_time, group.time_zone).getTime() <= now.getTime());
+}
+
+/** B2: the first of these shifts that starts within the hour, with the minutes left, or null (`inLastHour`). */
+export async function inLastHourOf(db: Db, group: Group, shiftKeys: string[], now: Date): Promise<number | null> {
+	const keys = [...new Set(shiftKeys.filter(Boolean))];
+	if (!keys.length) return null;
+	const shifts = await forOrg(db, group.id).select(schema.shift, inArray(schema.shift.source_key, keys));
+	for (const s of shifts) {
+		const m = inLastHour(s.date, s.start_time, group.time_zone, now);
+		if (m !== null) return m;
+	}
+	return null;
 }
 
 /**

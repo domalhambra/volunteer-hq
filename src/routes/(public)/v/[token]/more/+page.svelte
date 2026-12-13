@@ -24,9 +24,9 @@
 		{#if data.sameDay}
 			<p class="attention" role="status">Your shift is today, so timing is tight. We'll do our best to get extra sheets to you in time, and we'll let you know right away if we can't.</p>
 		{/if}
-		<form method="POST" action={`?/send&shift=${encodeURIComponent(data.shiftKey)}`} class="paper panel">
+		<form method="POST" action={`?/send&shift=${encodeURIComponent(data.shiftKey)}`} class="paper panel" novalidate>
 			<input type="hidden" name="shift" value={data.shiftKey} />
-			<SheetsQuestions {typed} addressOnFile={data.addressOnFile} />
+			<SheetsQuestions {typed} addressOnFile={data.addressOnFile} countError={form && 'countError' in form ? String(form.countError) : null} />
 			{#if form?.error}<p class="q err" role="alert">{form.error}</p>{/if}
 			<div class="q end">
 				<Button variant="primary">Send</Button>

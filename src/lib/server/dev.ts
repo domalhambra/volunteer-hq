@@ -64,7 +64,10 @@ async function seed() {
 	await db.insert(schema.token).values({ org_id: group.id, token: 'preview-link-for-a-made-up-volunteer-000001', kind: 'person', person_key: 'email:casey@example.org', created_at: new Date() });
 	await seedRunner(db, group.id);
 	if (crowd) await seedCrowdRecords(db, group.id);
-	if (process.env.VHQ_DEV === 'parity') await seedParity(db, group.id);
+	if (process.env.VHQ_DEV === 'parity') {
+		await seedParity(db, group.id);
+		await seedRound2(db, group.id);
+	}
 	setDb(db);
 	return { db, orgId: group.id };
 }
@@ -110,7 +113,7 @@ async function seedRunner(db: Db, orgId: string) {
  * all made up: Avery (`...-000000`) has two shifts ahead with blank sheets in
  * hand, so Your shifts reads "Booked, sheets in hand" and offers I need more
  * sheets; Devon (`...-000003`) has a shift ahead with a drop-off still to
- * come, so it reads "Tentative: we'll call about sheets"; Blake has had the run to
+ * come, so it reads "We will contact you to make sure you have sheets."; Blake has had the run to
  * Devon for 3 days with no when and where (a stuck run); and Casey dropped a
  * shift ahead and still holds 6 blank sheets (a dropped shift with sheets).
  */
@@ -172,6 +175,46 @@ async function seedParity(db: Db, orgId: string) {
 			after: { runner: 'Blake Sample', runner_key: BLAKE }
 		});
 	}
+}
+
+/**
+ * The states Dennis's round 2 needs a look at (2026-12-12), all made up and timed
+ * from when the preview starts: an open shift at Test Plaza that starts in about
+ * 40 minutes (the two ways to book, B2), a shift of Avery's that started 30
+ * minutes ago (`/v/...-000000/sheets?booking=app:dev-r2-pb-started` goes back
+ * with the notice, B1), a later shift of Avery's on own sheets, and Rowan
+ * (`...-000004`), with no sheets and an address on file, to book pickup and
+ * drop-off and see the cards (B7).
+ */
+async function seedRound2(db: Db, orgId: string) {
+	const zone = 'America/New_York';
+	const AVERY = 'email:avery@example.org';
+	const parts = (at: Date) => {
+		const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(at).map((x) => [x.type, x.value]));
+		return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+	};
+	const endOf = (time: string) => {
+		const [h, m] = time.split(':').map(Number);
+		return h + 2 >= 24 ? '23:59' : `${String(h + 2).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+	};
+	const soon = parts(new Date(Date.now() + 40 * 60_000));
+	const started = parts(new Date(Date.now() - 30 * 60_000));
+	const today = todayIn(zone);
+	const shift = (key: string, date: string, start: string, end: string) => ({ org_id: orgId, source_key: key, source_row: 0, place_key: 'place:test plaza', date, start_time: start, end_time: end, spots: 3 });
+	await db.insert(schema.shift).values([
+		shift('app:dev-r2-soon', soon.date, soon.time, endOf(soon.time)),
+		shift('app:dev-r2-started', started.date, started.time, endOf(started.time)),
+		shift('app:dev-r2-own', addDays(today, 6), '13:00', '15:00')
+	]);
+	await db.insert(schema.booking).values([
+		{ org_id: orgId, source_key: 'app:dev-r2-pb-started', source_row: 0, person_key: AVERY, shift_key: 'app:dev-r2-started', state: 'booked', source: 'organizer' },
+		{ org_id: orgId, source_key: 'app:dev-r2-pb-own', source_row: 0, person_key: AVERY, shift_key: 'app:dev-r2-own', state: 'booked', source: 'organizer' }
+	]);
+	await db.insert(schema.sheet_plan).values([
+		{ org_id: orgId, booking_key: 'app:dev-r2-pb-own', person_key: AVERY, shift_key: 'app:dev-r2-own', has: 'have', answered_at: new Date(), answered_by: `volunteer:${AVERY}` }
+	]);
+	await db.update(schema.person).set({ home_address: '1234 Example St, Washington, DC', unit: '800', zip: '20002', home_quadrant: 'NE' }).where(eq(schema.person.source_key, 'email:rowan@example.org'));
+	await db.insert(schema.token).values({ org_id: orgId, token: 'preview-link-for-a-made-up-volunteer-000004', kind: 'person', person_key: 'email:rowan@example.org', created_at: new Date() });
 }
 
 /** The signed-in member and group for a preview request. */

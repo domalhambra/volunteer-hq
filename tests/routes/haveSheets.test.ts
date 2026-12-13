@@ -85,7 +85,7 @@ describe('I already have sheets books straight away (S2-9)', () => {
 		const t = text(done.body);
 		expect(t).toContain("You're booked");
 		expect(t).toContain('Book your next shift');
-		expect(done.body).toContain(`href="/v/${token}"`);
+		expect(done.body).toContain(`href="/v/${token}#open-spots"`);
 	});
 
 	test('saves the same sheets answer as have, then Book on Check and book', async () => {

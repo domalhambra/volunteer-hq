@@ -38,18 +38,26 @@ export function sheetLine(plan: PlanLike | null, _today: string): string {
 	return parts.join(', ');
 }
 
+/** "4 petition sheets", "1 petition sheet", or "petition sheets" with no count. */
+const petitionSheets = (n: number | null) => (n === null ? 'petition sheets' : `${n} petition ${n === 1 ? 'sheet' : 'sheets'}`);
+
 /**
- * B15: the volunteer's own shift card, by the B2 rule. Once a runner is named
- * for a drop-off it no longer reads as a need: "Dell brings 40, Thu Dec 10".
- * Once the sheets asked for have come, a drop-off or pickup reads as in hand:
- * "40 in hand". Anything else is `sheetLine`.
+ * B7 (Dennis, 2026-12-12): the volunteer's own shift card, spoken to them.
+ * The deadline is the shift's day. A drop-off or pickup the Sheet log shows as
+ * scheduled says so, with no date (the app does not read the date). Sheets in
+ * hand (their own, or ones that reached them) say to bring them. The
+ * organizer's words stay `sheetLine`.
  */
-export function cardSheetLine(plan: PlanLike | null, today: string, o: { giver: string | null; on: string | null; inHand: boolean }): string {
-	if (plan && (plan.has === 'dropoff' || plan.has === 'pickup')) {
-		if (o.inHand) return plan.sheets === null ? 'in hand' : `${plan.sheets} in hand`;
-		if (plan.has === 'dropoff' && o.giver) return `${o.giver} brings ${plan.sheets === null ? 'them' : plan.sheets}${o.on ? `, ${o.on}` : ''}`;
-	}
-	return sheetLine(plan, today);
+export function volunteerSheetLine(plan: Pick<PlanLike, 'has' | 'sheets'> | null, shiftDate: string, o: { inHand: boolean; scheduled: boolean }): string {
+	if (plan?.has === 'have' || plan?.has === 'print') return 'You have your own petition sheets. Bring them to your shift, with a pen.';
+	// Sheets that reached them, or sheets in hand from another shift's answer.
+	if (o.inHand) return 'You have your petition sheets. Bring them to your shift, with a pen.';
+	if (!plan || !plan.has || plan.has === 'unsure') return 'Tell us if you have petition sheets for this shift.';
+	const need = `You need ${petitionSheets(plan.sheets)} by ${weekdayWords(shiftDate)}.`;
+	if (o.scheduled) return `${need} ${plan.has === 'dropoff' ? 'Drop-off' : 'Pickup'} is scheduled.`;
+	return plan.has === 'dropoff'
+		? `${need} You asked for a drop-off. We will message you to schedule it.`
+		: `${need} You'll pick them up. We will message you with a time and place.`;
 }
 
 /** "After: pick up from 12 Sample St NE". Null when there is nothing to say. */

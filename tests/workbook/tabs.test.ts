@@ -163,6 +163,23 @@ describe('People', () => {
 	});
 });
 
+describe('B8 (2026-12-12): Shifts with or without Going with a friend', () => {
+	test('a Shifts tab with the column reads the same rows, and the value is not read into any field', () => {
+		const plain = makeWorkbook();
+		const grid = plain['Shifts'].map((row, r) => [...row, r === 0 ? 'Going with a friend' : r === 1 ? 'Yes' : r === 2 ? 'No' : null]);
+		const w = makeWorkbook({ Shifts: grid });
+		const located = locate(w);
+		expect(located.ok).toBe(true);
+		const withColumn = parseShifts(w['Shifts'], columnsOf(w).shifts);
+		const without = parseShifts(plain['Shifts'], columnsOf(plain).shifts);
+		expect(withColumn.problems).toEqual(without.problems);
+		const strip = (rows: typeof without.rows) => rows.map(({ original: _o, ...rest }) => rest);
+		expect(strip(withColumn.rows)).toEqual(strip(without.rows));
+		expect(JSON.stringify(strip(withColumn.rows))).not.toMatch(/friend/i);
+		expect(columnsOf(w).shifts).not.toHaveProperty('Going with a friend');
+	});
+});
+
 describe('Shifts', () => {
 	const edited = (change: (rows: Cell[][]) => void) => {
 		const w = withRows('Shifts', (rows) => {

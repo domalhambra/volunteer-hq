@@ -96,6 +96,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - Edit `src/lib/server/app/book.ts`. Every change runs in `inGroup` and writes a history line through `src/lib/server/app/history.ts`.
 - The test is `tests/app/book.test.ts`: capacity, overlap, two bookings for the last spot, every state change, a move and Undo.
+- A volunteer's started shift (B1) is `startedBooking` in `src/lib/server/app/volunteer.ts`, used by the per-shift pages and I'll be there; the hour before a shift (B2) is `src/lib/schedule/lastHour.ts`, read by the day rows, the Sheets step and the `sheets`, `book` and booked-shift `need` actions. The contact on the call card and the footer is `src/lib/schedule/contact.ts`. Tests: `tests/routes/round2Pages.test.ts`, `tests/schedule/lastHour.test.ts`.
 
 ## Change a message
 

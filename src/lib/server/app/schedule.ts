@@ -39,8 +39,6 @@ export type PersonOnShift = {
 	buddy?: string | null;
 	/** Shifts' Wants a buddy for this booking: true, false, or null when not asked (2026-12-07 call). */
 	wantsBuddy?: boolean | null;
-	/** Shifts' Going with a friend for this booking: true for Yes, false for No, or null when unanswered (2026-12-11). */
-	goingWithFriend?: boolean | null;
 };
 
 export type ShiftView = {
@@ -270,8 +268,7 @@ export async function describeShifts(
 					source: b.source,
 					sheet: tags.get(b.source_key) ?? null,
 					buddy: buddyOf.get(b.person_key) ?? null,
-					wantsBuddy: person?.wants_buddy ?? b.wants_buddy,
-					goingWithFriend: b.going_with_friend
+					wantsBuddy: person?.wants_buddy ?? b.wants_buddy
 				};
 			})
 			.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || a.name.localeCompare(b.name));

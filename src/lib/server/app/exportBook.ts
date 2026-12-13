@@ -13,9 +13,6 @@ import {
 	COLLECTION_HEADER,
 	DELIVERY_INSTRUCTIONS_HEADER,
 	FOR_SHIFT_HEADER,
-	FRIEND_NO,
-	FRIEND_YES,
-	GOING_WITH_FRIEND_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
 	SCHEDULED_HEADER,
@@ -125,8 +122,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
 		col<B>(WENT_INSTEAD_TO_HEADER, (b) => reportOf.get(b.source_key)?.went_instead_to ?? null),
 		col<B>('Stack ID', (b) => b.stack_sheet_id),
-		col<B>('Caller', () => null),
-		col<B>(GOING_WITH_FRIEND_HEADER, (b) => (b.going_with_friend === null ? null : b.going_with_friend ? FRIEND_YES : FRIEND_NO))
+		col<B>('Caller', () => null)
 	], bookings);
 	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the
 	// trimmed headers (2026-12-07). The workbook's own formula columns are left blank or out; Removed is the app's.

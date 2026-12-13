@@ -14,6 +14,8 @@
 	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	import { MORE_SHEETS_BUTTON } from '../../../../lib/schedule/moreWords';
+	import { CONTACT } from '../../../../lib/schedule/contact';
+	import CallDennis from '../../../../lib/components/CallDennis.svelte';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const stateWord = bookingStateWord;
@@ -111,7 +113,7 @@
 								{@render where(r)}
 								<div class="acts">
 									{#if r.kind === 'open'}
-										<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>
+										{#if !r.lastHour}<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>{/if}
 										{@render spots(r)}
 									{:else}
 										<!-- A full shift shows the Full tag alone (Dom, 2026-12-12). -->
@@ -123,11 +125,32 @@
 									{/if}
 								</div>
 							</div>
+							{#if r.kind === 'open' && r.lastHour}
+								<!-- B2 and C1, mockup 1B (2026-12-12): a shift starting within the hour shows two numbered ways to book, to everyone. -->
+								<div class="two-ways">
+									<p class="head">{r.lastHour}: two ways to book</p>
+									<div class="path">
+										<span class="n" aria-hidden="true">1</span>
+										<div class="body">
+											<h3>I already have petition sheets</h3>
+											<div class="acts"><Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button></div>
+										</div>
+									</div>
+									<div class="path">
+										<span class="n" aria-hidden="true">2</span>
+										<div class="body">
+											<h3>I need petition sheets</h3>
+											<p>There isn't time to get sheets to you online. Call or text {CONTACT.name} to book this shift.</p>
+											<CallDennis />
+										</div>
+									</div>
+								</div>
+							{/if}
 						</li>
 					{/each}
 				</ul>
 			{:else}
-				<p class="pad quiet">{data.filtering ? 'No shifts this day match the filters. Pick another day or change a filter.' : 'No shifts this day. Pick another day.'}</p>
+				<p class="pad quiet">{data.filtering ? 'No shifts this day match the filters. Pick a different day or change a filter.' : 'No shifts this day. Pick a different day.'}</p>
 			{/if}
 		</section>
 	{/snippet}
@@ -221,18 +244,22 @@
 	{/snippet}
 
 	{#if data.screen === 'done'}
-		<!-- Booked (4.3, 4.6, 4.7). -->
-		<h1>You're booked, {data.first}</h1>
+		<!-- Booked (4.3, 4.6, 4.7). B13 (2026-12-12): when nothing new was booked, only a shift already theirs, it says only that. -->
+		{#if data.alreadyBooked}
+			<h1>{data.alreadyBooked.replace(/\.$/, '')}</h1>
+		{:else}
+			<h1>You're booked, {data.first}</h1>
+		{/if}
 		{#if data.movedFrom}<p class="notice" role="status">{data.movedFrom}</p>{/if}
 		{#if data.note}<p class="attention" role="status">{data.note}</p>{/if}
 		<section class="paper panel">
-			<div class="plate"><h2>{data.booked.length === 1 ? 'Your new shift' : `Your ${data.booked.length} new shifts`}</h2></div>
+			<div class="plate"><h2>{data.alreadyBooked ? (data.booked.length === 1 ? 'Your shift' : 'Your shifts') : data.booked.length === 1 ? 'Your new shift' : `Your ${data.booked.length} new shifts`}</h2></div>
 			<ul class="shift-rows">
 				{#each data.booked as b (b.key)}
 					<li>
 						{@render when(b.day, `${b.from}${b.to ? ` to ${b.to}` : ''}`)}
 						<div class="what">
-							<span class="tag sheets" class:hand={b.tag === 'in-hand'} class:way={b.tag === 'on-the-way'}>{b.tagWords}</span>
+							<span class="tag sheets" class:hand={b.tag === 'in-hand'} class:way={b.tag === 'on-the-way'} class:set={b.tag === 'scheduled'}>{b.tagWords}</span>
 							{@render where(b)}
 						</div>
 					</li>
@@ -253,8 +280,12 @@
 					<p class="quiet">Google Calendar opens in a new tab. Apple or Outlook downloads a calendar invite file you can open to save your {data.booked.length === 1 ? 'shift' : 'shifts'} with a day-before reminder.</p>
 				{/if}
 			</div>
-			<div class="q"><p class="quiet">Our emails come from a jainfordc.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
-			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book your next shift</Button></div>
+			<div class="q"><p class="quiet">Our emails come from a JainForDC.com address. Watch for your confirmation and day-before reminder there, and check your spam folder if you don't see them.</p></div>
+			<!-- B11 and B12 (mockup 3 right, 2026-12-12): the bold line, then the key, which opens the calendar, not the page's top. -->
+			<div class="end done-end">
+				<p class="done-line">You are done booking this shift. If you wish, you can book an additional shift.</p>
+				<Button variant={data.got ? 'primary' : 'action'} href={`${own}#open-spots`}>Book your next shift</Button>
+			</div>
 		</section>
 	{:else if data.screen === 'sheets'}
 		{@render stepBar('sheets', data.steps)}
@@ -269,6 +300,8 @@
 			typed={data.typed}
 			addressOnFile={data.addressOnFile}
 			error={data.sheetsError}
+			countError={data.countError}
+			lastHour={data.lastHour}
 		/>
 	{:else if data.screen === 'check'}
 		{@render stepBar('check', data.steps)}
@@ -448,11 +481,22 @@
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.report}
-		<section class="fu-band" aria-label="Signed sheets pickup and shift report">
-			<h2>{data.report.question}</h2>
-			<p>{data.report.line}</p>
-			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>{data.petitionOn ? 'Send report and schedule pickup' : 'Send shift report'}</Button></p>
-		</section>
+		{@const reportHref = `/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}
+		{#if data.petitionOn}
+			<!-- C3, mockup 5B (2026-12-12): the heading is the job; the ended shift in a small card; the key; then why. -->
+			<section class="fu-band" aria-label="Return your signed sheets">
+				<h2>{data.report.question}</h2>
+				<p class="shift-chip"><b>{data.report.where}</b><span>{data.report.when}</span></p>
+				<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={reportHref}>Return sheets</Button></p>
+				<p>{data.report.line}</p>
+			</section>
+		{:else}
+			<section class="fu-band" aria-label="Shift report">
+				<h2>{data.report.question}</h2>
+				<p>{data.report.line}</p>
+				<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={reportHref}>Send shift report</Button></p>
+			</section>
+		{/if}
 	{/if}
 
 	{@render calSwitch()}
@@ -504,10 +548,11 @@
 						<div class="what">
 							<!-- A booked card shows only its sheets tag, which already says Booked (mockup); other states keep their word. -->
 							{#if m.state !== 'booked'}<span class="state">{stateWord[m.state]}</span>{/if}
-							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'}>{m.tagWords}</span>{/if}
+							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'} class:set={m.tag === 'scheduled'}>{m.tagWords}</span>{/if}
 							{@render where({ place: m.place, address: m.shift.toConfirm ? null : m.shift.address })}
 							<span class="quiet">{fill(m.shift.filled, m.shift.spots)}</span>
-							{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
+							<!-- B7 (2026-12-12): the sheets line speaks to the volunteer. -->
+							{#if data.petitionOn && m.state !== 'cancelled'}<p class="sheets-line">{m.sheets}</p>{/if}
 							{#if m.state !== 'cancelled'}
 								<div class="buttons">
 									{#if m.canConfirm}
@@ -516,30 +561,20 @@
 											<Button variant="row">I'll be there</Button>
 										</form>
 									{/if}
-									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to another shift</Button>{/if}
+									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to a different shift</Button>{/if}
 									{#if m.canCancel}<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>{/if}
-									<!-- The sheets button names the switch from the booking's answer (Dom, 2026-12-09): have opens the count and the way; need saves sheets in hand at once. -->
+									<!-- The sheets button follows the booking's answer: have opens the count and the way; no answer opens the two choices.
+									     A need answer has none (B9, 2026-12-12): Lea or Dennis put 0 sheets in the workbook if needs change. -->
 									{#if data.petitionOn}
 										{@const sheetsQs = `booking=${encodeURIComponent(m.bookingKey)}`}
 										{#if m.sheetsAnswer === 'have'}
 											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}&want=need`}>I actually need sheets</Button>
-										{:else if m.sheetsAnswer === 'need'}
-											<form method="POST" action={`/v/${data.token}/sheets?/have&${sheetsQs}`}>
-												<Button variant="row">I actually don't need sheets</Button>
-											</form>
-										{:else}
+										{:else if m.sheetsAnswer === null}
 											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
 										{/if}
 									{/if}
 									{#if m.moreHref}<Button variant="row" href={m.moreHref}>{MORE_SHEETS_BUTTON}</Button>{/if}
 								</div>
-								<!-- Going with a friend? (2026-12-11): per-shift Yes/No chip written to Shifts "Going with a friend", separate from People Buddy. -->
-								<form method="POST" action="?/friend" class="friend-row" aria-label="Going with a friend?">
-									<input type="hidden" name="booking" value={m.bookingKey} />
-									<span class="friend-label">Going with a friend?</span>
-									<button class="key key-row friend-btn" class:chosen={m.goingWithFriend === true} name="going" value="yes" aria-pressed={m.goingWithFriend === true}>Yes</button>
-									<button class="key key-row friend-btn" class:chosen={m.goingWithFriend === false} name="going" value="no" aria-pressed={m.goingWithFriend === false}>No</button>
-								</form>
 							{/if}
 						</div>
 					</li>
@@ -582,7 +617,7 @@
 			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
 				{#if data.swapping}<p class="swap">Pick the new shift to replace your {data.swapping.day} shift.</p>{/if}
 				{@render dayPanel('sheet')}
-				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
+				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} pinned />
 			</DaySheet>
 		{/if}
 
@@ -659,22 +694,6 @@
 	}
 	.buttons form {
 		display: contents;
-	}
-	.friend-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		padding-top: var(--space-2);
-	}
-	.friend-label {
-		color: var(--text-muted);
-	}
-	.friend-btn.chosen {
-		background: var(--azurite-wash);
-		border-color: var(--accent-fill);
-		color: var(--link-hover);
-		font-weight: 700;
 	}
 	.pad {
 		padding: var(--pad-card);
@@ -783,6 +802,23 @@
 	.fu-band h2,
 	.fu-band p {
 		margin: 0;
+		color: var(--text-strong);
+	}
+	.shift-chip {
+		display: flex;
+		flex-direction: column;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--limonite-fill);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+	}
+	.end.done-end {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.done-line {
+		margin: 0;
+		font-weight: 700;
 		color: var(--text-strong);
 	}
 	.steps {
@@ -936,9 +972,10 @@
 		margin: 0;
 		padding: 0;
 	}
+	/* The day column fits "Wednesday," at 18px bold (5.6em), so no day breaks before its comma on a phone (2026-12-12). */
 	.shift-rows li {
 		display: grid;
-		grid-template-columns: 4.4em minmax(0, 1fr);
+		grid-template-columns: 5.7em minmax(0, 1fr);
 		align-items: start;
 		gap: var(--space-1) var(--space-3);
 		padding: var(--pad-card);
@@ -1045,9 +1082,13 @@
 		border-color: var(--limonite-fill);
 	}
 	/* A5: a label only. Its own text colour on each wash. */
+	/* B6 (2026-12-12): the waiting words are a sentence, so the tag wraps inside its column instead of running off a phone. */
 	.tag.sheets {
 		font-size: var(--fs-body);
 		min-height: 0;
+		white-space: normal;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 	.tag.sheets.hand {
 		color: var(--success);
@@ -1058,6 +1099,69 @@
 		color: var(--limonite-ink);
 		background: var(--limonite-wash);
 		border-color: var(--limonite-fill);
+	}
+	/* B7: the Sheet log shows the drop-off or pickup scheduled: plainly Booked. */
+	.tag.sheets.set {
+		color: var(--link-hover);
+		background: var(--azurite-wash);
+		border-color: var(--accent-fill);
+	}
+	/* B7: the sheets line under a booked shift, on its own line at full width. */
+	.sheets-line {
+		margin: 0;
+		color: var(--text);
+	}
+	/* B2 and C1, mockup 1B: the last-hour card spans the whole row under the time and place. Calm azurite, never cinnabar. */
+	.two-ways {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-direction: column;
+		margin-top: var(--space-1);
+		border: 1px solid var(--accent-fill);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+		overflow: hidden;
+	}
+	.two-ways .head {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		background: var(--accent-fill);
+		color: var(--on-fill);
+		font-weight: 700;
+	}
+	.two-ways .path {
+		display: grid;
+		grid-template-columns: 2.25rem minmax(0, 1fr);
+		gap: var(--space-1) var(--space-2);
+		padding: var(--space-3);
+	}
+	.two-ways .path + .path {
+		border-top: 1px solid var(--rule);
+	}
+	.two-ways .n {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 50%;
+		border: 2px solid var(--accent-fill);
+		background: var(--azurite-wash);
+		color: var(--link-hover);
+		font-weight: 700;
+	}
+	.two-ways .body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.two-ways h3,
+	.two-ways p {
+		margin: 0;
+		font-size: var(--fs-body);
+	}
+	.two-ways h3 {
+		color: var(--text-strong);
 	}
 	.state {
 		font-weight: 700;

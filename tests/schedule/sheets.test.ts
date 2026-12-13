@@ -5,7 +5,7 @@ import {
 	reportLine,
 	reportNext,
 	sheetLine,
-	cardSheetLine,
+	volunteerSheetLine,
 	sheetsGaps,
 	sheetTag,
 	whatHappensNext,
@@ -61,6 +61,39 @@ describe('sheetLine', () => {
 		expect(sheetLine(plan({ has: 'pickup', sheets: 30, pickup_at: 'office front desk' }), '2026-12-01')).toBe(
 			'Will pick up 30 sheets, office front desk'
 		);
+	});
+});
+
+describe('volunteerSheetLine (B7, 2026-12-12)', () => {
+	// 2026-12-12 is a Saturday: the deadline is the shift's day.
+	const shiftDay = '2026-12-12';
+	const off = { inHand: false, scheduled: false };
+	test('a drop-off asked for, in the volunteer voice', () => {
+		expect(volunteerSheetLine(plan({ has: 'dropoff', sheets: 4 }), shiftDay, off)).toBe(
+			'You need 4 petition sheets by Saturday. You asked for a drop-off. We will message you to schedule it.'
+		);
+	});
+	test('a pickup asked for', () => {
+		expect(volunteerSheetLine(plan({ has: 'pickup', sheets: 4 }), shiftDay, off)).toBe(
+			"You need 4 petition sheets by Saturday. You'll pick them up. We will message you with a time and place."
+		);
+	});
+	test('once the Sheet log shows it scheduled: no date, just that it is scheduled', () => {
+		expect(volunteerSheetLine(plan({ has: 'dropoff', sheets: 4 }), shiftDay, { inHand: false, scheduled: true })).toBe('You need 4 petition sheets by Saturday. Drop-off is scheduled.');
+		expect(volunteerSheetLine(plan({ has: 'pickup', sheets: 1 }), shiftDay, { inHand: false, scheduled: true })).toBe('You need 1 petition sheet by Saturday. Pickup is scheduled.');
+	});
+	test('their own sheets, or sheets that reached them', () => {
+		expect(volunteerSheetLine(plan({ has: 'have' }), shiftDay, off)).toBe('You have your own petition sheets. Bring them to your shift, with a pen.');
+		expect(volunteerSheetLine(plan({ has: 'print' }), shiftDay, off)).toBe('You have your own petition sheets. Bring them to your shift, with a pen.');
+		expect(volunteerSheetLine(plan({ has: 'dropoff', sheets: 4 }), shiftDay, { inHand: true, scheduled: false })).toBe('You have your petition sheets. Bring them to your shift, with a pen.');
+		expect(volunteerSheetLine(null, shiftDay, { inHand: true, scheduled: false })).toBe('You have your petition sheets. Bring them to your shift, with a pen.');
+	});
+	test('no answer yet asks for one', () => {
+		expect(volunteerSheetLine(null, shiftDay, off)).toBe('Tell us if you have petition sheets for this shift.');
+		expect(volunteerSheetLine(plan({ has: 'unsure' }), shiftDay, off)).toBe('Tell us if you have petition sheets for this shift.');
+	});
+	test('a count left blank still reads', () => {
+		expect(volunteerSheetLine(plan({ has: 'pickup' }), shiftDay, off)).toBe("You need petition sheets by Saturday. You'll pick them up. We will message you with a time and place.");
 	});
 });
 
@@ -286,7 +319,7 @@ describe('words', () => {
 		for (const has of HAS) {
 			for (const full of [true, false]) {
 				const p = plan(full ? { has, sheets: 30, deliver_to: '12 Sample St NE', want_by: '2026-12-10', pickup_at: 'office front desk', giver_day: '2026-12-11' } : { has });
-				built.push(sheetLine(p, '2026-12-01'), cardSheetLine(p, '2026-12-01', { giver: 'Alex Sample', on: 'Thu Dec 10', inHand: full }), whatHappensNext(has));
+				built.push(sheetLine(p, '2026-12-01'), volunteerSheetLine(p, '2026-12-12', { inHand: full, scheduled: !full }), volunteerSheetLine(p, '2026-12-12', { inHand: false, scheduled: full }), whatHappensNext(has));
 				for (const assigned of [true, false]) {
 					for (const delivered of [true, false]) {
 						built.push(sheetTag({ plan: p, assigned, delivered, setupOnFile: full ? null : false, hasAddress: full, shiftDate: '2026-12-03', today: '2026-12-01' }).words);

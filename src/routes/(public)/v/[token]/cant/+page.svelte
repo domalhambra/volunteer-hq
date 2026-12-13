@@ -26,7 +26,7 @@
 		</form>
 		<p class="quiet">Opens your shift for someone else.</p>
 		{#if data.moved}
-			<p><Button variant="row" href={`/v/${data.token}?swap=${encodeURIComponent(data.booking)}#open-spots`}>I want another shift instead</Button></p>
+			<p><Button variant="row" href={`/v/${data.token}?swap=${encodeURIComponent(data.booking)}#open-spots`}>I want a different shift instead</Button></p>
 			<p class="quiet">Shows the open shifts. Pick a new one there; your current shift stays yours until you choose.</p>
 		{/if}
 		<p><a href={`/v/${data.token}`}>No, keep me on it</a></p>

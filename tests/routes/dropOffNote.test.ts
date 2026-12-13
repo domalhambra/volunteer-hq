@@ -23,7 +23,7 @@ const DEVON = 'email:devon@example.org';
 const PLAZA_FRI = 'shift:place:test plaza:2025-12-05:11:00-14:00';
 const MARKET_NEXT = 'shift:place:example market:2025-12-11:09:00-12:00';
 const NOTE = 'Gate code 4417, blue door';
-const STALE = "won't be confirmed until someone calls";
+const STALE = "won't be confirmed until someone contacts";
 const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 const enc = (v: string) => new URLSearchParams({ v }).toString().slice(2);
 const unescape = (v: string) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -122,7 +122,7 @@ describe('the drop-off note never rides in an address (2026-12-11)', () => {
 		// Check and book: the note is in Book's POST form, and in no link.
 		const check = await page(token, toCheck);
 		expect((check.data as { screen: string }).screen).toBe('check');
-		expect(text(check.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
+		expect(text(check.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone contacts you to schedule the sheet drop-off.");
 		const fields = hiddenFields(check.body, '?/book');
 		expect(fields.instructions).toEqual([NOTE]);
 		expect(check.body).toMatch(/<form method="POST" action="\?\/book">/);
@@ -160,7 +160,7 @@ describe('the drop-off note never rides in an address (2026-12-11)', () => {
 		noNoteIn([back]);
 		const again = await page(token, back);
 		expect((again.data as { screen: string }).screen).toBe('sheets');
-		expect(text(again.body)).toContain('Type how many sheets you would like.');
+		expect(text(again.body)).toContain('How many sheets? Type a number.');
 		expect(again.body).toContain(`>${NOTE}</textarea>`);
 		noNoteIn([...addressesIn(again.body), ...addressesInData(again.data)]);
 	});
@@ -212,7 +212,7 @@ describe('the Booked screen says only what is true now (2026-12-11)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		await press(token, 'book', { pick: [PLAZA_FRI], n: '3', how: 'dropoff', instructions: NOTE });
 		const waiting = await bookedScreen(token, PLAZA_FRI);
-		expect(waiting).toContain("Tentative: we'll call about sheets");
+		expect(waiting).toContain('We will contact you to make sure you have sheets.');
 		expect(waiting).toContain(STALE);
 
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-03', sheets: 3, done_at: new Date('2025-12-03T15:00:00Z') });

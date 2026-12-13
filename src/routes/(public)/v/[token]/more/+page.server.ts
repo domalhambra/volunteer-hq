@@ -1,12 +1,22 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
-import { fromPersonLink, linkProblem, publicShift } from '../../../../../lib/server/app/volunteer';
+import { fromPersonLink, linkProblem, publicShift, startedBooking, STARTED_NOTICE } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
 import { addressOnFileOf, askMore, MAX_ASK, moreShiftTarget } from '../../../../../lib/server/app/moreSheets';
 import { monthDayOrdinal, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
 import { placeLine } from '../../../../../lib/schedule/calendarMonth';
-import { topUpThanks } from '../../../../../lib/schedule/moreWords';
+import { COUNT_ERROR, topUpThanks } from '../../../../../lib/schedule/moreWords';
+
+/**
+ * B1 (Dennis, 2026-12-12): a booking of theirs whose shift has started (and so,
+ * here, also ended, or no longer takes an ask) goes back to their page with the
+ * notice. Returns otherwise, and the caller keeps its 404.
+ */
+async function startedGoesBack(found: Found, token: string, bookingKey: string) {
+	if (await startedBooking(getDb(), found.group, found.person.source_key, [bookingKey], new Date()))
+		redirect(303, `/v/${token}?done=${encodeURIComponent(STARTED_NOTICE)}`);
+}
 
 type Found = NonNullable<Awaited<ReturnType<typeof fromPersonLink>>>;
 
@@ -21,7 +31,10 @@ export const load: PageServerLoad = async (event) => {
 	const rawShift = event.url.searchParams.get('shift')?.trim() ?? '';
 	if (!rawShift) redirect(303, `/v/${event.params.token}`);
 	const target = await moreShiftTarget(getDb(), link.group, link.person.source_key, rawShift, new Date());
-	if (!target) error(404, 'Not found');
+	if (!target) {
+		await startedGoesBack(link, event.params.token, rawShift);
+		error(404, 'Not found');
+	}
 	const place = placeLine(publicShift(target.view)).title;
 	return {
 		token: event.params.token,
@@ -42,14 +55,18 @@ export const actions: Actions = {
 		const rawShift = (event.url.searchParams.get('shift') ?? String(form.get('shift') ?? '')).trim();
 		const now = new Date();
 		const target = await moreShiftTarget(getDb(), found.group, found.person.source_key, rawShift, now);
-		if (!target) error(404, 'Not found');
+		if (!target) {
+			await startedGoesBack(found, event.params.token, rawShift);
+			error(404, 'Not found');
+		}
 		const typed = {
 			n: String(form.get('n') ?? '').trim(),
 			how: String(form.get('how') ?? ''),
 			instructions: String(form.get('instructions') ?? '').trim().slice(0, 500)
 		};
 		const n = Number(typed.n);
-		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { error: 'Type how many sheets you would like.', typed });
+		// B4: the message shows under the count box.
+		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { countError: COUNT_ERROR, typed });
 		if (typed.how !== 'pickup' && typed.how !== 'dropoff') return fail(400, { error: 'Pick how you want to get them.', typed });
 		const how = typed.how;
 		await askMore(
