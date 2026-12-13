@@ -501,11 +501,19 @@ var WELCOME_SORT_GUARD = { minRows: 3 };
 var WELCOME_SORT_HOLD_WORDS =
 	'Welcome emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
 
+/** Alert words used when the Shifts sort guard holds a Welcome run. */
+var WELCOME_SHIFTS_SORT_HOLD_WORDS =
+	'Welcome emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
+
 /** Script Properties prefix for chunked People fingerprints (shared with the shift-email script). */
 var WELCOME_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
 
+/** Script Properties prefix for chunked Shifts fingerprints (shared with the shift-email script). */
+var WELCOME_SHIFTS_FP_PREFIX = 'emailsShiftsFp:';
+
 /** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
 var WELCOME_PEOPLE_FP_CHUNK = 7500;
+var WELCOME_SHIFTS_FP_CHUNK = 7500;
 
 function welcomeTrim_(c) {
 	return String(c == null ? '' : c).trim();
@@ -539,6 +547,94 @@ function welcomeShortHash_(text) {
 /** 0-based index of the hidden ID column on People, or -1 when missing. */
 function welcomePeopleIdColumn(headerRow) {
 	return (headerRow || []).map(welcomeNorm_).indexOf('id');
+}
+
+/** 0-based index of the hidden ID column on Shifts, or -1 when missing. */
+function welcomeShiftsIdColumn(headerRow) {
+	return (headerRow || []).map(welcomeNorm_).indexOf('id');
+}
+
+function welcomeTextDate_(v) {
+	if (typeof v !== 'string') return null;
+	var text = v.trim();
+	var y, mo, d;
+	var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+	if (iso) {
+		y = Number(iso[1]);
+		mo = Number(iso[2]);
+		d = Number(iso[3]);
+	} else {
+		var us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+		if (!us) return null;
+		y = Number(us[3]);
+		mo = Number(us[1]);
+		d = Number(us[2]);
+	}
+	if (y < 1000 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+	var probe = new Date(Date.UTC(y, mo - 1, d));
+	if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null;
+	return String(y) + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+}
+
+function welcomeHhmm_(minutes) {
+	var h = Math.floor(minutes / 60);
+	var m = minutes % 60;
+	return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+}
+
+function welcomeMinutes_(hhmm) {
+	var p = hhmm.split(':').map(Number);
+	return p[0] * 60 + p[1];
+}
+
+function welcomeClock_(text) {
+	var t = welcomeNorm_(text).replace(/\./g, '');
+	if (!t) return null;
+	if (t === 'noon') return '12:00';
+	if (t === 'midnight') return '00:00';
+	var m = /^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(am|pm|a|p)?$/.exec(t);
+	if (!m) return null;
+	var h = Number(m[1]);
+	var min = Number(m[2] || '0');
+	if (min > 59) return null;
+	var half = m[3] ? m[3].charAt(0) : '';
+	if (half) {
+		if (h < 1 || h > 12) return null;
+		return welcomeHhmm_(((h % 12) + (half === 'p' ? 12 : 0)) * 60 + min);
+	}
+	if (h > 23) return null;
+	if (m[2] !== undefined) return welcomeHhmm_(h * 60 + min);
+	if (h < 1 || h > 12) return null;
+	var pm = h === 12 || h < 7;
+	return welcomeHhmm_(((h % 12) + (pm ? 12 : 0)) * 60 + min);
+}
+
+function welcomeTimeRange_(text) {
+	var t = welcomeTrim_(text);
+	if (!t) return null;
+	var parts = t.split(/\s*[-\u2013\u2014]\s*/);
+	if (parts.length === 1) {
+		var only = welcomeClock_(parts[0]);
+		return only ? { start: only, end: '' } : null;
+	}
+	if (parts.length !== 2) return null;
+	var endHalf = /(am|pm)\s*$/i.exec(parts[1]);
+	var startHasHalf = /(am|pm)\s*$/i.test(parts[0]);
+	var end = welcomeClock_(parts[1]);
+	var start = welcomeClock_(startHasHalf || !endHalf ? parts[0] : parts[0] + endHalf[1]);
+	if (!start || !end) return null;
+	if (!startHasHalf && endHalf && welcomeMinutes_(start) >= welcomeMinutes_(end)) {
+		start = welcomeClock_(parts[0] + (endHalf[1].toLowerCase() === 'pm' ? 'am' : 'pm'));
+	}
+	if (!start || welcomeMinutes_(start) >= welcomeMinutes_(end)) return null;
+	return { start: start, end: end };
+}
+
+function welcomeChips_(cell) {
+	return String(cell == null ? '' : cell)
+		.split(',')
+		.map(welcomeKey_)
+		.filter(function (c) { return c !== ''; });
 }
 
 /**
@@ -591,9 +687,85 @@ function welcomePeopleFingerprint(grid) {
 	return out;
 }
 
+/**
+ * Compact 6-field fingerprint of Shifts per unique ID, byte-identical to
+ * `emailsShiftsFingerprint`: `"<volunteer>.<date>.<time>.<location>.<status>.<sent>"`,
+ * where each slot is a 6-char hash, `""` when blank, or `"-"` when the column
+ * is absent. Accepts `{ values, display }` or a raw Shifts grid.
+ */
+function welcomeShiftsFingerprint(shiftsOrGrid) {
+	var values = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.values) || [];
+	var display = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.display) || values;
+	var out = {};
+	if (values.length < 2) return out;
+	var heads = (values[0] || []).map(welcomeNorm_);
+	var idCol = heads.indexOf('id');
+	var volCol = heads.indexOf('volunteer');
+	var dateCol = heads.indexOf('date');
+	var startCol = heads.indexOf('start');
+	var timeCol = heads.indexOf('time');
+	var locCol = heads.indexOf('location');
+	var statusCol = heads.indexOf('status');
+	var sentCol = heads.indexOf('emails sent');
+	if (idCol < 0 || volCol < 0 || dateCol < 0) return out;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var seenId = welcomeTrim_((values[i] || [])[idCol]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(present, val) {
+		if (!present) return '-';
+		return val ? welcomeShortHash_(val) : '';
+	}
+	function normDateCell(raw, disp) {
+		if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+		if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+			return raw.toISOString().slice(0, 10);
+		}
+		var textIso = welcomeTextDate_(raw);
+		if (textIso) return textIso;
+		return welcomeKey_(disp);
+	}
+	function normTimeCell(d) {
+		if (startCol >= 0 && !welcomeBlank_(d[startCol])) {
+			return welcomeClock_(d[startCol]) || welcomeKey_(d[startCol]);
+		}
+		if (timeCol >= 0 && !welcomeBlank_(d[timeCol])) {
+			var r = welcomeTimeRange_(d[timeCol]);
+			return r ? r.start : welcomeKey_(d[timeCol]);
+		}
+		return '';
+	}
+	var hasTimeCol = startCol >= 0 || timeCol >= 0;
+	for (i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || v;
+		var id = welcomeTrim_(v[idCol]);
+		if (!id || idCount[id] !== 1) continue;
+		var volunteer = welcomeKey_(d[volCol]);
+		var date = normDateCell(v[dateCol], d[dateCol]);
+		var time = hasTimeCol ? normTimeCell(d) : '';
+		var location = locCol >= 0 ? welcomeKey_(d[locCol]) : '';
+		var status = statusCol >= 0 ? welcomeKey_(d[statusCol]) : '';
+		var sent = sentCol >= 0 ? welcomeChips_(d[sentCol]).join(', ') : '';
+		if (!volunteer && !date && !time && !location && !status && !sent) continue;
+		out[id] = [
+			slot(true, volunteer),
+			slot(true, date),
+			slot(hasTimeCol, time),
+			slot(locCol >= 0, location),
+			slot(statusCol >= 0, status),
+			slot(sentCol >= 0, sent)
+		].join('.');
+	}
+	return out;
+}
+
 /** Splits a fingerprint map into Script Property chunks each at most `maxBytes` characters. */
-function welcomePackFingerprint(fp, maxBytes) {
-	var limit = maxBytes || WELCOME_PEOPLE_FP_CHUNK;
+function welcomePackFingerprint(fp, maxBytes, prefix) {
+	var propPrefix = prefix || WELCOME_PEOPLE_FP_PREFIX;
+	var limit = maxBytes || (propPrefix === WELCOME_SHIFTS_FP_PREFIX ? WELCOME_SHIFTS_FP_CHUNK : WELCOME_PEOPLE_FP_CHUNK);
 	var keys = Object.keys(fp || {}).sort();
 	var out = {};
 	if (!keys.length) return out;
@@ -606,7 +778,7 @@ function welcomePackFingerprint(fp, maxBytes) {
 		var entry = JSON.stringify(k) + ':' + JSON.stringify(fp[k]);
 		var add = (chunkCount > 0 ? 1 : 0) + entry.length;
 		if (chunkCount > 0 && chunkLen + add > limit) {
-			out[WELCOME_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+			out[propPrefix + index] = JSON.stringify(chunk);
 			index++;
 			chunk = {};
 			chunkLen = 2;
@@ -617,15 +789,16 @@ function welcomePackFingerprint(fp, maxBytes) {
 		chunkLen += add;
 		chunkCount++;
 	}
-	if (chunkCount > 0) out[WELCOME_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+	if (chunkCount > 0) out[propPrefix + index] = JSON.stringify(chunk);
 	return out;
 }
 
 /** Reads chunked fingerprint properties back into one map, or null when none are stored yet. */
-function welcomeUnpackFingerprint(props) {
+function welcomeUnpackFingerprint(props, prefix) {
+	var propPrefix = prefix || WELCOME_PEOPLE_FP_PREFIX;
 	var all = props || {};
 	var chunkKeys = Object.keys(all)
-		.filter(function (k) { return k.indexOf(WELCOME_PEOPLE_FP_PREFIX) === 0; })
+		.filter(function (k) { return k.indexOf(propPrefix) === 0; })
 		.sort();
 	if (!chunkKeys.length) return null;
 	var out = {};
@@ -646,15 +819,8 @@ function welcomeUnpackFingerprint(props) {
 	return parsedAny ? out : null;
 }
 
-/**
- * Compares the stored fingerprint against the current read's fingerprint.
- * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
- * Otherwise checks each of the 5 tracked fields for rows whose new non-blank
- * hash claims an old hash of a changed row in the same field (each old hash
- * once), and holds when that count reaches `WELCOME_SORT_GUARD.minRows` and is at least three
- * quarters of that field's changed rows.
- */
-function welcomeCheckPeopleSort(storedFp, currentFp) {
+/** Shared multiset-match sort detector for any fixed-slot tab fingerprint. */
+function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
 	var pairs = [];
@@ -662,12 +828,12 @@ function welcomeCheckPeopleSort(storedFp, currentFp) {
 		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
 		var oldParts = String(storedFp[id] || '').split('.');
 		var newParts = String(cur[id] || '').split('.');
-		if (oldParts.length !== 5 || newParts.length !== 5) return;
+		if (oldParts.length !== slotCount || newParts.length !== slotCount) return;
 		pairs.push({ oldParts: oldParts, newParts: newParts });
 	});
 	var anchored = pairs.length;
 	var maxMoved = 0;
-	for (var f = 0; f < 5; f++) {
+	for (var f = 0; f < slotCount; f++) {
 		var changedCount = 0;
 		var oldCounts = {};
 		var newVals = [];
@@ -695,4 +861,18 @@ function welcomeCheckPeopleSort(storedFp, currentFp) {
 	}
 	var hold = maxMoved >= WELCOME_SORT_GUARD.minRows;
 	return { hold: hold, firstRun: false, changed: maxMoved, anchored: anchored };
+}
+
+/**
+ * Compares the stored People fingerprint against the current read's fingerprint.
+ */
+function welcomeCheckPeopleSort(storedFp, currentFp) {
+	return welcomeCheckTabSort_(storedFp, currentFp, 5);
+}
+
+/**
+ * Compares the stored Shifts fingerprint against the current read's fingerprint.
+ */
+function welcomeCheckShiftsSort(storedFp, currentFp) {
+	return welcomeCheckTabSort_(storedFp, currentFp, 6);
 }

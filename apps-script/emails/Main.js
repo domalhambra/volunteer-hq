@@ -33,10 +33,14 @@ var EMAILS_TABS = {
 };
 var EMAILS_FAILURE_KEY = 'emailsFailureMailedOn';
 var EMAILS_SORT_FAILURE_KEY = 'emailsSortHoldMailedOn';
+var EMAILS_SHIFTS_SORT_FAILURE_KEY = 'emailsShiftsSortHoldMailedOn';
 var EMAILS_NO_ID_KEY = 'emailsNoIdAlertedOn';
+var EMAILS_NO_SHIFTS_ID_KEY = 'emailsNoShiftsIdAlertedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 var EMAILS_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
+var EMAILS_NO_SHIFTS_ID_WORDS =
+	'Shifts has no ID column; the Shifts sort guard is off. Add the ID column back to protect against one-column sorts.';
 
 /**
  * Runs one pass assuming the caller already holds LockService.getScriptLock().
@@ -129,6 +133,14 @@ function emailsApplyConfirmMoves_(ss) {
 	if (!shiftsGrid || !sheetLog) return 0;
 	var c = emailsShiftColumns(shiftsGrid.values[0]);
 	if (c.missing.length || c.stackId < 0) return 0;
+	var props = PropertiesService.getScriptProperties();
+	var peopleSheet = ss.getSheetByName(EMAILS_TABS.people);
+	if (peopleSheet && emailsCheckPeopleSort(emailsReadPeopleFp_(props), emailsPeopleFingerprint(peopleSheet.getDataRange().getValues())).hold) {
+		return 0;
+	}
+	if (emailsCheckShiftsSort(emailsReadShiftsFp_(props), emailsShiftsFingerprint(shiftsGrid)).hold) {
+		return 0;
+	}
 	var rows = emailsConfirmMoves(emailsReadShifts(shiftsGrid), emailsReadStacks(sheetLog), emailsNow_());
 	var moved = [];
 	rows.forEach(function (row) {
@@ -195,6 +207,36 @@ function acceptPeopleAsIs() {
 	} finally {
 		lock.releaseLock();
 	}
+}
+
+/**
+ * Organizer exit when 3+ genuine Shifts edits or an intentional bulk edit
+ * triggered the Shifts sort guard: stores the current Shifts fingerprint as
+ * the new baseline for both email scripts and logs only the row count.
+ */
+function acceptShiftsAsIs() {
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) throw new Error('Another run is going. Try again in a minute.');
+	try {
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, false);
+		if (!shiftsGrid || !shiftsGrid.values.length) {
+			throw new Error('The Shifts tab is missing or empty.');
+		}
+		if (emailsShiftsIdColumn_(shiftsGrid.values[0]) < 0) {
+			console.log('Volunteer emails: Shifts has no ID column; add the ID column back before accepting Shifts as-is.');
+			return;
+		}
+		var fp = emailsShiftsFingerprint(shiftsGrid);
+		emailsWriteShiftsFp_(PropertiesService.getScriptProperties(), fp);
+		console.log('Volunteer emails: accepted current Shifts rows as baseline (' + Object.keys(fp).length + ' rows with ID).');
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+function emailsShiftsIdColumn_(headerRow) {
+	return (headerRow || []).map(emailsNorm_).indexOf('id');
 }
 
 /** Now in the script's time zone: { date: 'yyyy-MM-dd', minutes }. */
@@ -320,6 +362,21 @@ function emailsRun_(baseline) {
 		emailsFail_(EMAILS_SORT_HOLD_WORDS, EMAILS_SORT_FAILURE_KEY);
 		return false;
 	}
+	if (emailsShiftsIdColumn_(data.shiftsGrid.values[0]) < 0) {
+		console.log('Volunteer emails: Shifts has no ID column; the Shifts sort guard is off.');
+		if (!baseline) emailsAlertOnce_(props, EMAILS_NO_SHIFTS_ID_KEY, EMAILS_NO_SHIFTS_ID_WORDS);
+	} else if (props.getProperty(EMAILS_NO_SHIFTS_ID_KEY)) {
+		props.deleteProperty(EMAILS_NO_SHIFTS_ID_KEY);
+	}
+	var currentShiftsFp = emailsShiftsFingerprint(data.shiftsGrid);
+	var storedShiftsFp = emailsReadShiftsFp_(props);
+	var shiftsSortCheck = emailsCheckShiftsSort(storedShiftsFp, currentShiftsFp);
+	if (shiftsSortCheck.hold) {
+		console.log('Volunteer emails: Shifts sort guard triggered (' + shiftsSortCheck.changed + ' of ' + shiftsSortCheck.anchored + ' rows); holding all emails.');
+		if (baseline) throw emailsSafeError_(EMAILS_SHIFTS_SORT_HOLD_WORDS);
+		emailsFail_(EMAILS_SHIFTS_SORT_HOLD_WORDS, EMAILS_SHIFTS_SORT_FAILURE_KEY);
+		return false;
+	}
 	var t = data.templates;
 	var anyOn = EMAILS_AUTO.some(function (k) { return t.emails[k].mode !== 'off'; });
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
@@ -421,24 +478,30 @@ function emailsRun_(baseline) {
 	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
 	if (report.length) emailsFail_(report.join('\n'));
 	if (Object.keys(currentFp).length > 0) emailsWritePeopleFp_(props, currentFp);
+	if (Object.keys(currentShiftsFp).length > 0) emailsWriteShiftsFp_(props, currentShiftsFp);
 	return true;
 }
 
 /** Reads the stored People fingerprint from Script Properties, or null on the first run. */
 function emailsReadPeopleFp_(props) {
-	return emailsUnpackFingerprint(props.getProperties());
+	return emailsUnpackFingerprint(props.getProperties(), EMAILS_PEOPLE_FP_PREFIX);
 }
 
-/** Stores the People fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
-function emailsWritePeopleFp_(props, fp) {
-	var packed = emailsPackFingerprint(fp);
+/** Reads the stored Shifts fingerprint from Script Properties, or null on the first run. */
+function emailsReadShiftsFp_(props) {
+	return emailsUnpackFingerprint(props.getProperties(), EMAILS_SHIFTS_FP_PREFIX);
+}
+
+/** Stores a chunked tab fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
+function emailsWriteFp_(props, fp, prefix) {
+	var packed = emailsPackFingerprint(fp, undefined, prefix);
 	var keys = Object.keys(packed);
 	var existing = props.getProperties();
 	var stale = [];
 	var existingCount = 0;
 	var unchanged = true;
 	Object.keys(existing).forEach(function (k) {
-		if (k.indexOf(EMAILS_PEOPLE_FP_PREFIX) !== 0) return;
+		if (k.indexOf(prefix) !== 0) return;
 		existingCount++;
 		if (!Object.prototype.hasOwnProperty.call(packed, k)) {
 			stale.push(k);
@@ -453,6 +516,14 @@ function emailsWritePeopleFp_(props, fp) {
 	stale.forEach(function (k) {
 		props.deleteProperty(k);
 	});
+}
+
+function emailsWritePeopleFp_(props, fp) {
+	emailsWriteFp_(props, fp, EMAILS_PEOPLE_FP_PREFIX);
+}
+
+function emailsWriteShiftsFp_(props, fp) {
+	emailsWriteFp_(props, fp, EMAILS_SHIFTS_FP_PREFIX);
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */

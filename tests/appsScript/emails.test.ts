@@ -1711,7 +1711,7 @@ describe('one Apps Script project', () => {
 		vm.runInContext(MAIN, mine);
 		const clash = Object.keys(mine).filter((k) => welcome.has(k));
 		expect(clash).toEqual([]);
-		expect(Object.keys(mine).every((k) => /^(emails|EMAILS_|onEditEmails|runEmails|installEmailTriggers|acceptPeopleAsIs)/.test(k))).toBe(true);
+		expect(Object.keys(mine).every((k) => /^(emails|EMAILS_|onEditEmails|runEmails|installEmailTriggers|acceptPeopleAsIs|acceptShiftsAsIs)/.test(k))).toBe(true);
 		const coreOnly = vm.createContext({});
 		vm.runInContext(WELCOME_CORE, coreOnly);
 		const coreKeys = new Set(Object.keys(coreOnly));

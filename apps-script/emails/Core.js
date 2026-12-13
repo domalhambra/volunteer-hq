@@ -1183,11 +1183,19 @@ var EMAILS_SORT_GUARD = { minRows: 3 };
 var EMAILS_SORT_HOLD_WORDS =
 	'Volunteer emails held: People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
 
+/** Alert words used when the Shifts sort guard holds a run. */
+var EMAILS_SHIFTS_SORT_HOLD_WORDS =
+	'Volunteer emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent.';
+
 /** Script Properties prefix for chunked People fingerprints. */
 var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
 
+/** Script Properties prefix for chunked Shifts fingerprints. */
+var EMAILS_SHIFTS_FP_PREFIX = 'emailsShiftsFp:';
+
 /** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
 var EMAILS_PEOPLE_FP_CHUNK = 7500;
+var EMAILS_SHIFTS_FP_CHUNK = 7500;
 
 function emailsPhoneNorm_(c) {
 	var digits = String(c == null ? '' : c).replace(/\D/g, '');
@@ -1254,9 +1262,80 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 	return out;
 }
 
+/**
+ * Compact 6-field fingerprint of Shifts per unique ID:
+ * `"<volunteer>.<date>.<time>.<location>.<status>.<sent>"`, where each slot
+ * is a 6-char hash, `""` when blank, or `"-"` when the column is absent.
+ * Accepts `{ values, display }` or a raw Shifts grid. Rows without an ID, with
+ * a duplicate ID, or completely empty across all 6 fields are skipped.
+ */
+function emailsShiftsFingerprint(shiftsOrGrid) {
+	var values = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.values) || [];
+	var display = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.display) || values;
+	var out = {};
+	if (values.length < 2) return out;
+	var c = emailsColumns_(values[0], EMAILS_HEADERS.shifts);
+	if (c.id === undefined) c = emailsColumns_(values[0], Object.assign({}, EMAILS_HEADERS.shifts, { id: 'ID' }));
+	var idCol = (values[0] || []).map(emailsNorm_).indexOf('id');
+	if (idCol < 0 || c.volunteer < 0 || c.date < 0) return out;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var seenId = emailsTrim_((values[i] || [])[idCol]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(present, val) {
+		if (!present) return '-';
+		return val ? emailsShortHash_(val) : '';
+	}
+	function normDateCell(raw, disp) {
+		if (emailsIsIso_(raw)) return raw;
+		if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+			return raw.toISOString().slice(0, 10);
+		}
+		var textIso = emailsTextDate_(raw);
+		if (textIso) return textIso;
+		return emailsKey_(disp);
+	}
+	function normTimeCell(d) {
+		if (c.start >= 0 && !emailsBlank_(d[c.start])) {
+			return emailsClock(d[c.start]) || emailsKey_(d[c.start]);
+		}
+		if (c.time >= 0 && !emailsBlank_(d[c.time])) {
+			var r = emailsTimeRange(d[c.time]);
+			return r ? r.start : emailsKey_(d[c.time]);
+		}
+		return '';
+	}
+	var hasTimeCol = c.start >= 0 || c.time >= 0;
+	for (i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || v;
+		var id = emailsTrim_(v[idCol]);
+		if (!id || idCount[id] !== 1) continue;
+		var volunteer = emailsKey_(d[c.volunteer]);
+		var date = normDateCell(v[c.date], d[c.date]);
+		var time = hasTimeCol ? normTimeCell(d) : '';
+		var location = c.location >= 0 ? emailsKey_(d[c.location]) : '';
+		var status = c.status >= 0 ? emailsKey_(d[c.status]) : '';
+		var sent = c.sent >= 0 ? emailsChips_(d[c.sent]).join(', ') : '';
+		if (!volunteer && !date && !time && !location && !status && !sent) continue;
+		out[id] = [
+			slot(true, volunteer),
+			slot(true, date),
+			slot(hasTimeCol, time),
+			slot(c.location >= 0, location),
+			slot(c.status >= 0, status),
+			slot(c.sent >= 0, sent)
+		].join('.');
+	}
+	return out;
+}
+
 /** Splits a fingerprint map into Script Property chunks each at most `maxBytes` characters. */
-function emailsPackFingerprint(fp, maxBytes) {
-	var limit = maxBytes || EMAILS_PEOPLE_FP_CHUNK;
+function emailsPackFingerprint(fp, maxBytes, prefix) {
+	var propPrefix = prefix || EMAILS_PEOPLE_FP_PREFIX;
+	var limit = maxBytes || (propPrefix === EMAILS_SHIFTS_FP_PREFIX ? EMAILS_SHIFTS_FP_CHUNK : EMAILS_PEOPLE_FP_CHUNK);
 	var keys = Object.keys(fp || {}).sort();
 	var out = {};
 	if (!keys.length) return out;
@@ -1269,7 +1348,7 @@ function emailsPackFingerprint(fp, maxBytes) {
 		var entry = JSON.stringify(k) + ':' + JSON.stringify(fp[k]);
 		var add = (chunkCount > 0 ? 1 : 0) + entry.length;
 		if (chunkCount > 0 && chunkLen + add > limit) {
-			out[EMAILS_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+			out[propPrefix + index] = JSON.stringify(chunk);
 			index++;
 			chunk = {};
 			chunkLen = 2;
@@ -1280,15 +1359,16 @@ function emailsPackFingerprint(fp, maxBytes) {
 		chunkLen += add;
 		chunkCount++;
 	}
-	if (chunkCount > 0) out[EMAILS_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+	if (chunkCount > 0) out[propPrefix + index] = JSON.stringify(chunk);
 	return out;
 }
 
 /** Reads chunked fingerprint properties back into one map, or null when none are stored yet. */
-function emailsUnpackFingerprint(props) {
+function emailsUnpackFingerprint(props, prefix) {
+	var propPrefix = prefix || EMAILS_PEOPLE_FP_PREFIX;
 	var all = props || {};
 	var chunkKeys = Object.keys(all)
-		.filter(function (k) { return k.indexOf(EMAILS_PEOPLE_FP_PREFIX) === 0; })
+		.filter(function (k) { return k.indexOf(propPrefix) === 0; })
 		.sort();
 	if (!chunkKeys.length) return null;
 	var out = {};
@@ -1309,15 +1389,8 @@ function emailsUnpackFingerprint(props) {
 	return parsedAny ? out : null;
 }
 
-/**
- * Compares the stored fingerprint against the current read's fingerprint.
- * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
- * Otherwise checks each of the 5 tracked fields for rows whose new non-blank
- * hash claims an old hash of a changed row in the same field (each old hash
- * once), and holds when that count reaches `EMAILS_SORT_GUARD.minRows` and is at least three
- * quarters of that field's changed rows.
- */
-function emailsCheckPeopleSort(storedFp, currentFp) {
+/** Shared multiset-match sort detector for any fixed-slot tab fingerprint. */
+function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
 	var pairs = [];
@@ -1325,12 +1398,12 @@ function emailsCheckPeopleSort(storedFp, currentFp) {
 		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
 		var oldParts = String(storedFp[id] || '').split('.');
 		var newParts = String(cur[id] || '').split('.');
-		if (oldParts.length !== 5 || newParts.length !== 5) return;
+		if (oldParts.length !== slotCount || newParts.length !== slotCount) return;
 		pairs.push({ oldParts: oldParts, newParts: newParts });
 	});
 	var anchored = pairs.length;
 	var maxMoved = 0;
-	for (var f = 0; f < 5; f++) {
+	for (var f = 0; f < slotCount; f++) {
 		var changedCount = 0;
 		var oldCounts = {};
 		var newVals = [];
@@ -1358,4 +1431,18 @@ function emailsCheckPeopleSort(storedFp, currentFp) {
 	}
 	var hold = maxMoved >= EMAILS_SORT_GUARD.minRows;
 	return { hold: hold, firstRun: false, changed: maxMoved, anchored: anchored };
+}
+
+/**
+ * Compares the stored People fingerprint against the current read's fingerprint.
+ */
+function emailsCheckPeopleSort(storedFp, currentFp) {
+	return emailsCheckTabSort_(storedFp, currentFp, 5);
+}
+
+/**
+ * Compares the stored Shifts fingerprint against the current read's fingerprint.
+ */
+function emailsCheckShiftsSort(storedFp, currentFp) {
+	return emailsCheckTabSort_(storedFp, currentFp, 6);
 }
