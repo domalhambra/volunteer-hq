@@ -604,15 +604,24 @@ function emailsChipRecipients(noteText) {
  * cleared along with its script note lines; chips without both tags
  * (pre-change, missing v-hash, or hand-typed) and non-script note lines
  * stay as is. `settled` is true only on positive evidence that the row is clear:
- * the cell has no chips, or the volunteer matches a single People row with an
- * ID and no chip or script note line belongs to a different volunteer.
+ * the cell has no chips and either Volunteer is not blank or the note has no
+ * script line with a People ID, or the volunteer matches a single People row
+ * with an ID and no chip or script note line belongs to a different volunteer.
  */
 function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
 	var rawCell = String(cellText == null ? '' : cellText);
 	var rawNote = String(noteText == null ? '' : noteText);
 	var parts = rawCell.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
 	if (emailsBlank_(rawCell) || !parts.length) {
-		return { clear: false, settled: true, cell: rawCell, note: rawNote, cleared: [] };
+		var blankVol = emailsBlank_(volunteerName);
+		var blankSettled = !blankVol;
+		if (blankVol) {
+			var blankNoteRecipients = emailsChipRecipients(rawNote);
+			blankSettled = !Object.keys(blankNoteRecipients).some(function (k) {
+				return !!(blankNoteRecipients[k] && blankNoteRecipients[k].id);
+			});
+		}
+		return { clear: false, settled: blankSettled, cell: rawCell, note: rawNote, cleared: [] };
 	}
 	var person = emailsFindPerson(people, volunteerName);
 	if (!person.ok || !person.id) {
