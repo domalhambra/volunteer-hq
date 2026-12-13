@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
 	dropCachedToken,
 	ServiceAccountConfigError,
@@ -63,6 +63,18 @@ const changeCheckToken: TokenProvider = tokenFor(CHANGE_CHECK_SCOPES);
 
 /** A new row ID: 12 characters, base64url. */
 export const newSheetId = (): string => randomBytes(9).toString('base64url');
+
+const LOG_ID_FIRST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LOG_ID_REST = `${LOG_ID_FIRST}0123456789`;
+
+/**
+ * A new Sheet log row ID: 12 characters, uppercase letters and digits only,
+ * starting with a letter so Sheets never reads a leading `-` or `=` as a
+ * formula when organizers type it into Shifts Stack ID.
+ */
+export const newSheetLogId = (): string =>
+	LOG_ID_FIRST[randomInt(LOG_ID_FIRST.length)] +
+	Array.from({ length: 11 }, () => LOG_ID_REST[randomInt(LOG_ID_REST.length)]).join('');
 
 /** A column letter from a 0-based index: 0 is A, 25 is Z, 26 is AA. */
 export function columnLetter(index: number): string {

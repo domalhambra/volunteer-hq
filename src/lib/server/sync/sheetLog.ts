@@ -37,7 +37,7 @@ import {
 	stackAbout,
 	stacksWaitingForRow
 } from './outbox';
-import { newSheetId, type Cells } from './sheets';
+import { newSheetLogId, type Cells } from './sheets';
 
 /**
  * The Sheet log columns the app writes (W3). Never ID, Status, Signatures
@@ -217,7 +217,7 @@ async function queueRow(
 			claiming = true;
 			if (!sheetId) {
 				// No open row left: the app adds one, with an ID of its own, as it does on Shifts.
-				sheetId = newSheetId();
+				sheetId = newSheetLogId();
 				adding = true;
 			}
 		}

@@ -18,7 +18,7 @@ import {
 import { inGroup } from '../app/history';
 import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
-import { newSheetId, stampIds } from '../sync/sheets';
+import { newSheetId, newSheetLogId, stampIds } from '../sync/sheets';
 import { repairDroppedStacks, syncWaitingStacks } from '../sync/sheetLog';
 import { syncPersonLinks } from '../sync/personLinks';
 
@@ -313,19 +313,20 @@ async function afterSyncedRead(
 	options: FetchOptions & { fetch: typeof fetch },
 	excludedOpenIds: ReadonlySet<string> = new Set()
 ) {
+	const makeId = (tab: string) => (tab === TABS.sheetLog.name ? newSheetLogId() : newSheetId());
 	const byTab = new Map<string, { row: number; id: string; read: ReadOk['originals'][number]['cells']; replace?: string }[]>();
 	for (const { tab, sourceRow } of rowsMissingIds(result)) {
 		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
 		if (!original) continue;
 		if (!byTab.has(tab)) byTab.set(tab, []);
-		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells });
+		byTab.get(tab)!.push({ row: sourceRow, id: makeId(tab), read: original.cells });
 	}
 	// Open copies of a row carry its ID: each gets its own, so a booking can fill it.
 	for (const { tab, sourceRow, id } of result.restampIds) {
 		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
 		if (!original) continue;
 		if (!byTab.has(tab)) byTab.set(tab, []);
-		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells, replace: id });
+		byTab.get(tab)!.push({ row: sourceRow, id: makeId(tab), read: original.cells, replace: id });
 	}
 	for (const [tab, stamps] of byTab) {
 		try {

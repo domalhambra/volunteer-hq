@@ -14,6 +14,7 @@ import {
 	appendRow,
 	checkRow,
 	newSheetId,
+	newSheetLogId,
 	same,
 	stampIds,
 	workbookChangedAt,
@@ -608,6 +609,15 @@ describe('workbookChangedAt and newSheetId', () => {
 		const a = newSheetId();
 		expect(a).toMatch(/^[A-Za-z0-9_-]{12}$/);
 		expect(newSheetId()).not.toBe(a);
+	});
+
+	test('newSheetLogId is 12 uppercase alphanumeric characters starting with a letter and never S####', () => {
+		const samples = Array.from({ length: 500 }, () => newSheetLogId());
+		for (const id of samples) {
+			expect(id).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+			expect(id).not.toMatch(/^S\d+$/);
+		}
+		expect(new Set(samples).size).toBe(samples.length);
 	});
 });
 

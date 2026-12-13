@@ -419,8 +419,8 @@ describe('stamping blank Sheet log IDs', () => {
 
 		const idRow2 = String(g.wb['Sheet log'][1][idCol] ?? '');
 		const idRow5 = String(g.wb['Sheet log'][4][idCol] ?? '');
-		expect(idRow2).toMatch(/^[A-Za-z0-9_-]{12}$/);
-		expect(idRow5).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(idRow2).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+		expect(idRow5).toMatch(/^[A-Z][A-Z0-9]{11}$/);
 		expect(idRow2).not.toBe(idRow5);
 
 		const scoped = forOrg(db, orgId);
@@ -470,7 +470,7 @@ describe('stamping blank Sheet log IDs', () => {
 		expect(res).toEqual({ ok: true });
 
 		const stampedId = String(g.wb['Sheet log'][3][idCol] ?? '');
-		expect(stampedId).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(stampedId).toMatch(/^[A-Z][A-Z0-9]{11}$/);
 		const problems = await forOrg(db, orgId).select(schema.problem);
 		expect(problems.filter((p) => p.tab === 'Sheet log' && p.kind === 'no-id')).toEqual([]);
 		expect(problems.filter((p) => p.tab === 'Sheet log' && p.kind === 'unknown-person').map((p) => p.row_number)).toEqual([4]);
@@ -495,5 +495,35 @@ describe('stamping blank Sheet log IDs', () => {
 			sheet_id: null
 		});
 		expect((await scoped.select(schema.problem)).filter((p) => p.tab === 'Sheet log' && p.kind === 'no-id').map((p) => p.row_number)).toEqual([5]);
+	});
+
+	test('a synced read stamps blank Sheet log rows with uppercase IDs while blank Shifts rows keep newSheetId format', async () => {
+		const { db, orgId } = await linkedOrg('Synced', 'synced');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = syncedWorkbook();
+		const log = wb['Sheet log'];
+		const logIdCol = log[0].indexOf('ID');
+		log[1][logIdCol] = '';
+		const shifts = wb['Shifts'];
+		const shiftIdCol = shifts[0].indexOf('ID');
+		const blankShiftRows: number[] = [];
+		for (let i = 1; i < shifts.length; i++) {
+			if (shifts[i][shiftIdCol]) {
+				shifts[i][shiftIdCol] = '';
+				blankShiftRows.push(i);
+			}
+		}
+		expect(blankShiftRows.length).toBeGreaterThanOrEqual(8);
+		const g = sheetsHolding(wb, syncedCompute);
+
+		const res = await runRead(db, orgId, NOW, g.fetch, options);
+		expect(res).toEqual({ ok: true });
+
+		const logStamped = String(g.wb['Sheet log'][1][logIdCol] ?? '');
+		expect(logStamped).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+
+		const shiftStamped = blankShiftRows.map((i) => String(g.wb['Shifts'][i][shiftIdCol] ?? ''));
+		for (const id of shiftStamped) expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(shiftStamped.some((id) => !/^[A-Z][A-Z0-9]{11}$/.test(id))).toBe(true);
 	});
 });
