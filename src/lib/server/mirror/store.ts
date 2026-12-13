@@ -11,7 +11,7 @@ import { forOrg } from '../db/scope';
 import { isBlank } from '../../workbook/cells';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { BUDDY_COLUMN, ID_HEADER, LINK_HEADER, TABS, type Cell } from '../../workbook/shape';
+import { BUDDY_COLUMN, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -24,11 +24,11 @@ import {
 	detectSheetLogSort,
 	detectShiftsSort,
 	PeopleSortedError,
+	personIdentityFromCells,
 	SheetLogSortedError,
 	sheetLogIdentityFromCells,
 	ShiftsSortedError,
 	shiftIdentityFromCells,
-	type IncomingPersonIdentity,
 	type StoredPersonIdentity
 } from './peopleSortGuard';
 
@@ -1081,31 +1081,9 @@ async function storedPeopleIdentities(
 	orgId: string,
 	latest: ImportRunRow | undefined
 ): Promise<StoredPersonIdentity[]> {
-	const scoped = forOrg(t, orgId);
-	const cols = latest?.columns?.[TABS.people.name];
-	if (latest && cols) {
-		const rows = await scoped.select(
-			schema.import_row,
-			and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, TABS.people.name))
-		);
-		if (rows.length > 0) {
-			const at = (cells: Cell[], header: string): string | undefined => {
-				const col = cols[header];
-				if (col === undefined) return undefined;
-				const v = cells[col];
-				return v === null || v === undefined ? '' : String(v);
-			};
-			return rows.map((r) => ({
-				sheetId: at(r.cells, ID_HEADER),
-				name: at(r.cells, 'Name'),
-				email: at(r.cells, 'Email'),
-				phone: at(r.cells, 'Phone'),
-				webAppLink: at(r.cells, LINK_HEADER),
-				status: at(r.cells, 'Status')
-			}));
-		}
-	}
-	return (await scoped.select(schema.person)).map((p) => ({
+	const raw = await storedTabRows(t, orgId, latest, TABS.people.name, personIdentityFromCells);
+	if (raw.length > 0) return raw;
+	return (await forOrg(t, orgId).select(schema.person)).map((p) => ({
 		sheetId: p.sheet_id,
 		name: p.name ?? '',
 		email: p.email ?? '',
@@ -1115,15 +1093,6 @@ async function storedPeopleIdentities(
 	}));
 }
 
-function incomingPeopleIdentities(result: ReadOk): IncomingPersonIdentity[] {
-	const cols = result.columns[TABS.people.name] ?? {};
-	const hasLink = cols[LINK_HEADER] !== undefined;
-	return result.people.map((p) => ({
-		sheetId: p.sheetId,
-		name: p.name ?? '',
-		email: p.email ?? '',
-		phone: p.phone ?? '',
-		webAppLink: hasLink ? (p.webAppLink ?? '') : undefined,
-		status: p.status ?? ''
-	}));
+function incomingPeopleIdentities(result: ReadOk): StoredPersonIdentity[] {
+	return incomingTabRows(result, TABS.people.name, personIdentityFromCells);
 }

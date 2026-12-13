@@ -1313,8 +1313,8 @@ function emailsShortHash_(text) {
  * Compact 5-field fingerprint of People per unique ID:
  * `"<name>.<email>.<phone>.<link>.<status>"`, where each slot is a 6-char hash,
  * `""` when the cell is blank, or `"-"` when the column is absent. Accepts
- * `emailsReadPeople(grid)` or a raw People grid. Rows without an ID, with a
- * duplicate ID, or with a blank Name are skipped. Holds no cell values.
+ * `emailsReadPeople(grid)` or a raw People grid. Rows without an ID or with a
+ * duplicate ID are skipped; a blank Name is kept as an empty slot. Holds no cell values.
  */
 function emailsPeopleFingerprint(peopleOrGrid) {
 	var people = Array.isArray(peopleOrGrid) ? emailsReadPeople(peopleOrGrid) : peopleOrGrid;
@@ -1337,7 +1337,6 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 		var id = emailsTrim_(row[c.id]);
 		if (!id || idCount[id] !== 1) continue;
 		var name = emailsKey_(row[c.name]);
-		if (!name) continue;
 		var email = c.email >= 0 ? emailsNorm_(row[c.email]) : '';
 		var phone = c.phone >= 0 ? emailsPhoneNorm_(row[c.phone]) : '';
 		var link = c.link >= 0 ? emailsTrim_(row[c.link]) : '';

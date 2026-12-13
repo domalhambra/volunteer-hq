@@ -14,6 +14,7 @@ import {
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
+	LINK_HEADER,
 	WHO_COLLECTS_HEADER,
 	type Cell
 } from '../../workbook/shape';
@@ -320,6 +321,18 @@ function shiftTimeCell(cells: Cell[], cols: Record<string, number>): string | un
 		return norm(String(timeRaw));
 	}
 	return '';
+}
+
+/** Builds a People identity record from raw sheet cells and located column indexes. */
+export function personIdentityFromCells(cells: Cell[], cols: Record<string, number>): StoredPersonIdentity {
+	return {
+		sheetId: textCell(cells, cols, ID_HEADER),
+		name: textCell(cells, cols, 'Name'),
+		email: textCell(cells, cols, 'Email'),
+		phone: textCell(cells, cols, 'Phone'),
+		webAppLink: textCell(cells, cols, LINK_HEADER),
+		status: textCell(cells, cols, 'Status')
+	};
 }
 
 /** Builds a Shifts identity record from raw sheet cells and located column indexes. */

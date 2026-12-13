@@ -370,4 +370,20 @@ describe('People one-column sort guard (app)', () => {
 		expect(await drainWrites(db, orgId, NINE_DAYS_LATER, writer)).toEqual({ written: 1, failed: 0 });
 		expect(written).toHaveLength(1);
 	});
+
+	test('People Name sort with blank Names mixed in holds with people-sorted (real input shape)', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const names = ['Avery Alvarez', '', 'Blake Brooks', '', 'Casey Chen', '', 'Devon Diaz', ''];
+		const original = twentyPeople(8).map((p, i) => ({ ...p, name: names[i] }));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const sortedNames = ['Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Devon Diaz', '', '', '', ''];
+		const sorted = original.map((p, i) => ({ ...p, name: sortedNames[i] }));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(sorted)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('people-sorted');
+	});
 });

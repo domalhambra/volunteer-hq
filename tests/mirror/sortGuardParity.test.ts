@@ -232,6 +232,16 @@ const PEOPLE_CASES: { name: string; before: PersonRow[]; after: PersonRow[]; exp
 		expectedHold: true
 	},
 	{
+		name: 'People Name sorted alone with blank Names mixed in: hold',
+		before: ['Avery Alvarez', '', 'Blake Brooks', '', 'Casey Chen', '', 'Devon Diaz', ''].map((name, i) =>
+			makePerson(i, { name })
+		),
+		after: ['Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Devon Diaz', '', '', '', ''].map((name, i) =>
+			makePerson(i, { name })
+		),
+		expectedHold: true
+	},
+	{
 		name: '2 non-blank values and 2 blanks reshuffled on People: no hold',
 		before: ['a@example.com', 'b@example.com', '', ''].map((email, i) => makePerson(i, { email })),
 		after: ['', '', 'a@example.com', 'b@example.com'].map((email, i) => makePerson(i, { email })),

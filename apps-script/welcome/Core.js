@@ -642,7 +642,7 @@ function welcomeChips_(cell) {
  * `emailsPeopleFingerprint`: `"<name>.<email>.<phone>.<link>.<status>"`,
  * where each slot is a 6-char hash, `""` when blank, or `"-"` when the column
  * is absent. Accepts a raw People grid (header row at index 0). Rows without an
- * ID, with a duplicate ID, or with a blank Name are skipped. Holds no cell values.
+ * ID or with a duplicate ID are skipped; a blank Name is kept as an empty slot. Holds no cell values.
  */
 function welcomePeopleFingerprint(grid) {
 	var values = grid || [];
@@ -671,7 +671,6 @@ function welcomePeopleFingerprint(grid) {
 		var id = welcomeTrim_(row[idCol]);
 		if (!id || idCount[id] !== 1) continue;
 		var name = welcomeKey_(row[nameCol]);
-		if (!name) continue;
 		var email = emailCol >= 0 ? welcomeNorm_(row[emailCol]) : '';
 		var phone = phoneCol >= 0 ? welcomePhoneNorm_(row[phoneCol]) : '';
 		var link = linkCol >= 0 ? welcomeTrim_(row[linkCol]) : '';
