@@ -635,6 +635,9 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 			}
 			return [];
 		}
+		// The timed path clears future shifts only; a past shift changes only by a
+		// single Volunteer edit, so a stale past row never re-plans an email.
+		found = futureFound;
 	}
 	for (var k = 0; k < found.length; k++) {
 		var shift = found[k].shift;

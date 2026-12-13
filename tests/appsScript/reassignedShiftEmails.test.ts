@@ -482,7 +482,10 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 			shiftNotes: [`After-shift sent 2026-12-11 ${SAM_TAG}`],
 			now: '2026-12-12 10:00'
 		});
+		// The timed run leaves a past shift alone; a single Volunteer edit clears it.
 		report.ctx.runEmails();
+		expect([report.gmail, report.writes, report.noteWrites]).toEqual([[], [], []]);
+		report.ctx.onEditEmails(report.editEvent('Shifts', 2, VOLUNTEER_COL));
 		expect(report.gmail).toHaveLength(1);
 		expect(report.gmail[0].to).toBe('alex@example.com');
 		expect(report.sentCell(2)).toBe('After-shift');
@@ -537,6 +540,9 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		underCap.ctx.runEmails();
 		expect(underCap.mailed).toEqual([]);
 		expect(underCap.gmail.map((m) => m.to)).toEqual(['alex@example.com', 'casey@example.com']);
+		// The timed path leaves past shifts alone: only a single Volunteer edit clears one.
+		expect([underCap.sentCell(2), underCap.sentCell(3)]).toEqual(['Confirmation', 'Confirmation']);
+		expect([underCap.sentNote(2), underCap.sentNote(3)]).toEqual([note, note]);
 
 		const overCap = makeHarness({
 			shifts: [
