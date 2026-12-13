@@ -2,20 +2,37 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { parseDate, parseNumber, parseStartOnly, parseTimeRange } from '../../workbook/cells';
 import { norm } from '../../workbook/keys';
+import { clockOf } from '../../workbook/tabs/places';
+import {
+	COLLECT_AT_HEADER,
+	COLLECTED_HEADER,
+	COLLECTION_HEADER,
+	DELIVERY_INSTRUCTIONS_HEADER,
+	EMAILS_SENT_HEADER,
+	FOR_SHIFT_HEADER,
+	HANDOFF_HEADER,
+	ID_HEADER,
+	WHO_COLLECTS_HEADER,
+	type Cell
+} from '../../workbook/shape';
 import { parseReadError } from '../../words';
 
 /**
- * Suspected partial or one-column sort of the People tab: for each tracked
- * field (Name, Email, Phone, Web app link, Status), count changed rows whose
- * new value is an old value of another changed row (each old value once). Hold
- * when any field has at least `minRows` moved values, making up at least three
- * quarters of that field's changes. One or two swaps, or genuine new-value renames,
+ * Suspected partial or one-column sort of a guarded tab (`People`, `Shifts`,
+ * `Sheet log`): for each tracked field, count changed rows whose new value is
+ * an old value of another changed row (each old value once). Hold when any
+ * field has at least `minRows` moved values, making up at least three quarters
+ * of that field's changed rows. One or two swaps, or genuine new-value edits,
  * stay under the threshold and still go through.
  */
 export const PEOPLE_SORT_GUARD = {
 	minRows: 3
 } as const;
+
+export const SORT_ERROR_KINDS = ['people-sorted', 'shifts-sorted', 'sheet-log-sorted'] as const;
+export type SortErrorKind = (typeof SORT_ERROR_KINDS)[number];
 
 /** The People tab looks sorted without moving the hidden ID column. */
 export class PeopleSortedError extends Error {
@@ -25,6 +42,28 @@ export class PeopleSortedError extends Error {
 	) {
 		super(`people-sorted: ${changed} of ${anchored}`);
 		this.name = 'PeopleSortedError';
+	}
+}
+
+/** The Shifts tab looks sorted without moving the hidden ID column. */
+export class ShiftsSortedError extends Error {
+	constructor(
+		readonly changed: number,
+		readonly anchored: number
+	) {
+		super(`shifts-sorted: ${changed} of ${anchored}`);
+		this.name = 'ShiftsSortedError';
+	}
+}
+
+/** The Sheet log tab looks sorted without moving the hidden ID column. */
+export class SheetLogSortedError extends Error {
+	constructor(
+		readonly changed: number,
+		readonly anchored: number
+	) {
+		super(`sheet-log-sorted: ${changed} of ${anchored}`);
+		this.name = 'SheetLogSortedError';
 	}
 }
 
@@ -50,62 +89,112 @@ export type IncomingPersonIdentity = {
 	status?: string | null;
 };
 
+export type ShiftIdentity = {
+	sheetId?: string | null;
+	volunteer?: string | null;
+	date?: string | null;
+	time?: string | null;
+	location?: string | null;
+	status?: string | null;
+	emailsSent?: string | null;
+};
+
+export type SheetLogIdentity = {
+	sheetId?: string | null;
+	circulator?: string | null;
+	sheets?: string | null;
+	status?: string | null;
+	whoDelivers?: string | null;
+	handoffLocation?: string | null;
+	deliveryInstructions?: string | null;
+	deliveredOn?: string | null;
+	collectionScheduled?: string | null;
+	whoCollects?: string | null;
+	collectAt?: string | null;
+	collectedOn?: string | null;
+	notes?: string | null;
+	forShift?: string | null;
+};
+
 const normName = (value: string) => norm(value);
 const normEmail = (value: string) => value.trim().toLowerCase();
 const normPhone = (value: string) => {
 	const digits = value.replace(/\D/g, '');
 	return digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
 };
-const normLink = (value: string) => value.trim();
-const normStatus = (value: string) => norm(value);
+const normTrim = (value: string) => value.trim();
 const normId = (value: string | null | undefined) => (value ?? '').trim();
+const normChips = (value: string) =>
+	value
+		.split(',')
+		.map((c) => norm(c))
+		.filter(Boolean)
+		.join(', ');
 
-type FieldSpec = {
-	read: (p: StoredPersonIdentity | IncomingPersonIdentity) => string | null | undefined;
+type FieldSpec<T> = {
+	read: (row: T) => string | null | undefined;
 	normalize: (v: string) => string;
 };
 
-const FIELDS: readonly FieldSpec[] = [
+const PEOPLE_FIELDS: readonly FieldSpec<StoredPersonIdentity | IncomingPersonIdentity>[] = [
 	{ read: (p) => p.name, normalize: normName },
 	{ read: (p) => p.email, normalize: normEmail },
 	{ read: (p) => p.phone, normalize: normPhone },
-	{ read: (p) => p.webAppLink, normalize: normLink },
-	{ read: (p) => p.status, normalize: normStatus }
+	{ read: (p) => p.webAppLink, normalize: normTrim },
+	{ read: (p) => p.status, normalize: normName }
 ];
 
-/**
- * Compares the stored mirror of People with a fresh read. Among rows whose
- * hidden ID is unique on both sides, checks each tracked field (Name, Email,
- * Phone, Web app link, Status; skipping absent columns) for rows whose new
- * normalized non-blank value claims an old value of a changed row in the same
- * field (each old value once). Holds once that count reaches `minRows` and is
- * at least three quarters of that field's changed rows.
- */
-export function detectPeopleSort(
-	existing: readonly StoredPersonIdentity[],
-	incoming: readonly IncomingPersonIdentity[]
+const SHIFTS_FIELDS: readonly FieldSpec<ShiftIdentity>[] = [
+	{ read: (s) => s.volunteer, normalize: normName },
+	{ read: (s) => s.date, normalize: normTrim },
+	{ read: (s) => s.time, normalize: normTrim },
+	{ read: (s) => s.location, normalize: normName },
+	{ read: (s) => s.status, normalize: normName },
+	{ read: (s) => s.emailsSent, normalize: normChips }
+];
+
+const SHEET_LOG_FIELDS: readonly FieldSpec<SheetLogIdentity>[] = [
+	{ read: (l) => l.circulator, normalize: normName },
+	{ read: (l) => l.sheets, normalize: normTrim },
+	{ read: (l) => l.status, normalize: normName },
+	{ read: (l) => l.whoDelivers, normalize: normName },
+	{ read: (l) => l.handoffLocation, normalize: normName },
+	{ read: (l) => l.deliveryInstructions, normalize: normName },
+	{ read: (l) => l.deliveredOn, normalize: normTrim },
+	{ read: (l) => l.collectionScheduled, normalize: normTrim },
+	{ read: (l) => l.whoCollects, normalize: normName },
+	{ read: (l) => l.collectAt, normalize: normName },
+	{ read: (l) => l.collectedOn, normalize: normTrim },
+	{ read: (l) => l.notes, normalize: normName },
+	{ read: (l) => l.forShift, normalize: normTrim }
+];
+
+function detectTabSort<T extends { sheetId?: string | null }>(
+	existing: readonly T[],
+	incoming: readonly T[],
+	fields: readonly FieldSpec<T>[]
 ): { suspected: boolean; changed: number; anchored: number } {
 	if (existing.length === 0 || incoming.length === 0) {
 		return { suspected: false, changed: 0, anchored: 0 };
 	}
 
 	const existingCount = new Map<string, number>();
-	const existingById = new Map<string, StoredPersonIdentity>();
-	for (const p of existing) {
-		const id = normId(p.sheetId);
+	const existingById = new Map<string, T>();
+	for (const row of existing) {
+		const id = normId(row.sheetId);
 		if (!id) continue;
 		existingCount.set(id, (existingCount.get(id) ?? 0) + 1);
-		existingById.set(id, p);
+		existingById.set(id, row);
 	}
 
 	const incomingCount = new Map<string, number>();
-	for (const p of incoming) {
-		const id = normId(p.sheetId);
+	for (const row of incoming) {
+		const id = normId(row.sheetId);
 		if (!id) continue;
 		incomingCount.set(id, (incomingCount.get(id) ?? 0) + 1);
 	}
 
-	const pairs: { old: StoredPersonIdentity; next: IncomingPersonIdentity }[] = [];
+	const pairs: { old: T; next: T }[] = [];
 	for (const next of incoming) {
 		const id = normId(next.sheetId);
 		if (!id || incomingCount.get(id) !== 1 || existingCount.get(id) !== 1) continue;
@@ -115,7 +204,7 @@ export function detectPeopleSort(
 	const anchored = pairs.length;
 	let maxMoved = 0;
 
-	for (const field of FIELDS) {
+	for (const field of fields) {
 		let changedCount = 0;
 		const oldCounts = new Map<string, number>();
 		const newVals: string[] = [];
@@ -153,12 +242,123 @@ export function detectPeopleSort(
 }
 
 /**
- * True while a group's workbook is held because of a suspected one-column People
- * sort: either the latest read error is `people-sorted`, or the newest failed
- * `people-sorted` run is newer than the newest successful read (so an
- * intervening timeout/Google error never opens the outbox into a sorted sheet).
+ * Compares the stored mirror of People with a fresh read.
  */
-export async function isPeopleSortHeld(db: Db, orgId: string): Promise<boolean> {
+export function detectPeopleSort(
+	existing: readonly StoredPersonIdentity[],
+	incoming: readonly IncomingPersonIdentity[]
+): { suspected: boolean; changed: number; anchored: number } {
+	return detectTabSort(existing, incoming, PEOPLE_FIELDS);
+}
+
+/**
+ * Compares the stored mirror of Shifts with a fresh read across Volunteer,
+ * Date, Start or Time, Location, Status, and Emails sent.
+ */
+export function detectShiftsSort(
+	existing: readonly ShiftIdentity[],
+	incoming: readonly ShiftIdentity[]
+): { suspected: boolean; changed: number; anchored: number } {
+	return detectTabSort(existing, incoming, SHIFTS_FIELDS);
+}
+
+/**
+ * Compares the stored mirror of Sheet log with a fresh read across Circulator,
+ * Sheets, Status, and the handoff columns the app writes.
+ */
+export function detectSheetLogSort(
+	existing: readonly SheetLogIdentity[],
+	incoming: readonly SheetLogIdentity[]
+): { suspected: boolean; changed: number; anchored: number } {
+	return detectTabSort(existing, incoming, SHEET_LOG_FIELDS);
+}
+
+const rawCell = (cells: Cell[], cols: Record<string, number>, header: string): Cell | undefined => {
+	const col = cols[header];
+	return col === undefined ? undefined : (cells[col] ?? null);
+};
+
+const textCell = (cells: Cell[], cols: Record<string, number>, header: string): string | undefined => {
+	const v = rawCell(cells, cols, header);
+	if (v === undefined) return undefined;
+	return v === null ? '' : String(v);
+};
+
+const dateCell = (cells: Cell[], cols: Record<string, number>, header: string): string | undefined => {
+	const v = rawCell(cells, cols, header);
+	if (v === undefined) return undefined;
+	if (v === null) return '';
+	const d = parseDate(v);
+	if (d.ok) return d.iso;
+	return norm(String(v));
+};
+
+const numberOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string): string | undefined => {
+	const v = rawCell(cells, cols, header);
+	if (v === undefined) return undefined;
+	if (v === null) return '';
+	const n = parseNumber(v);
+	return n !== null ? String(n) : norm(String(v));
+};
+
+function shiftTimeCell(cells: Cell[], cols: Record<string, number>): string | undefined {
+	const startRaw = rawCell(cells, cols, 'Start');
+	const timeRaw = rawCell(cells, cols, 'Time');
+	if (startRaw === undefined && timeRaw === undefined) return undefined;
+	if (startRaw !== undefined && startRaw !== null && String(startRaw).trim() !== '') {
+		return clockOf(startRaw) ?? norm(String(startRaw));
+	}
+	if (timeRaw !== undefined && timeRaw !== null && String(timeRaw).trim() !== '') {
+		const startOnly = parseStartOnly(timeRaw);
+		if (startOnly) return startOnly;
+		const range = parseTimeRange(timeRaw);
+		if (range.ok) return range.start;
+		return norm(String(timeRaw));
+	}
+	return '';
+}
+
+/** Builds a Shifts identity record from raw sheet cells and located column indexes. */
+export function shiftIdentityFromCells(cells: Cell[], cols: Record<string, number>): ShiftIdentity {
+	return {
+		sheetId: textCell(cells, cols, ID_HEADER),
+		volunteer: textCell(cells, cols, 'Volunteer'),
+		date: dateCell(cells, cols, 'Date'),
+		time: shiftTimeCell(cells, cols),
+		location: textCell(cells, cols, 'Location'),
+		status: textCell(cells, cols, 'Status'),
+		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER)
+	};
+}
+
+/** Builds a Sheet log identity record from raw sheet cells and located column indexes. */
+export function sheetLogIdentityFromCells(cells: Cell[], cols: Record<string, number>): SheetLogIdentity {
+	return {
+		sheetId: textCell(cells, cols, ID_HEADER),
+		circulator: textCell(cells, cols, 'Circulator'),
+		sheets: numberOrTextCell(cells, cols, 'Sheets'),
+		status: textCell(cells, cols, 'Status'),
+		whoDelivers: textCell(cells, cols, 'Who delivers'),
+		handoffLocation: textCell(cells, cols, HANDOFF_HEADER),
+		deliveryInstructions: textCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),
+		deliveredOn: dateCell(cells, cols, 'Delivered on'),
+		collectionScheduled: dateCell(cells, cols, COLLECTION_HEADER),
+		whoCollects: textCell(cells, cols, WHO_COLLECTS_HEADER),
+		collectAt: textCell(cells, cols, COLLECT_AT_HEADER),
+		collectedOn: dateCell(cells, cols, COLLECTED_HEADER),
+		notes: textCell(cells, cols, 'Notes'),
+		forShift: textCell(cells, cols, FOR_SHIFT_HEADER)
+	};
+}
+
+export type SortHoldFlags = { people: boolean; shifts: boolean; sheetLog: boolean };
+
+/**
+ * Reports which tabs are currently held because of a suspected one-column sort:
+ * either the latest read error names that tab's sort error kind, or the newest
+ * failed run for that kind is newer than the newest successful read.
+ */
+export async function heldSorts(db: Db, orgId: string): Promise<SortHoldFlags> {
 	const [group] = await db
 		.select({
 			workbookId: schema.org.workbook_id,
@@ -167,20 +367,45 @@ export async function isPeopleSortHeld(db: Db, orgId: string): Promise<boolean> 
 		})
 		.from(schema.org)
 		.where(eq(schema.org.id, orgId));
-	if (!group || !group.workbookId) return false;
-	if (group.lastReadError && parseReadError(group.lastReadError).kind === 'people-sorted') {
-		return true;
-	}
+	if (!group || !group.workbookId) return { people: false, shifts: false, sheetLog: false };
+
+	const errKind = group.lastReadError ? parseReadError(group.lastReadError).kind : null;
 	const runs = await forOrg(db, orgId).select(schema.import_run);
 	let latestOk = group.lastMatchedAt ? group.lastMatchedAt.getTime() : -Infinity;
-	let latestSortFail = -Infinity;
+	const latestFail: Record<SortErrorKind, number> = {
+		'people-sorted': -Infinity,
+		'shifts-sorted': -Infinity,
+		'sheet-log-sorted': -Infinity
+	};
 	for (const r of runs) {
 		const t = r.started_at.getTime();
 		if (r.ok) {
 			if (t > latestOk) latestOk = t;
-		} else if (r.error_kind === 'people-sorted') {
-			if (t > latestSortFail) latestSortFail = t;
+		} else if (r.error_kind && r.error_kind in latestFail) {
+			const k = r.error_kind as SortErrorKind;
+			if (t > latestFail[k]) latestFail[k] = t;
 		}
 	}
-	return latestSortFail > latestOk;
+	return {
+		people: errKind === 'people-sorted' || latestFail['people-sorted'] > latestOk,
+		shifts: errKind === 'shifts-sorted' || latestFail['shifts-sorted'] > latestOk,
+		sheetLog: errKind === 'sheet-log-sorted' || latestFail['sheet-log-sorted'] > latestOk
+	};
+}
+
+export async function isPeopleSortHeld(db: Db, orgId: string): Promise<boolean> {
+	return (await heldSorts(db, orgId)).people;
+}
+
+export async function isShiftsSortHeld(db: Db, orgId: string): Promise<boolean> {
+	return (await heldSorts(db, orgId)).shifts;
+}
+
+export async function isSheetLogSortHeld(db: Db, orgId: string): Promise<boolean> {
+	return (await heldSorts(db, orgId)).sheetLog;
+}
+
+export async function isAnySortHeld(db: Db, orgId: string): Promise<boolean> {
+	const h = await heldSorts(db, orgId);
+	return h.people || h.shifts || h.sheetLog;
 }

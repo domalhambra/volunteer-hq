@@ -10,7 +10,7 @@ import { statusKey } from '../../workbook/cells';
 import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
-import { isPeopleSortHeld } from '../mirror/peopleSortGuard';
+import { isAnySortHeld } from '../mirror/peopleSortGuard';
 import { appendRow, checkRow, IDENTITY, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
@@ -542,7 +542,7 @@ export async function drainWrites(
 ): Promise<{ written: number; failed: number }> {
 	const group = await groupOf(db, orgId);
 	if (!group || !writesWorkbook(group.mode) || !group.workbookId) return { written: 0, failed: 0 };
-	if (await isPeopleSortHeld(db, orgId)) {
+	if (await isAnySortHeld(db, orgId)) {
 		return { written: 0, failed: 0 };
 	}
 	const lease = await db

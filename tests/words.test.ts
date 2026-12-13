@@ -39,7 +39,13 @@ const KINDS: Record<ProblemKind, string> = {
 
 describe('problemWords', () => {
 	test.each(Object.entries(KINDS))('%s has its words', (kind, words) => {
-		expect(problemWords({ tab: 'Shifts', row: 5, kind: kind as ProblemKind })).toBe(words);
+		expect(problemWords({ tab: 'People', row: 5, kind: kind as ProblemKind })).toBe(words);
+	});
+
+	test('no-id-column on Shifts names Shifts, not People', () => {
+		expect(problemWords({ tab: 'Shifts', row: 1, kind: 'no-id-column', column: 'ID' })).toBe(
+			'This tab has no ID column, so the Shifts sort guard is off. Add the ID column back.'
+		);
 	});
 
 	test('a made-up kind still gets words', () => {
@@ -76,11 +82,18 @@ describe('readErrorWords', () => {
 	});
 
 	test('a suspected one-column People sort has its own plain-language guidance', () => {
-		const words = readErrorWords('people-sorted', '5 of 20');
-		expect(words).toBe(
+		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
 			'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
 		);
-		expect(words).not.toMatch(/[—–]/);
+		expect(readErrorWords('shifts-sorted', '4 of 6')).toBe(
+			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+		);
+		expect(readErrorWords('sheet-log-sorted', '4 of 6')).toBe(
+			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+		);
+		expect(readErrorWords('shifts-sorted')).not.toMatch(/[—–]/);
+		expect(readErrorWords('sheet-log-sorted')).not.toMatch(/[—–]/);
+		expect(readErrorWords('people-sorted')).not.toMatch(/[—–]/);
 	});
 
 	test('anything else gets the fallback', () => {

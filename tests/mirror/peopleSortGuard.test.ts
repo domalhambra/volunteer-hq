@@ -312,15 +312,16 @@ describe('People one-column sort guard (app)', () => {
 		expect(await runRead(db, orgId, NOW, fakeGoogle(withoutId), options)).toEqual({ ok: true });
 		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
 		const problems = await forOrg(db, orgId).select(schema.problem);
-		expect(problems.map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([
+		expect(problems.filter((p) => p.tab === 'People').map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([
 			['People', 1, 'no-id-column', 'ID']
 		]);
-		expect(await rowsToFix(db, orgId)).toBe(1);
+		expect(problems.some((p) => p.tab === 'Shifts' && p.kind === 'no-id-column')).toBe(true);
+		expect(await rowsToFix(db, orgId)).toBe(2);
 
-		// Restoring the ID column clears the problem.
+		// Restoring the People ID column clears the People problem.
 		expect(await runRead(db, orgId, LATER, fakeGoogle(withId), options)).toEqual({ ok: true });
-		expect(await forOrg(db, orgId).select(schema.problem)).toEqual([]);
-		expect(await rowsToFix(db, orgId)).toBe(0);
+		expect((await forOrg(db, orgId).select(schema.problem)).filter((p) => p.tab === 'People')).toEqual([]);
+		expect(await rowsToFix(db, orgId)).toBe(1);
 	});
 
 	test('outbox stays held across intervening non-sort read errors and 7-day failed-run pruning until a successful read clears it', async () => {

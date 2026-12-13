@@ -19,9 +19,20 @@ import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending }
 import { rowIdOf } from '../sync/shiftCells';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
-import { detectPeopleSort, PeopleSortedError, type IncomingPersonIdentity, type StoredPersonIdentity } from './peopleSortGuard';
+import {
+	detectPeopleSort,
+	detectSheetLogSort,
+	detectShiftsSort,
+	PeopleSortedError,
+	SheetLogSortedError,
+	sheetLogIdentityFromCells,
+	ShiftsSortedError,
+	shiftIdentityFromCells,
+	type IncomingPersonIdentity,
+	type StoredPersonIdentity
+} from './peopleSortGuard';
 
-export { PeopleSortedError };
+export { PeopleSortedError, SheetLogSortedError, ShiftsSortedError };
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -123,7 +134,9 @@ export async function applyRead(
 			error instanceof GroupMovedError ||
 			error instanceof WorkbookChangedError ||
 			error instanceof NewerReadError ||
-			error instanceof PeopleSortedError
+			error instanceof PeopleSortedError ||
+			error instanceof ShiftsSortedError ||
+			error instanceof SheetLogSortedError
 		)
 			throw error;
 		throw new StoreError(postgresCode(error));
@@ -157,7 +170,9 @@ async function store(
 				workbookId: schema.org.workbook_id,
 				lastMatchedAt: schema.org.last_matched_at,
 				timeZone: schema.org.time_zone,
-				peopleSortAcceptedAt: schema.org.people_sort_accepted_at
+				peopleSortAcceptedAt: schema.org.people_sort_accepted_at,
+				shiftsSortAcceptedAt: schema.org.shifts_sort_accepted_at,
+				sheetLogSortAcceptedAt: schema.org.sheet_log_sort_accepted_at
 			})
 			.from(schema.org)
 			.where(eq(schema.org.id, orgId));
@@ -174,6 +189,20 @@ async function store(
 		if (!group.peopleSortAcceptedAt) {
 			const sortCheck = detectPeopleSort(await storedPeopleIdentities(t, orgId), incomingPeopleIdentities(result));
 			if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
+		}
+		if (!group.shiftsSortAcceptedAt) {
+			const sortCheck = detectShiftsSort(
+				await storedTabRows(t, orgId, TABS.shifts.name, shiftIdentityFromCells),
+				incomingTabRows(result, TABS.shifts.name, shiftIdentityFromCells)
+			);
+			if (sortCheck.suspected) throw new ShiftsSortedError(sortCheck.changed, sortCheck.anchored);
+		}
+		if (!group.sheetLogSortAcceptedAt) {
+			const sortCheck = detectSheetLogSort(
+				await storedTabRows(t, orgId, TABS.sheetLog.name, sheetLogIdentityFromCells),
+				incomingTabRows(result, TABS.sheetLog.name, sheetLogIdentityFromCells)
+			);
+			if (sortCheck.suspected) throw new SheetLogSortedError(sortCheck.changed, sortCheck.anchored);
 		}
 		await rekeyPeople(t, orgId, result);
 		const synced = writesWorkbook(group.mode);
@@ -258,10 +287,14 @@ async function store(
 				}))
 			);
 		}
-		const extraProblems =
-			result.columns[TABS.people.name]?.[ID_HEADER] === undefined
+		const extraProblems = [
+			...(result.columns[TABS.people.name]?.[ID_HEADER] === undefined
 				? [{ tab: TABS.people.name, row: 1, kind: 'no-id-column' as const, column: ID_HEADER }]
-				: [];
+				: []),
+			...(result.columns[TABS.shifts.name]?.[ID_HEADER] === undefined
+				? [{ tab: TABS.shifts.name, row: 1, kind: 'no-id-column' as const, column: ID_HEADER }]
+				: [])
+		];
 		for (const part of chunks([...result.problems, ...extraProblems])) {
 			await t.insert(schema.problem).values(
 				part.map((p) => ({
@@ -281,7 +314,13 @@ async function store(
 		);
 		await t
 			.update(schema.org)
-			.set({ last_matched_at: now, last_read_error: null, people_sort_accepted_at: null })
+			.set({
+				last_matched_at: now,
+				last_read_error: null,
+				people_sort_accepted_at: null,
+				shifts_sort_accepted_at: null,
+				sheet_log_sort_accepted_at: null
+			})
 			.where(eq(schema.org.id, orgId));
 		// A synced group's writes the sheet does not show yet stay in the app; cleared
 		// cancels are restored as Cancelled before pending writes reapply, and each
@@ -991,6 +1030,36 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 		),
 		...homeBatches
 	];
+}
+
+async function storedTabRows<T>(
+	t: Db,
+	orgId: string,
+	tab: string,
+	mapRow: (cells: Cell[], cols: Record<string, number>) => T
+): Promise<T[]> {
+	const scoped = forOrg(t, orgId);
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const latest = runs[0];
+	const cols = latest?.columns?.[tab];
+	if (!latest || !cols) return [];
+	const rows = await scoped.select(
+		schema.import_row,
+		and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, tab))
+	);
+	return rows.map((r) => mapRow(r.cells, cols));
+}
+
+function incomingTabRows<T>(
+	result: ReadOk,
+	tab: string,
+	mapRow: (cells: Cell[], cols: Record<string, number>) => T
+): T[] {
+	const cols = result.columns[tab];
+	if (!cols) return [];
+	return result.originals.filter((o) => o.tab === tab).map((o) => mapRow(o.cells, cols));
 }
 
 async function storedPeopleIdentities(t: Db, orgId: string): Promise<StoredPersonIdentity[]> {

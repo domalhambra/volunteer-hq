@@ -332,6 +332,71 @@ describe('problems and home', () => {
 		expect(written).toHaveLength(1);
 	});
 
+	test('an organizer accepts Shifts and Sheet log as-is on /home/problems, lifting each hold on the next read', async () => {
+		const rawWb = makeWorkbook();
+		const baseWb = {
+			...rawWb,
+			People: rawWb.People.map((row, i) => [...row, i === 0 ? 'ID' : `p-${i}`]),
+			Shifts: rawWb.Shifts.map((row, i) => [...row, i === 0 ? 'ID' : `sh-${i}`])
+		};
+		held.fetchFn = fakeGoogle(baseWb);
+		await connected();
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+
+		// Rotate Shifts Volunteer on rows 1..3 while ID and other columns stay in place.
+		const shiftsSortedWb = structuredClone(baseWb);
+		const s = shiftsSortedWb.Shifts;
+		const vCol = s[0].indexOf('Volunteer');
+		const vols = [s[1][vCol], s[2][vCol], s[3][vCol]];
+		s[1][vCol] = vols[1];
+		s[2][vCol] = vols[2];
+		s[3][vCol] = vols[0];
+		held.fetchFn = fakeGoogle(shiftsSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toContain('shifts-sorted');
+
+		const probShifts = (await problemsLoad(event('organizer'))) as never as { shiftsSortHeld: boolean; shiftsSortAccepted: boolean };
+		expect(probShifts.shiftsSortHeld).toBe(true);
+		expect(probShifts.shiftsSortAccepted).toBe(false);
+		expect(render(problemsPage as never, { props: { data: probShifts, form: null } as never }).body).toContain('?/acceptShifts');
+		await expect(Promise.resolve().then(() => problemsActions.acceptShifts(event('viewer')))).rejects.toMatchObject({ status: 403 });
+
+		const withCookies = Object.assign(event('organizer'), { cookies: { get: () => undefined, set: () => {}, delete: () => {} } });
+		await expect(Promise.resolve().then(() => problemsActions.acceptShifts(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		expect((await getOrg()).shifts_sort_accepted_at).not.toBeNull();
+
+		held.fetchFn = fakeGoogle(shiftsSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toBeNull();
+		expect((await getOrg()).shifts_sort_accepted_at).toBeNull();
+
+		// Rotate Sheet log Circulator across 3 distinct rows (rows 2, 4, 5: Avery, Casey, Blake) while IDs stay in place.
+		const logSortedWb = structuredClone(shiftsSortedWb) as Record<string, (string | number | boolean | null)[][]>;
+		const sl = logSortedWb['Sheet log'];
+		const cCol = sl[0].indexOf('Circulator');
+		const circs = [sl[1][cCol], sl[3][cCol], sl[4][cCol]];
+		sl[1][cCol] = circs[1];
+		sl[3][cCol] = circs[2];
+		sl[4][cCol] = circs[0];
+		held.fetchFn = fakeGoogle(logSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toContain('sheet-log-sorted');
+
+		const probLog = (await problemsLoad(event('organizer'))) as never as { sheetLogSortHeld: boolean; sheetLogSortAccepted: boolean };
+		expect(probLog.sheetLogSortHeld).toBe(true);
+		expect(probLog.sheetLogSortAccepted).toBe(false);
+		expect(render(problemsPage as never, { props: { data: probLog, form: null } as never }).body).toContain('?/acceptSheetLog');
+		await expect(Promise.resolve().then(() => problemsActions.acceptSheetLog(event('viewer')))).rejects.toMatchObject({ status: 403 });
+
+		await expect(Promise.resolve().then(() => problemsActions.acceptSheetLog(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		expect((await getOrg()).sheet_log_sort_accepted_at).not.toBeNull();
+
+		held.fetchFn = fakeGoogle(logSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toBeNull();
+		expect((await getOrg()).sheet_log_sort_accepted_at).toBeNull();
+	});
+
 	test('home shows the address to share with when the workbook is not shared', async () => {
 		held.fetchFn = failingGoogle(403, 'x');
 		await connected();
@@ -366,7 +431,7 @@ describe('problems and home', () => {
 			connected: true,
 			readError: 'Google did not answer. The app will try again in a few minutes.'
 		});
-		expect((data as { toFix: number }).toFix).toBe(2); // 1 missing People ID column + 1 inserted Shifts problem
+		expect((data as { toFix: number }).toFix).toBe(3); // 1 missing People ID column + 1 missing Shifts ID column + 1 inserted Shifts problem
 	});
 });
 

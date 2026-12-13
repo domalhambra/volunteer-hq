@@ -166,7 +166,7 @@ export async function clearSeen(orgId: string, keep?: Keep): Promise<void> {
  * does not wake Neon every minute. Every other failure (timeout, google-error,
  * store-failed, not-configured, changed, crashed, any new kind) is tried again.
  */
-const LASTING_KINDS = new Set(['missing-tab', 'missing-header', 'read-failed', 'not-shared', 'not-found', 'no-workbook', 'moved', 'people-sorted']);
+const LASTING_KINDS = new Set(['missing-tab', 'missing-header', 'read-failed', 'not-shared', 'not-found', 'no-workbook', 'moved', 'people-sorted', 'shifts-sorted', 'sheet-log-sorted']);
 
 /** Whether a read's outcome means this modified time need not be read again. */
 export const settled = (r: RunResult) => r.ok || LASTING_KINDS.has(r.kind ?? '');
@@ -301,7 +301,9 @@ export async function backstopRead(db: Db, deps: BackstopDeps): Promise<{ orgId:
 			mode: schema.org.mode,
 			workbookId: schema.org.workbook_id,
 			lastReadError: schema.org.last_read_error,
-			peopleSortAcceptedAt: schema.org.people_sort_accepted_at
+			peopleSortAcceptedAt: schema.org.people_sort_accepted_at,
+			shiftsSortAcceptedAt: schema.org.shifts_sort_accepted_at,
+			sheetLogSortAcceptedAt: schema.org.sheet_log_sort_accepted_at
 		})
 		.from(schema.org)
 		.where(isNotNull(schema.org.workbook_id));
@@ -323,7 +325,8 @@ export async function backstopRead(db: Db, deps: BackstopDeps): Promise<{ orgId:
 			if (modified === null) console.error(`drive check failed: group ${g.id}`);
 			if (seen === undefined) console.error(`blobs read failed: group ${g.id}`);
 			const notShared = g.lastReadError ? parseReadError(g.lastReadError).kind === 'not-shared' : false;
-			if (!notShared && !g.peopleSortAcceptedAt && modified !== null && seen !== undefined && modified === seen) {
+			const sortAccepted = Boolean(g.peopleSortAcceptedAt || g.shiftsSortAcceptedAt || g.sheetLogSortAcceptedAt);
+			if (!notShared && !sortAccepted && modified !== null && seen !== undefined && modified === seen) {
 				out.push({ orgId: g.id, read: false });
 				continue;
 			}

@@ -38,8 +38,14 @@ export const NOT_CONFIGURED = 'The app is not set up to read workbooks yet.';
 const NO_ANSWER = 'Google did not answer. The app will try again in a few minutes.';
 
 export function problemWords(p: Problem): string {
+	if (p.kind === 'no-id-column' && p.tab === 'Shifts') {
+		return 'This tab has no ID column, so the Shifts sort guard is off. Add the ID column back.';
+	}
 	return PROBLEM_WORDS[p.kind] ?? FALLBACK_PROBLEM;
 }
+
+const sortErrorWords = (tab: string) =>
+	`${tab} looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.`;
 
 /**
  * The words for why the last read failed. `kind` and `detail` come from
@@ -65,7 +71,11 @@ export function readErrorWords(kind: string, detail?: string): string {
 			return `On the ${detail.slice(0, at)} tab, the app could not find the column named ${detail.slice(at + 2)}.`;
 		}
 		case 'people-sorted':
-			return 'People looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.';
+			return sortErrorWords('People');
+		case 'shifts-sorted':
+			return sortErrorWords('Shifts');
+		case 'sheet-log-sorted':
+			return sortErrorWords('Sheet log');
 		default:
 			return FALLBACK_READ;
 	}

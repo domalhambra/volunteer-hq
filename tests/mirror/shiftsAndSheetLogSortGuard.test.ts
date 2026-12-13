@@ -1,0 +1,458 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { runRead } from '../../src/lib/server/mirror/run';
+import { rowsToFix } from '../../src/lib/server/mirror/screens';
+import { drainWrites, queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
+import { readErrorWords } from '../../src/lib/words';
+import { makeWorkbook, PEOPLE_HEADERS, SHEET_LOG_HEADERS, SHIFTS_HEADERS, withoutColumns } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { cellValues, failingGoogle, fakeGoogle, SHEET_ID, token } from './google';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const LATER = new Date('2025-12-07T12:05:00Z');
+const AFTER = new Date('2025-12-07T12:10:00Z');
+const options = { token };
+
+afterEach(() => vi.restoreAllMocks());
+
+type FakeShift = {
+	id: string;
+	date: number | string;
+	start?: string;
+	end?: string;
+	time?: string;
+	location: string;
+	volunteer: string;
+	status: string;
+	emailsSent?: string;
+};
+
+type FakeSheetLog = {
+	id: string;
+	status?: string;
+	circulator: string;
+	sheets: number | string;
+	whoDelivers?: string;
+	handoffLocation?: string;
+	deliveryInstructions?: string;
+	deliveredOn?: number | string;
+	collectionScheduled?: number | string;
+	whoCollects?: string;
+	collectAt?: string;
+	collectedOn?: number | string;
+	notes?: string;
+	forShift?: string;
+};
+
+const BASE_PEOPLE = [
+	['Name', 'Email', 'Phone', 'Status', 'ID'],
+	['Avery Example', 'avery@example.org', '202-555-0101', 'Active', 'p-1'],
+	['Blake Sample', 'blake@example.org', '202-555-0102', 'Active', 'p-2'],
+	['Casey Placeholder', 'casey@example.org', '202-555-0103', 'Active', 'p-3'],
+	['Devon Testwell', 'devon@example.org', '202-555-0104', 'Active', 'p-4'],
+	['Erin Newcomer', 'erin@example.org', '202-555-0105', 'Active', 'p-5'],
+	['Finley Specimen', 'finley@example.org', '202-555-0106', 'Active', 'p-6']
+];
+
+const VOLS = ['Avery Example', 'Blake Sample', 'Casey Placeholder', 'Devon Testwell', 'Erin Newcomer', 'Finley Specimen'];
+const PLACES = ['Example Market', 'Sample Library', 'Test Plaza', 'Example Market', 'Sample Library', 'Test Plaza'];
+const STATUSES = ['Confirmed with sheets', 'Tentative', 'Confirmed, sheets scheduled', 'Went', 'No-show', ''];
+
+function makeShifts(count = 6): FakeShift[] {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `sh-${String(i + 1).padStart(3, '0')}`,
+		date: 45995 + (i % 5),
+		start: `${9 + (i % 4)}am`,
+		end: `${11 + (i % 4)}am`,
+		time: `${9 + (i % 4)}am-${11 + (i % 4)}am`,
+		location: PLACES[i % PLACES.length],
+		volunteer: i === 5 ? '' : VOLS[i % VOLS.length],
+		status: STATUSES[i % STATUSES.length],
+		emailsSent: i % 2 === 0 ? 'Confirmation' : 'Confirmation, Day-before'
+	}));
+}
+
+function makeSheetLogs(count = 6): FakeSheetLog[] {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `S${String(i + 1).padStart(4, '0')}`,
+		status: i % 2 === 0 ? 'Out' : 'Waiting to go out',
+		circulator: VOLS[i % VOLS.length],
+		sheets: 4 + i,
+		whoDelivers: VOLS[(i + 1) % VOLS.length],
+		handoffLocation: PLACES[i % PLACES.length],
+		deliveryInstructions: `Gate ${i + 1}`,
+		deliveredOn: 45995 + i,
+		collectionScheduled: 46002 + i,
+		whoCollects: VOLS[(i + 2) % VOLS.length],
+		collectAt: `Spot ${i + 1}`,
+		collectedOn: 46004 + i,
+		notes: `Note ${i + 1}`,
+		forShift: `sh-${String(i + 1).padStart(3, '0')}`
+	}));
+}
+
+function workbookWithShifts(
+	shifts: FakeShift[],
+	opts: { withStart?: boolean; withoutEmailsSent?: boolean; withoutId?: boolean } = {}
+) {
+	const wb = makeWorkbook();
+	const headers = [
+		...SHIFTS_HEADERS.filter((h) => !(opts.withoutEmailsSent && h === 'Emails sent')),
+		...(opts.withStart !== false ? ['Start', 'End'] : []),
+		...(opts.withoutId ? [] : ['ID'])
+	];
+	const rows = shifts.map((s) =>
+		headers.map((h) => {
+			if (h === 'ID') return s.id;
+			if (h === 'Date') return s.date;
+			if (h === 'Start') return s.start ?? '';
+			if (h === 'End') return s.end ?? '';
+			if (h === 'Time') return s.time ?? '9am-11am';
+			if (h === 'Location') return s.location;
+			if (h === 'Spots') return '1 of 1';
+			if (h === 'Volunteer') return s.volunteer;
+			if (h === 'Status') return s.status;
+			if (h === 'Emails sent') return s.emailsSent ?? '';
+			return null;
+		})
+	);
+	return {
+		...wb,
+		People: [
+			[...PEOPLE_HEADERS, 'ID'],
+			...BASE_PEOPLE.slice(1).map((p) =>
+				[...PEOPLE_HEADERS, 'ID'].map((h) => {
+					if (h === 'Name') return p[0];
+					if (h === 'Email') return p[1];
+					if (h === 'Phone') return p[2];
+					if (h === 'Status') return p[3];
+					if (h === 'ID') return p[4];
+					return null;
+				})
+			)
+		],
+		Shifts: [headers, ...rows],
+		Availability: [wb['Availability'][0]],
+		'Sheet log': [wb['Sheet log'][0]]
+	};
+}
+
+function workbookWithSheetLog(
+	logs: FakeSheetLog[],
+	opts: { withoutOptional?: boolean } = {}
+) {
+	const wb = makeWorkbook();
+	const headers = opts.withoutOptional
+		? SHEET_LOG_HEADERS.filter((h) => h !== 'Status')
+		: [...SHEET_LOG_HEADERS, 'Delivery instructions', 'For shift'];
+	const rows = logs.map((l) =>
+		headers.map((h) => {
+			if (h === 'ID') return l.id;
+			if (h === 'Status') return l.status ?? '';
+			if (h === 'Circulator') return l.circulator;
+			if (h === 'Sheets') return l.sheets;
+			if (h === 'Who delivers') return l.whoDelivers ?? '';
+			if (h === 'Handoff location') return l.handoffLocation ?? '';
+			if (h === 'Delivery instructions') return l.deliveryInstructions ?? '';
+			if (h === 'Delivered on') return l.deliveredOn ?? '';
+			if (h === 'Collection scheduled') return l.collectionScheduled ?? '';
+			if (h === 'Who collects') return l.whoCollects ?? '';
+			if (h === 'Collect at') return l.collectAt ?? '';
+			if (h === 'Collected on') return l.collectedOn ?? '';
+			if (h === 'Notes') return l.notes ?? '';
+			if (h === 'For shift') return l.forShift ?? '';
+			return null;
+		})
+	);
+	return {
+		...workbookWithShifts(makeShifts(4)),
+		'Sheet log': [headers, ...rows]
+	};
+}
+
+async function linkedOrg(mode: 'mirror' | 'synced' = 'synced') {
+	const db = await testDb();
+	const orgId = await makeOrg(db, 'Shifts and Sheet Log Guard Group');
+	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode }).where(eq(schema.org.id, orgId));
+	return { db, orgId };
+}
+
+const getOrg = async (db: Awaited<ReturnType<typeof testDb>>, id: string) =>
+	(await db.select().from(schema.org).where(eq(schema.org.id, id)))[0];
+
+describe('Shifts one-column sort guard (app)', () => {
+	test('sorting Volunteer alone holds read with shifts-sorted, keeps mirror, holds outbox, logs counts only, and undo recovers', async () => {
+		const { db, orgId } = await linkedOrg('synced');
+		const lines: string[] = [];
+		for (const method of ['log', 'info', 'warn', 'error'] as const) {
+			vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+				lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+			});
+		}
+
+		const original = makeShifts(6);
+		const wb1 = workbookWithShifts(original);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(wb1), options)).toEqual({ ok: true });
+
+		const scoped = forOrg(db, orgId);
+		const beforeBookings = await scoped.select(schema.booking);
+		const beforeImportRows = await scoped.select(schema.import_row);
+
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'sh-001',
+			kind: 'update',
+			recordKey: 'row:sh-001',
+			cells: { Status: 'Confirmed with sheets' }
+		});
+
+		// Rotate Volunteer across first 4 rows while ID, Date, Start, Location stay in place.
+		const rotated = original.map((s, i) => (i < 4 ? { ...s, volunteer: original[(i + 1) % 4].volunteer } : s));
+		const failed = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(rotated)), options);
+
+		expect(failed.ok).toBe(false);
+		expect(failed.kind).toBe('shifts-sorted');
+		const group = await getOrg(db, orgId);
+		expect(group.last_matched_at).toEqual(NOW);
+		expect(group.last_read_error).toMatch(/^shifts-sorted/);
+		expect(await scoped.select(schema.booking)).toEqual(beforeBookings);
+		expect(await scoped.select(schema.import_row)).toEqual(beforeImportRows);
+
+		// Outbox writes are held.
+		const writeSpy = vi.fn(async () => ({ ok: true as const }));
+		const writer: Writer = { writeRow: writeSpy, appendRow: vi.fn(async () => ({ ok: true as const })) };
+		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(writeSpy).not.toHaveBeenCalled();
+
+		// Logs hold error kind and counts only, never a cell value.
+		expect(lines.some((l) => l.includes('shifts-sorted') && l.includes('4') && l.includes('6'))).toBe(true);
+		for (const secret of cellValues(wb1)) {
+			for (const line of lines) expect(line).not.toContain(secret);
+		}
+
+		// Undo recovers and drains outbox.
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(wb1), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+		expect(await drainWrites(db, orgId, AFTER, writer)).toEqual({ written: 1, failed: 0 });
+		expect(writeSpy).toHaveBeenCalledTimes(1);
+	});
+
+	test.each([
+		['Date alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, date: all[(i + 1) % 4].date } : s)],
+		['Start alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[(i + 1) % 4].start } : s)],
+		['Place (Location) alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, location: all[(i + 1) % 4].location } : s)],
+		['Status alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, status: all[(i + 1) % 4].status } : s)],
+		['Emails sent alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, emailsSent: all[(i + 1) % 4].emailsSent } : s)]
+	])('sorting %s triggers shifts-sorted', async (_label, mutate) => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = makeShifts(6);
+		// Ensure distinct Emails sent values on the first 4 rows so rotating Emails sent changes >= 3 rows.
+		original[0].emailsSent = 'Confirmation';
+		original[1].emailsSent = 'Confirmation, Day-before';
+		original[2].emailsSent = 'Confirmation, Day-before, After-shift';
+		original[3].emailsSent = 'Day-before';
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(original)), options)).toEqual({ ok: true });
+
+		const mutated = original.map((s, i) => mutate(s, i, original));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(mutated)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('shifts-sorted');
+	});
+
+	test('Time alone (when Start column is absent) triggers shifts-sorted', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = makeShifts(6);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(original, { withStart: false })), options)).toEqual({ ok: true });
+
+		const mutated = original.map((s, i) => (i < 4 ? { ...s, time: original[(i + 1) % 4].time } : s));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(mutated, { withStart: false })), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('shifts-sorted');
+	});
+
+	test('2 swapped rows, genuine new edits, Status pipeline updates, and whole-row sort do not hold', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = makeShifts(6);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(original)), options)).toEqual({ ok: true });
+
+		// 2 swapped Volunteer rows -> OK
+		const swapped2 = original.map((s, i) => (i < 2 ? { ...s, volunteer: original[(i + 1) % 2].volunteer } : s));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(swapped2)), options)).toEqual({ ok: true });
+
+		// Whole-row sort -> OK
+		const whole = [...swapped2].reverse();
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(workbookWithShifts(whole)), options)).toEqual({ ok: true });
+
+		// 3 rows move Tentative -> Confirmed, sheets scheduled while 3 rows move Confirmed, sheets scheduled -> Went -> OK (three-quarters rule)
+		const pipeBase = makeShifts(6).map((s, i) => ({
+			...s,
+			status: i < 3 ? 'Tentative' : 'Confirmed, sheets scheduled'
+		}));
+		const T4 = new Date(AFTER.getTime() + 60_000);
+		const T5 = new Date(T4.getTime() + 60_000);
+		expect(await runRead(db, orgId, T4, fakeGoogle(workbookWithShifts(pipeBase)), options)).toEqual({ ok: true });
+		const pipeNext = pipeBase.map((s, i) => ({
+			...s,
+			status: i < 3 ? 'Confirmed, sheets scheduled' : 'Went'
+		}));
+		expect(await runRead(db, orgId, T5, fakeGoogle(workbookWithShifts(pipeNext)), options)).toEqual({ ok: true });
+	});
+
+	test('missing Shifts ID column records no-id-column without stopping reads, and clears when restored', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const withId = workbookWithShifts(makeShifts(4));
+		const withoutId = withoutColumns(withId, 'Shifts', ['ID']);
+
+		expect(await runRead(db, orgId, NOW, fakeGoogle(withoutId), options)).toEqual({ ok: true });
+		const problems = await forOrg(db, orgId).select(schema.problem);
+		expect(problems.map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([
+			['Shifts', 1, 'no-id-column', 'ID']
+		]);
+		expect(await rowsToFix(db, orgId)).toBe(1);
+
+		expect(await runRead(db, orgId, LATER, fakeGoogle(withId), options)).toEqual({ ok: true });
+		expect(await forOrg(db, orgId).select(schema.problem)).toEqual([]);
+	});
+
+	test('outbox stays held across intervening non-sort read errors and >7d pruning until a good read clears shifts-sorted', async () => {
+		const { db, orgId } = await linkedOrg('synced');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = makeShifts(6);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(original)), options)).toEqual({ ok: true });
+
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'sh-001',
+			kind: 'update',
+			cells: { Status: 'Tentative' },
+			recordKey: 'row:sh-001'
+		});
+		const written: string[] = [];
+		const writer: Writer = {
+			writeRow: async (_w, tab, row) => (written.push(`${tab}:${row}`), { ok: true }) as never,
+			appendRow: async () => ({ ok: true }) as never
+		};
+
+		const rotated = original.map((s, i) => (i < 4 ? { ...s, volunteer: original[(i + 1) % 4].volunteer } : s));
+		expect((await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(rotated)), options)).kind).toBe('shifts-sorted');
+		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
+
+		const EIGHT_DAYS_LATER = new Date(AFTER.getTime() + 8 * 86_400_000);
+		await runRead(db, orgId, EIGHT_DAYS_LATER, failingGoogle(500, 'down'), options);
+		expect(await drainWrites(db, orgId, EIGHT_DAYS_LATER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(written).toEqual([]);
+
+		const NINE_DAYS_LATER = new Date(EIGHT_DAYS_LATER.getTime() + 60_000);
+		expect(await runRead(db, orgId, NINE_DAYS_LATER, fakeGoogle(workbookWithShifts(original)), options)).toEqual({ ok: true });
+		expect(await drainWrites(db, orgId, NINE_DAYS_LATER, writer)).toEqual({ written: 1, failed: 0 });
+		expect(written).toHaveLength(1);
+	});
+
+	test('organizer-facing words for shifts-sorted match exact wording', () => {
+		const words = readErrorWords('shifts-sorted', '4 of 6');
+		expect(words).toBe(
+			'Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+		);
+		expect(words).not.toMatch(/[—–]/);
+	});
+});
+
+describe('Sheet log one-column sort guard (app)', () => {
+	test.each([
+		['Circulator', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, circulator: all[(i + 1) % 4].circulator } : l)],
+		['Sheets', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, sheets: all[(i + 1) % 4].sheets } : l)],
+		['Status', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, status: all[(i + 1) % 4].status } : l)],
+		['Who delivers', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, whoDelivers: all[(i + 1) % 4].whoDelivers } : l)],
+		['Handoff location', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, handoffLocation: all[(i + 1) % 4].handoffLocation } : l)],
+		['Delivery instructions', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, deliveryInstructions: all[(i + 1) % 4].deliveryInstructions } : l)],
+		['Delivered on', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, deliveredOn: all[(i + 1) % 4].deliveredOn } : l)],
+		['Collection scheduled', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectionScheduled: all[(i + 1) % 4].collectionScheduled } : l)],
+		['Who collects', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, whoCollects: all[(i + 1) % 4].whoCollects } : l)],
+		['Collect at', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectAt: all[(i + 1) % 4].collectAt } : l)],
+		['Collected on', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, collectedOn: all[(i + 1) % 4].collectedOn } : l)],
+		['Notes', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, notes: all[(i + 1) % 4].notes } : l)],
+		['For shift', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, forShift: all[(i + 1) % 4].forShift } : l)]
+	])('sorting %s alone triggers sheet-log-sorted', async (_label, mutate) => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = makeSheetLogs(6);
+		original[0].status = 'Waiting to go out';
+		original[1].status = 'Out';
+		original[2].status = 'Due for pickup';
+		original[3].status = 'Back';
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithSheetLog(original)), options)).toEqual({ ok: true });
+
+		const mutated = original.map((l, i) => mutate(l, i, original));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(mutated)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('sheet-log-sorted');
+	});
+
+	test('holds outbox writes, preserves hold across errors, logs no cell values, allows whole-row sort and 2 swaps, and undo recovers', async () => {
+		const { db, orgId } = await linkedOrg('synced');
+		const lines: string[] = [];
+		for (const method of ['log', 'info', 'warn', 'error'] as const) {
+			vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+				lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+			});
+		}
+
+		const original = makeSheetLogs(6);
+		const wb1 = workbookWithSheetLog(original);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(wb1), options)).toEqual({ ok: true });
+		const beforeRequests = await forOrg(db, orgId).select(schema.sheet_request);
+
+		await queueWrite(db, orgId, {
+			tab: 'Sheet log',
+			sheetId: 'S0001',
+			kind: 'update',
+			recordKey: 'sheetlog:S0001',
+			cells: { Notes: 'Test' }
+		});
+
+		const rotated = original.map((l, i) => (i < 4 ? { ...l, circulator: original[(i + 1) % 4].circulator } : l));
+		const failed = await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(rotated)), options);
+		expect(failed.ok).toBe(false);
+		expect(failed.kind).toBe('sheet-log-sorted');
+		expect(await forOrg(db, orgId).select(schema.sheet_request)).toEqual(beforeRequests);
+
+		const writeSpy = vi.fn(async () => ({ ok: true as const }));
+		const writer: Writer = { writeRow: writeSpy, appendRow: vi.fn(async () => ({ ok: true as const })) };
+		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(writeSpy).not.toHaveBeenCalled();
+
+		expect(lines.some((l) => l.includes('sheet-log-sorted') && l.includes('4') && l.includes('6'))).toBe(true);
+		for (const secret of cellValues(wb1)) {
+			for (const line of lines) expect(line).not.toContain(secret);
+		}
+
+		// Undo recovers and whole-row sort succeeds.
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(workbookWithSheetLog([...original].reverse())), options)).toEqual({ ok: true });
+		expect(await drainWrites(db, orgId, AFTER, writer)).toEqual({ written: 1, failed: 0 });
+		expect(writeSpy).toHaveBeenCalledTimes(1);
+	});
+
+	test('organizer-facing words for sheet-log-sorted match exact wording', () => {
+		const words = readErrorWords('sheet-log-sorted', '4 of 6');
+		expect(words).toBe(
+			'Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. The app is holding its changes until then.'
+		);
+		expect(words).not.toMatch(/[—–]/);
+	});
+});
