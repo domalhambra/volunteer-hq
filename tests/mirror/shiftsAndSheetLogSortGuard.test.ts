@@ -574,4 +574,31 @@ describe('Sheet log one-column sort guard (app)', () => {
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('sheet-log-sorted');
 	});
+
+	test('4-row Sheet log Sheets distinguishes numbers stored as text from actual numbers through runRead', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const textBase = makeSheetLogs(4).map((l, i) => ({ ...l, sheets: ['30', '4', '9', '12'][i] }));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithSheetLog(textBase)), options)).toEqual({ ok: true });
+
+		const numericOrderText = textBase.map((l, i) => ({ ...l, sheets: ['4', '9', '12', '30'][i] }));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(numericOrderText)), options)).toEqual({ ok: true });
+
+		const textSorted = textBase.map((l, i) => ({ ...l, sheets: ['12', '30', '4', '9'][i] }));
+		const textRes = await runRead(db, orgId, AFTER, fakeGoogle(workbookWithSheetLog(textSorted)), options);
+		expect(textRes.ok).toBe(false);
+		expect(textRes.kind).toBe('sheet-log-sorted');
+
+		// Actual numeric Sheets cells still sort numerically.
+		const numOrg = await linkedOrg('mirror');
+		const numBase = makeSheetLogs(4).map((l, i) => ({ ...l, sheets: [30, 4, 9, 12][i] }));
+		expect(await runRead(numOrg.db, numOrg.orgId, NOW, fakeGoogle(workbookWithSheetLog(numBase)), options)).toEqual({ ok: true });
+
+		const numSorted = numBase.map((l, i) => ({ ...l, sheets: [4, 9, 12, 30][i] }));
+		const numRes = await runRead(numOrg.db, numOrg.orgId, LATER, fakeGoogle(workbookWithSheetLog(numSorted)), options);
+		expect(numRes.ok).toBe(false);
+		expect(numRes.kind).toBe('sheet-log-sorted');
+	});
 });

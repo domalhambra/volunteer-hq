@@ -1326,8 +1326,14 @@ function emailsShortHash_(text) {
 function emailsRawOrderCell_(cell) {
 	if (cell == null) return '';
 	if (typeof cell === 'number') return isFinite(cell) ? cell : '';
+	if (typeof cell === 'boolean') return cell ? 'TRUE' : 'FALSE';
 	var s = String(cell);
 	return s.trim() === '' ? '' : s;
+}
+
+function emailsRawValueOrDisplayCell_(raw, disp) {
+	if (typeof raw === 'number' && isFinite(raw)) return raw;
+	return emailsRawOrderCell_(disp != null && !emailsBlank_(disp) ? disp : raw);
 }
 
 function emailsRawDateOrderCell_(raw, disp, normIso) {
@@ -1342,29 +1348,30 @@ function emailsRawDateOrderCell_(raw, disp, normIso) {
 	return emailsRawOrderCell_(disp != null && !emailsBlank_(disp) ? disp : raw);
 }
 
+var EMAILS_SHEET_COLLATOR_ =
+	typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+		? new Intl.Collator('en', { sensitivity: 'base' })
+		: null;
+
 function emailsSortKey_(cell) {
 	if (cell == null) return { kind: 2, num: 0, text: '' };
 	if (typeof cell === 'number') {
 		return isFinite(cell) ? { kind: 0, num: cell, text: '' } : { kind: 2, num: 0, text: '' };
 	}
 	var raw = String(cell);
-	var trimmed = raw.trim();
-	if (!trimmed) return { kind: 2, num: 0, text: '' };
-	if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
-		var n = Number(trimmed);
-		if (isFinite(n)) return { kind: 0, num: n, text: '' };
-	}
-	return {
-		kind: 1,
-		num: 0,
-		text: raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-	};
+	if (!raw.trim()) return { kind: 2, num: 0, text: '' };
+	return { kind: 1, num: 0, text: raw };
 }
 
 function emailsCompareSortKeys_(a, b) {
 	if (a.kind !== b.kind) return a.kind - b.kind;
 	if (a.kind === 0) return a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
-	if (a.kind === 1) return a.text < b.text ? -1 : a.text > b.text ? 1 : 0;
+	if (a.kind === 1) {
+		if (EMAILS_SHEET_COLLATOR_) return EMAILS_SHEET_COLLATOR_.compare(a.text, b.text);
+		var at = a.text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		var bt = b.text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		return at < bt ? -1 : at > bt ? 1 : 0;
+	}
 	return 0;
 }
 
@@ -1380,6 +1387,7 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 	var c = people.columns;
 	var idCount = {};
 	var rawById = {};
+	var rawIdById = {};
 	var order = [];
 	var i;
 	for (i = 1; i < values.length; i++) {
@@ -1413,9 +1421,10 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 			c.link >= 0 ? emailsRawOrderCell_(row[c.link]) : '-',
 			c.status >= 0 ? emailsRawOrderCell_(row[c.status]) : '-'
 		];
+		rawIdById[id] = emailsRawOrderCell_(row[c.id]);
 		order.push(id);
 	}
-	emailsAttachOrderRanks_(out, rawById, 5, order);
+	emailsAttachOrderRanks_(out, rawById, 5, order, rawIdById);
 	return out;
 }
 
@@ -1489,6 +1498,7 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 	}
 	var hasTimeCol = c.start >= 0 || c.time >= 0;
 	var rawById = {};
+	var rawIdById = {};
 	var order = [];
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
@@ -1513,17 +1523,18 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 			slot(c.stackId >= 0, stackId)
 		].join('.');
 		rawById[id] = [
-			emailsRawOrderCell_(d[c.volunteer] != null ? d[c.volunteer] : v[c.volunteer]),
+			emailsRawValueOrDisplayCell_(v[c.volunteer], d[c.volunteer]),
 			emailsRawDateOrderCell_(v[c.date], d[c.date], date),
 			hasTimeCol ? time : '-',
-			c.location >= 0 ? emailsRawOrderCell_(d[c.location] != null ? d[c.location] : v[c.location]) : '-',
-			c.status >= 0 ? emailsRawOrderCell_(d[c.status] != null ? d[c.status] : v[c.status]) : '-',
-			c.sent >= 0 ? emailsRawOrderCell_(d[c.sent] != null ? d[c.sent] : v[c.sent]) : '-',
-			c.stackId >= 0 ? emailsRawOrderCell_(d[c.stackId] != null ? d[c.stackId] : v[c.stackId]) : '-'
+			c.location >= 0 ? emailsRawValueOrDisplayCell_(v[c.location], d[c.location]) : '-',
+			c.status >= 0 ? emailsRawValueOrDisplayCell_(v[c.status], d[c.status]) : '-',
+			c.sent >= 0 ? emailsRawValueOrDisplayCell_(v[c.sent], d[c.sent]) : '-',
+			c.stackId >= 0 ? emailsRawValueOrDisplayCell_(v[c.stackId], d[c.stackId]) : '-'
 		];
+		rawIdById[id] = emailsRawValueOrDisplayCell_(v[idCol], d[idCol]);
 		order.push(id);
 	}
-	emailsAttachOrderRanks_(out, rawById, 7, order);
+	emailsAttachOrderRanks_(out, rawById, 7, order, rawIdById);
 	return out;
 }
 
@@ -1554,6 +1565,7 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 		return val ? emailsShortHash_(val) : '';
 	}
 	var rawById = {};
+	var rawIdById = {};
 	var order = [];
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
@@ -1575,16 +1587,17 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 			slot(c.delivered >= 0, delivered)
 		].join('.');
 		rawById[id] = [
-			c.circulator >= 0 ? emailsRawOrderCell_(d[c.circulator] != null ? d[c.circulator] : v[c.circulator]) : '-',
-			c.sheets >= 0 ? emailsRawOrderCell_(v[c.sheets] != null ? v[c.sheets] : d[c.sheets]) : '-',
+			c.circulator >= 0 ? emailsRawValueOrDisplayCell_(v[c.circulator], d[c.circulator]) : '-',
+			c.sheets >= 0 ? emailsRawValueOrDisplayCell_(v[c.sheets], d[c.sheets]) : '-',
 			c.plan >= 0 ? emailsRawDateOrderCell_(v[c.plan], d[c.plan], plan) : '-',
-			c.who >= 0 ? emailsRawOrderCell_(d[c.who] != null ? d[c.who] : v[c.who]) : '-',
-			c.to >= 0 ? emailsRawOrderCell_(d[c.to] != null ? d[c.to] : v[c.to]) : '-',
+			c.who >= 0 ? emailsRawValueOrDisplayCell_(v[c.who], d[c.who]) : '-',
+			c.to >= 0 ? emailsRawValueOrDisplayCell_(v[c.to], d[c.to]) : '-',
 			c.delivered >= 0 ? emailsRawDateOrderCell_(v[c.delivered], d[c.delivered], delivered) : '-'
 		];
+		rawIdById[id] = emailsRawValueOrDisplayCell_(v[c.id], d[c.id]);
 		order.push(id);
 	}
-	emailsAttachOrderRanks_(out, rawById, 6, order);
+	emailsAttachOrderRanks_(out, rawById, 6, order, rawIdById);
 	return out;
 }
 
@@ -1698,7 +1711,7 @@ function emailsUnpackFingerprint(props, prefix) {
 	return out;
 }
 
-function emailsAttachOrderRanks_(out, rawById, slotCount, order) {
+function emailsAttachOrderRanks_(out, rawById, slotCount, order, rawIdById) {
 	var ids = order && order.length ? order : Object.keys(rawById);
 	if (!ids.length) return;
 	var ranks = {};
@@ -1721,7 +1734,11 @@ function emailsAttachOrderRanks_(out, rawById, slotCount, order) {
 			return emailsCompareSortKeys_(a.key, b.key);
 		});
 		var map = {};
-		for (var j = 0; j < items.length; j++) map[items[j].kid] = j + 1;
+		var rank = 0;
+		for (var j = 0; j < items.length; j++) {
+			if (j === 0 || emailsCompareSortKeys_(items[j - 1].key, items[j].key) !== 0) rank++;
+			map[items[j].kid] = rank;
+		}
 		for (var m = 0; m < ids.length; m++) {
 			var id = ids[m];
 			if (!ranks[id]) ranks[id] = [];
@@ -1737,7 +1754,8 @@ function emailsAttachOrderRanks_(out, rawById, slotCount, order) {
 	var idItems = [];
 	var seenId = {};
 	for (i = 0; i < ids.length; i++) {
-		var isk = emailsSortKey_(ids[i]);
+		var rawId = rawIdById && Object.prototype.hasOwnProperty.call(rawIdById, ids[i]) ? rawIdById[ids[i]] : ids[i];
+		var isk = emailsSortKey_(rawId);
 		if (isk.kind === 2) continue;
 		var ikid = emailsSortKeyId_(isk);
 		if (!seenId[ikid]) {
@@ -1749,11 +1767,16 @@ function emailsAttachOrderRanks_(out, rawById, slotCount, order) {
 		return emailsCompareSortKeys_(a.key, b.key);
 	});
 	var idRankMap = {};
-	for (var r = 0; r < idItems.length; r++) idRankMap[idItems[r].kid] = r + 1;
+	var idRank = 0;
+	for (var r = 0; r < idItems.length; r++) {
+		if (r === 0 || emailsCompareSortKeys_(idItems[r - 1].key, idItems[r].key) !== 0) idRank++;
+		idRankMap[idItems[r].kid] = idRank;
+	}
 	var idRanks = {};
 	for (i = 0; i < ids.length; i++) {
 		var rid = ids[i];
-		var rsk = emailsSortKey_(rid);
+		var rraw = rawIdById && Object.prototype.hasOwnProperty.call(rawIdById, rid) ? rawIdById[rid] : rid;
+		var rsk = emailsSortKey_(rraw);
 		idRanks[rid] = rsk.kind === 2 ? 0 : idRankMap[emailsSortKeyId_(rsk)];
 	}
 	Object.defineProperty(out, '_ranks', { value: ranks, enumerable: false });

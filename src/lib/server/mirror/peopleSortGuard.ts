@@ -81,55 +81,84 @@ export class SheetLogSortedError extends Error {
  */
 export type StoredPersonIdentity = {
 	sheetId: string | null | undefined;
+	sheetIdRaw?: string | number | null;
 	name?: string | null;
+	nameRaw?: string | number | null;
 	email?: string | null;
+	emailRaw?: string | number | null;
 	phone?: string | null;
+	phoneRaw?: string | number | null;
 	webAppLink?: string | null;
+	webAppLinkRaw?: string | number | null;
 	status?: string | null;
+	statusRaw?: string | number | null;
 };
 
 export type IncomingPersonIdentity = {
 	sheetId?: string | null;
+	sheetIdRaw?: string | number | null;
 	name?: string | null;
+	nameRaw?: string | number | null;
 	email?: string | null;
+	emailRaw?: string | number | null;
 	phone?: string | null;
+	phoneRaw?: string | number | null;
 	webAppLink?: string | null;
+	webAppLinkRaw?: string | number | null;
 	status?: string | null;
+	statusRaw?: string | number | null;
 };
 
 export type ShiftIdentity = {
 	sheetId?: string | null;
+	sheetIdRaw?: string | number | null;
 	volunteer?: string | null;
+	volunteerRaw?: string | number | null;
 	date?: string | null;
 	dateRaw?: string | null;
 	time?: string | null;
 	timeRaw?: string | null;
 	location?: string | null;
+	locationRaw?: string | number | null;
 	status?: string | null;
+	statusRaw?: string | number | null;
 	emailsSent?: string | null;
+	emailsSentRaw?: string | number | null;
 	stackId?: string | null;
+	stackIdRaw?: string | number | null;
 };
 
 export type SheetLogIdentity = {
 	sheetId?: string | null;
+	sheetIdRaw?: string | number | null;
 	circulator?: string | null;
+	circulatorRaw?: string | number | null;
 	sheets?: string | null;
+	sheetsRaw?: string | number | null;
 	status?: string | null;
+	statusRaw?: string | number | null;
 	planToDeliver?: string | null;
 	planToDeliverRaw?: string | null;
 	whoDelivers?: string | null;
+	whoDeliversRaw?: string | number | null;
 	handoffLocation?: string | null;
+	handoffLocationRaw?: string | number | null;
 	deliveryInstructions?: string | null;
+	deliveryInstructionsRaw?: string | number | null;
 	deliveredOn?: string | null;
 	deliveredOnRaw?: string | null;
 	collectionScheduled?: string | null;
 	collectionScheduledRaw?: string | null;
 	whoCollects?: string | null;
+	whoCollectsRaw?: string | number | null;
 	collectAt?: string | null;
+	collectAtRaw?: string | number | null;
 	collectedOn?: string | null;
 	collectedOnRaw?: string | null;
 	notes?: string | null;
+	notesRaw?: string | number | null;
 	forShift?: string | null;
+	forShiftRaw?: string | number | null;
 };
 
 const normName = (value: string) => norm(value);
@@ -154,42 +183,42 @@ type FieldSpec<T> = {
 };
 
 const PEOPLE_FIELDS: readonly FieldSpec<StoredPersonIdentity | IncomingPersonIdentity>[] = [
-	{ read: (p) => p.name, normalize: normName },
-	{ read: (p) => p.email, normalize: normEmail },
-	{ read: (p) => p.phone, normalize: normPhone },
-	{ read: (p) => p.webAppLink, normalize: normTrim },
-	{ read: (p) => p.status, normalize: normName }
+	{ read: (p) => p.name, raw: (p) => p.nameRaw ?? p.name, normalize: normName },
+	{ read: (p) => p.email, raw: (p) => p.emailRaw ?? p.email, normalize: normEmail },
+	{ read: (p) => p.phone, raw: (p) => p.phoneRaw ?? p.phone, normalize: normPhone },
+	{ read: (p) => p.webAppLink, raw: (p) => p.webAppLinkRaw ?? p.webAppLink, normalize: normTrim },
+	{ read: (p) => p.status, raw: (p) => p.statusRaw ?? p.status, normalize: normName }
 ];
 
 const SHIFTS_FIELDS: readonly FieldSpec<ShiftIdentity>[] = [
-	{ read: (s) => s.volunteer, normalize: normName },
+	{ read: (s) => s.volunteer, raw: (s) => s.volunteerRaw ?? s.volunteer, normalize: normName },
 	{ read: (s) => s.date, raw: (s) => s.dateRaw ?? s.date, normalize: normTrim },
 	{ read: (s) => s.time, normalize: normTrim },
-	{ read: (s) => s.location, normalize: normName },
-	{ read: (s) => s.status, normalize: normName },
-	{ read: (s) => s.emailsSent, normalize: normChips },
-	{ read: (s) => s.stackId, normalize: normName }
+	{ read: (s) => s.location, raw: (s) => s.locationRaw ?? s.location, normalize: normName },
+	{ read: (s) => s.status, raw: (s) => s.statusRaw ?? s.status, normalize: normName },
+	{ read: (s) => s.emailsSent, raw: (s) => s.emailsSentRaw ?? s.emailsSent, normalize: normChips },
+	{ read: (s) => s.stackId, raw: (s) => s.stackIdRaw ?? s.stackId, normalize: normName }
 ];
 
 const SHEET_LOG_FIELDS: readonly FieldSpec<SheetLogIdentity>[] = [
-	{ read: (l) => l.circulator, normalize: normName },
-	{ read: (l) => l.sheets, normalize: normTrim },
-	{ read: (l) => l.status, normalize: normName },
+	{ read: (l) => l.circulator, raw: (l) => l.circulatorRaw ?? l.circulator, normalize: normName },
+	{ read: (l) => l.sheets, raw: (l) => l.sheetsRaw ?? l.sheets, normalize: normTrim },
+	{ read: (l) => l.status, raw: (l) => l.statusRaw ?? l.status, normalize: normName },
 	{ read: (l) => l.planToDeliver, raw: (l) => l.planToDeliverRaw ?? l.planToDeliver, normalize: normTrim },
-	{ read: (l) => l.whoDelivers, normalize: normName },
-	{ read: (l) => l.handoffLocation, normalize: normName },
-	{ read: (l) => l.deliveryInstructions, normalize: normName },
+	{ read: (l) => l.whoDelivers, raw: (l) => l.whoDeliversRaw ?? l.whoDelivers, normalize: normName },
+	{ read: (l) => l.handoffLocation, raw: (l) => l.handoffLocationRaw ?? l.handoffLocation, normalize: normName },
+	{ read: (l) => l.deliveryInstructions, raw: (l) => l.deliveryInstructionsRaw ?? l.deliveryInstructions, normalize: normName },
 	{ read: (l) => l.deliveredOn, raw: (l) => l.deliveredOnRaw ?? l.deliveredOn, normalize: normTrim },
 	{ read: (l) => l.collectionScheduled, raw: (l) => l.collectionScheduledRaw ?? l.collectionScheduled, normalize: normTrim },
-	{ read: (l) => l.whoCollects, normalize: normName },
-	{ read: (l) => l.collectAt, normalize: normName },
+	{ read: (l) => l.whoCollects, raw: (l) => l.whoCollectsRaw ?? l.whoCollects, normalize: normName },
+	{ read: (l) => l.collectAt, raw: (l) => l.collectAtRaw ?? l.collectAt, normalize: normName },
 	{ read: (l) => l.collectedOn, raw: (l) => l.collectedOnRaw ?? l.collectedOn, normalize: normTrim },
-	{ read: (l) => l.notes, normalize: normName },
-	{ read: (l) => l.forShift, normalize: normTrim }
+	{ read: (l) => l.notes, raw: (l) => l.notesRaw ?? l.notes, normalize: normName },
+	{ read: (l) => l.forShift, raw: (l) => l.forShiftRaw ?? l.forShift, normalize: normTrim }
 ];
 
 type SortKey = { kind: 0; num: number; text: '' } | { kind: 1; num: 0; text: string } | { kind: 2; num: 0; text: '' };
-const NUMBER_LIKE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+const SHEET_COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
 
 function toSortKey(raw: string | number | null | undefined): SortKey {
 	if (raw === undefined || raw === null) return { kind: 2, num: 0, text: '' };
@@ -197,23 +226,14 @@ function toSortKey(raw: string | number | null | undefined): SortKey {
 		return Number.isFinite(raw) ? { kind: 0, num: raw, text: '' } : { kind: 2, num: 0, text: '' };
 	}
 	const str = String(raw);
-	const trimmed = str.trim();
-	if (trimmed === '') return { kind: 2, num: 0, text: '' };
-	if (NUMBER_LIKE.test(trimmed)) {
-		const n = Number(trimmed);
-		if (Number.isFinite(n)) return { kind: 0, num: n, text: '' };
-	}
-	return {
-		kind: 1,
-		num: 0,
-		text: str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-	};
+	if (str.trim() === '') return { kind: 2, num: 0, text: '' };
+	return { kind: 1, num: 0, text: str };
 }
 
 function compareSortKeys(a: SortKey, b: SortKey): number {
 	if (a.kind !== b.kind) return a.kind - b.kind;
 	if (a.kind === 0 && b.kind === 0) return a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
-	if (a.kind === 1 && b.kind === 1) return a.text < b.text ? -1 : a.text > b.text ? 1 : 0;
+	if (a.kind === 1 && b.kind === 1) return SHEET_COLLATOR.compare(a.text, b.text);
 	return 0;
 }
 
@@ -246,7 +266,7 @@ function isSortedSortKeys(keys: readonly SortKey[]): boolean {
 	return true;
 }
 
-function detectTabSort<T extends { sheetId?: string | null }>(
+function detectTabSort<T extends { sheetId?: string | null; sheetIdRaw?: string | number | null }>(
 	existing: readonly T[],
 	incoming: readonly T[],
 	fields: readonly FieldSpec<T>[]
@@ -280,12 +300,12 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 		existingOrder.push(id);
 	}
 
-	const pairs: { id: string; oldIdAtPos: string; old: T; next: T }[] = [];
+	const pairs: { id: string; idRaw: string | number; oldIdAtPos: string; old: T; next: T }[] = [];
 	let pos = 0;
 	for (const next of incoming) {
 		const id = normId(next.sheetId);
 		if (!id || !anchoredIds.has(id)) continue;
-		pairs.push({ id, oldIdAtPos: existingOrder[pos++], old: existingById.get(id)!, next });
+		pairs.push({ id, idRaw: next.sheetIdRaw ?? id, oldIdAtPos: existingOrder[pos++], old: existingById.get(id)!, next });
 	}
 
 	const anchored = pairs.length;
@@ -354,7 +374,7 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 
 		let hasSortEvidence = nonBlankMoved > PEOPLE_SORT_GUARD.orderMaxRows || fieldSorted;
 		if (!hasSortEvidence && changedIdx.every((p) => pairs[p].oldIdAtPos !== pairs[p].id)) {
-			const idKeys = changedIdx.map((p) => toSortKey(pairs[p].id));
+			const idKeys = changedIdx.map((p) => toSortKey(pairs[p].idRaw));
 			const distinctIds = new Set(idKeys.map(sortKeyId).filter(Boolean));
 			if (distinctIds.size >= PEOPLE_SORT_GUARD.minDistinct && isSortedSortKeys(idKeys)) {
 				hasSortEvidence = true;
@@ -492,6 +512,16 @@ function shiftTimeCell(cells: Cell[], cols: Record<string, number>): string | un
 	return '';
 }
 
+const rawOrderCell = (cells: Cell[], cols: Record<string, number>, header: string): string | number | undefined => {
+	const v = rawCell(cells, cols, header);
+	if (v === undefined) return undefined;
+	if (v === null) return '';
+	if (typeof v === 'number') return Number.isFinite(v) ? v : '';
+	if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+	const s = String(v);
+	return s.trim() === '' ? '' : s;
+};
+
 const rawDateOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string, iso: string | undefined): string | undefined => {
 	const v = rawCell(cells, cols, header);
 	if (v === undefined) return undefined;
@@ -516,11 +546,17 @@ function shiftTimeRawCell(cells: Cell[], cols: Record<string, number>, normTime:
 export function personIdentityFromCells(cells: Cell[], cols: Record<string, number>): StoredPersonIdentity {
 	return {
 		sheetId: textCell(cells, cols, ID_HEADER),
+		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER),
 		name: textCell(cells, cols, 'Name'),
+		nameRaw: rawOrderCell(cells, cols, 'Name'),
 		email: textCell(cells, cols, 'Email'),
+		emailRaw: rawOrderCell(cells, cols, 'Email'),
 		phone: textCell(cells, cols, 'Phone'),
+		phoneRaw: rawOrderCell(cells, cols, 'Phone'),
 		webAppLink: textCell(cells, cols, LINK_HEADER),
-		status: textCell(cells, cols, 'Status')
+		webAppLinkRaw: rawOrderCell(cells, cols, LINK_HEADER),
+		status: textCell(cells, cols, 'Status'),
+		statusRaw: rawOrderCell(cells, cols, 'Status')
 	};
 }
 
@@ -530,15 +566,21 @@ export function shiftIdentityFromCells(cells: Cell[], cols: Record<string, numbe
 	const time = shiftTimeCell(cells, cols);
 	return {
 		sheetId: textCell(cells, cols, ID_HEADER),
+		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER),
 		volunteer: textCell(cells, cols, 'Volunteer'),
+		volunteerRaw: rawOrderCell(cells, cols, 'Volunteer'),
 		date,
 		dateRaw: rawDateOrTextCell(cells, cols, 'Date', date),
 		time,
 		timeRaw: shiftTimeRawCell(cells, cols, time),
 		location: textCell(cells, cols, 'Location'),
+		locationRaw: rawOrderCell(cells, cols, 'Location'),
 		status: textCell(cells, cols, 'Status'),
+		statusRaw: rawOrderCell(cells, cols, 'Status'),
 		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER),
-		stackId: textCell(cells, cols, STACK_ID_HEADER)
+		emailsSentRaw: rawOrderCell(cells, cols, EMAILS_SENT_HEADER),
+		stackId: textCell(cells, cols, STACK_ID_HEADER),
+		stackIdRaw: rawOrderCell(cells, cols, STACK_ID_HEADER)
 	};
 }
 
@@ -550,24 +592,35 @@ export function sheetLogIdentityFromCells(cells: Cell[], cols: Record<string, nu
 	const collectedOn = dateCell(cells, cols, COLLECTED_HEADER);
 	return {
 		sheetId: textCell(cells, cols, ID_HEADER),
+		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER),
 		circulator: textCell(cells, cols, 'Circulator'),
+		circulatorRaw: rawOrderCell(cells, cols, 'Circulator'),
 		sheets: numberOrTextCell(cells, cols, 'Sheets'),
+		sheetsRaw: rawOrderCell(cells, cols, 'Sheets'),
 		status: textCell(cells, cols, 'Status'),
+		statusRaw: rawOrderCell(cells, cols, 'Status'),
 		planToDeliver,
 		planToDeliverRaw: rawDateOrTextCell(cells, cols, SCHEDULED_HEADER, planToDeliver),
 		whoDelivers: textCell(cells, cols, 'Who delivers'),
+		whoDeliversRaw: rawOrderCell(cells, cols, 'Who delivers'),
 		handoffLocation: textCell(cells, cols, HANDOFF_HEADER),
+		handoffLocationRaw: rawOrderCell(cells, cols, HANDOFF_HEADER),
 		deliveryInstructions: textCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),
+		deliveryInstructionsRaw: rawOrderCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),
 		deliveredOn,
 		deliveredOnRaw: rawDateOrTextCell(cells, cols, 'Delivered on', deliveredOn),
 		collectionScheduled,
 		collectionScheduledRaw: rawDateOrTextCell(cells, cols, COLLECTION_HEADER, collectionScheduled),
 		whoCollects: textCell(cells, cols, WHO_COLLECTS_HEADER),
+		whoCollectsRaw: rawOrderCell(cells, cols, WHO_COLLECTS_HEADER),
 		collectAt: textCell(cells, cols, COLLECT_AT_HEADER),
+		collectAtRaw: rawOrderCell(cells, cols, COLLECT_AT_HEADER),
 		collectedOn,
 		collectedOnRaw: rawDateOrTextCell(cells, cols, COLLECTED_HEADER, collectedOn),
 		notes: textCell(cells, cols, 'Notes'),
-		forShift: textCell(cells, cols, FOR_SHIFT_HEADER)
+		notesRaw: rawOrderCell(cells, cols, 'Notes'),
+		forShift: textCell(cells, cols, FOR_SHIFT_HEADER),
+		forShiftRaw: rawOrderCell(cells, cols, FOR_SHIFT_HEADER)
 	};
 }
 

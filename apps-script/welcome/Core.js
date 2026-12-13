@@ -651,8 +651,14 @@ function welcomeBlank_(c) {
 function welcomeRawOrderCell_(cell) {
 	if (cell == null) return '';
 	if (typeof cell === 'number') return isFinite(cell) ? cell : '';
+	if (typeof cell === 'boolean') return cell ? 'TRUE' : 'FALSE';
 	var s = String(cell);
 	return s.trim() === '' ? '' : s;
+}
+
+function welcomeRawValueOrDisplayCell_(raw, disp) {
+	if (typeof raw === 'number' && isFinite(raw)) return raw;
+	return welcomeRawOrderCell_(disp != null && !welcomeBlank_(disp) ? disp : raw);
 }
 
 function welcomeRawDateOrderCell_(raw, disp, normIso) {
@@ -667,29 +673,30 @@ function welcomeRawDateOrderCell_(raw, disp, normIso) {
 	return welcomeRawOrderCell_(disp != null && !welcomeBlank_(disp) ? disp : raw);
 }
 
+var WELCOME_SHEET_COLLATOR_ =
+	typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+		? new Intl.Collator('en', { sensitivity: 'base' })
+		: null;
+
 function welcomeSortKey_(cell) {
 	if (cell == null) return { kind: 2, num: 0, text: '' };
 	if (typeof cell === 'number') {
 		return isFinite(cell) ? { kind: 0, num: cell, text: '' } : { kind: 2, num: 0, text: '' };
 	}
 	var raw = String(cell);
-	var trimmed = raw.trim();
-	if (!trimmed) return { kind: 2, num: 0, text: '' };
-	if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
-		var n = Number(trimmed);
-		if (isFinite(n)) return { kind: 0, num: n, text: '' };
-	}
-	return {
-		kind: 1,
-		num: 0,
-		text: raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-	};
+	if (!raw.trim()) return { kind: 2, num: 0, text: '' };
+	return { kind: 1, num: 0, text: raw };
 }
 
 function welcomeCompareSortKeys_(a, b) {
 	if (a.kind !== b.kind) return a.kind - b.kind;
 	if (a.kind === 0) return a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
-	if (a.kind === 1) return a.text < b.text ? -1 : a.text > b.text ? 1 : 0;
+	if (a.kind === 1) {
+		if (WELCOME_SHEET_COLLATOR_) return WELCOME_SHEET_COLLATOR_.compare(a.text, b.text);
+		var at = a.text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		var bt = b.text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		return at < bt ? -1 : at > bt ? 1 : 0;
+	}
 	return 0;
 }
 
@@ -711,6 +718,7 @@ function welcomePeopleFingerprint(grid) {
 	if (idCol < 0 || nameCol < 0) return out;
 	var idCount = {};
 	var rawById = {};
+	var rawIdById = {};
 	var order = [];
 	var i;
 	for (i = 1; i < values.length; i++) {
@@ -744,9 +752,10 @@ function welcomePeopleFingerprint(grid) {
 			linkCol >= 0 ? welcomeRawOrderCell_(row[linkCol]) : '-',
 			statusCol >= 0 ? welcomeRawOrderCell_(row[statusCol]) : '-'
 		];
+		rawIdById[id] = welcomeRawOrderCell_(row[idCol]);
 		order.push(id);
 	}
-	welcomeAttachOrderRanks_(out, rawById, 5, order);
+	welcomeAttachOrderRanks_(out, rawById, 5, order, rawIdById);
 	return out;
 }
 
@@ -803,6 +812,7 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 	}
 	var hasTimeCol = startCol >= 0 || timeCol >= 0;
 	var rawById = {};
+	var rawIdById = {};
 	var order = [];
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
@@ -827,17 +837,18 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 			slot(stackIdCol >= 0, stackId)
 		].join('.');
 		rawById[id] = [
-			welcomeRawOrderCell_(d[volCol] != null ? d[volCol] : v[volCol]),
+			welcomeRawValueOrDisplayCell_(v[volCol], d[volCol]),
 			welcomeRawDateOrderCell_(v[dateCol], d[dateCol], date),
 			hasTimeCol ? time : '-',
-			locCol >= 0 ? welcomeRawOrderCell_(d[locCol] != null ? d[locCol] : v[locCol]) : '-',
-			statusCol >= 0 ? welcomeRawOrderCell_(d[statusCol] != null ? d[statusCol] : v[statusCol]) : '-',
-			sentCol >= 0 ? welcomeRawOrderCell_(d[sentCol] != null ? d[sentCol] : v[sentCol]) : '-',
-			stackIdCol >= 0 ? welcomeRawOrderCell_(d[stackIdCol] != null ? d[stackIdCol] : v[stackIdCol]) : '-'
+			locCol >= 0 ? welcomeRawValueOrDisplayCell_(v[locCol], d[locCol]) : '-',
+			statusCol >= 0 ? welcomeRawValueOrDisplayCell_(v[statusCol], d[statusCol]) : '-',
+			sentCol >= 0 ? welcomeRawValueOrDisplayCell_(v[sentCol], d[sentCol]) : '-',
+			stackIdCol >= 0 ? welcomeRawValueOrDisplayCell_(v[stackIdCol], d[stackIdCol]) : '-'
 		];
+		rawIdById[id] = welcomeRawValueOrDisplayCell_(v[idCol], d[idCol]);
 		order.push(id);
 	}
-	welcomeAttachOrderRanks_(out, rawById, 7, order);
+	welcomeAttachOrderRanks_(out, rawById, 7, order, rawIdById);
 	return out;
 }
 
@@ -945,7 +956,7 @@ function welcomeUnpackFingerprint(props, prefix) {
 	return out;
 }
 
-function welcomeAttachOrderRanks_(out, rawById, slotCount, order) {
+function welcomeAttachOrderRanks_(out, rawById, slotCount, order, rawIdById) {
 	var ids = order && order.length ? order : Object.keys(rawById);
 	if (!ids.length) return;
 	var ranks = {};
@@ -968,7 +979,11 @@ function welcomeAttachOrderRanks_(out, rawById, slotCount, order) {
 			return welcomeCompareSortKeys_(a.key, b.key);
 		});
 		var map = {};
-		for (var j = 0; j < items.length; j++) map[items[j].kid] = j + 1;
+		var rank = 0;
+		for (var j = 0; j < items.length; j++) {
+			if (j === 0 || welcomeCompareSortKeys_(items[j - 1].key, items[j].key) !== 0) rank++;
+			map[items[j].kid] = rank;
+		}
 		for (var m = 0; m < ids.length; m++) {
 			var id = ids[m];
 			if (!ranks[id]) ranks[id] = [];
@@ -984,7 +999,8 @@ function welcomeAttachOrderRanks_(out, rawById, slotCount, order) {
 	var idItems = [];
 	var seenId = {};
 	for (i = 0; i < ids.length; i++) {
-		var isk = welcomeSortKey_(ids[i]);
+		var rawId = rawIdById && Object.prototype.hasOwnProperty.call(rawIdById, ids[i]) ? rawIdById[ids[i]] : ids[i];
+		var isk = welcomeSortKey_(rawId);
 		if (isk.kind === 2) continue;
 		var ikid = welcomeSortKeyId_(isk);
 		if (!seenId[ikid]) {
@@ -996,11 +1012,16 @@ function welcomeAttachOrderRanks_(out, rawById, slotCount, order) {
 		return welcomeCompareSortKeys_(a.key, b.key);
 	});
 	var idRankMap = {};
-	for (var r = 0; r < idItems.length; r++) idRankMap[idItems[r].kid] = r + 1;
+	var idRank = 0;
+	for (var r = 0; r < idItems.length; r++) {
+		if (r === 0 || welcomeCompareSortKeys_(idItems[r - 1].key, idItems[r].key) !== 0) idRank++;
+		idRankMap[idItems[r].kid] = idRank;
+	}
 	var idRanks = {};
 	for (i = 0; i < ids.length; i++) {
 		var rid = ids[i];
-		var rsk = welcomeSortKey_(rid);
+		var rraw = rawIdById && Object.prototype.hasOwnProperty.call(rawIdById, rid) ? rawIdById[rid] : rid;
+		var rsk = welcomeSortKey_(rraw);
 		idRanks[rid] = rsk.kind === 2 ? 0 : idRankMap[welcomeSortKeyId_(rsk)];
 	}
 	Object.defineProperty(out, '_ranks', { value: ranks, enumerable: false });

@@ -29,7 +29,7 @@ const SHIFTS_HEADER = ['ID', 'Date', 'Start', 'Location', 'Volunteer', 'Status',
 const SHEET_LOG_HEADER = ['ID', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
 
 type PersonRow = {
-	id: string;
+	id: string | number;
 	name: string;
 	email: string;
 	phone: string | number;
@@ -49,7 +49,7 @@ type ShiftRow = {
 };
 
 type SheetLogRow = {
-	id: string;
+	id: string | number;
 	circ?: string;
 	sheets: string | number;
 	plan: string;
@@ -60,10 +60,12 @@ type SheetLogRow = {
 
 function toPeopleApp(rows: PersonRow[]) {
 	return rows.map((r) => ({
-		sheetId: r.id,
+		sheetId: String(r.id),
+		sheetIdRaw: r.id,
 		name: r.name,
 		email: r.email,
 		phone: String(r.phone ?? ''),
+		phoneRaw: r.phone,
 		webAppLink: r.link,
 		status: r.status
 	}));
@@ -96,9 +98,11 @@ function toShiftsGrid(rows: ShiftRow[]) {
 
 function toSheetLogApp(rows: SheetLogRow[]): SheetLogIdentity[] {
 	return rows.map((r) => ({
-		sheetId: r.id,
+		sheetId: String(r.id),
+		sheetIdRaw: r.id,
 		circulator: r.circ ?? '',
 		sheets: String(r.sheets ?? ''),
+		sheetsRaw: r.sheets,
 		planToDeliver: r.plan,
 		deliveryInstructions: undefined,
 		collectionScheduled: undefined,
@@ -572,8 +576,62 @@ const PEOPLE_CASES: { name: string; before: PersonRow[]; after: PersonRow[]; exp
 	},
 	{
 		name: 'numeric IDs 1, 2, 10, 20 sorted alone without Object.keys bug: hold',
-		before: ['10', '20', '2', '1'].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
+		before: [10, 20, 2, 1].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
+		after: [1, 2, 10, 20].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
+		expectedHold: true
+	},
+	{
+		name: 'text-number IDs "10", "20", "2", "1" sorted as text ("1", "10", "2", "20"): hold',
+		before: ['2', '1', '20', '10'].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
+		after: ['1', '10', '2', '20'].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
+		expectedHold: true
+	},
+	{
+		name: 'text-number IDs "10", "20", "2", "1" in numeric order ("1", "2", "10", "20") is not Sheets text sort: no hold',
+		before: ['2', '1', '20', '10'].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
 		after: ['1', '2', '10', '20'].map((id, i) => makePerson(i, { id, name: ['Devon', 'Blake', 'Morgan', 'Avery'][i] })),
+		expectedHold: false
+	},
+	{
+		name: 'Web app link 4-row punctuation order (underscore before hyphen, collator): hold',
+		before: ['m-cc', 'q1zz', 'a-bb', 'a_bb'].map((t, i) => makePerson(i, { link: tok(t) })),
+		after: ['a_bb', 'a-bb', 'm-cc', 'q1zz'].map((t, i) => makePerson(i, { link: tok(t) })),
+		expectedHold: true
+	},
+	{
+		name: 'Web app link 4-row punctuation order descending: hold',
+		before: ['m-cc', 'a_bb', 'q1zz', 'a-bb'].map((t, i) => makePerson(i, { link: tok(t) })),
+		after: ['q1zz', 'm-cc', 'a-bb', 'a_bb'].map((t, i) => makePerson(i, { link: tok(t) })),
+		expectedHold: true
+	},
+	{
+		name: 'Name 4-row punctuation order (underscore before hyphen, collator): hold',
+		before: ['m-cc', 'q1zz', 'a-bb', 'a_bb'].map((name, i) => makePerson(i, { name })),
+		after: ['a_bb', 'a-bb', 'm-cc', 'q1zz'].map((name, i) => makePerson(i, { name })),
+		expectedHold: true
+	},
+	{
+		name: 'Name 4-row with accent-tied pair and punctuation (Jose/José, a_b/a-b): hold',
+		before: ['Jose', 'José', 'a-b', 'a_b'].map((name, i) => makePerson(i, { name })),
+		after: ['a_b', 'a-b', 'José', 'Jose'].map((name, i) => makePerson(i, { name })),
+		expectedHold: true
+	},
+	{
+		name: 'Phone 4-row numbers stored as text sorted as text (12, 30, 4, 9): hold',
+		before: ['30', '4', '9', '12'].map((phone, i) => makePerson(i, { phone })),
+		after: ['12', '30', '4', '9'].map((phone, i) => makePerson(i, { phone })),
+		expectedHold: true
+	},
+	{
+		name: 'Phone 4-row numbers stored as text in numeric order (4, 9, 12, 30) is not Sheets text sort: no hold',
+		before: ['30', '4', '9', '12'].map((phone, i) => makePerson(i, { phone })),
+		after: ['4', '9', '12', '30'].map((phone, i) => makePerson(i, { phone })),
+		expectedHold: false
+	},
+	{
+		name: 'Phone 4-row actual numbers sorted numerically (4, 9, 12, 30): hold',
+		before: [30, 4, 9, 12].map((phone, i) => makePerson(i, { phone })),
+		after: [4, 9, 12, 30].map((phone, i) => makePerson(i, { phone })),
 		expectedHold: true
 	},
 	{
@@ -879,6 +937,18 @@ const SHIFTS_CASES: { name: string; before: ShiftRow[]; after: ShiftRow[]; expec
 		before: ['S-4', 'S-3', 'S-2', 'S-1'].map((stackId, i) => makeShift(i, { stackId })),
 		after: ['S-1', 'S-2', 'S-3', 'S-4'].map((stackId, i) => makeShift(i, { stackId })),
 		expectedHold: true
+	},
+	{
+		name: 'Shifts Volunteer 4-row punctuation order (underscore before hyphen): hold',
+		before: ['m-cc', 'q1zz', 'a-bb', 'a_bb'].map((volunteer, i) => makeShift(i, { volunteer })),
+		after: ['a_bb', 'a-bb', 'm-cc', 'q1zz'].map((volunteer, i) => makeShift(i, { volunteer })),
+		expectedHold: true
+	},
+	{
+		name: 'Shifts Stack ID 4-row numbers stored as text sorted as text (12, 30, 4, 9): hold',
+		before: ['30', '4', '9', '12'].map((stackId, i) => makeShift(i, { stackId })),
+		after: ['12', '30', '4', '9'].map((stackId, i) => makeShift(i, { stackId })),
+		expectedHold: true
 	}
 ];
 
@@ -940,6 +1010,30 @@ describe('sort guard parity across app, emails script, and welcome script', () =
 			name: 'Sheet log Sheets numbers past 10 4-row sorted A-Z: hold',
 			before: [12, 20, 4, 8].map((sheets, i) => makeSheetLog(i, { sheets })),
 			after: [4, 8, 12, 20].map((sheets, i) => makeSheetLog(i, { sheets })),
+			expectedHold: true
+		},
+		{
+			name: 'Sheet log Sheets 4-row numbers stored as text sorted as text (12, 30, 4, 9): hold',
+			before: ['30', '4', '9', '12'].map((sheets, i) => makeSheetLog(i, { sheets })),
+			after: ['12', '30', '4', '9'].map((sheets, i) => makeSheetLog(i, { sheets })),
+			expectedHold: true
+		},
+		{
+			name: 'Sheet log Sheets 4-row numbers stored as text sorted descending (9, 4, 30, 12): hold',
+			before: ['12', '30', '4', '9'].map((sheets, i) => makeSheetLog(i, { sheets })),
+			after: ['9', '4', '30', '12'].map((sheets, i) => makeSheetLog(i, { sheets })),
+			expectedHold: true
+		},
+		{
+			name: 'Sheet log Sheets 4-row numbers stored as text in numeric order (4, 9, 12, 30) is not Sheets text sort: no hold',
+			before: ['30', '4', '9', '12'].map((sheets, i) => makeSheetLog(i, { sheets })),
+			after: ['4', '9', '12', '30'].map((sheets, i) => makeSheetLog(i, { sheets })),
+			expectedHold: false
+		},
+		{
+			name: 'Sheet log Circulator 4-row punctuation order (underscore before hyphen): hold',
+			before: ['m-cc', 'q1zz', 'a-bb', 'a_bb'].map((circ, i) => makeSheetLog(i, { circ })),
+			after: ['a_bb', 'a-bb', 'm-cc', 'q1zz'].map((circ, i) => makeSheetLog(i, { circ })),
 			expectedHold: true
 		},
 		{

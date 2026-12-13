@@ -425,4 +425,20 @@ describe('People one-column sort guard (app)', () => {
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('people-sorted');
 	});
+
+	test('4-row Web app link punctuation order (underscore before hyphen) triggers people-sorted through runRead', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const tokens = ['m-cc', 'q1zz', 'a-bb', 'a_bb'];
+		const original = twentyPeople(4).map((p, i) => ({ ...p, link: `https://example.com/v/${tokens[i]}` }));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const sortedTokens = ['a_bb', 'a-bb', 'm-cc', 'q1zz'];
+		const sorted = original.map((p, i) => ({ ...p, link: `https://example.com/v/${sortedTokens[i]}` }));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(sorted)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('people-sorted');
+	});
 });
