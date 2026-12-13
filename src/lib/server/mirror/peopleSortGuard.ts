@@ -7,9 +7,10 @@ import { parseReadError } from '../../words';
 
 /**
  * Suspected partial or one-column sort of the People tab: for each tracked
- * field (Name, Email, Phone, Web app link, Status), count rows whose value
- * changed to the old value of another changed row. Hold when any field has at
- * least `minRows` moved values. One or two swaps, or genuine new-value renames,
+ * field (Name, Email, Phone, Web app link, Status), count changed rows whose
+ * new value is an old value of another changed row (each old value once). Hold
+ * when any field has at least `minRows` moved values, making up at least three
+ * quarters of that field's changes. One or two swaps, or genuine new-value renames,
  * stay under the threshold and still go through.
  */
 export const PEOPLE_SORT_GUARD = {
@@ -76,8 +77,9 @@ const FIELDS: readonly FieldSpec[] = [
  * Compares the stored mirror of People with a fresh read. Among rows whose
  * hidden ID is unique on both sides, checks each tracked field (Name, Email,
  * Phone, Web app link, Status; skipping absent columns) for rows whose new
- * normalized non-blank value equals the old normalized value of another row
- * whose same field also changed. Holds once any field reaches `minRows`.
+ * normalized non-blank value claims an old value of a changed row in the same
+ * field (each old value once). Holds once that count reaches `minRows` and is
+ * at least three quarters of that field's changed rows.
  */
 export function detectPeopleSort(
 	existing: readonly StoredPersonIdentity[],
@@ -114,8 +116,9 @@ export function detectPeopleSort(
 	let maxMoved = 0;
 
 	for (const field of FIELDS) {
-		const changedRows: { oldVal: string; newVal: string }[] = [];
-		const oldSet = new Set<string>();
+		let changedCount = 0;
+		const oldCounts = new Map<string, number>();
+		const newVals: string[] = [];
 		for (const { old, next } of pairs) {
 			const rawOld = field.read(old);
 			const rawNew = field.read(next);
@@ -123,13 +126,22 @@ export function detectPeopleSort(
 			const oldVal = field.normalize(rawOld);
 			const newVal = field.normalize(rawNew);
 			if (oldVal === newVal) continue;
-			changedRows.push({ oldVal, newVal });
-			oldSet.add(oldVal);
+			changedCount++;
+			oldCounts.set(oldVal, (oldCounts.get(oldVal) ?? 0) + 1);
+			newVals.push(newVal);
 		}
+		// Multiset match: each old value can be claimed once. A sort moves the
+		// changed rows' own values between them; real edits bring new values or
+		// shift how many rows hold each value (a Status pipeline update).
 		let moved = 0;
-		for (const row of changedRows) {
-			if (row.newVal !== '' && oldSet.has(row.newVal)) moved++;
+		for (const v of newVals) {
+			const left = oldCounts.get(v) ?? 0;
+			if (v !== '' && left > 0) {
+				oldCounts.set(v, left - 1);
+				moved++;
+			}
 		}
+		if (moved * 4 < changedCount * 3) continue;
 		if (moved > maxMoved) maxMoved = moved;
 	}
 

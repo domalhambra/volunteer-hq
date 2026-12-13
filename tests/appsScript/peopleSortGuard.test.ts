@@ -273,6 +273,16 @@ describe('Core.js People sort guard (pure functions)', () => {
 		const wholeSorted = [...people].reverse();
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(wholeSorted)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });
 
+		// Pipeline status updates in one run: 3 New -> Left message, 3 Left message -> Onboarding call done -> OK.
+		const pipeline = people.map((p, i) =>
+			i === 0 || i === 5 || i === 10
+				? { ...p, status: 'Left message' }
+				: i === 1 || i === 6 || i === 11
+					? { ...p, status: 'Onboarding call done' }
+					: p
+		);
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(pipeline)))).toMatchObject({ hold: false });
+
 		// 5 people changed email to brand new addresses -> OK.
 		const emailsChanged = people.map((p, i) => (i < 5 ? { ...p, email: `new${i}@example.org` } : p));
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(emailsChanged)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });

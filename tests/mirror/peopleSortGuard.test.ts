@@ -179,6 +179,25 @@ describe('People one-column sort guard (app)', () => {
 		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
 	});
 
+	test('a batch of Status pipeline updates does not hold', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		// 3 New -> Left message, 3 Left message -> Onboarding call done, in one read.
+		const pipeline = original.map((p, i) =>
+			i === 0 || i === 5 || i === 10
+				? { ...p, status: 'Left message' }
+				: i === 1 || i === 6 || i === 11
+					? { ...p, status: 'Onboarding call done' }
+					: p
+		);
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(pipeline)), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+	});
+
 	test('3-row sub-range sort in 500 rows holds (no minShare)', async () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});

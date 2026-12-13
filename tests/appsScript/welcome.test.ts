@@ -1253,6 +1253,12 @@ describe('People one-column sort guard', () => {
 			anchored: 20
 		});
 
+		// Pipeline status updates: 3 New -> Left message, 3 Left message -> Already handled -> no hold.
+		const pipeline = people.map((p, i) =>
+			i === 0 || i === 5 || i === 10 ? { ...p, status: 'Left message' } : i === 1 || i === 6 || i === 11 ? { ...p, status: 'Already handled' } : p
+		);
+		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(pipeline)))).toMatchObject({ hold: false });
+
 		const twoSwapped = people.map((p, i) => (i < 2 ? { ...p, name: people[(i + 1) % 2].name } : p));
 		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(twoSwapped)))).toMatchObject({
 			hold: false,

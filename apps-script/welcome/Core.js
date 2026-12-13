@@ -650,8 +650,9 @@ function welcomeUnpackFingerprint(props) {
  * Compares the stored fingerprint against the current read's fingerprint.
  * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
  * Otherwise checks each of the 5 tracked fields for rows whose new non-blank
- * hash equals the old hash of another row whose same field also changed, and
- * holds when any field reaches `WELCOME_SORT_GUARD.minRows`.
+ * hash claims an old hash of a changed row in the same field (each old hash
+ * once), and holds when that count reaches `WELCOME_SORT_GUARD.minRows` and is at least three
+ * quarters of that field's changed rows.
  */
 function welcomeCheckPeopleSort(storedFp, currentFp) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
@@ -667,20 +668,29 @@ function welcomeCheckPeopleSort(storedFp, currentFp) {
 	var anchored = pairs.length;
 	var maxMoved = 0;
 	for (var f = 0; f < 5; f++) {
-		var changedRows = [];
-		var oldSet = {};
+		var changedCount = 0;
+		var oldCounts = {};
+		var newVals = [];
 		for (var i = 0; i < pairs.length; i++) {
 			var oldVal = pairs[i].oldParts[f];
 			var newVal = pairs[i].newParts[f];
 			if (oldVal === '-' || newVal === '-' || oldVal === newVal) continue;
-			changedRows.push({ oldVal: oldVal, newVal: newVal });
-			oldSet['h:' + oldVal] = true;
+			changedCount++;
+			oldCounts['h:' + oldVal] = (oldCounts['h:' + oldVal] || 0) + 1;
+			newVals.push(newVal);
 		}
+		// Multiset match: each old value can be claimed once. A sort moves the
+		// changed rows' own values between them; real edits bring new values or
+		// shift how many rows hold each value (a Status pipeline update).
 		var moved = 0;
-		for (var j = 0; j < changedRows.length; j++) {
-			var nextVal = changedRows[j].newVal;
-			if (nextVal !== '' && oldSet['h:' + nextVal] === true) moved++;
+		for (var j = 0; j < newVals.length; j++) {
+			var key = 'h:' + newVals[j];
+			if (newVals[j] !== '' && oldCounts[key] > 0) {
+				oldCounts[key]--;
+				moved++;
+			}
 		}
+		if (moved * 4 < changedCount * 3) continue;
 		if (moved > maxMoved) maxMoved = moved;
 	}
 	var hold = maxMoved >= WELCOME_SORT_GUARD.minRows;
