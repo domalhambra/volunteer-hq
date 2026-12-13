@@ -47,6 +47,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Before calling a plan done, check it item by item against the plan and this file's done rules (docs, the pitfalls doc, a live test), and list what is left.
 - `npm test` runs Vitest once, including the docs check.
 - `npm run check` and `npm run build` must also pass before a commit.
+- Before reporting a change to a screen as built, look at it in the local preview with made-up data, on desktop and phone.
 - The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.
 - A new document needs a row in `docs/README.md`.
 
