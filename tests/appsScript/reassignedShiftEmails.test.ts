@@ -566,6 +566,37 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(overCap.mailed).toHaveLength(1);
 	});
 
+	test('when the 3-row stale-chip cap trips at reminder time, mismatched rows are held in the plan (no Day-before sent), unaffected rows still send, and the alert fires once a day', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-2'),
+				shiftRow('2026-12-12', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-3'),
+				shiftRow('2026-12-12', '6pm', '8pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'Confirmation', 'sh-4')
+			],
+			shiftNotes: [note, note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11' },
+			now: '2026-12-11 17:00'
+		});
+		h.ctx.runEmails();
+		// Only Sam Rivera (row 5, matching SAM_TAG) gets the Day-before reminder; mismatched rows 2, 3, 4 are held.
+		expect(h.gmail.map((m) => m.to)).toEqual(['sam@example.com']);
+		expect([h.sentCell(2), h.sentCell(3), h.sentCell(4)]).toEqual(['Confirmation', 'Confirmation', 'Confirmation']);
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('Shifts rows 2, 3, 4');
+		expect(h.logs.join('\n')).toContain('Shifts rows 2, 3, 4');
+		for (const s of SECRETS) {
+			expect(h.mailed[0].body).not.toContain(s);
+			expect(h.logs.join('\n')).not.toContain(s);
+		}
+
+		// Second run the same day does not re-send the alert or email the mismatched rows.
+		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(1);
+		expect(h.mailed).toHaveLength(1);
+	});
+
 	test('with no Shifts ID column the Shifts sort guard is off, so no chips are cleared', () => {
 		const header = SHIFTS_HEADER.map((h) => (h === 'ID' ? 'Not the ID' : h));
 		const h = makeHarness({

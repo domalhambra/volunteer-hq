@@ -470,8 +470,11 @@ function emailsRun_(baseline, edit) {
 	// Reassignment clearing needs the Shifts sort guard on (an ID column): without
 	// it, a one-column sort would look like many reassignments.
 	var clearedRows = [];
+	var staleRows = {};
 	if (data.shiftColumns.sent >= 0 && emailsShiftsIdColumn_(data.shiftsGrid.values[0]) >= 0) {
-		clearedRows = emailsClearStaleChips_(data, staleOnlyRow, now, baseline);
+		var staleRes = emailsClearStaleChips_(data, staleOnlyRow, now, baseline);
+		clearedRows = staleRes.cleared;
+		staleRes.held.forEach(function (r) { staleRows[r] = true; });
 		if (clearedRows.length) {
 			SpreadsheetApp.flush();
 			console.log('Volunteer emails: cleared stale chips on Shifts rows ' + clearedRows.join(', ') + '.');
@@ -490,7 +493,8 @@ function emailsRun_(baseline, edit) {
 		now: now,
 		sendAsOk: sendAsOk,
 		fromAddressOk: fromAddressOk,
-		baseline: baseline
+		baseline: baseline,
+		staleRows: staleRows
 	});
 
 	var counts = { sent: 0, drafted: 0, marked: 0, held: 0, failed: 0 };
@@ -672,11 +676,12 @@ function emailsDeliver_(mode, mail, gate, fromAddress) {
  * Clears chips and their script notes on Shifts rows whose note records a
  * different recipient People ID than the row's current volunteer. Updates both
  * the sheet and `data.shifts` in memory so `emailsPlan` acts on the fresh
- * state. Never overwrites formula cells.
+ * state. Never overwrites formula cells. Returns `{ cleared, held }`, where
+ * `held` lists the mismatched future rows when the cap trips.
  */
 function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 	var sentColIdx = data.shiftColumns.sent;
-	if (sentColIdx < 0) return [];
+	if (sentColIdx < 0) return { cleared: [], held: [] };
 	var sentCol = sentColIdx + 1;
 	var notes = data.shiftsGrid.notes;
 	var display = data.shiftsGrid.display;
@@ -714,7 +719,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 					EMAILS_STALE_CHIPS_KEY
 				);
 			}
-			return [];
+			return { cleared: [], held: futureRows };
 		}
 		// The timed path clears future shifts only; a past shift changes only by a
 		// single Volunteer edit, so a stale past row never re-plans an email.
@@ -732,7 +737,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 		shift.confirmedAt = emailsConfirmedAt_(res.note);
 		clearedRows.push(shift.row);
 	}
-	return clearedRows;
+	return { cleared: clearedRows, held: [] };
 }
 
 function emailsPatchShiftsSent_(shiftsGrid, row, colIdx, cellVal, noteVal) {

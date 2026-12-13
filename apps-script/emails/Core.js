@@ -895,7 +895,7 @@ function emailsReportDue(shift, now, reportMinutes) {
  *
  * `input`: { templates (emailsReadTemplates), shifts (emailsReadShifts),
  * people (emailsReadPeople), addresses, stacks, now: { date, minutes },
- * sendAsOk, fromAddressOk?, baseline }.
+ * sendAsOk, fromAddressOk?, baseline, staleRows? }.
  *
  * The record is the Shifts row's Emails sent cell: an email whose chip is
  * there is not due. Each step is { key, chip, shiftRow, act, why?, outcome?,
@@ -908,10 +908,11 @@ function emailsReportDue(shift, now, reportMinutes) {
  * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
- *   Emails sent column), 'missing-mode', 'template', 'send-as', 'from-address',
- *   'no-person', 'two-people', 'no-email', 'no-link', or 'booked-failed' (a
- *   reminder whose You're booked was held in the same run). A bad send as or
- *   from address holds drafts and sends only; marks still go in.
+ *   Emails sent column), 'stale-chips' (reassigned chips held by the cap),
+ *   'missing-mode', 'template', 'send-as', 'from-address', 'no-person',
+ *   'two-people', 'no-email', 'no-link', or 'booked-failed' (a reminder whose
+ *   You're booked was held in the same run). A bad send as or from address holds
+ *   drafts and sends only; marks still go in.
  *
  * Also returns `problems`: one per email whose mode row is missing, one per
  * email whose mode is not Off and whose rows the app would not use, and one
@@ -944,6 +945,7 @@ function emailsPlan(input) {
 	}
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
+	var staleRows = input.staleRows || {};
 	var noRecord = false;
 	function step(key, shift, forceMark, markAs) {
 		var s = { key: key, chip: EMAILS_KINDS[key].shiftChip, shiftRow: shift.row };
@@ -951,6 +953,7 @@ function emailsPlan(input) {
 			noRecord = true;
 			return hold(s, 'no-record');
 		}
+		if (staleRows[shift.row]) return hold(s, 'stale-chips');
 		if (input.baseline) {
 			var basePerson = emailsFindPerson(input.people, shift.volunteer);
 			if (basePerson.ok) s.person = basePerson;
@@ -1001,7 +1004,9 @@ function emailsPlan(input) {
 			bookedHeld = b.act === 'hold' && b.why !== 'no-record';
 		}
 		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
-			if (bookedHeld) {
+			if (staleRows[shift.row]) {
+				steps.push(hold({ key: 'reminder', chip: EMAILS_KINDS.reminder.shiftChip, shiftRow: shift.row }, 'stale-chips'));
+			} else if (bookedHeld) {
 				// You're booked was held, so the booking time is not known yet: no late mark for good.
 				steps.push(hold({ key: 'reminder', chip: EMAILS_KINDS.reminder.shiftChip, shiftRow: shift.row }, 'booked-failed'));
 			} else {
@@ -1028,6 +1033,7 @@ function emailsPlan(input) {
 /** The words for a hold or skip reason, for logs. */
 var EMAILS_WHY_WORDS = {
 	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
+	'stale-chips': 'Emails sent chips belong to a different volunteer',
 	'missing-mode': 'its mode row is missing on Email templates',
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
