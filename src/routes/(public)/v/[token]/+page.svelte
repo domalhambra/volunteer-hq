@@ -144,7 +144,7 @@
 			{#if showPriFilter || showPriLegend}
 				<div class="day-pri">
 					{#if showPriFilter}{@render priFilter(at)}{/if}
-					{#if showPriLegend}<div class="pri-legend"><PriorityLegend only={data.priOnly} /></div>{/if}
+					{#if showPriLegend}<div class="pri-legend"><PriorityLegend /></div>{/if}
 				</div>
 			{/if}
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
