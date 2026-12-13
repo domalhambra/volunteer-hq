@@ -46,6 +46,8 @@ var EMAILS_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
 /** A timed run clears reassigned chips on fewer rows than this; more looks like a sort. */
 var EMAILS_MAX_STALE_ROWS = 3;
+/** Past held rows stay in the daily stale-chip alert up to this many days after the shift date. */
+var EMAILS_STALE_PAST_ALERT_DAYS = 3;
 
 var EMAILS_NO_SHIFTS_ID_WORDS =
 	'Shifts has no ID column; the Shifts sort guard is off. Add the ID column back to protect against one-column sorts.';
@@ -771,10 +773,14 @@ function emailsStaleAlertWords_(futureRows, pastRows) {
  * acts on the fresh state. Never overwrites formula cells. When the timed cap
  * trips (`EMAILS_MAX_STALE_ROWS` or more future rows), latches the held rows'
  * Shifts IDs in `emailsStaleHeldIds` so later timed runs keep holding them
- * whatever the remaining count until edited one row at a time, fixed by hand,
- * or released by `acceptShiftsAsIs`. Returns `{ cleared, held }`, where `held`
- * lists every mismatched row (future and past) that stayed un-cleared so
- * `emailsPlan` holds them instead of emailing on stale chips.
+ * (along with any mismatched rows that lack a Shifts ID while the latch holds
+ * any ID) until the row is gone, its chips are cleared, its Volunteer matches
+ * People with no chip or note for a different volunteer, edited one row at a
+ * time, or released by `acceptShiftsAsIs`. Daily alerts name every held future
+ * cap/latched row and every held past row up to `EMAILS_STALE_PAST_ALERT_DAYS`
+ * days after its shift date. Returns `{ cleared, held }`, where `held` lists
+ * every un-cleared stale or latched row so `emailsPlan` holds them instead of
+ * emailing on stale chips.
  */
 function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 	var sentColIdx = data.shiftColumns.sent;
@@ -784,51 +790,62 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 	var store = props || PropertiesService.getScriptProperties();
 	var latch = emailsReadStaleHeldIds_(store);
 	var sentCol = sentColIdx + 1;
+	var volColIdx = data.shiftColumns.volunteer;
 	var values = data.shiftsGrid.values;
 	var notes = data.shiftsGrid.notes;
 	var display = data.shiftsGrid.display;
 	var clearedRows = [];
 	var found = [];
-	for (var i = 0; i < data.shifts.length; i++) {
-		var shift = data.shifts[i];
-		if (!shift) continue;
-		if (!shift.sent || !shift.sent.length) continue;
-		var rawCell = display[shift.row - 1] ? display[shift.row - 1][sentColIdx] : '';
-		var rawNote = notes && notes[shift.row - 1] ? notes[shift.row - 1][sentColIdx] : '';
-		var res = emailsStaleChipsForRow(rawCell, rawNote, shift.volunteer, data.people);
-		if (res.clear) {
-			var rowId = values[shift.row - 1] ? emailsTrim_(values[shift.row - 1][idCol]) : '';
-			found.push({ shift: shift, res: res, id: rowId });
+	var extraLatchedIds = [];
+	var hasLatched = false;
+	for (var r = 1; r < values.length; r++) {
+		var shift = data.shifts[r - 1] || null;
+		var rowId = values[r] ? emailsTrim_(values[r][idCol]) : '';
+		var latched = !!(rowId && latch.map[rowId]);
+		var rawCell = display[r] ? display[r][sentColIdx] : '';
+		var rawNote = notes && notes[r] ? notes[r][sentColIdx] : '';
+		var volName = shift ? shift.volunteer : (volColIdx >= 0 && display[r] ? emailsTrim_(display[r][volColIdx]) : '');
+		var res = emailsStaleChipsForRow(rawCell, rawNote, volName, data.people);
+		if (!res.clear && !(latched && !res.settled)) continue;
+		if (!shift) {
+			if (latched && !res.settled && rowId) {
+				extraLatchedIds.push(rowId);
+				hasLatched = true;
+			}
+			continue;
 		}
+		if (latched && !res.settled) hasLatched = true;
+		found.push({ shift: shift, res: res, id: rowId, latched: latched });
 	}
 	var refNow = now || emailsNow_();
 	var futureFound = [];
-	var pastFound = [];
 	for (var f = 0; f < found.length; f++) {
 		if (emailsNotStarted_(found[f].shift, refNow)) futureFound.push(found[f]);
-		else pastFound.push(found[f]);
-	}
-	function isLatched(item) {
-		return !!(item.id && latch.map[item.id]);
 	}
 	var capTripped = !onlyRow && futureFound.length >= EMAILS_MAX_STALE_ROWS;
 	var toClear;
 	if (!onlyRow) {
 		// A timed run that finds many reassigned future rows at once is more likely
 		// a sort the guard missed than real reassignments: clear none, latch their IDs,
-		// alert once a day naming all held rows (future and past), and hold them all.
-		// Latched rows from an earlier cap trip also stay held on timed runs whatever
-		// the count, while unlatched rows under the cap clear as usual.
-		toClear = capTripped ? [] : futureFound.filter(function (item) { return !isLatched(item); });
+		// alert once a day naming all held future and recent past rows, and hold them all.
+		// Latched rows stay held on timed runs whatever the count, and while the latch
+		// holds any ID, timed runs also hold mismatched rows whose Shifts ID is blank.
+		toClear = capTripped
+			? []
+			: futureFound.filter(function (item) {
+				return item.res.clear && !item.latched && (item.id || !hasLatched);
+			});
 	} else {
 		// A single Volunteer edit clears only that row while keeping every other
-		// mismatched row held in the plan so single-row edits never lift the hold.
-		toClear = found.filter(function (item) { return item.shift.row === onlyRow; });
+		// mismatched or latched row held in the plan so single-row edits never lift the hold.
+		toClear = found.filter(function (item) { return item.res.clear && item.shift.row === onlyRow; });
 	}
 	var clearedSet = {};
+	var settledAfterClear = {};
 	for (var k = 0; k < toClear.length; k++) {
-		var shift = toClear[k].shift;
-		var res = toClear[k].res;
+		var clearItem = toClear[k];
+		var shift = clearItem.shift;
+		var res = clearItem.res;
 		var record = data.shiftsGrid.sheet.getRange(shift.row, sentCol);
 		if (String(record.getFormula() || '').trim() !== '') continue;
 		record.setValue(res.cell);
@@ -838,34 +855,43 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 		shift.confirmedAt = emailsConfirmedAt_(res.note);
 		clearedRows.push(shift.row);
 		clearedSet[shift.row] = true;
+		settledAfterClear[shift.row] = emailsStaleChipsForRow(res.cell, res.note, shift.volunteer, data.people).settled;
 	}
 	var heldRows = [];
 	var nextLatchedIds = [];
 	var nextLatchedSet = {};
-	var latchedFutureRows = [];
-	var latchedPastRows = [];
+	function addLatchedId(id) {
+		if (id && !nextLatchedSet[id]) {
+			nextLatchedSet[id] = true;
+			nextLatchedIds.push(id);
+		}
+	}
+	for (var e = 0; e < extraLatchedIds.length; e++) {
+		addLatchedId(extraLatchedIds[e]);
+	}
+	var alertFuture = [];
+	var alertPast = [];
 	for (var h = 0; h < found.length; h++) {
 		var item = found[h];
 		var rowNum = item.shift.row;
-		if (clearedSet[rowNum]) continue;
+		if (clearedSet[rowNum]) {
+			if (item.latched && !settledAfterClear[rowNum]) addLatchedId(item.id);
+			continue;
+		}
 		heldRows.push(rowNum);
-		if (capTripped || isLatched(item)) {
-			if (item.id && !nextLatchedSet[item.id]) {
-				nextLatchedSet[item.id] = true;
-				nextLatchedIds.push(item.id);
+		if (capTripped || item.latched) addLatchedId(item.id);
+		if (!onlyRow) {
+			if (emailsNotStarted_(item.shift, refNow)) {
+				if (capTripped || item.latched || (!item.id && hasLatched)) {
+					alertFuture.push(rowNum);
+				}
+			} else if (emailsDaysBetween(item.shift.date, refNow.date) <= EMAILS_STALE_PAST_ALERT_DAYS) {
+				alertPast.push(rowNum);
 			}
-			if (emailsNotStarted_(item.shift, refNow)) latchedFutureRows.push(rowNum);
-			else latchedPastRows.push(rowNum);
 		}
 	}
 	emailsWriteStaleHeldIds_(store, latch.raw, nextLatchedIds);
-	if (!onlyRow && (capTripped || latchedFutureRows.length || latchedPastRows.length)) {
-		var alertFuture = capTripped
-			? futureFound.map(function (item) { return item.shift.row; })
-			: latchedFutureRows;
-		var alertPast = capTripped
-			? pastFound.map(function (item) { return item.shift.row; })
-			: latchedPastRows;
+	if (!onlyRow && (alertFuture.length || alertPast.length)) {
 		var logParts = [];
 		if (alertFuture.length) {
 			logParts.push(alertFuture.length + ' future Shifts rows have chips for a different volunteer (rows ' + alertFuture.join(', ') + ')');

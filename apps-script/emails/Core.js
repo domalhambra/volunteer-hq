@@ -577,33 +577,54 @@ function emailsChipRecipients(noteText) {
  * recorded Volunteer hash both differ from the current row's volunteer is
  * cleared along with its script note lines; chips without both tags
  * (pre-change, missing v-hash, or hand-typed) and non-script note lines
- * stay as is.
+ * stay as is. `settled` is true only on positive evidence that the row is clear:
+ * the cell has no chips, or the volunteer matches a single People row with an
+ * ID and no chip or script note line belongs to a different volunteer.
  */
 function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
 	var rawCell = String(cellText == null ? '' : cellText);
 	var rawNote = String(noteText == null ? '' : noteText);
-	if (emailsBlank_(rawCell)) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
+	var parts = rawCell.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
+	if (emailsBlank_(rawCell) || !parts.length) {
+		return { clear: false, settled: true, cell: rawCell, note: rawNote, cleared: [] };
+	}
 	var person = emailsFindPerson(people, volunteerName);
-	if (!person.ok || !person.id) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
+	if (!person.ok || !person.id) {
+		return { clear: false, settled: false, cell: rawCell, note: rawNote, cleared: [] };
+	}
 	var currentVol = emailsKey_(volunteerName);
 	var currentVolHash = currentVol ? emailsShortHash_(currentVol) : '';
-	if (!currentVolHash) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
+	if (!currentVolHash) {
+		return { clear: false, settled: false, cell: rawCell, note: rawNote, cleared: [] };
+	}
 	var byChip = emailsChipRecipients(rawNote);
-	var parts = rawCell.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
 	var keptChips = [];
 	var clearedMap = {};
 	var cleared = [];
+	var hasOther = false;
 	for (var i = 0; i < parts.length; i++) {
 		var chipKey = emailsKey_(parts[i]);
 		var rec = Object.prototype.hasOwnProperty.call(byChip, chipKey) ? byChip[chipKey] : null;
 		if (rec && rec.id && rec.id !== person.id && rec.volHash && rec.volHash !== currentVolHash) {
 			clearedMap[chipKey] = true;
 			cleared.push(chipKey);
+			hasOther = true;
 		} else {
+			if (rec && rec.id && rec.id !== person.id && (!rec.volHash || rec.volHash !== currentVolHash)) {
+				hasOther = true;
+			}
 			keptChips.push(parts[i]);
 		}
 	}
-	if (!cleared.length) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
+	Object.keys(byChip).forEach(function (noteChipKey) {
+		var rec = byChip[noteChipKey];
+		if (rec && rec.id && rec.id !== person.id && (!rec.volHash || rec.volHash !== currentVolHash)) {
+			hasOther = true;
+		}
+	});
+	if (!cleared.length) {
+		return { clear: false, settled: !hasOther, cell: rawCell, note: rawNote, cleared: [] };
+	}
 	var lines = emailsText_(rawNote).split('\n').filter(function (line) {
 		var m = EMAILS_NOTE_LINE_RE.exec(line);
 		return !(m && clearedMap[emailsKey_(m[1])]);
@@ -612,6 +633,7 @@ function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
 	while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
 	return {
 		clear: true,
+		settled: false,
 		cell: keptChips.join(', '),
 		note: lines.join('\n'),
 		cleared: cleared
