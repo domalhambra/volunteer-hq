@@ -1063,6 +1063,7 @@ async function storedTabRows<T>(
 		schema.import_row,
 		and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, tab))
 	);
+	rows.sort((a, b) => a.row_number - b.row_number);
 	return rows.map((r) => mapRow(r.cells, cols));
 }
 
@@ -1073,7 +1074,10 @@ function incomingTabRows<T>(
 ): T[] {
 	const cols = result.columns[tab];
 	if (!cols) return [];
-	return result.originals.filter((o) => o.tab === tab).map((o) => mapRow(o.cells, cols));
+	return result.originals
+		.filter((o) => o.tab === tab)
+		.sort((a, b) => a.row_number - b.row_number)
+		.map((o) => mapRow(o.cells, cols));
 }
 
 async function storedPeopleIdentities(
@@ -1083,7 +1087,9 @@ async function storedPeopleIdentities(
 ): Promise<StoredPersonIdentity[]> {
 	const raw = await storedTabRows(t, orgId, latest, TABS.people.name, personIdentityFromCells);
 	if (raw.length > 0) return raw;
-	return (await forOrg(t, orgId).select(schema.person)).map((p) => ({
+	const people = await forOrg(t, orgId).select(schema.person);
+	people.sort((a, b) => a.source_row - b.source_row);
+	return people.map((p) => ({
 		sheetId: p.sheet_id,
 		name: p.name ?? '',
 		email: p.email ?? '',

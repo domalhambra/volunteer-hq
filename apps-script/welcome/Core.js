@@ -495,7 +495,7 @@ function mailAllowed(gate, to) {
  * changed to the old value of another changed row. Hold Welcome emails when
  * any field reaches `minRows`.
  */
-var WELCOME_SORT_GUARD = { minRows: 3 };
+var WELCOME_SORT_GUARD = { minRows: 4, minDistinct: 3, orderMaxRows: 4 };
 
 /** Alert words used when the People sort guard holds a Welcome run. */
 var WELCOME_SORT_HOLD_WORDS =
@@ -644,6 +644,59 @@ function welcomeChips_(cell) {
  * is absent. Accepts a raw People grid (header row at index 0). Rows without an
  * ID or with a duplicate ID are skipped; a blank Name is kept as an empty slot. Holds no cell values.
  */
+function welcomeBlank_(c) {
+	return c == null || String(c).trim() === '';
+}
+
+function welcomeRawOrderCell_(cell) {
+	if (cell == null) return '';
+	if (typeof cell === 'number') return isFinite(cell) ? cell : '';
+	var s = String(cell);
+	return s.trim() === '' ? '' : s;
+}
+
+function welcomeRawDateOrderCell_(raw, disp, normIso) {
+	if (welcomeBlank_(raw) && welcomeBlank_(disp)) return '';
+	if (
+		(typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) ||
+		typeof raw === 'number' ||
+		(Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime()))
+	) {
+		return normIso;
+	}
+	return welcomeRawOrderCell_(disp != null && !welcomeBlank_(disp) ? disp : raw);
+}
+
+function welcomeSortKey_(cell) {
+	if (cell == null) return { kind: 2, num: 0, text: '' };
+	if (typeof cell === 'number') {
+		return isFinite(cell) ? { kind: 0, num: cell, text: '' } : { kind: 2, num: 0, text: '' };
+	}
+	var raw = String(cell);
+	var trimmed = raw.trim();
+	if (!trimmed) return { kind: 2, num: 0, text: '' };
+	if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
+		var n = Number(trimmed);
+		if (isFinite(n)) return { kind: 0, num: n, text: '' };
+	}
+	return {
+		kind: 1,
+		num: 0,
+		text: raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+	};
+}
+
+function welcomeCompareSortKeys_(a, b) {
+	if (a.kind !== b.kind) return a.kind - b.kind;
+	if (a.kind === 0) return a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
+	if (a.kind === 1) return a.text < b.text ? -1 : a.text > b.text ? 1 : 0;
+	return 0;
+}
+
+function welcomeSortKeyId_(k) {
+	return k.kind === 0 ? 'n:' + k.num : k.kind === 1 ? 't:' + k.text : '';
+}
+
 function welcomePeopleFingerprint(grid) {
 	var values = grid || [];
 	var out = {};
@@ -658,6 +711,7 @@ function welcomePeopleFingerprint(grid) {
 	if (idCol < 0 || nameCol < 0) return out;
 	var idCount = {};
 	var rawById = {};
+	var order = [];
 	var i;
 	for (i = 1; i < values.length; i++) {
 		var seenId = welcomeTrim_((values[i] || [])[idCol]);
@@ -684,14 +738,15 @@ function welcomePeopleFingerprint(grid) {
 			slot(statusCol, status)
 		].join('.');
 		rawById[id] = [
-			name,
-			emailCol >= 0 ? email : '-',
-			phoneCol >= 0 ? phone : '-',
-			linkCol >= 0 ? link : '-',
-			statusCol >= 0 ? status : '-'
+			welcomeRawOrderCell_(row[nameCol]),
+			emailCol >= 0 ? welcomeRawOrderCell_(row[emailCol]) : '-',
+			phoneCol >= 0 ? welcomeRawOrderCell_(row[phoneCol]) : '-',
+			linkCol >= 0 ? welcomeRawOrderCell_(row[linkCol]) : '-',
+			statusCol >= 0 ? welcomeRawOrderCell_(row[statusCol]) : '-'
 		];
+		order.push(id);
 	}
-	welcomeAttachOrderRanks_(out, rawById, 5);
+	welcomeAttachOrderRanks_(out, rawById, 5, order);
 	return out;
 }
 
@@ -748,6 +803,7 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 	}
 	var hasTimeCol = startCol >= 0 || timeCol >= 0;
 	var rawById = {};
+	var order = [];
 	for (i = 1; i < values.length; i++) {
 		var v = values[i] || [];
 		var d = display[i] || v;
@@ -771,16 +827,17 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 			slot(stackIdCol >= 0, stackId)
 		].join('.');
 		rawById[id] = [
-			volunteer,
-			date,
+			welcomeRawOrderCell_(d[volCol] != null ? d[volCol] : v[volCol]),
+			welcomeRawDateOrderCell_(v[dateCol], d[dateCol], date),
 			hasTimeCol ? time : '-',
-			locCol >= 0 ? location : '-',
-			statusCol >= 0 ? status : '-',
-			sentCol >= 0 ? sent : '-',
-			stackIdCol >= 0 ? stackId : '-'
+			locCol >= 0 ? welcomeRawOrderCell_(d[locCol] != null ? d[locCol] : v[locCol]) : '-',
+			statusCol >= 0 ? welcomeRawOrderCell_(d[statusCol] != null ? d[statusCol] : v[statusCol]) : '-',
+			sentCol >= 0 ? welcomeRawOrderCell_(d[sentCol] != null ? d[sentCol] : v[sentCol]) : '-',
+			stackIdCol >= 0 ? welcomeRawOrderCell_(d[stackIdCol] != null ? d[stackIdCol] : v[stackIdCol]) : '-'
 		];
+		order.push(id);
 	}
-	welcomeAttachOrderRanks_(out, rawById, 7);
+	welcomeAttachOrderRanks_(out, rawById, 7, order);
 	return out;
 }
 
@@ -791,27 +848,52 @@ function welcomePackFingerprint(fp, maxBytes, prefix) {
 	var keys = Object.keys(fp || {}).sort();
 	var out = {};
 	if (!keys.length) return out;
+	var order = fp && Array.isArray(fp._order) ? fp._order : null;
+	var posOf = {};
+	var hasOrder = false;
+	if (order && order.length >= keys.length) {
+		hasOrder = true;
+		for (var o = 0; o < order.length; o++) posOf[order[o]] = o;
+		for (var ok = 0; ok < keys.length; ok++) {
+			if (posOf[keys[ok]] === undefined) {
+				hasOrder = false;
+				break;
+			}
+		}
+	}
+	function emitChunk(chunkMap, idx) {
+		if (hasOrder) {
+			var chunkIds = Object.keys(chunkMap).sort();
+			chunkMap.__ord = chunkIds.map(function (cid) { return posOf[cid]; });
+		}
+		out[propPrefix + idx] = JSON.stringify(chunkMap);
+	}
 	var chunk = {};
 	var chunkLen = 2;
+	var chunkOrdLen = 0;
 	var chunkCount = 0;
 	var index = 0;
 	for (var i = 0; i < keys.length; i++) {
 		var k = keys[i];
 		var entry = JSON.stringify(k) + ':' + JSON.stringify(fp[k]);
 		var add = (chunkCount > 0 ? 1 : 0) + entry.length;
-		if (chunkCount > 0 && chunkLen + add > limit) {
-			out[propPrefix + index] = JSON.stringify(chunk);
+		var ordAdd = hasOrder ? (chunkOrdLen === 0 ? 11 : 1) + String(posOf[k]).length : 0;
+		if (chunkCount > 0 && chunkLen + add + chunkOrdLen + ordAdd > limit) {
+			emitChunk(chunk, index);
 			index++;
 			chunk = {};
 			chunkLen = 2;
+			chunkOrdLen = 0;
 			chunkCount = 0;
 			add = entry.length;
+			ordAdd = hasOrder ? 11 + String(posOf[k]).length : 0;
 		}
 		chunk[k] = fp[k];
 		chunkLen += add;
+		chunkOrdLen += ordAdd;
 		chunkCount++;
 	}
-	if (chunkCount > 0) out[propPrefix + index] = JSON.stringify(chunk);
+	if (chunkCount > 0) emitChunk(chunk, index);
 	return out;
 }
 
@@ -825,51 +907,105 @@ function welcomeUnpackFingerprint(props, prefix) {
 	if (!chunkKeys.length) return null;
 	var out = {};
 	var parsedAny = false;
+	var ordPairs = [];
+	var missingOrd = false;
 	for (var i = 0; i < chunkKeys.length; i++) {
 		try {
 			var parsed = JSON.parse(all[chunkKeys[i]]);
 			if (parsed && typeof parsed === 'object') {
 				parsedAny = true;
+				var chunkIds = [];
 				Object.keys(parsed).forEach(function (id) {
-					if (typeof parsed[id] === 'string') out[id] = parsed[id];
+					if (id !== '__ord' && typeof parsed[id] === 'string') {
+						out[id] = parsed[id];
+						chunkIds.push(id);
+					}
 				});
+				if (Array.isArray(parsed.__ord) && parsed.__ord.length === chunkIds.length) {
+					chunkIds.sort();
+					for (var j = 0; j < chunkIds.length; j++) {
+						ordPairs.push({ pos: parsed.__ord[j], id: chunkIds[j] });
+					}
+				} else if (chunkIds.length > 0) {
+					missingOrd = true;
+				}
 			}
 		} catch (_err) {
 			// Skip a corrupt chunk; if nothing parses, treat as first run.
 		}
 	}
-	return parsedAny ? out : null;
+	if (!parsedAny) return null;
+	if (!missingOrd && ordPairs.length > 0) {
+		ordPairs.sort(function (a, b) { return a.pos - b.pos; });
+		Object.defineProperty(out, '_order', {
+			value: ordPairs.map(function (p) { return p.id; }),
+			enumerable: false
+		});
+	}
+	return out;
 }
 
-function welcomeAttachOrderRanks_(out, rawById, slotCount) {
-	var ids = Object.keys(rawById);
+function welcomeAttachOrderRanks_(out, rawById, slotCount, order) {
+	var ids = order && order.length ? order : Object.keys(rawById);
 	if (!ids.length) return;
 	var ranks = {};
+	var i;
 	for (var f = 0; f < slotCount; f++) {
 		var seen = {};
-		var vals = [];
-		for (var i = 0; i < ids.length; i++) {
+		var items = [];
+		for (i = 0; i < ids.length; i++) {
 			var v = rawById[ids[i]][f];
 			if (v === '-' || v === '') continue;
-			var k = 'v:' + v;
-			if (!seen[k]) {
-				seen[k] = true;
-				vals.push(v);
+			var sk = welcomeSortKey_(v);
+			if (sk.kind === 2) continue;
+			var kid = welcomeSortKeyId_(sk);
+			if (!seen[kid]) {
+				seen[kid] = true;
+				items.push({ key: sk, kid: kid });
 			}
 		}
-		vals.sort(function (a, b) {
-			return a < b ? -1 : a > b ? 1 : 0;
+		items.sort(function (a, b) {
+			return welcomeCompareSortKeys_(a.key, b.key);
 		});
 		var map = {};
-		for (var j = 0; j < vals.length; j++) map['v:' + vals[j]] = j + 1;
+		for (var j = 0; j < items.length; j++) map[items[j].kid] = j + 1;
 		for (var m = 0; m < ids.length; m++) {
 			var id = ids[m];
 			if (!ranks[id]) ranks[id] = [];
 			var cell = rawById[id][f];
-			ranks[id][f] = cell === '-' ? -1 : cell === '' ? 0 : map['v:' + cell];
+			if (cell === '-') {
+				ranks[id][f] = -1;
+			} else {
+				var ck = welcomeSortKey_(cell);
+				ranks[id][f] = ck.kind === 2 ? 0 : map[welcomeSortKeyId_(ck)];
+			}
 		}
 	}
+	var idItems = [];
+	var seenId = {};
+	for (i = 0; i < ids.length; i++) {
+		var isk = welcomeSortKey_(ids[i]);
+		if (isk.kind === 2) continue;
+		var ikid = welcomeSortKeyId_(isk);
+		if (!seenId[ikid]) {
+			seenId[ikid] = true;
+			idItems.push({ key: isk, kid: ikid });
+		}
+	}
+	idItems.sort(function (a, b) {
+		return welcomeCompareSortKeys_(a.key, b.key);
+	});
+	var idRankMap = {};
+	for (var r = 0; r < idItems.length; r++) idRankMap[idItems[r].kid] = r + 1;
+	var idRanks = {};
+	for (i = 0; i < ids.length; i++) {
+		var rid = ids[i];
+		var rsk = welcomeSortKey_(rid);
+		idRanks[rid] = rsk.kind === 2 ? 0 : idRankMap[welcomeSortKeyId_(rsk)];
+	}
 	Object.defineProperty(out, '_ranks', { value: ranks, enumerable: false });
+	Object.defineProperty(out, '_idRanks', { value: idRanks, enumerable: false });
+	Object.defineProperty(out, '_order', { value: ids.slice(), enumerable: false });
 }
 
 function welcomeRanksSorted_(ranks) {
@@ -918,22 +1054,48 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
 	var curRanks = cur._ranks || null;
+	var curIdRanks = cur._idRanks || null;
+	var storedOrderRaw = Array.isArray(storedFp._order) ? storedFp._order : Object.keys(storedFp);
+	var curOrderRaw = Array.isArray(cur._order) ? cur._order : Object.keys(cur);
+	var partsByOldId = {};
+	var partsByCurId = {};
+	var existingOrder = [];
+	var i;
+	for (i = 0; i < curOrderRaw.length; i++) {
+		var cid = curOrderRaw[i];
+		if (!Object.prototype.hasOwnProperty.call(cur, cid) || !Object.prototype.hasOwnProperty.call(storedFp, cid)) continue;
+		var cp = String(cur[cid] || '').split('.');
+		var sp = String(storedFp[cid] || '').split('.');
+		if (cp.length !== slotCount || sp.length !== slotCount) continue;
+		partsByCurId[cid] = cp;
+		partsByOldId[cid] = sp;
+	}
+	for (i = 0; i < storedOrderRaw.length; i++) {
+		var oid = storedOrderRaw[i];
+		if (partsByOldId[oid]) existingOrder.push(oid);
+	}
 	var pairs = [];
-	Object.keys(cur).forEach(function (id) {
-		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
-		var oldParts = String(storedFp[id] || '').split('.');
-		var newParts = String(cur[id] || '').split('.');
-		if (oldParts.length !== slotCount || newParts.length !== slotCount) return;
-		pairs.push({ id: id, oldParts: oldParts, newParts: newParts });
-	});
+	var pos = 0;
+	for (i = 0; i < curOrderRaw.length; i++) {
+		var id = curOrderRaw[i];
+		if (!partsByCurId[id]) continue;
+		pairs.push({
+			id: id,
+			oldIdAtPos: existingOrder[pos++],
+			oldParts: partsByOldId[id],
+			newParts: partsByCurId[id]
+		});
+	}
 	var anchored = pairs.length;
-	var maxMoved = 0;
+	var maxHeld = 0;
+	var maxCandidate = 0;
 	for (var f = 0; f < slotCount; f++) {
 		var changedCount = 0;
 		var oldCounts = {};
 		var newVals = [];
 		var newRanks = [];
-		for (var i = 0; i < pairs.length; i++) {
+		var changedIdx = [];
+		for (i = 0; i < pairs.length; i++) {
 			var oldVal = pairs[i].oldParts[f];
 			var newVal = pairs[i].newParts[f];
 			if (oldVal === '-' || newVal === '-' || oldVal === newVal) continue;
@@ -941,12 +1103,15 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 			var oldKey = 'h:' + oldVal;
 			oldCounts[oldKey] = (oldCounts[oldKey] || 0) + 1;
 			newVals.push(newVal);
+			changedIdx.push(i);
 			if (curRanks && curRanks[pairs[i].id]) newRanks.push(curRanks[pairs[i].id][f]);
 		}
 		if (!changedCount) continue;
 		// Set test (blanks included): a sort reshuffles the changed rows' own
 		// multiset (including blanks); Status chains and genuine edits change counts.
 		var nonBlankMoved = 0;
+		var distinctMoved = {};
+		var distinctCount = 0;
 		var sameMultiset = true;
 		for (var j = 0; j < newVals.length; j++) {
 			var v = newVals[j];
@@ -956,14 +1121,79 @@ function welcomeCheckTabSort_(storedFp, currentFp, slotCount) {
 				break;
 			}
 			oldCounts[key]--;
-			if (v !== '') nonBlankMoved++;
+			if (v !== '') {
+				nonBlankMoved++;
+				if (!distinctMoved[key]) {
+					distinctMoved[key] = true;
+					distinctCount++;
+				}
+			}
 		}
 		if (!sameMultiset) continue;
-		if (curRanks && !welcomeRanksSorted_(newRanks)) continue;
-		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
+		var changedAtPosField = 0;
+		for (var fpIdx = 0; fpIdx < changedIdx.length; fpIdx++) {
+			var chPos = changedIdx[fpIdx];
+			var atPosF = partsByOldId[pairs[chPos].oldIdAtPos];
+			if (atPosF && atPosF[f] !== pairs[chPos].newParts[f]) changedAtPosField++;
+		}
+		var fieldSorted = changedAtPosField >= 2 && (!curRanks || welcomeRanksSorted_(newRanks));
+		if (nonBlankMoved < WELCOME_SORT_GUARD.minRows || distinctCount < WELCOME_SORT_GUARD.minDistinct) {
+			if (fieldSorted && nonBlankMoved > maxCandidate) maxCandidate = nonBlankMoved;
+			continue;
+		}
+		var hasSortEvidence = nonBlankMoved > WELCOME_SORT_GUARD.orderMaxRows || fieldSorted;
+		if (!hasSortEvidence && curRanks) {
+			var allMovedId = changedIdx.every(function (p) { return pairs[p].oldIdAtPos !== pairs[p].id; });
+			if (allMovedId) {
+				if (curIdRanks && changedIdx.length >= WELCOME_SORT_GUARD.minDistinct) {
+					var idRanksList = changedIdx.map(function (p) { return curIdRanks[pairs[p].id]; });
+					if (welcomeRanksSorted_(idRanksList)) hasSortEvidence = true;
+				}
+				if (!hasSortEvidence) {
+					for (var g = 0; g < slotCount; g++) {
+						if (g === f) continue;
+						var missingOther = false;
+						var distinctOther = {};
+						var distinctOtherCount = 0;
+						var changedAtPos = 0;
+						var otherRanks = [];
+						for (var cIdx = 0; cIdx < changedIdx.length; cIdx++) {
+							var pIdx = changedIdx[cIdx];
+							var oldAtPosParts = partsByOldId[pairs[pIdx].oldIdAtPos];
+							var gOld = oldAtPosParts ? oldAtPosParts[g] : '-';
+							var gNew = pairs[pIdx].newParts[g];
+							var gOldById = pairs[pIdx].oldParts[g];
+							if (gOld === '-' || gNew === '-' || gOldById === '-') {
+								missingOther = true;
+								break;
+							}
+							if (gOld !== gNew) changedAtPos++;
+							if (gNew !== '') {
+								var gk = 'h:' + gNew;
+								if (!distinctOther[gk]) {
+									distinctOther[gk] = true;
+									distinctOtherCount++;
+								}
+							}
+							otherRanks.push(curRanks[pairs[pIdx].id] ? curRanks[pairs[pIdx].id][g] : 0);
+						}
+						if (
+							!missingOther &&
+							distinctOtherCount >= WELCOME_SORT_GUARD.minDistinct &&
+							changedAtPos >= 2 &&
+							welcomeRanksSorted_(otherRanks)
+						) {
+							hasSortEvidence = true;
+							break;
+						}
+					}
+				}
+			}
+		}
+		if (hasSortEvidence && nonBlankMoved > maxHeld) maxHeld = nonBlankMoved;
 	}
-	var hold = maxMoved >= WELCOME_SORT_GUARD.minRows;
-	return { hold: hold, firstRun: false, changed: maxMoved, anchored: anchored };
+	var hold = maxHeld >= WELCOME_SORT_GUARD.minRows;
+	return { hold: hold, firstRun: false, changed: hold ? maxHeld : maxCandidate, anchored: anchored };
 }
 
 /**

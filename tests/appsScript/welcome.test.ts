@@ -1239,11 +1239,11 @@ describe('People one-column sort guard', () => {
 		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(blockSorted)))).toMatchObject({ hold: true, changed: 4 });
 
 		const people500 = twentyPeople(500);
-		const unsorted500 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
+		const unsorted500 = people500.map((p, i) => (i < 4 ? { ...p, name: people500[(i + 1) % 4].name } : p));
 		const fp500 = core.welcomePeopleFingerprint(gridFor(unsorted500));
 		expect(core.welcomeCheckPeopleSort(fp500, core.welcomePeopleFingerprint(gridFor(people500)))).toMatchObject({
 			hold: true,
-			changed: 3,
+			changed: 4,
 			anchored: 500
 		});
 

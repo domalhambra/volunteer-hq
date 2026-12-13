@@ -26,14 +26,17 @@ import { parseReadError } from '../../words';
  * Suspected partial or one-column sort of a guarded tab (`People`, `Shifts`,
  * `Sheet log`): for each tracked field, check whether the changed rows' old
  * values and new values are the exact same multiset reshuffled (blanks
- * included) AND the changed rows' new values are in sorted order (ascending or
- * descending, blanks all first or all last). Hold when any field matches with at
- * least `minRows` non-blank values that changed rows. Swaps, moves to open
- * rows, genuine new-value edits, and Status pipeline chains fail one of those
- * checks and still go through.
+ * included) with at least `minRows` non-blank values moved and at least
+ * `minDistinct` distinct non-blank moved values. For `minRows` to
+ * `orderMaxRows` moved values, also require Sheets-order sorted evidence on
+ * that field (or on `ID` / another guarded field whose values changed at sheet
+ * position when `ID` moved on every changed row); larger reshuffles already
+ * hold on the multiset and distinctness rules alone.
  */
 export const PEOPLE_SORT_GUARD = {
-	minRows: 3
+	minRows: 4,
+	minDistinct: 3,
+	orderMaxRows: 4
 } as const;
 
 export const SORT_ERROR_KINDS = ['people-sorted', 'shifts-sorted', 'sheet-log-sorted'] as const;
@@ -98,7 +101,9 @@ export type ShiftIdentity = {
 	sheetId?: string | null;
 	volunteer?: string | null;
 	date?: string | null;
+	dateRaw?: string | null;
 	time?: string | null;
+	timeRaw?: string | null;
 	location?: string | null;
 	status?: string | null;
 	emailsSent?: string | null;
@@ -111,14 +116,18 @@ export type SheetLogIdentity = {
 	sheets?: string | null;
 	status?: string | null;
 	planToDeliver?: string | null;
+	planToDeliverRaw?: string | null;
 	whoDelivers?: string | null;
 	handoffLocation?: string | null;
 	deliveryInstructions?: string | null;
 	deliveredOn?: string | null;
+	deliveredOnRaw?: string | null;
 	collectionScheduled?: string | null;
+	collectionScheduledRaw?: string | null;
 	whoCollects?: string | null;
 	collectAt?: string | null;
 	collectedOn?: string | null;
+	collectedOnRaw?: string | null;
 	notes?: string | null;
 	forShift?: string | null;
 };
@@ -140,6 +149,7 @@ const normChips = (value: string) =>
 
 type FieldSpec<T> = {
 	read: (row: T) => string | null | undefined;
+	raw?: (row: T) => string | number | null | undefined;
 	normalize: (v: string) => string;
 };
 
@@ -153,7 +163,7 @@ const PEOPLE_FIELDS: readonly FieldSpec<StoredPersonIdentity | IncomingPersonIde
 
 const SHIFTS_FIELDS: readonly FieldSpec<ShiftIdentity>[] = [
 	{ read: (s) => s.volunteer, normalize: normName },
-	{ read: (s) => s.date, normalize: normTrim },
+	{ read: (s) => s.date, raw: (s) => s.dateRaw ?? s.date, normalize: normTrim },
 	{ read: (s) => s.time, normalize: normTrim },
 	{ read: (s) => s.location, normalize: normName },
 	{ read: (s) => s.status, normalize: normName },
@@ -165,38 +175,72 @@ const SHEET_LOG_FIELDS: readonly FieldSpec<SheetLogIdentity>[] = [
 	{ read: (l) => l.circulator, normalize: normName },
 	{ read: (l) => l.sheets, normalize: normTrim },
 	{ read: (l) => l.status, normalize: normName },
-	{ read: (l) => l.planToDeliver, normalize: normTrim },
+	{ read: (l) => l.planToDeliver, raw: (l) => l.planToDeliverRaw ?? l.planToDeliver, normalize: normTrim },
 	{ read: (l) => l.whoDelivers, normalize: normName },
 	{ read: (l) => l.handoffLocation, normalize: normName },
 	{ read: (l) => l.deliveryInstructions, normalize: normName },
-	{ read: (l) => l.deliveredOn, normalize: normTrim },
-	{ read: (l) => l.collectionScheduled, normalize: normTrim },
+	{ read: (l) => l.deliveredOn, raw: (l) => l.deliveredOnRaw ?? l.deliveredOn, normalize: normTrim },
+	{ read: (l) => l.collectionScheduled, raw: (l) => l.collectionScheduledRaw ?? l.collectionScheduled, normalize: normTrim },
 	{ read: (l) => l.whoCollects, normalize: normName },
 	{ read: (l) => l.collectAt, normalize: normName },
-	{ read: (l) => l.collectedOn, normalize: normTrim },
+	{ read: (l) => l.collectedOn, raw: (l) => l.collectedOnRaw ?? l.collectedOn, normalize: normTrim },
 	{ read: (l) => l.notes, normalize: normName },
 	{ read: (l) => l.forShift, normalize: normTrim }
 ];
 
-function isSortedOrder(vals: readonly string[]): boolean {
-	if (vals.length <= 1) return true;
+type SortKey = { kind: 0; num: number; text: '' } | { kind: 1; num: 0; text: string } | { kind: 2; num: 0; text: '' };
+const NUMBER_LIKE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+
+function toSortKey(raw: string | number | null | undefined): SortKey {
+	if (raw === undefined || raw === null) return { kind: 2, num: 0, text: '' };
+	if (typeof raw === 'number') {
+		return Number.isFinite(raw) ? { kind: 0, num: raw, text: '' } : { kind: 2, num: 0, text: '' };
+	}
+	const str = String(raw);
+	const trimmed = str.trim();
+	if (trimmed === '') return { kind: 2, num: 0, text: '' };
+	if (NUMBER_LIKE.test(trimmed)) {
+		const n = Number(trimmed);
+		if (Number.isFinite(n)) return { kind: 0, num: n, text: '' };
+	}
+	return {
+		kind: 1,
+		num: 0,
+		text: str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+	};
+}
+
+function compareSortKeys(a: SortKey, b: SortKey): number {
+	if (a.kind !== b.kind) return a.kind - b.kind;
+	if (a.kind === 0 && b.kind === 0) return a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
+	if (a.kind === 1 && b.kind === 1) return a.text < b.text ? -1 : a.text > b.text ? 1 : 0;
+	return 0;
+}
+
+function sortKeyId(k: SortKey): string {
+	return k.kind === 0 ? `n:${k.num}` : k.kind === 1 ? `t:${k.text}` : '';
+}
+
+function isSortedSortKeys(keys: readonly SortKey[]): boolean {
+	if (keys.length <= 1) return true;
 	let blanks = 0;
-	for (const v of vals) if (v === '') blanks++;
-	const nonBlanks: string[] = [];
+	for (const k of keys) if (k.kind === 2) blanks++;
+	const nonBlanks: SortKey[] = [];
 	if (blanks > 0) {
-		const blanksFirst = vals.slice(0, blanks).every((v) => v === '');
-		const blanksLast = vals.slice(vals.length - blanks).every((v) => v === '');
+		const blanksFirst = keys.slice(0, blanks).every((k) => k.kind === 2);
+		const blanksLast = keys.slice(keys.length - blanks).every((k) => k.kind === 2);
 		if (!blanksFirst && !blanksLast) return false;
-		for (const v of vals) if (v !== '') nonBlanks.push(v);
+		for (const k of keys) if (k.kind !== 2) nonBlanks.push(k);
 	} else {
-		nonBlanks.push(...vals);
+		nonBlanks.push(...keys);
 	}
 	if (nonBlanks.length <= 1) return true;
 	let asc = true;
 	let desc = true;
 	for (let i = 1; i < nonBlanks.length; i++) {
-		if (nonBlanks[i - 1] > nonBlanks[i]) asc = false;
-		if (nonBlanks[i - 1] < nonBlanks[i]) desc = false;
+		const cmp = compareSortKeys(nonBlanks[i - 1], nonBlanks[i]);
+		if (cmp > 0) asc = false;
+		if (cmp < 0) desc = false;
 		if (!asc && !desc) return false;
 	}
 	return true;
@@ -227,21 +271,34 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 		incomingCount.set(id, (incomingCount.get(id) ?? 0) + 1);
 	}
 
-	const pairs: { old: T; next: T }[] = [];
+	const anchoredIds = new Set<string>();
+	const existingOrder: string[] = [];
+	for (const row of existing) {
+		const id = normId(row.sheetId);
+		if (!id || existingCount.get(id) !== 1 || incomingCount.get(id) !== 1) continue;
+		anchoredIds.add(id);
+		existingOrder.push(id);
+	}
+
+	const pairs: { id: string; oldIdAtPos: string; old: T; next: T }[] = [];
+	let pos = 0;
 	for (const next of incoming) {
 		const id = normId(next.sheetId);
-		if (!id || incomingCount.get(id) !== 1 || existingCount.get(id) !== 1) continue;
-		pairs.push({ old: existingById.get(id)!, next });
+		if (!id || !anchoredIds.has(id)) continue;
+		pairs.push({ id, oldIdAtPos: existingOrder[pos++], old: existingById.get(id)!, next });
 	}
 
 	const anchored = pairs.length;
-	let maxMoved = 0;
+	let maxHeld = 0;
+	let maxCandidate = 0;
 
 	for (const field of fields) {
 		let changedCount = 0;
 		const oldCounts = new Map<string, number>();
 		const newVals: string[] = [];
-		for (const { old, next } of pairs) {
+		const changedIdx: number[] = [];
+		for (let p = 0; p < pairs.length; p++) {
+			const { old, next } = pairs[p];
 			const rawOld = field.read(old);
 			const rawNew = field.read(next);
 			if (rawOld === undefined || rawOld === null || rawNew === undefined || rawNew === null) continue;
@@ -251,11 +308,13 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 			changedCount++;
 			oldCounts.set(oldVal, (oldCounts.get(oldVal) ?? 0) + 1);
 			newVals.push(newVal);
+			changedIdx.push(p);
 		}
 		if (changedCount === 0) continue;
 		// Set test (blanks included): a sort reshuffles the changed rows' own
 		// multiset (including blanks); Status chains and genuine edits change counts.
 		let nonBlankMoved = 0;
+		const distinctMoved = new Set<string>();
 		let sameMultiset = true;
 		for (const v of newVals) {
 			const left = oldCounts.get(v) ?? 0;
@@ -264,16 +323,94 @@ function detectTabSort<T extends { sheetId?: string | null }>(
 				break;
 			}
 			oldCounts.set(v, left - 1);
-			if (v !== '') nonBlankMoved++;
+			if (v !== '') {
+				nonBlankMoved++;
+				distinctMoved.add(v);
+			}
 		}
 		if (!sameMultiset) continue;
-		if (!isSortedOrder(newVals)) continue;
-		if (nonBlankMoved > maxMoved) maxMoved = nonBlankMoved;
+
+		const rawRead = field.raw ?? field.read;
+		let changedAtPosField = 0;
+		for (const p of changedIdx) {
+			const atPosRaw = field.read(existingById.get(pairs[p].oldIdAtPos)!);
+			const nextRawV = field.read(pairs[p].next);
+			if (
+				atPosRaw !== undefined &&
+				atPosRaw !== null &&
+				nextRawV !== undefined &&
+				nextRawV !== null &&
+				field.normalize(atPosRaw) !== field.normalize(nextRawV)
+			) {
+				changedAtPosField++;
+			}
+		}
+		const fieldSorted = changedAtPosField >= 2 && isSortedSortKeys(changedIdx.map((p) => toSortKey(rawRead(pairs[p].next))));
+
+		if (nonBlankMoved < PEOPLE_SORT_GUARD.minRows || distinctMoved.size < PEOPLE_SORT_GUARD.minDistinct) {
+			if (fieldSorted && nonBlankMoved > maxCandidate) maxCandidate = nonBlankMoved;
+			continue;
+		}
+
+		let hasSortEvidence = nonBlankMoved > PEOPLE_SORT_GUARD.orderMaxRows || fieldSorted;
+		if (!hasSortEvidence && changedIdx.every((p) => pairs[p].oldIdAtPos !== pairs[p].id)) {
+			const idKeys = changedIdx.map((p) => toSortKey(pairs[p].id));
+			const distinctIds = new Set(idKeys.map(sortKeyId).filter(Boolean));
+			if (distinctIds.size >= PEOPLE_SORT_GUARD.minDistinct && isSortedSortKeys(idKeys)) {
+				hasSortEvidence = true;
+			}
+			if (!hasSortEvidence) {
+				for (const other of fields) {
+					if (other === field) continue;
+					const otherRawRead = other.raw ?? other.read;
+					const otherKeys: SortKey[] = [];
+					const distinctOther = new Set<string>();
+					let missingOther = false;
+					let changedAtPos = 0;
+					for (const p of changedIdx) {
+						const nextRow = pairs[p].next;
+						const oldByIdRow = pairs[p].old;
+						const oldAtPosRow = existingById.get(pairs[p].oldIdAtPos)!;
+						const nextRawV = other.read(nextRow);
+						const oldByIdV = other.read(oldByIdRow);
+						const oldAtPosV = other.read(oldAtPosRow);
+						if (
+							nextRawV === undefined ||
+							nextRawV === null ||
+							oldByIdV === undefined ||
+							oldByIdV === null ||
+							oldAtPosV === undefined ||
+							oldAtPosV === null
+						) {
+							missingOther = true;
+							break;
+						}
+						const nextNorm = other.normalize(nextRawV);
+						const oldAtPosNorm = other.normalize(oldAtPosV);
+						if (nextNorm !== oldAtPosNorm) changedAtPos++;
+						if (nextNorm !== '') distinctOther.add(nextNorm);
+						otherKeys.push(toSortKey(otherRawRead(nextRow)));
+					}
+					if (
+						!missingOther &&
+						distinctOther.size >= PEOPLE_SORT_GUARD.minDistinct &&
+						changedAtPos >= 2 &&
+						isSortedSortKeys(otherKeys)
+					) {
+						hasSortEvidence = true;
+						break;
+					}
+				}
+			}
+		}
+
+		if (hasSortEvidence && nonBlankMoved > maxHeld) maxHeld = nonBlankMoved;
 	}
 
+	const suspected = maxHeld >= PEOPLE_SORT_GUARD.minRows;
 	return {
-		suspected: maxMoved >= PEOPLE_SORT_GUARD.minRows,
-		changed: maxMoved,
+		suspected,
+		changed: suspected ? maxHeld : maxCandidate,
 		anchored
 	};
 }
@@ -355,6 +492,26 @@ function shiftTimeCell(cells: Cell[], cols: Record<string, number>): string | un
 	return '';
 }
 
+const rawDateOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string, iso: string | undefined): string | undefined => {
+	const v = rawCell(cells, cols, header);
+	if (v === undefined) return undefined;
+	if (typeof v === 'number') return iso;
+	return textCell(cells, cols, header);
+};
+
+function shiftTimeRawCell(cells: Cell[], cols: Record<string, number>, normTime: string | undefined): string | undefined {
+	const startRaw = rawCell(cells, cols, 'Start');
+	const timeRaw = rawCell(cells, cols, 'Time');
+	if (startRaw === undefined && timeRaw === undefined) return undefined;
+	if (startRaw !== undefined && startRaw !== null && String(startRaw).trim() !== '') {
+		return typeof startRaw === 'number' ? normTime : String(startRaw);
+	}
+	if (timeRaw !== undefined && timeRaw !== null && String(timeRaw).trim() !== '') {
+		return typeof timeRaw === 'number' ? normTime : String(timeRaw);
+	}
+	return normTime;
+}
+
 /** Builds a People identity record from raw sheet cells and located column indexes. */
 export function personIdentityFromCells(cells: Cell[], cols: Record<string, number>): StoredPersonIdentity {
 	return {
@@ -369,11 +526,15 @@ export function personIdentityFromCells(cells: Cell[], cols: Record<string, numb
 
 /** Builds a Shifts identity record from raw sheet cells and located column indexes. */
 export function shiftIdentityFromCells(cells: Cell[], cols: Record<string, number>): ShiftIdentity {
+	const date = dateCell(cells, cols, 'Date');
+	const time = shiftTimeCell(cells, cols);
 	return {
 		sheetId: textCell(cells, cols, ID_HEADER),
 		volunteer: textCell(cells, cols, 'Volunteer'),
-		date: dateCell(cells, cols, 'Date'),
-		time: shiftTimeCell(cells, cols),
+		date,
+		dateRaw: rawDateOrTextCell(cells, cols, 'Date', date),
+		time,
+		timeRaw: shiftTimeRawCell(cells, cols, time),
 		location: textCell(cells, cols, 'Location'),
 		status: textCell(cells, cols, 'Status'),
 		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER),
@@ -383,20 +544,28 @@ export function shiftIdentityFromCells(cells: Cell[], cols: Record<string, numbe
 
 /** Builds a Sheet log identity record from raw sheet cells and located column indexes. */
 export function sheetLogIdentityFromCells(cells: Cell[], cols: Record<string, number>): SheetLogIdentity {
+	const planToDeliver = dateCell(cells, cols, SCHEDULED_HEADER);
+	const deliveredOn = dateCell(cells, cols, 'Delivered on');
+	const collectionScheduled = dateCell(cells, cols, COLLECTION_HEADER);
+	const collectedOn = dateCell(cells, cols, COLLECTED_HEADER);
 	return {
 		sheetId: textCell(cells, cols, ID_HEADER),
 		circulator: textCell(cells, cols, 'Circulator'),
 		sheets: numberOrTextCell(cells, cols, 'Sheets'),
 		status: textCell(cells, cols, 'Status'),
-		planToDeliver: dateCell(cells, cols, SCHEDULED_HEADER),
+		planToDeliver,
+		planToDeliverRaw: rawDateOrTextCell(cells, cols, SCHEDULED_HEADER, planToDeliver),
 		whoDelivers: textCell(cells, cols, 'Who delivers'),
 		handoffLocation: textCell(cells, cols, HANDOFF_HEADER),
 		deliveryInstructions: textCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),
-		deliveredOn: dateCell(cells, cols, 'Delivered on'),
-		collectionScheduled: dateCell(cells, cols, COLLECTION_HEADER),
+		deliveredOn,
+		deliveredOnRaw: rawDateOrTextCell(cells, cols, 'Delivered on', deliveredOn),
+		collectionScheduled,
+		collectionScheduledRaw: rawDateOrTextCell(cells, cols, COLLECTION_HEADER, collectionScheduled),
 		whoCollects: textCell(cells, cols, WHO_COLLECTS_HEADER),
 		collectAt: textCell(cells, cols, COLLECT_AT_HEADER),
-		collectedOn: dateCell(cells, cols, COLLECTED_HEADER),
+		collectedOn,
+		collectedOnRaw: rawDateOrTextCell(cells, cols, COLLECTED_HEADER, collectedOn),
 		notes: textCell(cells, cols, 'Notes'),
 		forShift: textCell(cells, cols, FOR_SHIFT_HEADER)
 	};

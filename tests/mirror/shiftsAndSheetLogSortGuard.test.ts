@@ -289,6 +289,24 @@ describe('Shifts one-column sort guard (app)', () => {
 		expect(res.kind).toBe('shifts-sorted');
 	});
 
+	test('4-row text M/D/YYYY Date sorted as text triggers shifts-sorted', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = makeShifts(6).map((s, i) =>
+			i < 4 ? { ...s, date: ['12/9/2026', '12/10/2026', '12/11/2026', '12/3/2026'][i] } : s
+		);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(original)), options)).toEqual({ ok: true });
+
+		const mutated = original.map((s, i) =>
+			i < 4 ? { ...s, date: ['12/10/2026', '12/11/2026', '12/3/2026', '12/9/2026'][i] } : s
+		);
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(mutated)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('shifts-sorted');
+	});
+
 	test('2 swapped rows, genuine new edits, Status pipeline updates, and whole-row sort do not hold', async () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -426,6 +444,51 @@ describe('Sheet log one-column sort guard (app)', () => {
 
 		const mutated = original.map((l, i) => mutate(l, i, original));
 		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(mutated)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('sheet-log-sorted');
+	});
+
+	test('Sheet log A:D block including ID sorted by Circulator (leaving E-N in place) triggers sheet-log-sorted', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const base = makeSheetLogs(6).map((l, i) =>
+			i < 4
+				? {
+						...l,
+						id: `S000${[4, 3, 1, 2][i]}`,
+						circulator: ['Zed', 'Kim', 'Amy', 'Bo'][i],
+						sheets: [12, 8, 4, 20][i],
+						planToDeliver: [45999, 45996, 45992, 45994][i],
+						whoDelivers: ['Runner Z', 'Runner M', 'Runner A', 'Runner B'][i],
+						handoffLocation: ['Zoo', 'Mall', 'Alley', 'Bakery'][i],
+						deliveryInstructions: ['Gate Z', 'Gate M', 'Gate A', 'Gate B'][i],
+						deliveredOn: [46009, 46005, 46001, 46002][i],
+						collectionScheduled: [46019, 46015, 46011, 46012][i],
+						whoCollects: ['Collector Z', 'Collector M', 'Collector A', 'Collector B'][i],
+						collectAt: ['Spot Z', 'Spot M', 'Spot A', 'Spot B'][i],
+						collectedOn: [46029, 46025, 46021, 46022][i],
+						notes: ['Note Z', 'Note M', 'Note A', 'Note B'][i],
+						forShift: ['sh-099', 'sh-050', 'sh-001', 'sh-002'][i]
+					}
+				: l
+		);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithSheetLog(base)), options)).toEqual({ ok: true });
+
+		const order = [2, 3, 1, 0]; // Amy, Bo, Kim, Zed
+		const sorted = base.map((l, i) =>
+			i < 4
+				? {
+						...l,
+						id: base[order[i]].id,
+						status: base[order[i]].status,
+						circulator: base[order[i]].circulator,
+						sheets: base[order[i]].sheets
+					}
+				: l
+		);
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(sorted)), options);
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('sheet-log-sorted');
 	});

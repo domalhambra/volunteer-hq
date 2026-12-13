@@ -198,13 +198,13 @@ describe('People one-column sort guard (app)', () => {
 		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
 	});
 
-	test('3-row sub-range sort in 500 rows holds (no minShare)', async () => {
+	test('4-row sub-range sort in 500 rows holds (no minShare)', async () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const target = twentyPeople(500);
-		const original = target.map((p, i) => (i < 3 ? { ...p, name: target[(i + 1) % 3].name } : p));
+		const original = target.map((p, i) => (i < 4 ? { ...p, name: target[(i + 1) % 4].name } : p));
 		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
 
 		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(target)), options);
@@ -228,7 +228,7 @@ describe('People one-column sort guard (app)', () => {
 		['Email alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, email: all[3 - i].email } : p)],
 		['Phone alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, phone: all[3 - i].phone } : p)],
 		['Web app link alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, link: all[3 - i].link } : p)],
-		['Status alone', (p: FakePerson, i: number) => (i < 4 ? { ...p, status: ['Active', 'Left message', 'New', 'Onboarding call done'][i] } : p)],
+		['Status alone', (p: FakePerson, i: number) => (i < 5 ? { ...p, status: ['Paused', 'Onboarding call done', 'New', 'Left message', 'Active'][i] } : p)],
 		[
 			'3-column block without ID',
 			(p: FakePerson, i: number, all: FakePerson[]) =>
@@ -246,6 +246,45 @@ describe('People one-column sort guard (app)', () => {
 		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(mutated)), options);
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('people-sorted');
+	});
+
+	test('sorting ID alone or a block including ID sorted by Name triggers people-sorted even with scrambled import_row order', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const base = twentyPeople(8).map((p, i) => ({
+			...p,
+			id: `p-${[4, 6, 1, 0, 3, 7, 2, 5][i]}x`,
+			name: ['Morgan Lee', 'Devon Diaz', 'Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Finley Flores', 'Ellis Evans', 'Harper Hill'][i],
+			email: ['z', 'm', 'a', 'b', 'y', 'c', 'x', 'd'].map((c) => `${c}@example.org`)[i],
+			phone: `202-555-01${['99', '55', '11', '22', '88', '33', '77', '44'][i]}`,
+			link: `https://example.com/v/${['z9', 'm5', 'a1', 'b2', 'y8', 'c3', 'x7', 'd4'][i]}`
+		}));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(base)), options)).toEqual({ ok: true });
+
+		// Block sort including ID on rows 0..3 (Avery, Blake, Devon, Morgan — zero fixed points so all 4 move).
+		const blockOrder = [2, 3, 1, 0]; // Avery, Blake, Devon, Morgan
+		const blockSorted = base.map((p, i) =>
+			i < 4
+				? {
+						...p,
+						id: base[blockOrder[i]].id,
+						name: base[blockOrder[i]].name,
+						status: base[blockOrder[i]].status
+					}
+				: p
+		);
+		const blockRes = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(blockSorted)), options);
+		expect(blockRes.ok).toBe(false);
+		expect(blockRes.kind).toBe('people-sorted');
+
+		// ID alone sorted ascending on rows 0..3 while Name/Email/Phone/Link stay put.
+		const idsSorted = ['p-0x', 'p-1x', 'p-4x', 'p-6x'];
+		const idOnly = base.map((p, i) => (i < 4 ? { ...p, id: idsSorted[i] } : p));
+		const idRes = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(idOnly)), options);
+		expect(idRes.ok).toBe(false);
+		expect(idRes.kind).toBe('people-sorted');
 	});
 
 	test('skips missing optional Web app link column while guarding remaining columns', async () => {
@@ -376,7 +415,7 @@ describe('People one-column sort guard (app)', () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 
-		const names = ['Avery Alvarez', '', 'Blake Brooks', '', 'Casey Chen', '', 'Devon Diaz', ''];
+		const names = ['Blake Brooks', '', 'Avery Alvarez', '', 'Casey Chen', '', 'Devon Diaz', ''];
 		const original = twentyPeople(8).map((p, i) => ({ ...p, name: names[i] }));
 		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
 

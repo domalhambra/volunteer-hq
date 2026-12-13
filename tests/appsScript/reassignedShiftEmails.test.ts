@@ -351,8 +351,8 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 			pPeople[0],
 			[pPeople[2][0], ...pPeople[1].slice(1)],
 			[pPeople[3][0], ...pPeople[2].slice(1)],
-			[pPeople[1][0], ...pPeople[3].slice(1)],
-			pPeople[4]
+			[pPeople[4][0], ...pPeople[3].slice(1)],
+			[pPeople[1][0], ...pPeople[4].slice(1)]
 		];
 		const peopleHeld = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],

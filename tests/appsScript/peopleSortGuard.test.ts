@@ -218,7 +218,9 @@ describe('Core.js People sort guard (pure functions)', () => {
 		const keys = Object.keys(packed);
 		expect(keys.length).toBeGreaterThan(1);
 		for (const k of keys) expect(packed[k].length).toBeLessThanOrEqual(120);
-		expect(core.emailsUnpackFingerprint(packed)).toEqual(fp);
+		const unpacked = core.emailsUnpackFingerprint(packed);
+		expect(unpacked).toEqual(fp);
+		expect((unpacked as { _order?: string[] })._order).toEqual((fp as { _order?: string[] })._order);
 		expect(core.emailsUnpackFingerprint({ emailsBaselineDone: '2026-12-09' })).toBeNull();
 	});
 
@@ -256,11 +258,11 @@ describe('Core.js People sort guard (pure functions)', () => {
 		);
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(blockSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// 3-row sub-range in 500 rows sorted ascending -> HOLD (no minShare).
+		// 4-row sub-range in 500 rows sorted ascending -> HOLD (no minShare).
 		const people500 = twentyPeople(500);
-		const unsorted500 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
+		const unsorted500 = people500.map((p, i) => (i < 4 ? { ...p, name: people500[(i + 1) % 4].name } : p));
 		const fp500 = core.emailsPeopleFingerprint(peopleGrid(unsorted500));
-		expect(core.emailsCheckPeopleSort(fp500, core.emailsPeopleFingerprint(peopleGrid(people500)))).toMatchObject({ hold: true, changed: 3, anchored: 500 });
+		expect(core.emailsCheckPeopleSort(fp500, core.emailsPeopleFingerprint(peopleGrid(people500)))).toMatchObject({ hold: true, changed: 4, anchored: 500 });
 
 		// 3 genuine renames (new values) -> OK.
 		const threeRenames = people.map((p, i) => (i < 3 ? { ...p, name: `${p.name} Jr` } : p));
