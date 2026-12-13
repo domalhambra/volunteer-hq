@@ -49,8 +49,8 @@ const now = (date: string, hhmm: string) => {
 };
 
 /** Email templates rows: the app's default-like words, with a [bracketed] note in each. */
-function templateGrid(modes: Record<string, string> = {}, over: Record<string, string> = {}) {
-	const rows: Record<string, string> = {
+function templateGrid(modes: Record<string, string> = {}, over: Record<string, unknown> = {}) {
+	const rows: Record<string, unknown> = {
 		'booked subject': "You're booked: {place}, {date}",
 		'booked email': "Hi {first name}. You're booked.\n\n{shift}\n\n[Lea: the before-your-shift list goes here]\n\nYour shifts, any time: {your link}",
 		'booked-scheduled subject': "You're booked: {place}, {date}",
@@ -698,10 +698,11 @@ describe('retired menu emails', () => {
 
 /* Main.js against fake Google services. */
 describe('Main.js', () => {
-	type Tab = { values: unknown[][]; notes?: string[][]; formulas?: string[][] };
+	type Tab = { values: unknown[][]; display?: string[][]; notes?: string[][]; formulas?: string[][] };
 
 	function fakes(o: {
 		templates: unknown[][];
+		templateDisplay?: string[][];
 		shifts: unknown[][];
 		shiftsHeader?: string[];
 		people?: unknown[][];
@@ -725,7 +726,7 @@ describe('Main.js', () => {
 		auditSettings?: unknown[][];
 	}) {
 		const tabs: Record<string, Tab> = {
-			'Email templates': { values: o.templates },
+			'Email templates': { values: o.templates, display: o.templateDisplay },
 			Shifts: { values: [o.shiftsHeader ?? SHIFTS_HEADER, ...o.shifts] },
 			People: { values: o.people ?? peopleGrid() },
 			Places: { values: [['Name', 'Address'], ['Made-up Market', '1 Made-up St NW']] }
@@ -758,7 +759,7 @@ describe('Main.js', () => {
 				hideSheet: () => {},
 				getDataRange: () => ({
 					getValues: () => t.values.map((r) => [...r]),
-					getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? ''))),
+					getDisplayValues: () => (t.display ?? t.values.map((r) => r.map((c) => String(c ?? '')))).map((r) => [...r]),
 					getNotes: () => notesOf(t).map((r) => [...r])
 				}),
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
@@ -1094,6 +1095,65 @@ describe('Main.js', () => {
 		expect([f.sentCell(2), f.sentCell(3)]).toEqual(['', 'Confirmation']);
 		expect(f.mailed[0].body).toContain('Shifts rows 2');
 		expect(f.logs.join('\n')).not.toContain('example.com');
+	});
+
+	test('Date cells in reminder time and report time parse cleanly via display values (EM-5 to EM-8)', () => {
+		const reminderDate = new Date(1899, 11, 30, 17, 0, 0);
+		const reportDate = new Date(1899, 11, 30, 9, 0, 0);
+		const templates = templateGrid(
+			{ reminder: 'Draft', report: 'Draft' },
+			{ 'reminder time': reminderDate, 'report time': reportDate }
+		);
+		const templateDisplay = templateGrid(
+			{ reminder: 'Draft', report: 'Draft' },
+			{ 'reminder time': '5:00 PM', 'report time': '9:00 AM' }
+		).map((r) => r.map((c) => String(c ?? '')));
+
+		const loaded = fakes({ templates, templateDisplay, shifts: [] });
+		const data = loaded.ctx.emailsLoad_(loaded.ctx.SpreadsheetApp.getActiveSpreadsheet());
+		expect(data.templates.reminderTimeBad).toBe(false);
+		expect(data.templates.reminderMinutes).toBe(17 * 60);
+		expect(data.templates.reportTimeBad).toBe(false);
+		expect(data.templates.reportMinutes).toBe(9 * 60);
+
+		for (const mode of ['Draft', 'Send'] as const) {
+			const expectedKind = mode === 'Draft' ? 'draft' : 'sent';
+			const expectedNote = mode === 'Draft' ? 'drafted' : 'sent';
+			const t = templateGrid(
+				{ reminder: mode, report: mode },
+				{ 'reminder time': reminderDate, 'report time': reportDate }
+			);
+			const td = templateGrid(
+				{ reminder: mode, report: mode },
+				{ 'reminder time': '5:00 PM', 'report time': '9:00 AM' }
+			).map((r) => r.map((c) => String(c ?? '')));
+
+			// EM-5 / EM-6: before vs after reminder time (Confirmation already recorded)
+			const remShift = () => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
+			const beforeRem = fakes({ templates: t, templateDisplay: td, shifts: remShift(), now: '2026-12-11 16:59' });
+			beforeRem.ctx.runEmails();
+			expect([beforeRem.gmail, beforeRem.mailed, beforeRem.writes]).toEqual([[], [], []]);
+
+			const afterRem = fakes({ templates: t, templateDisplay: td, shifts: remShift(), now: '2026-12-11 17:00' });
+			afterRem.ctx.runEmails();
+			expect(afterRem.mailed).toEqual([]);
+			expect(afterRem.gmail.map((g) => g.kind)).toEqual([expectedKind]);
+			expect(afterRem.sentCell(2)).toBe('Confirmation, Day-before');
+			expect(afterRem.sentNote(2)).toBe(`Day-before ${expectedNote} 2026-12-11`);
+
+			// EM-7 / EM-8: before vs after report time on date+1 (shift >= EMAILS_REPORTS_FROM)
+			const repShift = () => [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+			const beforeRep = fakes({ templates: t, templateDisplay: td, shifts: repShift(), now: '2026-12-12 08:59' });
+			beforeRep.ctx.runEmails();
+			expect([beforeRep.gmail, beforeRep.mailed, beforeRep.writes]).toEqual([[], [], []]);
+
+			const afterRep = fakes({ templates: t, templateDisplay: td, shifts: repShift(), now: '2026-12-12 09:00' });
+			afterRep.ctx.runEmails();
+			expect(afterRep.mailed).toEqual([]);
+			expect(afterRep.gmail.map((g) => g.kind)).toEqual([expectedKind]);
+			expect(afterRep.sentCell(2)).toBe('After-shift');
+			expect(afterRep.sentNote(2)).toBe(`After-shift ${expectedNote} 2026-12-12`);
+		}
 	});
 
 	test('a reminder is only marked "not sent, booked" when You\'re booked went in the same run (>24h out)', () => {
