@@ -5,7 +5,6 @@ import { describe, expect, test } from 'vitest';
 import {
 	detectPeopleSort,
 	detectShiftsSort,
-	type IncomingPersonIdentity,
 	type ShiftIdentity
 } from '../../src/lib/server/mirror/peopleSortGuard';
 
@@ -46,7 +45,7 @@ type ShiftRow = {
 	sent?: string;
 };
 
-function toPeopleApp(rows: PersonRow[]): IncomingPersonIdentity[] {
+function toPeopleApp(rows: PersonRow[]) {
 	return rows.map((r) => ({
 		sheetId: r.id,
 		name: r.name,
