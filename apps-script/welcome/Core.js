@@ -490,12 +490,12 @@ function mailAllowed(gate, to) {
 /* ---------- People one-column sort guard ---------- */
 
 /**
- * Suspected one-column sort of the People tab: among rows whose hidden ID is
- * unchanged and whose Email is unchanged, hold Welcome emails when at least
- * this many rows AND at least this share of those rows changed Name. One or two
- * genuine renames stay under `minRows` and still go through.
+ * Suspected partial or one-column sort of the People tab: for each tracked
+ * field (Name, Email, Phone, Web app link, Status), count rows whose value
+ * changed to the old value of another changed row. Hold Welcome emails when
+ * any field reaches `minRows`.
  */
-var WELCOME_SORT_GUARD = { minRows: 3, minShare: 0.1 };
+var WELCOME_SORT_GUARD = { minRows: 3 };
 
 /** Alert words used when the People sort guard holds a Welcome run. */
 var WELCOME_SORT_HOLD_WORDS =
@@ -515,6 +515,11 @@ function welcomeKey_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ');
 }
 
+function welcomePhoneNorm_(c) {
+	var digits = String(c == null ? '' : c).replace(/\D/g, '');
+	return digits.length === 11 && digits.charAt(0) === '1' ? digits.slice(1) : digits;
+}
+
 /**
  * Short 6-char lowercase hex hash (FNV-1a 32-bit folded to 24 bits). Pure JS
  * so Core.js needs no Apps Script calls; used only for change detection.
@@ -532,10 +537,11 @@ function welcomeShortHash_(text) {
 }
 
 /**
- * Compact fingerprint of People: `{ [id]: "<nameHash>.<emailHash>" }` (or
- * `"<nameHash>"` when Email is blank). Accepts a raw People grid (header row
- * at index 0). Rows without an ID, with a duplicate ID, or with a blank Name
- * are skipped. Holds no names or email addresses.
+ * Compact 5-field fingerprint of People per unique ID, byte-identical to
+ * `emailsPeopleFingerprint`: `"<name>.<email>.<phone>.<link>.<status>"`,
+ * where each slot is a 6-char hash, `""` when blank, or `"-"` when the column
+ * is absent. Accepts a raw People grid (header row at index 0). Rows without an
+ * ID, with a duplicate ID, or with a blank Name are skipped. Holds no cell values.
  */
 function welcomePeopleFingerprint(grid) {
 	var values = grid || [];
@@ -545,12 +551,19 @@ function welcomePeopleFingerprint(grid) {
 	var idCol = heads.indexOf('id');
 	var nameCol = heads.indexOf('name');
 	var emailCol = heads.indexOf('email');
-	if (idCol < 0 || nameCol < 0 || emailCol < 0) return out;
+	var phoneCol = heads.indexOf('phone');
+	var linkCol = heads.indexOf('web app link');
+	var statusCol = heads.indexOf('status');
+	if (idCol < 0 || nameCol < 0) return out;
 	var idCount = {};
 	var i;
 	for (i = 1; i < values.length; i++) {
 		var seenId = welcomeTrim_((values[i] || [])[idCol]);
 		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(col, val) {
+		if (col < 0) return '-';
+		return val ? welcomeShortHash_(val) : '';
 	}
 	for (i = 1; i < values.length; i++) {
 		var row = values[i] || [];
@@ -558,10 +571,17 @@ function welcomePeopleFingerprint(grid) {
 		if (!id || idCount[id] !== 1) continue;
 		var name = welcomeKey_(row[nameCol]);
 		if (!name) continue;
-		var email = welcomeNorm_(row[emailCol]);
-		var nameHash = welcomeShortHash_(id + '\n' + name);
-		var emailHash = email ? welcomeShortHash_(id + '\n' + email) : '';
-		out[id] = emailHash ? nameHash + '.' + emailHash : nameHash;
+		var email = emailCol >= 0 ? welcomeNorm_(row[emailCol]) : '';
+		var phone = phoneCol >= 0 ? welcomePhoneNorm_(row[phoneCol]) : '';
+		var link = linkCol >= 0 ? welcomeTrim_(row[linkCol]) : '';
+		var status = statusCol >= 0 ? welcomeKey_(row[statusCol]) : '';
+		out[id] = [
+			slot(nameCol, name),
+			slot(emailCol, email),
+			slot(phoneCol, phone),
+			slot(linkCol, link),
+			slot(statusCol, status)
+		].join('.');
 	}
 	return out;
 }
@@ -624,28 +644,40 @@ function welcomeUnpackFingerprint(props) {
 /**
  * Compares the stored fingerprint against the current read's fingerprint.
  * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
- * Otherwise checks rows whose ID and non-blank Email hash stayed the same and
- * holds when Name hash changed on at least `WELCOME_SORT_GUARD.minRows` rows AND
- * at least `WELCOME_SORT_GUARD.minShare` of those rows.
+ * Otherwise checks each of the 5 tracked fields for rows whose new non-blank
+ * hash equals the old hash of another row whose same field also changed, and
+ * holds when any field reaches `WELCOME_SORT_GUARD.minRows`.
  */
 function welcomeCheckPeopleSort(storedFp, currentFp) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
-	var anchored = 0;
-	var changed = 0;
+	var pairs = [];
 	Object.keys(cur).forEach(function (id) {
 		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
 		var oldParts = String(storedFp[id] || '').split('.');
 		var newParts = String(cur[id] || '').split('.');
-		var oldEmail = oldParts[1] || '';
-		var newEmail = newParts[1] || '';
-		if (!oldEmail || !newEmail || oldEmail !== newEmail) return;
-		anchored++;
-		if (oldParts[0] !== newParts[0]) changed++;
+		if (oldParts.length !== 5 || newParts.length !== 5) return;
+		pairs.push({ oldParts: oldParts, newParts: newParts });
 	});
-	var hold =
-		changed >= WELCOME_SORT_GUARD.minRows &&
-		anchored > 0 &&
-		changed / anchored >= WELCOME_SORT_GUARD.minShare;
-	return { hold: hold, firstRun: false, changed: changed, anchored: anchored };
+	var anchored = pairs.length;
+	var maxMoved = 0;
+	for (var f = 0; f < 5; f++) {
+		var changedRows = [];
+		var oldSet = {};
+		for (var i = 0; i < pairs.length; i++) {
+			var oldVal = pairs[i].oldParts[f];
+			var newVal = pairs[i].newParts[f];
+			if (oldVal === '-' || newVal === '-' || oldVal === newVal) continue;
+			changedRows.push({ oldVal: oldVal, newVal: newVal });
+			oldSet['h:' + oldVal] = true;
+		}
+		var moved = 0;
+		for (var j = 0; j < changedRows.length; j++) {
+			var nextVal = changedRows[j].newVal;
+			if (nextVal !== '' && oldSet['h:' + nextVal] === true) moved++;
+		}
+		if (moved > maxMoved) maxMoved = moved;
+	}
+	var hold = maxMoved >= WELCOME_SORT_GUARD.minRows;
+	return { hold: hold, firstRun: false, changed: maxMoved, anchored: anchored };
 }

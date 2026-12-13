@@ -99,7 +99,7 @@ var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
  * the old names after it.
  */
 var EMAILS_HEADERS = {
-	people: { name: 'Name', email: 'Email', link: 'Web app link', id: 'ID' },
+	people: { name: 'Name', email: 'Email', phone: 'Phone', link: 'Web app link', status: 'Status', id: 'ID' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
 	sheetLog: {
@@ -1172,12 +1172,12 @@ function emailsAddressSheetRows(flags) {
 /* ---------- People one-column sort guard ---------- */
 
 /**
- * Suspected one-column sort of the People tab: among rows whose hidden ID is
- * unchanged and whose Email is unchanged, hold all emails when at least this
- * many rows AND at least this share of those rows changed Name. One or two
- * genuine renames stay under `minRows` and still go through.
+ * Suspected partial or one-column sort of the People tab: for each tracked
+ * field (Name, Email, Phone, Web app link, Status), count rows whose value
+ * changed to the old value of another changed row. Hold all emails when any
+ * field reaches `minRows`.
  */
-var EMAILS_SORT_GUARD = { minRows: 3, minShare: 0.1 };
+var EMAILS_SORT_GUARD = { minRows: 3 };
 
 /** Alert words used when the People sort guard holds a run. */
 var EMAILS_SORT_HOLD_WORDS =
@@ -1188,6 +1188,11 @@ var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
 
 /** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
 var EMAILS_PEOPLE_FP_CHUNK = 7500;
+
+function emailsPhoneNorm_(c) {
+	var digits = String(c == null ? '' : c).replace(/\D/g, '');
+	return digits.length === 11 && digits.charAt(0) === '1' ? digits.slice(1) : digits;
+}
 
 /**
  * Short 6-char lowercase hex hash (FNV-1a 32-bit folded to 24 bits). Pure JS
@@ -1206,15 +1211,16 @@ function emailsShortHash_(text) {
 }
 
 /**
- * Compact fingerprint of People: `{ [id]: "<nameHash>.<emailHash>" }` (or
- * `"<nameHash>"` when Email is blank). Accepts `emailsReadPeople(grid)` or a
- * raw People grid. Rows without an ID, with a duplicate ID, or with a blank
- * Name are skipped. Holds no names or email addresses.
+ * Compact 5-field fingerprint of People per unique ID:
+ * `"<name>.<email>.<phone>.<link>.<status>"`, where each slot is a 6-char hash,
+ * `""` when the cell is blank, or `"-"` when the column is absent. Accepts
+ * `emailsReadPeople(grid)` or a raw People grid. Rows without an ID, with a
+ * duplicate ID, or with a blank Name are skipped. Holds no cell values.
  */
 function emailsPeopleFingerprint(peopleOrGrid) {
 	var people = Array.isArray(peopleOrGrid) ? emailsReadPeople(peopleOrGrid) : peopleOrGrid;
 	var out = {};
-	if (!people || !people.columns || people.columns.id < 0 || people.columns.name < 0 || people.columns.email < 0) return out;
+	if (!people || !people.columns || people.columns.id < 0 || people.columns.name < 0) return out;
 	var values = people.values || [];
 	var c = people.columns;
 	var idCount = {};
@@ -1223,16 +1229,27 @@ function emailsPeopleFingerprint(peopleOrGrid) {
 		var seenId = emailsTrim_((values[i] || [])[c.id]);
 		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
 	}
+	function slot(col, val) {
+		if (col < 0) return '-';
+		return val ? emailsShortHash_(val) : '';
+	}
 	for (i = 1; i < values.length; i++) {
 		var row = values[i] || [];
 		var id = emailsTrim_(row[c.id]);
 		if (!id || idCount[id] !== 1) continue;
 		var name = emailsKey_(row[c.name]);
 		if (!name) continue;
-		var email = emailsNorm_(row[c.email]);
-		var nameHash = emailsShortHash_(id + '\n' + name);
-		var emailHash = email ? emailsShortHash_(id + '\n' + email) : '';
-		out[id] = emailHash ? nameHash + '.' + emailHash : nameHash;
+		var email = c.email >= 0 ? emailsNorm_(row[c.email]) : '';
+		var phone = c.phone >= 0 ? emailsPhoneNorm_(row[c.phone]) : '';
+		var link = c.link >= 0 ? emailsTrim_(row[c.link]) : '';
+		var status = c.status >= 0 ? emailsKey_(row[c.status]) : '';
+		out[id] = [
+			slot(c.name, name),
+			slot(c.email, email),
+			slot(c.phone, phone),
+			slot(c.link, link),
+			slot(c.status, status)
+		].join('.');
 	}
 	return out;
 }
@@ -1295,28 +1312,40 @@ function emailsUnpackFingerprint(props) {
 /**
  * Compares the stored fingerprint against the current read's fingerprint.
  * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
- * Otherwise checks rows whose ID and non-blank Email hash stayed the same and
- * holds when Name hash changed on at least `EMAILS_SORT_GUARD.minRows` rows AND
- * at least `EMAILS_SORT_GUARD.minShare` of those rows.
+ * Otherwise checks each of the 5 tracked fields for rows whose new non-blank
+ * hash equals the old hash of another row whose same field also changed, and
+ * holds when any field reaches `EMAILS_SORT_GUARD.minRows`.
  */
 function emailsCheckPeopleSort(storedFp, currentFp) {
 	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
 	var cur = currentFp || {};
-	var anchored = 0;
-	var changed = 0;
+	var pairs = [];
 	Object.keys(cur).forEach(function (id) {
 		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
 		var oldParts = String(storedFp[id] || '').split('.');
 		var newParts = String(cur[id] || '').split('.');
-		var oldEmail = oldParts[1] || '';
-		var newEmail = newParts[1] || '';
-		if (!oldEmail || !newEmail || oldEmail !== newEmail) return;
-		anchored++;
-		if (oldParts[0] !== newParts[0]) changed++;
+		if (oldParts.length !== 5 || newParts.length !== 5) return;
+		pairs.push({ oldParts: oldParts, newParts: newParts });
 	});
-	var hold =
-		changed >= EMAILS_SORT_GUARD.minRows &&
-		anchored > 0 &&
-		changed / anchored >= EMAILS_SORT_GUARD.minShare;
-	return { hold: hold, firstRun: false, changed: changed, anchored: anchored };
+	var anchored = pairs.length;
+	var maxMoved = 0;
+	for (var f = 0; f < 5; f++) {
+		var changedRows = [];
+		var oldSet = {};
+		for (var i = 0; i < pairs.length; i++) {
+			var oldVal = pairs[i].oldParts[f];
+			var newVal = pairs[i].newParts[f];
+			if (oldVal === '-' || newVal === '-' || oldVal === newVal) continue;
+			changedRows.push({ oldVal: oldVal, newVal: newVal });
+			oldSet['h:' + oldVal] = true;
+		}
+		var moved = 0;
+		for (var j = 0; j < changedRows.length; j++) {
+			var nextVal = changedRows[j].newVal;
+			if (nextVal !== '' && oldSet['h:' + nextVal] === true) moved++;
+		}
+		if (moved > maxMoved) maxMoved = moved;
+	}
+	var hold = maxMoved >= EMAILS_SORT_GUARD.minRows;
+	return { hold: hold, firstRun: false, changed: maxMoved, anchored: anchored };
 }

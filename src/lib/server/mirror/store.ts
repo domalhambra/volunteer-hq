@@ -11,7 +11,7 @@ import { forOrg } from '../db/scope';
 import { isBlank } from '../../workbook/cells';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { BUDDY_COLUMN, ID_HEADER, TABS } from '../../workbook/shape';
+import { BUDDY_COLUMN, ID_HEADER, LINK_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -19,7 +19,7 @@ import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending }
 import { rowIdOf } from '../sync/shiftCells';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
-import { detectPeopleSort, PeopleSortedError } from './peopleSortGuard';
+import { detectPeopleSort, PeopleSortedError, type IncomingPersonIdentity, type StoredPersonIdentity } from './peopleSortGuard';
 
 export { PeopleSortedError };
 
@@ -170,7 +170,7 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
-		const sortCheck = detectPeopleSort(await scoped.select(schema.person), result.people);
+		const sortCheck = detectPeopleSort(await storedPeopleIdentities(t, orgId), incomingPeopleIdentities(result));
 		if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
 		await rekeyPeople(t, orgId, result);
 		const synced = writesWorkbook(group.mode);
@@ -984,4 +984,56 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 		),
 		...homeBatches
 	];
+}
+
+async function storedPeopleIdentities(t: Db, orgId: string): Promise<StoredPersonIdentity[]> {
+	const scoped = forOrg(t, orgId);
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const latest = runs[0];
+	const cols = latest?.columns?.[TABS.people.name];
+	if (latest && cols) {
+		const rows = await scoped.select(
+			schema.import_row,
+			and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, TABS.people.name))
+		);
+		if (rows.length > 0) {
+			const at = (cells: Cell[], header: string): string | undefined => {
+				const col = cols[header];
+				if (col === undefined) return undefined;
+				const v = cells[col];
+				return v === null || v === undefined ? '' : String(v);
+			};
+			return rows.map((r) => ({
+				sheetId: at(r.cells, ID_HEADER),
+				name: at(r.cells, 'Name'),
+				email: at(r.cells, 'Email'),
+				phone: at(r.cells, 'Phone'),
+				webAppLink: at(r.cells, LINK_HEADER),
+				status: at(r.cells, 'Status')
+			}));
+		}
+	}
+	return (await scoped.select(schema.person)).map((p) => ({
+		sheetId: p.sheet_id,
+		name: p.name ?? '',
+		email: p.email ?? '',
+		phone: p.phone ?? '',
+		webAppLink: undefined,
+		status: p.status ?? ''
+	}));
+}
+
+function incomingPeopleIdentities(result: ReadOk): IncomingPersonIdentity[] {
+	const cols = result.columns[TABS.people.name] ?? {};
+	const hasLink = cols[LINK_HEADER] !== undefined;
+	return result.people.map((p) => ({
+		sheetId: p.sheetId,
+		name: p.name ?? '',
+		email: p.email ?? '',
+		phone: p.phone ?? '',
+		webAppLink: hasLink ? (p.webAppLink ?? '') : undefined,
+		status: p.status ?? ''
+	}));
 }

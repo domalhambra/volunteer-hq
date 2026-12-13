@@ -23,26 +23,33 @@ const core = load();
 
 const TODAY = '2026-12-10';
 const LINK = 'https://example.com/v/made-up-token';
-const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'ID'];
+const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'ID'];
 const SHIFTS_HEADER = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'ID', 'Stack ID'];
 
-type FakePerson = { id: string; name: string; email: string };
+type FakePerson = { id: string; name: string; email: string; phone?: string; status?: string; link?: string };
 
 function twentyPeople(count = 20): FakePerson[] {
 	const firsts = ['Avery', 'Blake', 'Casey', 'Devon', 'Ellis', 'Finley', 'Gale', 'Harper', 'Indigo', 'Jordan', 'Kai', 'Logan', 'Morgan', 'Noel', 'Oakley', 'Parker', 'Quinn', 'Rowan', 'Sage', 'Taylor'];
 	const lasts = ['Alvarez', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Flores', 'Grant', 'Hayes', 'Ibarra', 'Jones', 'Kim', 'Lopez', 'Mills', 'Nguyen', 'Ortiz', 'Park', 'Quinn', 'Rivera', 'Singh', 'Torres'];
+	const statuses = ['New', 'Left message', 'Onboarding call done', 'Active', 'Paused'];
 	return Array.from({ length: count }, (_, i) => {
 		const n = i + 1;
 		return {
 			id: `p-${String(n).padStart(3, '0')}`,
 			name: `${firsts[i % firsts.length]} ${lasts[i % lasts.length]}${n > 20 ? ` ${n}` : ''}`,
-			email: `person${n}@example.org`
+			email: `person${n}@example.org`,
+			phone: `202-555-${String(1000 + n)}`,
+			status: statuses[i % statuses.length],
+			link: `${LINK}-${n}`
 		};
 	});
 }
 
 function peopleGrid(people: FakePerson[]) {
-	return [PEOPLE_HEADER, ...people.map((p, i) => [p.name, 'Onboarding call done', p.email, `${LINK}-${i + 1}`, p.id])];
+	return [
+		PEOPLE_HEADER,
+		...people.map((p, i) => [p.name, p.status ?? 'Onboarding call done', p.email, p.phone ?? '', p.link ?? `${LINK}-${i + 1}`, p.id])
+	];
 }
 
 function templateGrid(modes: Record<string, string> = {}) {
@@ -165,24 +172,36 @@ function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Reco
 }
 
 describe('Core.js People sort guard (pure functions)', () => {
-	test('emailsPeopleFingerprint builds compact hashed map with no raw names or emails, skipping blank and duplicate IDs', () => {
+	test('emailsPeopleFingerprint builds compact hashed map with no raw values, skipping blank and duplicate IDs, and matches welcomePeopleFingerprint byte-for-byte', () => {
 		const grid = [
 			PEOPLE_HEADER,
-			['Avery Alvarez', 'Onboarding call done', 'Avery@Example.ORG ', LINK, 'p-001'],
-			['Blake Brooks', 'Onboarding call done', 'blake@example.org', LINK, ''],
-			['Casey Chen', 'Onboarding call done', 'casey@example.org', LINK, 'dup-1'],
-			['Devon Diaz', 'Onboarding call done', 'devon@example.org', LINK, 'dup-1']
+			['Avery Alvarez', 'Onboarding call done', 'Avery@Example.ORG ', '(202) 555-0101', LINK, 'p-001'],
+			['Blake Brooks', 'Onboarding call done', 'blake@example.org', '202-555-0102', LINK, ''],
+			['Casey Chen', 'Onboarding call done', 'casey@example.org', '202-555-0103', LINK, 'dup-1'],
+			['Devon Diaz', 'Onboarding call done', 'devon@example.org', '202-555-0104', LINK, 'dup-1']
 		];
 		const fp = core.emailsPeopleFingerprint(core.emailsReadPeople(grid));
 		expect(Object.keys(fp)).toEqual(['p-001']);
 		expect(fp['p-001']).not.toContain('avery');
 		expect(fp['p-001']).not.toContain('example.org');
-		// Normalized name and email give the exact same fingerprint.
+		expect(fp['p-001']).not.toContain('555');
+		expect(fp['p-001']).not.toContain('made-up-token');
+		// Normalized name, email, phone (leading 1), and status give the exact same fingerprint.
 		const normalized = [
 			PEOPLE_HEADER,
-			['  avery   alvarez ', 'Onboarding call done', 'avery@example.org', LINK, 'p-001']
+			['  avery   alvarez ', ' onboarding   call done ', 'avery@example.org', '1-202-555-0101', ` ${LINK} `, 'p-001']
 		];
 		expect(core.emailsPeopleFingerprint(core.emailsReadPeople(normalized))).toEqual(fp);
+		// Changing any of the 5 fields changes the fingerprint (and Web app link is case-sensitive).
+		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Active', 'avery@example.org', '202-555-0101', LINK, 'p-001']])).not.toEqual(fp);
+		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Onboarding call done', 'avery@example.org', '202-555-0199', LINK, 'p-001']])).not.toEqual(fp);
+		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Onboarding call done', 'avery@example.org', '202-555-0101', `${LINK}-X`, 'p-001']])).not.toEqual(fp);
+		// Byte-identical to Welcome fingerprint and packed chunks (including when optional columns are absent).
+		expect(core.emailsPackFingerprint(fp)).toEqual(core.welcomePackFingerprint(core.welcomePeopleFingerprint(grid)));
+		const noPhone = grid.map((r) => r.filter((_, i) => i !== 3));
+		expect(core.emailsPackFingerprint(core.emailsPeopleFingerprint(noPhone))).toEqual(
+			core.welcomePackFingerprint(core.welcomePeopleFingerprint(noPhone))
+		);
 	});
 
 	test('emailsPackFingerprint and emailsUnpackFingerprint split across keys under the chunk limit and round-trip', () => {
@@ -195,37 +214,60 @@ describe('Core.js People sort guard (pure functions)', () => {
 		expect(core.emailsUnpackFingerprint({ emailsBaselineDone: '2026-12-09' })).toBeNull();
 	});
 
-	test('emailsCheckPeopleSort detects one-column sort and passes first run, one rename, <10%, email change, and whole-row sort', () => {
+	test('emailsCheckPeopleSort detects single-column, sub-range, and block sorts across all 5 fields and passes renames, 2 swaps, and whole-row sorts', () => {
 		const people = twentyPeople(20);
 		const fp1 = core.emailsPeopleFingerprint(core.emailsReadPeople(peopleGrid(people)));
 
 		// First run (no stored fingerprint).
 		expect(core.emailsCheckPeopleSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
 
-		// 5 of 20 names rotated while IDs and emails stayed put -> HOLD.
+		// 5 of 20 names rotated -> HOLD.
 		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
-		const fpRotated = core.emailsPeopleFingerprint(core.emailsReadPeople(peopleGrid(rotated)));
-		expect(core.emailsCheckPeopleSort(fp1, fpRotated)).toMatchObject({ hold: true, changed: 5, anchored: 20 });
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(rotated)))).toMatchObject({ hold: true, changed: 5, anchored: 20 });
 
-		// 1 person renamed -> OK.
-		const oneRename = people.map((p, i) => (i === 0 ? { ...p, name: 'Avery Alvarez-Smith' } : p));
-		const fpOne = core.emailsPeopleFingerprint(core.emailsReadPeople(peopleGrid(oneRename)));
-		expect(core.emailsCheckPeopleSort(fp1, fpOne)).toMatchObject({ hold: false, changed: 1, anchored: 20 });
+		// Email alone sorted -> HOLD.
+		const emailSorted = people.map((p, i) => (i < 4 ? { ...p, email: people[(i + 1) % 4].email } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(emailSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// 2 people renamed -> OK.
-		const twoRenames = people.map((p, i) => (i < 2 ? { ...p, name: `${p.name} Jr` } : p));
-		const fpTwo = core.emailsPeopleFingerprint(core.emailsReadPeople(peopleGrid(twoRenames)));
-		expect(core.emailsCheckPeopleSort(fp1, fpTwo)).toMatchObject({ hold: false, changed: 2, anchored: 20 });
+		// Phone alone sorted -> HOLD.
+		const phoneSorted = people.map((p, i) => (i < 4 ? { ...p, phone: people[(i + 1) % 4].phone } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(phoneSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// Whole-row sort (ID, name, email move together) -> OK, 0 changed.
+		// Web app link alone sorted -> HOLD.
+		const linkSorted = people.map((p, i) => (i < 4 ? { ...p, link: people[(i + 1) % 4].link } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(linkSorted)))).toMatchObject({ hold: true, changed: 4 });
+
+		// Status alone sorted -> HOLD.
+		const statusSorted = people.map((p, i) => (i < 4 ? { ...p, status: people[(i + 1) % 4].status } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(statusSorted)))).toMatchObject({ hold: true, changed: 4 });
+
+		// 3-column block without ID sorted -> HOLD.
+		const blockSorted = people.map((p, i) =>
+			i < 4 ? { ...p, name: people[(i + 1) % 4].name, email: people[(i + 1) % 4].email, phone: people[(i + 1) % 4].phone } : p
+		);
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(blockSorted)))).toMatchObject({ hold: true, changed: 4 });
+
+		// 3-row sub-range in 500 rows -> HOLD (no minShare).
+		const people500 = twentyPeople(500);
+		const fp500 = core.emailsPeopleFingerprint(peopleGrid(people500));
+		const sub3 = people500.map((p, i) => (i < 3 ? { ...p, name: people500[(i + 1) % 3].name } : p));
+		expect(core.emailsCheckPeopleSort(fp500, core.emailsPeopleFingerprint(peopleGrid(sub3)))).toMatchObject({ hold: true, changed: 3, anchored: 500 });
+
+		// 3 genuine renames (new values) -> OK.
+		const threeRenames = people.map((p, i) => (i < 3 ? { ...p, name: `${p.name} Jr` } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(threeRenames)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });
+
+		// 2 swapped rows (under minRows) -> OK.
+		const twoSwapped = people.map((p, i) => (i < 2 ? { ...p, name: people[(i + 1) % 2].name } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(twoSwapped)))).toMatchObject({ hold: false, changed: 2, anchored: 20 });
+
+		// Whole-row sort (ID, name, email, phone, link, status move together) -> OK, 0 changed.
 		const wholeSorted = [...people].reverse();
-		const fpWhole = core.emailsPeopleFingerprint(core.emailsReadPeople(peopleGrid(wholeSorted)));
-		expect(core.emailsCheckPeopleSort(fp1, fpWhole)).toMatchObject({ hold: false, changed: 0, anchored: 20 });
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(wholeSorted)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });
 
-		// 5 people changed email while keeping names -> NOT anchored by unchanged email -> OK.
+		// 5 people changed email to brand new addresses -> OK.
 		const emailsChanged = people.map((p, i) => (i < 5 ? { ...p, email: `new${i}@example.org` } : p));
-		const fpEmail = core.emailsPeopleFingerprint(core.emailsReadPeople(peopleGrid(emailsChanged)));
-		expect(core.emailsCheckPeopleSort(fp1, fpEmail)).toMatchObject({ hold: false, changed: 0, anchored: 15 });
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(emailsChanged)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });
 	});
 });
 

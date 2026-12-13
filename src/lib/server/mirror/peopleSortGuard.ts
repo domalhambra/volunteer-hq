@@ -1,17 +1,17 @@
 import { norm } from '../../workbook/keys';
 
 /**
- * Suspected one-column sort of the People tab: among rows whose hidden ID is
- * unchanged and whose Email or Phone is unchanged, fail the read when at least
- * this many rows AND at least this share of those rows changed Name. One or two
- * genuine renames stay under `minRows` and still go through.
+ * Suspected partial or one-column sort of the People tab: for each tracked
+ * field (Name, Email, Phone, Web app link, Status), count rows whose value
+ * changed to the old value of another changed row. Hold when any field has at
+ * least `minRows` moved values. One or two swaps, or genuine new-value renames,
+ * stay under the threshold and still go through.
  */
 export const PEOPLE_SORT_GUARD = {
-	minRows: 3,
-	minShare: 0.1
+	minRows: 3
 } as const;
 
-/** The People tab looks sorted on the Name column alone: IDs and emails/phones stayed put while names moved. */
+/** The People tab looks sorted without moving the hidden ID column. */
 export class PeopleSortedError extends Error {
 	constructor(
 		readonly changed: number,
@@ -22,30 +22,57 @@ export class PeopleSortedError extends Error {
 	}
 }
 
+/**
+ * Identity fields for one People row. `undefined` or `null` means the sheet
+ * lacks that column (skipped); `''` means the column exists and the cell is blank.
+ */
 export type StoredPersonIdentity = {
-	sheet_id: string | null;
-	name: string | null;
-	email: string | null;
-	phone: string | null;
+	sheetId: string | null | undefined;
+	name?: string | null;
+	email?: string | null;
+	phone?: string | null;
+	webAppLink?: string | null;
+	status?: string | null;
 };
 
 export type IncomingPersonIdentity = {
 	sheetId?: string;
-	name: string | null;
-	email: string | null;
-	phone: string | null;
+	name?: string | null;
+	email?: string | null;
+	phone?: string | null;
+	webAppLink?: string | null;
+	status?: string | null;
 };
 
-const normEmail = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
-const normPhone = (value: string | null | undefined) => (value ?? '').replace(/\D/g, '');
+const normName = (value: string) => norm(value);
+const normEmail = (value: string) => value.trim().toLowerCase();
+const normPhone = (value: string) => {
+	const digits = value.replace(/\D/g, '');
+	return digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+};
+const normLink = (value: string) => value.trim();
+const normStatus = (value: string) => norm(value);
 const normId = (value: string | null | undefined) => (value ?? '').trim();
 
+type FieldSpec = {
+	read: (p: StoredPersonIdentity | IncomingPersonIdentity) => string | null | undefined;
+	normalize: (v: string) => string;
+};
+
+const FIELDS: readonly FieldSpec[] = [
+	{ read: (p) => p.name, normalize: normName },
+	{ read: (p) => p.email, normalize: normEmail },
+	{ read: (p) => p.phone, normalize: normPhone },
+	{ read: (p) => p.webAppLink, normalize: normLink },
+	{ read: (p) => p.status, normalize: normStatus }
+];
+
 /**
- * Compares the stored mirror of People with a fresh read. Only rows whose
- * hidden ID is unique on both sides and whose Email or Phone stayed the same
- * (non-blank match on either) count toward the anchor set; rows with a
- * different normalized Name in that set trigger the guard once both thresholds
- * in `PEOPLE_SORT_GUARD` are met.
+ * Compares the stored mirror of People with a fresh read. Among rows whose
+ * hidden ID is unique on both sides, checks each tracked field (Name, Email,
+ * Phone, Web app link, Status; skipping absent columns) for rows whose new
+ * normalized non-blank value equals the old normalized value of another row
+ * whose same field also changed. Holds once any field reaches `minRows`.
  */
 export function detectPeopleSort(
 	existing: readonly StoredPersonIdentity[],
@@ -58,7 +85,7 @@ export function detectPeopleSort(
 	const existingCount = new Map<string, number>();
 	const existingById = new Map<string, StoredPersonIdentity>();
 	for (const p of existing) {
-		const id = normId(p.sheet_id);
+		const id = normId(p.sheetId);
 		if (!id) continue;
 		existingCount.set(id, (existingCount.get(id) ?? 0) + 1);
 		existingById.set(id, p);
@@ -71,26 +98,39 @@ export function detectPeopleSort(
 		incomingCount.set(id, (incomingCount.get(id) ?? 0) + 1);
 	}
 
-	let anchored = 0;
-	let changed = 0;
+	const pairs: { old: StoredPersonIdentity; next: IncomingPersonIdentity }[] = [];
 	for (const next of incoming) {
 		const id = normId(next.sheetId);
 		if (!id || incomingCount.get(id) !== 1 || existingCount.get(id) !== 1) continue;
-		const old = existingById.get(id)!;
-		const oldEmail = normEmail(old.email);
-		const newEmail = normEmail(next.email);
-		const oldPhone = normPhone(old.phone);
-		const newPhone = normPhone(next.phone);
-		const sameEmail = oldEmail !== '' && oldEmail === newEmail;
-		const samePhone = oldPhone !== '' && oldPhone === newPhone;
-		if (!sameEmail && !samePhone) continue;
-		anchored++;
-		if (norm(old.name ?? '') !== norm(next.name ?? '')) changed++;
+		pairs.push({ old: existingById.get(id)!, next });
 	}
 
-	const suspected =
-		changed >= PEOPLE_SORT_GUARD.minRows &&
-		anchored > 0 &&
-		changed / anchored >= PEOPLE_SORT_GUARD.minShare;
-	return { suspected, changed, anchored };
+	const anchored = pairs.length;
+	let maxMoved = 0;
+
+	for (const field of FIELDS) {
+		const changedRows: { oldVal: string; newVal: string }[] = [];
+		const oldSet = new Set<string>();
+		for (const { old, next } of pairs) {
+			const rawOld = field.read(old);
+			const rawNew = field.read(next);
+			if (rawOld === undefined || rawOld === null || rawNew === undefined || rawNew === null) continue;
+			const oldVal = field.normalize(rawOld);
+			const newVal = field.normalize(rawNew);
+			if (oldVal === newVal) continue;
+			changedRows.push({ oldVal, newVal });
+			oldSet.add(oldVal);
+		}
+		let moved = 0;
+		for (const row of changedRows) {
+			if (row.newVal !== '' && oldSet.has(row.newVal)) moved++;
+		}
+		if (moved > maxMoved) maxMoved = moved;
+	}
+
+	return {
+		suspected: maxMoved >= PEOPLE_SORT_GUARD.minRows,
+		changed: maxMoved,
+		anchored
+	};
 }

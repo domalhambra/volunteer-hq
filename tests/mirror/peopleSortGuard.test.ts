@@ -16,12 +16,13 @@ const options = { token };
 
 afterEach(() => vi.restoreAllMocks());
 
-type FakePerson = { id: string; name: string; email: string; phone: string };
+type FakePerson = { id: string; name: string; email: string; phone: string; link?: string; status?: string };
 
-/** Twenty made-up volunteers with stable hidden IDs, emails, and phones. */
+/** Twenty made-up volunteers with stable hidden IDs, emails, phones, links, and statuses. */
 function twentyPeople(count = 20, opts: { phoneOnly?: boolean } = {}): FakePerson[] {
 	const firsts = ['Avery', 'Blake', 'Casey', 'Devon', 'Ellis', 'Finley', 'Gale', 'Harper', 'Indigo', 'Jordan', 'Kai', 'Logan', 'Morgan', 'Noel', 'Oakley', 'Parker', 'Quinn', 'Rowan', 'Sage', 'Taylor'];
 	const lasts = ['Alvarez', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Flores', 'Grant', 'Hayes', 'Ibarra', 'Jones', 'Kim', 'Lopez', 'Mills', 'Nguyen', 'Ortiz', 'Park', 'Quinn', 'Rivera', 'Singh', 'Torres'];
+	const statuses = ['New', 'Left message', 'Onboarding call done', 'Active', 'Paused'];
 	return Array.from({ length: count }, (_, i) => {
 		const n = i + 1;
 		const suffix = n > 20 ? ` ${n}` : '';
@@ -29,21 +30,24 @@ function twentyPeople(count = 20, opts: { phoneOnly?: boolean } = {}): FakePerso
 			id: `p-${String(n).padStart(3, '0')}`,
 			name: `${firsts[i % firsts.length]} ${lasts[i % lasts.length]}${suffix}`,
 			email: opts.phoneOnly ? '' : `person${n}@example.org`,
-			phone: `202-555-${String(1000 + n)}`
+			phone: `202-555-${String(1000 + n)}`,
+			link: `https://example.com/v/made-up-${String(n).padStart(3, '0')}`,
+			status: statuses[i % statuses.length]
 		};
 	});
 }
 
-function workbookWithPeople(people: FakePerson[]) {
+function workbookWithPeople(people: FakePerson[], opts: { withoutLink?: boolean } = {}) {
 	const wb = makeWorkbook();
-	const headers = [...PEOPLE_HEADERS, 'ID'];
+	const headers = [...PEOPLE_HEADERS, ...(opts.withoutLink ? [] : ['Web app link']), 'ID'];
 	const rows = people.map((p) =>
 		headers.map((h) => {
 			if (h === 'Name') return p.name;
 			if (h === 'Email') return p.email;
 			if (h === 'Phone') return p.phone;
+			if (h === 'Web app link') return p.link ?? '';
+			if (h === 'Status') return p.status ?? 'Active';
 			if (h === 'ID') return p.id;
-			if (h === 'Status') return 'Active';
 			return null;
 		})
 	);
@@ -161,7 +165,7 @@ describe('People one-column sort guard (app)', () => {
 		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
 	});
 
-	test('3 renames out of 40 rows (below 10%) still succeed', async () => {
+	test('3 genuine renames (new values) do not hold', async () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 
@@ -171,6 +175,70 @@ describe('People one-column sort guard (app)', () => {
 		const threeRenamed = original.map((p, i) => (i < 3 ? { ...p, name: `${p.name} Jr` } : p));
 		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(threeRenamed)), options)).toEqual({ ok: true });
 		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+	});
+
+	test('3-row sub-range sort in 500 rows holds (no minShare)', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = twentyPeople(500);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const rotated3 = original.map((p, i) => (i < 3 ? { ...p, name: original[(i + 1) % 3].name } : p));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(rotated3)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('people-sorted');
+	});
+
+	test('2 swapped rows (under minRows) do not hold', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const swapped2 = original.map((p, i) => (i < 2 ? { ...p, name: original[(i + 1) % 2].name } : p));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(swapped2)), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+	});
+
+	test.each([
+		['Email alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, email: all[(i + 1) % 4].email } : p)],
+		['Phone alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, phone: all[(i + 1) % 4].phone } : p)],
+		['Web app link alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, link: all[(i + 1) % 4].link } : p)],
+		['Status alone', (p: FakePerson, i: number, all: FakePerson[]) => (i < 4 ? { ...p, status: all[(i + 1) % 4].status } : p)],
+		[
+			'3-column block without ID',
+			(p: FakePerson, i: number, all: FakePerson[]) =>
+				i < 4 ? { ...p, name: all[(i + 1) % 4].name, email: all[(i + 1) % 4].email, phone: all[(i + 1) % 4].phone } : p
+		]
+	])('sorting %s triggers people-sorted', async (_label, mutate) => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		const mutated = original.map((p, i) => mutate(p, i, original));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(mutated)), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('people-sorted');
+	});
+
+	test('skips missing optional Web app link column while guarding remaining columns', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original, { withoutLink: true })), options)).toEqual({ ok: true });
+
+		const emailSorted = original.map((p, i) => (i < 4 ? { ...p, email: original[(i + 1) % 4].email } : p));
+		const res = await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(emailSorted, { withoutLink: true })), options);
+		expect(res.ok).toBe(false);
+		expect(res.kind).toBe('people-sorted');
 	});
 
 	test('phone-only rows with 5 of 20 names rotated also trigger people-sorted', async () => {
