@@ -38,7 +38,7 @@ export const homeOf = (p: Pick<Person, 'home_address' | 'unit'>) => [p.home_addr
  * labelled, and the ZIP after DC. People's Quadrant follows the street, unless the street already ends with one
  * (B5 and C9, 2026-12-12). Any other shape keeps its words, the quadrant after its first part, with the unit and a
  * ZIP it lacks after them. A blank quadrant, unit or ZIP leaves no stray comma, space or dot (`tidyAddress`).
- * Display only: writes keep homeOf. `home_quadrant` is optional, so a caller that does not pick it still compiles.
+ * Also what a report pickup writes when the volunteer gives no address (2026-12-12). `home_quadrant` is optional, so a caller that does not pick it still compiles.
  */
 export const addressOnFileOf = (p: Pick<Person, 'home_address' | 'unit' | 'zip'> & Partial<Pick<Person, 'home_quadrant'>>) => {
 	const whole = tidyAddress(p.home_address);

@@ -227,7 +227,7 @@ export function wayBackWords(
 				? `Bring them to your shift on ${keptForDay}. We ask again after it.`
 				: 'Bring them to your next shift. We ask again after it.';
 		case 'unsure':
-			return 'Your organizer will call you about getting them back.';
+			return 'Your organizer will contact you about getting them back.';
 	}
 }
 

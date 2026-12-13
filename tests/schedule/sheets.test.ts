@@ -289,7 +289,7 @@ describe('words', () => {
 			'Bring them to your shift on Tuesday. We ask again after it.'
 		);
 		expect(wayBackWords('keep', first)).toBe('Bring them to your next shift. We ask again after it.');
-		expect(wayBackWords('unsure', first)).toBe('Your organizer will call you about getting them back.');
+		expect(wayBackWords('unsure', first)).toBe('Your organizer will contact you about getting them back.');
 		expect(wayBackWords('none', first)).toBe('Nothing to bring back. Thank you.');
 	});
 

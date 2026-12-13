@@ -346,7 +346,7 @@ With no signatures and sheets held (got none, or didn't go):
 > We pick them up from 12 Sample St NE, after 5 pm today.
 >
 > **What happens next**
-> 1. Your organizer plans the pickup and tells you who is coming. *(by the way back: "Bring them to the office front desk when you said." / "Your organizer checks with the person who has them." / "Bring them to your shift on Tuesday. We ask again after it." / "Your organizer will call you about getting them back.")*
+> 1. Your organizer plans the pickup and tells you who is coming. *(by the way back: "Bring them to the office front desk when you said." / "Your organizer checks with the person who has them." / "Bring them to your shift on Tuesday. We ask again after it." / "Your organizer will contact you about getting them back.")*
 > 2. Your signatures count toward the goal once they are checked.
 >
 > **Go again?**
@@ -386,7 +386,7 @@ One `shift_report` row per booking (section 11), saved step by step.
 
 - has sheets: "Bring your petition sheets and a pen."
 - prints own: "Bring the sheets you printed."
-- picks up: "Pick up your sheets: <spot and time when given, else 'your organizer will call you about where'>."
+- picks up: "Pick up your sheets: <spot and time when given, else 'your organizer will contact you about where'>."
 - drop-off, run planned: "Avery drops off 40 sheets at 12 Sample St NE on Thursday."
 - drop-off, not planned yet: "We drop off sheets at 12 Sample St NE before your shift."
 - no answer, with a link: "Do you have petition sheets? Tell us here: <link>/sheets?booking=<key>"
