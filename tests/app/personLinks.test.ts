@@ -187,4 +187,80 @@ describe("People's Web app link column", () => {
 		expect(resolved?.person.source_key).toBe('email:renamed@example.org');
 		expect(resolved?.person.email).toBe('renamed@example.org');
 	});
+
+	test('skips any person whose sheetId appears on more than one People row (P-7)', async () => {
+		await setUp(true);
+		const ps = await people();
+		expect(ps.length).toBeGreaterThanOrEqual(3);
+		const [first, second, third] = ps;
+		const rows = [
+			{ key: first.source_key, sheetId: first.sheet_id, sourceTab: 'People', webAppLink: '' },
+			{ key: second.source_key, sheetId: first.sheet_id, sourceTab: 'People', webAppLink: '' },
+			{ key: third.source_key, sheetId: third.sheet_id, sourceTab: 'People', webAppLink: '' }
+		];
+		expect(await syncPersonLinks(db, orgId, rows, ORIGIN)).toBe(1);
+		expect((await linkWrites()).map((w) => w.sheet_id)).toEqual([third.sheet_id]);
+	});
+
+	test('does not queue another link write while a row already has a held un-dismissed link write, even across reads', async () => {
+		await setUp(true);
+		const ps = await people();
+		const [first, second] = ps;
+
+		// Simulate an earlier link write that was held on drain (for example duplicate or changed).
+		await forOrg(db, orgId).insert(schema.sheet_write, {
+			tab: 'People',
+			sheet_id: first.sheet_id!,
+			kind: 'update',
+			cells: { [LINK_HEADER]: `${ORIGIN}/v/old` },
+			record_key: first.source_key,
+			created_at: new Date(),
+			held_at: new Date(),
+			last_error: 'duplicate'
+		});
+		// A held write for a different column on second's row must not block its link write.
+		await forOrg(db, orgId).insert(schema.sheet_write, {
+			tab: 'People',
+			sheet_id: second.sheet_id!,
+			kind: 'update',
+			cells: { Buddy: 'Wants Buddy' },
+			record_key: second.source_key,
+			created_at: new Date(),
+			held_at: new Date(),
+			last_error: 'edited'
+		});
+
+		const rows = [first, second].map((p) => ({ key: p.source_key, sheetId: p.sheet_id, sourceTab: 'People', webAppLink: '' }));
+		expect(await syncPersonLinks(db, orgId, rows, ORIGIN)).toBe(1);
+		const pending = (await linkWrites()).filter((w) => !w.held_at);
+		expect(pending.map((w) => w.sheet_id)).toEqual([second.sheet_id]);
+
+		// Dismissing the held link write lets syncPersonLinks queue a fresh link write again.
+		const [held] = (await linkWrites()).filter((w) => w.sheet_id === first.sheet_id && w.held_at);
+		await forOrg(db, orgId).update(schema.sheet_write, { dismissed_at: new Date() }, eq(schema.sheet_write.id, held.id));
+		expect(await syncPersonLinks(db, orgId, [rows[0]], ORIGIN)).toBe(1);
+		expect((await linkWrites()).filter((w) => w.sheet_id === first.sheet_id && !w.held_at)).toHaveLength(1);
+	});
+
+	test('end-to-end read with a copied People row does not pile up held duplicate link writes', async () => {
+		await setUp(true);
+		await read();
+		await drainWrites(db, orgId, new Date(Date.now() + 61_000), g.writer);
+
+		// Copy a People row (same ID, blank Web app link) and read twice.
+		const grid = g.wb['People'];
+		const h = grid[0] as string[];
+		const copy = grid[1].slice();
+		copy[h.indexOf('Name')] = 'Copied Volunteer';
+		copy[h.indexOf('Email')] = 'copied@example.org';
+		copy[h.indexOf(LINK_HEADER)] = '';
+		grid.push(copy);
+
+		const before = (await linkWrites()).length;
+		await read(120_000);
+		await drainWrites(db, orgId, new Date(Date.now() + 121_000), g.writer);
+		await read(180_000);
+		await drainWrites(db, orgId, new Date(Date.now() + 181_000), g.writer);
+		expect((await linkWrites()).length).toBe(before);
+	});
 });
