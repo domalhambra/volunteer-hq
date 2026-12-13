@@ -1,4 +1,15 @@
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+let mintTokenImpl: () => Promise<{ token?: string | null }> = async () => ({ token: 'minted-token' });
+vi.mock('google-auth-library', () => ({
+	JWT: class {
+		async getAccessToken() {
+			return mintTokenImpl();
+		}
+	}
+}));
+
+import { tokenFor } from '../../src/lib/server/mirror/fetch';
 import {
 	appendRow,
 	checkRow,
@@ -10,10 +21,17 @@ import {
 } from '../../src/lib/server/sync/sheets';
 import { SHEET_ID, token } from '../mirror/google';
 
+const KEY = JSON.stringify({ client_email: 'writer@made-up.iam.example.com', private_key: 'not-a-key' });
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	mintTokenImpl = async () => ({ token: 'minted-token' });
+});
+
 type Call = { url: string; method: string; body: any };
 
 /** A fake Sheets API over a few tabs of plain string rows. Writes are recorded, not applied. */
-function fake(tabs: Record<string, string[][]>, status = 200) {
+function fake(tabs: Record<string, string[][]>, status = 200, formulas?: Record<string, string[][]>) {
 	const calls: Call[] = [];
 	const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
 		const url = String(input);
@@ -22,9 +40,10 @@ function fake(tabs: Record<string, string[][]>, status = 200) {
 		calls.push({ url, method, body });
 		if (status !== 200) return new Response('{"error":{"message":"SECRET-CELL-TEXT"}}', { status });
 		if (url.includes('drive/v3/files')) return Response.json({ modifiedTime: '2026-12-04T10:00:00.000Z' });
-		const read = (range: string) => {
+		const read = (range: string, render?: string | null) => {
 			const m = /^'((?:[^']|'')*)'(?:!(.*))?$/.exec(range)!;
-			const grid = tabs[m[1].replaceAll("''", "'")] ?? [];
+			const tabName = m[1].replaceAll("''", "'");
+			const grid = render === 'FORMULA' && formulas?.[tabName] ? formulas[tabName] : (tabs[tabName] ?? []);
 			const r = m[2];
 			let rows: string[][];
 			if (r === undefined) {
@@ -42,13 +61,15 @@ function fake(tabs: Record<string, string[][]>, status = 200) {
 			}
 			return { range, values: rows };
 		};
+		const parsed = new URL(url);
+		const render = parsed.searchParams.get('valueRenderOption');
 		if (url.includes('values:batchGet')) {
-			const ranges = new URL(url).searchParams.getAll('ranges');
-			return Response.json({ valueRanges: ranges.map(read) });
+			const ranges = parsed.searchParams.getAll('ranges');
+			return Response.json({ valueRanges: ranges.map((r) => read(r, render)) });
 		}
 		if (url.includes('values:batchUpdate') || url.includes(':append')) return Response.json({});
 		const range = decodeURIComponent(url.split('/values/')[1].split('?')[0]);
-		return Response.json(read(range));
+		return Response.json(read(range, render));
 	}) as typeof fetch;
 	return { fetch: fetchFn, calls, writes: () => calls.filter((c) => c.method === 'POST') };
 }
@@ -202,6 +223,56 @@ describe('writeRow', () => {
 		await writeRow(SHEET_ID, 'Shifts', 'q', { Far: 'v' }, { token, fetch: g.fetch });
 		expect(g.writes()[0].body.data[0].range).toBe("'Shifts'!AB2");
 	});
+
+	test('cold writeRow reads header row then ID column (never the whole tab), and warm writeRow combines them in one values:batchGet', async () => {
+		const gCold = fake({ Shifts: shifts() });
+		expect(await writeRow('sheet-write-batch', 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: gCold.fetch })).toEqual({ ok: true });
+		const coldGets = gCold.calls.filter((c) => c.method === 'GET');
+		expect(coldGets).toHaveLength(3);
+		expect(decodeURIComponent(coldGets[0].url)).toContain("/values/'Shifts'!1:1");
+		expect(decodeURIComponent(coldGets[1].url)).toContain("/values/'Shifts'!G:G");
+		expect(coldGets.every((c) => !new URL(c.url).searchParams.getAll('ranges').includes("'Shifts'"))).toBe(true);
+		expect(coldGets[2].url).toContain('values:batchGet');
+		expect(gCold.writes()).toHaveLength(1);
+
+		const gWarm = fake({ Shifts: shifts() });
+		expect(await writeRow('sheet-write-batch', 'Shifts', 'b', { Status: 'Confirmed' }, { token, fetch: gWarm.fetch })).toEqual({ ok: true });
+		const warmGets = gWarm.calls.filter((c) => c.method === 'GET');
+		expect(warmGets).toHaveLength(2);
+		expect(warmGets[0].url).toContain('values:batchGet');
+		expect(new URL(warmGets[0].url).searchParams.getAll('ranges')).toEqual(["'Shifts'!1:1", "'Shifts'!G:G"]);
+		expect(warmGets[1].url).toContain('values:batchGet');
+		expect(gWarm.writes()).toHaveLength(1);
+	});
+
+	test('a moved ID column still writes the right cell', async () => {
+		const id = 'sheet-moved-id-cache';
+		const before = fake({ Shifts: [['ID', 'Volunteer', 'Status'], ['a', '', ''], ['b', 'Pat', '']] });
+		expect(await checkRow(id, 'Shifts', 'b', { Volunteer: 'Pat' }, { token, fetch: before.fetch })).toEqual({ ok: true });
+
+		const after = fake({ Shifts: [['Inserted', 'ID', 'Volunteer', 'Status'], ['', 'a', '', ''], ['', 'b', 'Pat', '']] });
+		expect(await writeRow(id, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: after.fetch })).toEqual({ ok: true });
+		expect(after.writes()).toHaveLength(1);
+		expect(after.writes()[0].body.data).toEqual([{ range: "'Shifts'!D3", values: [['Tentative']] }]);
+	});
+
+	test('two workbooks with a tab of the same name keep separate remembered columns', async () => {
+		const wbA = 'sheet-cache-a';
+		const wbB = 'sheet-cache-b';
+		const gA1 = fake({ Shifts: [['ID', 'Status'], ['a1', '']] });
+		expect(await checkRow(wbA, 'Shifts', 'a1', { Status: '' }, { token, fetch: gA1.fetch })).toEqual({ ok: true });
+
+		const gB = fake({ Shifts: [['Date', 'Location', 'ID', 'Status'], ['2025-12-05', 'Test Plaza', 'b1', '']] });
+		expect(await writeRow(wbB, 'Shifts', 'b1', { Status: 'Tentative' }, { token, fetch: gB.fetch })).toEqual({ ok: true });
+		expect(gB.writes()).toHaveLength(1);
+		expect(gB.writes()[0].body.data).toEqual([{ range: "'Shifts'!D2", values: [['Tentative']] }]);
+
+		const gA2 = fake({ Shifts: [['ID', 'Status'], ['a1', '']] });
+		expect(await writeRow(wbA, 'Shifts', 'a1', { Status: 'Confirmed' }, { token, fetch: gA2.fetch })).toEqual({ ok: true });
+		expect(new URL(gA2.calls[0].url).searchParams.getAll('ranges')).toEqual(["'Shifts'!1:1", "'Shifts'!A:A"]);
+		expect(gA2.writes()).toHaveLength(1);
+		expect(gA2.writes()[0].body.data).toEqual([{ range: "'Shifts'!B2", values: [['Confirmed']] }]);
+	});
 });
 
 describe('checkRow', () => {
@@ -255,6 +326,92 @@ describe('checkRow', () => {
 		const hang = (() => new Promise(() => {})) as typeof fetch;
 		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
 	});
+
+	test('cold checkRow reads header row then ID column (never whole tab); warm checkRow combines them in one values:batchGet', async () => {
+		const id = 'sheet-batchget-test';
+		// Cold open row: header row read, ID column read (never whole tab), then batchGet for row cells.
+		const gOpen = fake({ Shifts: [cols, openRow('o1')] });
+		expect(await checkRow(id, 'Shifts', 'o1', { Volunteer: '', Status: '' }, { token, fetch: gOpen.fetch })).toEqual({ ok: true });
+		const openGets = gOpen.calls.filter((c) => c.method === 'GET');
+		expect(openGets).toHaveLength(3);
+		expect(decodeURIComponent(openGets[0].url)).toContain("/values/'Shifts'!1:1");
+		expect(decodeURIComponent(openGets[1].url)).toContain("/values/'Shifts'!D:D");
+		expect(decodeURIComponent(openGets[1].url)).not.toMatch(/\/values\/'Shifts'(?:\?|$)/);
+		expect(openGets[2].url).toContain('values:batchGet');
+
+		// Warm taken row (uses remembered ID column): 2 GETs, batchGet header+ID then row cells.
+		const gTaken = fake({ Shifts: [cols, openRow('o1', { Volunteer: 'Avery Example' })] });
+		expect(await checkRow(id, 'Shifts', 'o1', { Volunteer: '', Status: '' }, { token, fetch: gTaken.fetch })).toEqual({ ok: false, why: 'changed', row: 2 });
+		expect(gTaken.calls.filter((c) => c.method === 'GET')).toHaveLength(2);
+		expect(new URL(gTaken.calls[0].url).searchParams.getAll('ranges')).toEqual(["'Shifts'!1:1", "'Shifts'!D:D"]);
+
+		// Missing ID (warm): stops after the single batchGet.
+		const gMissing = fake({ Shifts: [cols, openRow('o1')] });
+		expect(await checkRow(id, 'Shifts', 'missing', { Volunteer: '' }, { token, fetch: gMissing.fetch })).toEqual({ ok: false, why: 'no-row' });
+		expect(gMissing.calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+		expect(gMissing.calls[0].url).toContain('values:batchGet');
+
+		// Missing tab (Google HTTP 400): cold header read fails with google-error.
+		const missingTabFetch = (async (input: string | URL | Request) => {
+			gMissingTabCalls.push(String(input));
+			return new Response('{"error":{"status":"INVALID_ARGUMENT"}}', { status: 400 });
+		}) as typeof fetch;
+		const gMissingTabCalls: string[] = [];
+		expect(await checkRow(id, 'NoSuchTab', 'o1', { Volunteer: '' }, { token, fetch: missingTabFetch })).toEqual({ ok: false, why: 'google-error' });
+		expect(gMissingTabCalls).toHaveLength(1);
+		expect(decodeURIComponent(gMissingTabCalls[0])).toContain("/values/'NoSuchTab'!1:1");
+
+		// Timeout: returns timeout.
+		const hang = (() => new Promise(() => {})) as typeof fetch;
+		expect(await checkRow(id, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
+
+		// Moved ID column fallback: wrong idCol hint falls back to the real ID column cleanly.
+		const gMoved = fake({ Shifts: [cols, openRow('o1')] });
+		expect(await checkRow('sheet-moved-idcol', 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: gMoved.fetch, idCol: 0 })).toEqual({ ok: true });
+		expect(gMoved.calls.filter((c) => c.method === 'GET')).toHaveLength(3);
+	});
+
+	test('on a 401 with a cached token, checkRow cancels the 401 body, drops the token, fetches a fresh token once, and retries once; a second 401 returns google-error', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		let n = 0;
+		mintTokenImpl = async () => ({ token: `sheets-tok-${++n}` });
+		const cached = tokenFor(['https://www.googleapis.com/auth/spreadsheets', 'https://example.com/retry-sheets']);
+		expect(await cached()).toBe('sheets-tok-1');
+
+		const base = fake({ Shifts: [cols, openRow('o1')] });
+		const seenAuth: string[] = [];
+		let cancelled = 0;
+		const retryFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+			const auth = (init?.headers as Record<string, string>)?.authorization ?? '';
+			seenAuth.push(auth);
+			if (auth === 'Bearer sheets-tok-1') {
+				return {
+					status: 401,
+					body: {
+						cancel: async () => {
+							cancelled++;
+						}
+					}
+				} as unknown as Response;
+			}
+			return base.fetch(input, init);
+		}) as typeof fetch;
+		expect(await checkRow('sheet-401-test', 'Shifts', 'o1', { Volunteer: '' }, { token: cached, fetch: retryFetch })).toEqual({ ok: true });
+		expect(n).toBe(2);
+		expect(cancelled).toBe(1);
+		expect(seenAuth[0]).toBe('Bearer sheets-tok-1');
+		expect(seenAuth.slice(1)).toEqual(['Bearer sheets-tok-2', 'Bearer sheets-tok-2', 'Bearer sheets-tok-2']);
+
+		// A fake 401 Response without a body does not throw, and a second 401 returns google-error.
+		let callsOnSecond401 = 0;
+		const always401 = (async () => {
+			callsOnSecond401++;
+			return { status: 401 } as unknown as Response;
+		}) as typeof fetch;
+		expect(await checkRow('sheet-401-test', 'Shifts', 'o1', { Volunteer: '' }, { token: cached, fetch: always401 })).toEqual({ ok: false, why: 'google-error' });
+		expect(callsOnSecond401).toBe(2);
+		expect(n).toBe(3);
+	});
 });
 
 describe('appendRow', () => {
@@ -307,6 +464,31 @@ describe('appendRow', () => {
 		const g = fake({ Shifts: shifts() });
 		expect(await appendRow(SHEET_ID, 'Shifts', 'x', { Nope: 'v' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'no-column' });
 		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('appendRow reads formatted header row first, then tab with valueRenderOption=FORMULA', async () => {
+		const g = fake({ Shifts: shifts() });
+		expect(await appendRow('sheet-append-batch', 'Shifts', 'newid', { Volunteer: 'Pat' }, { token, fetch: g.fetch })).toEqual({ ok: true });
+		const gets = g.calls.filter((c) => c.method === 'GET');
+		expect(gets).toHaveLength(2);
+		expect(decodeURIComponent(gets[0].url)).toContain("/values/'Shifts'!1:1");
+		expect(new URL(gets[0].url).searchParams.get('valueRenderOption')).toBeNull();
+		expect(decodeURIComponent(gets[1].url)).toContain("/values/'Shifts'");
+		expect(new URL(gets[1].url).searchParams.get('valueRenderOption')).toBe('FORMULA');
+	});
+
+	test('appendRow on a tab whose header row has a formula-made header still finds that column', async () => {
+		const g = fake(
+			{ 'Sheet log': [['ID', 'Volunteer'], ['a', 'Sam']] },
+			200,
+			{ 'Sheet log': [['ID', '=ARRAYFORMULA("Volunteer")'], ['a', 'Sam']] }
+		);
+		expect(await appendRow('sheet-formula-header', 'Sheet log', 'newid', { Volunteer: 'Pat' }, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(1);
+		expect(g.writes()[0].body.data).toEqual([
+			{ range: "'Sheet log'!A3", values: [['newid']] },
+			{ range: "'Sheet log'!B3", values: [['Pat']] }
+		]);
 	});
 });
 
@@ -401,6 +583,18 @@ describe('stampIds', () => {
 		expect(await stampIds(SHEET_ID, 'Shifts', [], { token, fetch: g.fetch })).toEqual([]);
 		expect(await stampIds(SHEET_ID, 'Shifts', [{ row: 2, id: 'n', read: ['', 'Pat'] }], { token, fetch: g.fetch })).toEqual([{ ok: false, why: 'no-column' }]);
 		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('stampIds reads formatted header row first, then tab with UNFORMATTED_VALUE and SERIAL_NUMBER', async () => {
+		const g = fake({ Shifts: [header, row('a'), asRead('Pat')] });
+		expect(await stampIds('sheet-stamp-batch', 'Shifts', [{ row: 3, id: 'n3', read: asRead('Pat') }], { token, fetch: g.fetch })).toEqual([{ ok: true }]);
+		const gets = g.calls.filter((c) => c.method === 'GET');
+		expect(gets).toHaveLength(2);
+		expect(decodeURIComponent(gets[0].url)).toContain("/values/'Shifts'!1:1");
+		expect(new URL(gets[0].url).searchParams.get('valueRenderOption')).toBeNull();
+		expect(decodeURIComponent(gets[1].url)).toContain("/values/'Shifts'");
+		expect(new URL(gets[1].url).searchParams.get('valueRenderOption')).toBe('UNFORMATTED_VALUE');
+		expect(new URL(gets[1].url).searchParams.get('dateTimeRenderOption')).toBe('SERIAL_NUMBER');
 	});
 });
 

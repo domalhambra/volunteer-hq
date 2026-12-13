@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const jwtOptions: unknown[] = [];
+let mintTokenImpl: () => Promise<{ token?: string | null }> = async () => ({ token: 'minted-token' });
+let mintExpiryDate: number | undefined;
 vi.mock('google-auth-library', () => ({
 	JWT: class {
+		credentials: { expiry_date?: number } = {};
 		constructor(options: unknown) {
 			jwtOptions.push(options);
 		}
 		async getAccessToken() {
-			return { token: 'minted-token' };
+			const res = await mintTokenImpl();
+			if (mintExpiryDate !== undefined) this.credentials.expiry_date = mintExpiryDate;
+			return res;
 		}
 	}
 }));
@@ -15,9 +20,11 @@ vi.mock('google-auth-library', () => ({
 import {
 	fetchWorkbook,
 	googleToken,
+	SCOPE,
 	serviceAccountEmail,
 	ServiceAccountConfigError,
-	sheetIdFromLink
+	sheetIdFromLink,
+	tokenFor
 } from '../../src/lib/server/mirror/fetch';
 import { PRIORITY_DATA, TABS, tabsToRead } from '../../src/lib/workbook/shape';
 import { makeWorkbook, withoutTab, withPlaces, withRetiredTabs } from '../fixtures/workbook';
@@ -27,7 +34,10 @@ const KEY = JSON.stringify({ client_email: 'reader@made-up.iam.example.com', pri
 
 afterEach(() => {
 	vi.unstubAllEnvs();
+	vi.useRealTimers();
 	jwtOptions.length = 0;
+	mintTokenImpl = async () => ({ token: 'minted-token' });
+	mintExpiryDate = undefined;
 });
 
 describe('sheetIdFromLink', () => {
@@ -208,5 +218,124 @@ describe('fetchWorkbook', () => {
 			ok: false,
 			kind: 'not-shared'
 		});
+	});
+
+	test('on a 401 with a cached token, fetchWorkbook cancels the 401 body, drops the token, fetches a fresh token once, and retries once; a second 401 returns google-error', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		let n = 0;
+		mintTokenImpl = async () => ({ token: `fresh-${++n}` });
+		const cached = tokenFor([SCOPE, 'https://example.com/retry-fetch']);
+		expect(await cached()).toBe('fresh-1');
+
+		const seenAuth: string[] = [];
+		let cancelled = 0;
+		const base = fakeGoogle(makeWorkbook());
+		const retryOnceFetch = ((url: string, init?: RequestInit) => {
+			const auth = (init?.headers as Record<string, string>)?.authorization ?? '';
+			seenAuth.push(auth);
+			if (auth === 'Bearer fresh-1') {
+				return Promise.resolve({
+					status: 401,
+					body: {
+						cancel: async () => {
+							cancelled++;
+						}
+					}
+				} as unknown as Response);
+			}
+			return base(url, init);
+		}) as typeof fetch;
+		const ok = await fetchWorkbook(SHEET_ID, retryOnceFetch, { token: cached });
+		expect(ok.ok).toBe(true);
+		expect(n).toBe(2);
+		expect(cancelled).toBe(1);
+		expect(seenAuth[0]).toBe('Bearer fresh-1');
+		expect(seenAuth.slice(1)).toEqual(['Bearer fresh-2', 'Bearer fresh-2']);
+
+		// A fake 401 Response without a body does not throw, and a second 401 stops after one retry.
+		let callsOnDouble401 = 0;
+		const always401 = ((_url: string, init?: RequestInit) => {
+			callsOnDouble401++;
+			return Promise.resolve({ status: 401 } as unknown as Response);
+		}) as typeof fetch;
+		const failed = await fetchWorkbook(SHEET_ID, always401, { token: cached });
+		expect(failed).toEqual({ ok: false, kind: 'google-error' });
+		expect(callsOnDouble401).toBe(2);
+		expect(n).toBe(3);
+	});
+});
+
+describe('tokenFor caching', () => {
+	test('reuses one token for two calls in a row and for two concurrent calls on the same scope set', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		let mints = 0;
+		mintTokenImpl = async () => {
+			const id = ++mints;
+			await new Promise((r) => setTimeout(r, 10));
+			return { token: `tok-${id}` };
+		};
+		const a = tokenFor(['https://example.com/s1', 'https://example.com/s2']);
+		const b = tokenFor(['https://example.com/s2', 'https://example.com/s1']);
+
+		const [c1, c2] = await Promise.all([a(), b()]);
+		expect(c1).toBe('tok-1');
+		expect(c2).toBe('tok-1');
+		expect(mints).toBe(1);
+
+		expect(await a()).toBe('tok-1');
+		expect(mints).toBe(1);
+	});
+
+	test('fetches again within 5 minutes of expiry', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-12-13T12:00:00Z'));
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		let mints = 0;
+		mintTokenImpl = async () => {
+			const id = ++mints;
+			mintExpiryDate = Date.now() + 60 * 60_000;
+			return { token: `tok-${id}` };
+		};
+		const get = tokenFor(['https://example.com/expiry']);
+
+		expect(await get()).toBe('tok-1');
+		expect(mints).toBe(1);
+
+		vi.advanceTimersByTime(54 * 60_000);
+		expect(await get()).toBe('tok-1');
+		expect(mints).toBe(1);
+
+		vi.advanceTimersByTime(60_000);
+		expect(await get()).toBe('tok-2');
+		expect(mints).toBe(2);
+	});
+
+	test('does not cache a failed fetch', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		let attempt = 0;
+		mintTokenImpl = async () => {
+			attempt++;
+			if (attempt === 1) throw new Error('token endpoint down');
+			return { token: 'recovered-token' };
+		};
+		const get = tokenFor(['https://example.com/fail']);
+		await expect(get()).rejects.toThrow();
+		expect(await get()).toBe('recovered-token');
+		expect(attempt).toBe(2);
+	});
+
+	test('a rotated service account key never reuses the old token', async () => {
+		const email = 'rotator@made-up.iam.example.com';
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', JSON.stringify({ client_email: email, private_key: 'key-1' }));
+		let mints = 0;
+		mintTokenImpl = async () => ({ token: `tok-${++mints}` });
+		const get = tokenFor(['https://example.com/key-rotation']);
+
+		expect(await get()).toBe('tok-1');
+		expect(mints).toBe(1);
+
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', JSON.stringify({ client_email: email, private_key: 'key-2' }));
+		expect(await get()).toBe('tok-2');
+		expect(mints).toBe(2);
 	});
 });

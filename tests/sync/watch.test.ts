@@ -1,15 +1,32 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+
+let mintTokenImpl: () => Promise<{ token?: string | null }> = async () => ({ token: 'minted-token' });
+vi.mock('google-auth-library', () => ({
+	JWT: class {
+		async getAccessToken() {
+			return mintTokenImpl();
+		}
+	}
+}));
+
 import * as schema from '../../src/lib/server/db/schema';
+import { tokenFor } from '../../src/lib/server/mirror/fetch';
 import { queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
-import { backstopRead, checkWorkbooks, markPending, rememberSyncedGroups, type Keep } from '../../src/lib/server/sync/watch';
+import { backstopRead, checkWorkbooks, driveCheck, markPending, rememberSyncedGroups, type Keep } from '../../src/lib/server/sync/watch';
 import { makeOrg, testDb } from '../helpers/db';
 import { SHEET_ID } from '../mirror/google';
+
+const KEY = JSON.stringify({ client_email: 'watcher@made-up.iam.example.com', private_key: 'not-a-key' });
 
 const T1 = '2025-12-07T12:00:00.000Z';
 const T2 = '2025-12-07T12:01:00.000Z';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
+	mintTokenImpl = async () => ({ token: 'minted-token' });
+});
 
 function memoryKeep(start: Record<string, string> = {}): Keep & { data: Map<string, string> } {
 	const data = new Map(Object.entries(start));
@@ -265,5 +282,47 @@ describe('blobKeep with no Blobs environment', () => {
 		const keep = blobKeep();
 		await expect(keep.get('groups')).rejects.toThrow();
 		expect(await checkWorkbooks({ keep, openDb: vi.fn() as never })).toEqual([]);
+	});
+});
+
+describe('driveCheck', () => {
+	test('on a 401 with a cached token, driveCheck cancels the 401 body, drops the token, fetches a fresh token once, and retries once; a second 401 returns drive-error', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		let n = 0;
+		mintTokenImpl = async () => ({ token: `drive-tok-${++n}` });
+		const cached = tokenFor(['https://www.googleapis.com/auth/drive.metadata.readonly', 'https://example.com/retry-drive']);
+		expect(await cached()).toBe('drive-tok-1');
+
+		const seenAuth: string[] = [];
+		let cancelled = 0;
+		const retryFetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+			const auth = (init?.headers as Record<string, string>)?.authorization ?? '';
+			seenAuth.push(auth);
+			if (auth === 'Bearer drive-tok-1') {
+				return {
+					status: 401,
+					body: {
+						cancel: async () => {
+							cancelled++;
+						}
+					}
+				} as unknown as Response;
+			}
+			return Response.json({ modifiedTime: T1 });
+		}) as typeof fetch;
+		expect(await driveCheck(SHEET_ID, { token: cached, fetch: retryFetch })).toEqual({ ok: true, modified: T1 });
+		expect(n).toBe(2);
+		expect(cancelled).toBe(1);
+		expect(seenAuth).toEqual(['Bearer drive-tok-1', 'Bearer drive-tok-2']);
+
+		// A fake 401 Response without a body does not throw, and a second 401 returns drive-error.
+		let callsOnDouble401 = 0;
+		const always401 = (async () => {
+			callsOnDouble401++;
+			return { status: 401 } as unknown as Response;
+		}) as typeof fetch;
+		expect(await driveCheck(SHEET_ID, { token: cached, fetch: always401 })).toEqual({ ok: false, kind: 'drive-error' });
+		expect(callsOnDouble401).toBe(2);
+		expect(n).toBe(3);
 	});
 });
