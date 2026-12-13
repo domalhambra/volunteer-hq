@@ -250,7 +250,13 @@ function emailsFromAddressOk_(templates) {
 function emailsLoad_(ss) {
 	var templatesSheet = ss.getSheetByName(EMAILS_TABS.templates);
 	if (!templatesSheet) return { error: 'The Email templates tab is missing.' };
-	var templates = emailsReadTemplates(templatesSheet.getDataRange().getValues());
+	var range = templatesSheet.getDataRange(), display = range.getDisplayValues();
+	var values = range.getValues().map(function (r, i) {
+		return r.map(function (v, j) {
+			return Object.prototype.toString.call(v) === '[object Date]' ? display[i][j] : v;
+		});
+	});
+	var templates = emailsReadTemplates(values);
 	var peopleSheet = ss.getSheetByName(EMAILS_TABS.people);
 	if (!peopleSheet) return { error: 'The People tab is missing.' };
 	var people = emailsReadPeople(peopleSheet.getDataRange().getValues());
