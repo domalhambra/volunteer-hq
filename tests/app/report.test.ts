@@ -1279,7 +1279,7 @@ describe('the follow-up on Updates (spec 6, What organizers see)', () => {
 		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, blank: { count: 3, how: 'dropoff' } }, NOW);
 		const lines = (await linesAt(NOW)).filter((l) => l.kind === 'change');
 		expect(lines.map((l) => l.words)).toEqual([
-			'Finley: Saturday 6 Dec at Sample Farmers Market done. 34 signatures. Signed sheets: pick up from Finley; message to set a time. Place: Busy. Worth going back. Needs 3 blank sheets before Saturday 13 Dec: drop off.'
+			'Finley: Saturday, Dec 6th at Sample Farmers Market done. 34 signatures. Signed sheets: pick up from Finley; message to set a time. Place: Busy. Worth going back. Needs 3 blank sheets before Saturday, Dec 13th: drop off.'
 		]);
 		expect(lines[0].canUndo).toBe(true);
 	});
@@ -1288,11 +1288,11 @@ describe('the follow-up on Updates (spec 6, What organizers see)', () => {
 		await moved();
 		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, back: 'bring', place: 'time', time: 'Mornings' }, NOW);
 		expect((await linesAt(NOW)).find((l) => l.kind === 'change')?.words).toBe(
-			'Finley: Saturday 6 Dec at Sample Farmers Market done. 34 signatures. Signed sheets: Finley brings them; message to set a time. Place: Worth going back, at a different time (Mornings).'
+			'Finley: Saturday, Dec 6th at Sample Farmers Market done. 34 signatures. Signed sheets: Finley brings them; message to set a time. Place: Worth going back, at a different time (Mornings).'
 		);
 		await moved();
 		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, went: 'no' }, NOW);
-		expect((await linesAt(NOW)).find((l) => l.kind === 'change')?.words).toBe('Finley did not go to Saturday 6 Dec at Sample Farmers Market.');
+		expect((await linesAt(NOW)).find((l) => l.kind === 'change')?.words).toBe('Finley did not go to Saturday, Dec 6th at Sample Farmers Market.');
 	});
 
 	test("<name> hasn't said how <day> went: from the next evening, once, and gone when the report is sent", async () => {
@@ -1302,8 +1302,8 @@ describe('the follow-up on Updates (spec 6, What organizers see)', () => {
 		expect(await said(new Date('2025-12-07T22:00:00Z'))).toEqual([]);
 		// Sunday 7 pm: the line, once.
 		const evening = new Date('2025-12-08T00:00:00Z');
-		expect(await said(evening)).toEqual(["Finley hasn't said how Saturday 6 Dec went."]);
-		expect(await said(new Date('2025-12-08T15:00:00Z'))).toEqual(["Finley hasn't said how Saturday 6 Dec went."]);
+		expect(await said(evening)).toEqual(["Finley hasn't said how Saturday, Dec 6th went."]);
+		expect(await said(new Date('2025-12-08T15:00:00Z'))).toEqual(["Finley hasn't said how Saturday, Dec 6th went."]);
 		// Sent: gone.
 		await sendReport(db, await group(), FINLEY, BOOKING, ANSWERED, evening);
 		expect(await said(new Date('2025-12-08T15:00:00Z'))).toEqual([]);

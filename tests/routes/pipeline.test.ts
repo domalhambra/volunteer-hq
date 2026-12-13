@@ -383,7 +383,7 @@ describe('the station words are body text (red team 8)', () => {
 });
 
 describe('the board, Highlights and the saved view (spec 8)', () => {
-	// Sunday 13 December 2026, 6:30 pm in New York, as the mockup's board.
+	// Sunday, December 13th 2026, 6:30 pm in New York, as the mockup's board.
 	const NOW = new Date('2026-12-13T23:30:00Z');
 	const LEA = 'lea@example.org';
 	const K = { lea: 'email:lea', rowan: 'email:rowan', casey: 'email:casey', kai: 'email:kai', morgan: 'email:morgan', taylor: 'email:taylor', sam: 'email:sam', jules: 'email:jules', priya: 'email:priya' };

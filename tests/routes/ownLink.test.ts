@@ -226,7 +226,7 @@ describe('the own link: steps', () => {
 		expect(data.screen).toBe('sheets');
 		const t = text(body);
 		expect(t).toContain('Signatures are collected on official petition sheets, so you need them at every shift.');
-		expect(t).toContain("Tell us below whether you need sheets for this shift. If you run low after they arrive, tap 'I need more sheets for this shift' on that shift on your Volunteer Scheduling Page.");
+		expect(t).toContain("Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap 'I need more sheets for this shift.'");
 		expect(t).toContain('Do you have petition sheets?');
 		expect(body).toMatch(/<h2 id="sheets-have"[^>]*>Do you have petition sheets\?<\/h2>/);
 		expect(body).toMatch(/role="group" aria-labelledby="sheets-have"/);
@@ -249,10 +249,10 @@ describe('the own link: steps', () => {
 			} as never
 		}).body;
 		const multiText = text(multi);
-		expect(multiText).toContain("Tell us below whether you need sheets for these 2 shifts. If you run low after they arrive, tap 'I need more sheets for this shift' on that shift on your Volunteer Scheduling Page.");
+		expect(multiText).toContain("Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap 'I need more sheets for this shift.'");
 		expect(multiText).toContain("Tapping 'I already have sheets' books your shifts right away.");
 		// Drift guard: extract the quoted button text from SheetsStep and compare with the live button on +page.svelte.
-		const quoted = multiText.match(/tap '([^']+)' on that shift/)?.[1];
+		const quoted = multiText.match(/tap '([^']+)\.'/)?.[1];
 		expect(quoted).toBeTruthy();
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
@@ -271,8 +271,11 @@ describe('the own link: steps', () => {
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
-		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
-		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="4"[^>]*required/);
+		expect(t).toContain("I will need them dropped off We'll message you soon.");
+		expect(t).not.toContain("You'll hear from us soon to schedule pickup or drop-off.");
+		// No example number in the box: a grey 4 read as an answer, so Next looked dead (Dennis, 2026-12-12).
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*required/);
+		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*placeholder=/);
 		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		// With the questions open the form posts, so a drop-off note never rides in the address (2026-12-11).
 		expect(body).toContain('method="POST" action="?/sheets"');
@@ -575,7 +578,7 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
 		const sheetsNoAddr = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		expect(text(sheetsNoAddr.body)).toContain('Most people use 3 to 5 sheets a shift.');
-		expect(sheetsNoAddr.body).toMatch(/placeholder="4"/);
+		expect(sheetsNoAddr.body).not.toMatch(/<input[^>]*name="n"[^>]*placeholder=/);
 		expect(sheetsNoAddr.body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		expect(text(sheetsNoAddr.body)).toContain("We don't have an address on file for you yet. Type your drop-off address below, or we'll ask for it when we call to schedule drop-off.");
 		expect(text(sheetsNoAddr.body)).toContain('Anything we should know to drop them off? (you can skip this)');

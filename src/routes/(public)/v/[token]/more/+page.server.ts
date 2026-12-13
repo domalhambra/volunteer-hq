@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import { fromPersonLink, linkProblem, publicShift } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
-import { askMore, homeOf, MAX_ASK, moreShiftTarget } from '../../../../../lib/server/app/moreSheets';
+import { addressOnFileOf, askMore, MAX_ASK, moreShiftTarget } from '../../../../../lib/server/app/moreSheets';
 import { monthDayOrdinal, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
 import { placeLine } from '../../../../../lib/schedule/calendarMonth';
 import { topUpThanks } from '../../../../../lib/schedule/moreWords';
@@ -29,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
 		shiftKey: target.bookingKey,
 		subline: `For ${place} on ${weekdayWords(target.view.date)}, ${monthDayOrdinal(target.view.date)}, ${timeWords(target.view.start, target.view.end)}.`,
 		sameDay: target.sameDay,
-		addressOnFile: homeOf(link.person)
+		addressOnFile: addressOnFileOf(link.person)
 	};
 };
 

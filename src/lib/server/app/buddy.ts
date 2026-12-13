@@ -11,7 +11,7 @@ import { dateWords, timeWords } from '../../schedule/dates';
 import type { BuddyOffer } from './guard';
 
 /** What a volunteer reads after booking with Want a buddy? Yes and no name (2026-12-07 call). */
-export const BUDDY_PAIR = "Thanks. If another volunteer is free for the same shift, we'll try to pair you up.";
+export const BUDDY_PAIR = "Thanks. You requested a buddy. If we find one, we'll let you know!";
 
 type Group = { id: string; mode: Mode };
 

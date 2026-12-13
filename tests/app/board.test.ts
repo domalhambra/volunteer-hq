@@ -18,7 +18,7 @@ type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
 let orgId: string;
 
-// Sunday 13 December 2026, 6:30 pm in New York: the evening after Saturday's shifts.
+// Sunday, December 13th 2026, 6:30 pm in New York: the evening after Saturday's shifts.
 const NOW = new Date('2026-12-13T23:30:00Z');
 const LEA = 'lea@example.org';
 const DENNIS = 'dennis@example.org';
@@ -287,7 +287,7 @@ describe('a dropped shift and a report owed (spec 8.2)', () => {
 			id: 'shift:app:b-morgan',
 			column: 'need',
 			stop: 4,
-			title: "Morgan M. can't make the Wednesday 16 Dec shift",
+			title: "Morgan M. can't make the Wednesday, Dec 16th shift",
 			why: 'The spot is open again on the calendar. Morgan M. still has 6 blank sheets.'
 		});
 		expect(c!.actions.map((a) => a.label)).toEqual(['Call Morgan M.', 'Get the blank sheets back', 'Morgan M. keeps them']);
@@ -333,7 +333,7 @@ describe('a dropped shift and a report owed (spec 8.2)', () => {
 		await book('app:b-taylor', K.taylor, 'app:s-taylor');
 		at(NOW.toISOString());
 		const c = await card((x) => x.kind === 'report');
-		expect(c).toMatchObject({ column: 'need', stop: 5, title: "Taylor T. hasn't said how the Saturday 12 Dec shift went" });
+		expect(c).toMatchObject({ column: 'need', stop: 5, title: "Taylor T. hasn't said how the Saturday, Dec 12th shift went" });
 		expect(c!.actions.map((a) => a.label)).toEqual(['Call Taylor T.', 'Open Taylor T. in People']);
 		// At noon the day after it is not a card yet.
 		expect(await card((x) => x.kind === 'report', LEA, new Date('2026-12-13T17:00:00Z'))).toBeUndefined();

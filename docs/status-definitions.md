@@ -82,7 +82,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 | No Buddy Wanted | No buddy wanted. | The self-scheduler (from the volunteer's No answer); Lea can set or change it on People | None |
 | Blank | Not asked. | Nobody | None |
 
-- The Volunteer Scheduling Page asks "If somebody is available, would you like to be paired with a buddy?" with **Yes** / **No** buttons and pre-fills from People's Buddy cell (2026-12-10). The workbook dropdown keeps Wants Buddy / No Buddy Wanted.
+- The Volunteer Scheduling Page asks "Would you like to request a buddy?" (Dennis, 2026-12-12) with **Yes** / **No** buttons and pre-fills from People's Buddy cell (2026-12-10). The workbook dropdown keeps Wants Buddy / No Buddy Wanted.
 - The app writes People's Buddy column (falling back to Shifts' Buddy column only on older workbooks without People Buddy). It never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
 - Any other word, such as an old Yes, No, "Wants one" or a name, is listed on the app's Problems screen as an unknown Buddy word and reads as not asked.
 
