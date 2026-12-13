@@ -54,6 +54,15 @@ type Core = {
 	LIVE_ID_KEY: string;
 	readAllowedRecipients(grid: unknown[][]): string[];
 	mailAllowed(gate: { spreadsheetId: string; liveId: string; allowed: string[] }, to: unknown): boolean;
+	WELCOME_SORT_HOLD_WORDS: string;
+	WELCOME_PEOPLE_FP_PREFIX: string;
+	welcomePeopleFingerprint(grid: unknown[][]): Record<string, string>;
+	welcomePackFingerprint(fp: Record<string, string>, maxBytes?: number): Record<string, string>;
+	welcomeUnpackFingerprint(props: Record<string, string>): Record<string, string> | null;
+	welcomeCheckPeopleSort(
+		storedFp: Record<string, string> | null,
+		currentFp: Record<string, string>
+	): { hold: boolean; firstRun: boolean; changed: number; anchored: number };
 };
 
 function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.Context {
@@ -595,7 +604,11 @@ describe('Main.js', () => {
 			PropertiesService: {
 				getScriptProperties: () => ({
 					getProperty: (k: string) => props[k] ?? null,
-					setProperty: (k: string, v: string) => (props[k] = v)
+					setProperty: (k: string, v: string) => (props[k] = v),
+					getProperties: () => ({ ...props }),
+					deleteProperty: (k: string) => {
+						delete props[k];
+					}
 				})
 			}
 		};
@@ -1122,5 +1135,236 @@ describe('appsscript.json', () => {
 		expect(m.timeZone).toBe('America/New_York');
 		expect(m.oauthScopes).not.toContain('https://www.googleapis.com/auth/spreadsheets');
 		expect(m.oauthScopes).toContain('https://www.googleapis.com/auth/spreadsheets.currentonly');
+	});
+});
+
+describe('People one-column sort guard', () => {
+	const SORT_HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Email Status', 'ID'];
+	type FakePerson = { id: string; name: string; email: string; status?: string; stamp?: string };
+
+	function twentyPeople(count = 20): FakePerson[] {
+		const firsts = [
+			'Avery', 'Blake', 'Casey', 'Devon', 'Ellis', 'Finley', 'Gale', 'Harper', 'Indigo', 'Jordan',
+			'Kai', 'Logan', 'Morgan', 'Noel', 'Oakley', 'Parker', 'Quinn', 'Rowan', 'Sage', 'Taylor'
+		];
+		const lasts = [
+			'Alvarez', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Flores', 'Grant', 'Hayes', 'Ibarra', 'Jones',
+			'Kim', 'Lopez', 'Mills', 'Nguyen', 'Ortiz', 'Park', 'Quinn', 'Rivera', 'Singh', 'Torres'
+		];
+		return Array.from({ length: count }, (_, i) => {
+			const n = i + 1;
+			return {
+				id: `p-${String(n).padStart(3, '0')}`,
+				name: `${firsts[i % firsts.length]} ${lasts[i % lasts.length]}${n > 20 ? ` ${n}` : ''}`,
+				email: `person${n}@example.org`,
+				status: 'Already handled',
+				stamp: 'Already onboarded'
+			};
+		});
+	}
+
+	function gridFor(people: FakePerson[]) {
+		return [
+			SORT_HEADER,
+			...people.map((p, i) => [p.name, '', p.email, p.status ?? 'Already handled', `${LINK}-${i + 1}`, p.stamp ?? '', p.id])
+		];
+	}
+
+	test('welcomePeopleFingerprint hashes normalized name and email per unique ID and skips blank/duplicate IDs', () => {
+		const grid = [
+			SORT_HEADER,
+			['Avery Alvarez', '', 'Avery@Example.ORG ', DONE, LINK, '', 'p-001'],
+			['Blake Brooks', '', 'blake@example.org', DONE, LINK, '', ''],
+			['Casey Chen', '', 'casey@example.org', DONE, LINK, '', 'dup-1'],
+			['Devon Diaz', '', 'devon@example.org', DONE, LINK, '', 'dup-1']
+		];
+		const fp = core.welcomePeopleFingerprint(grid);
+		expect(Object.keys(fp)).toEqual(['p-001']);
+		expect(fp['p-001']).not.toContain('avery');
+		expect(fp['p-001']).not.toContain('example.org');
+		const normalized = [SORT_HEADER, ['  avery   alvarez ', '', 'avery@example.org', DONE, LINK, '', 'p-001']];
+		expect(core.welcomePeopleFingerprint(normalized)).toEqual(fp);
+	});
+
+	test('welcomePackFingerprint and welcomeUnpackFingerprint round-trip across chunks', () => {
+		const fp = core.welcomePeopleFingerprint(gridFor(twentyPeople(20)));
+		const packed = core.welcomePackFingerprint(fp, 120);
+		const keys = Object.keys(packed);
+		expect(keys.length).toBeGreaterThan(1);
+		for (const k of keys) expect(packed[k].length).toBeLessThanOrEqual(120);
+		expect(core.welcomeUnpackFingerprint(packed)).toEqual(fp);
+		expect(core.welcomeUnpackFingerprint({ welcomeBaselineDone: '2026-12-08' })).toBeNull();
+	});
+
+	test('welcomeCheckPeopleSort detects one-column sort and passes first run, 1-2 renames, <10%, email change, and whole-row sort', () => {
+		const people = twentyPeople(20);
+		const fp1 = core.welcomePeopleFingerprint(gridFor(people));
+		expect(core.welcomeCheckPeopleSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
+
+		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
+		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(rotated)))).toMatchObject({
+			hold: true,
+			changed: 5,
+			anchored: 20
+		});
+
+		const twoRenames = people.map((p, i) => (i < 2 ? { ...p, name: `${p.name} Jr` } : p));
+		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(twoRenames)))).toMatchObject({
+			hold: false,
+			changed: 2,
+			anchored: 20
+		});
+
+		const people40 = twentyPeople(40);
+		const fp40 = core.welcomePeopleFingerprint(gridFor(people40));
+		const threeOf40 = people40.map((p, i) => (i < 3 ? { ...p, name: `${p.name} Jr` } : p));
+		expect(core.welcomeCheckPeopleSort(fp40, core.welcomePeopleFingerprint(gridFor(threeOf40)))).toMatchObject({
+			hold: false,
+			changed: 3,
+			anchored: 40
+		});
+
+		const wholeSorted = [...people].reverse();
+		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(wholeSorted)))).toMatchObject({
+			hold: false,
+			changed: 0,
+			anchored: 20
+		});
+
+		const emailsChanged = people.map((p, i) => (i < 5 ? { ...p, email: `new${i}@example.org` } : p));
+		expect(core.welcomeCheckPeopleSort(fp1, core.welcomePeopleFingerprint(gridFor(emailsChanged)))).toMatchObject({
+			hold: false,
+			changed: 0,
+			anchored: 15
+		});
+	});
+
+	test('runWelcome stores fingerprint, holds Welcome emails on one-column sort with plain alert words, and resumes on undo', () => {
+		const people = twentyPeople(20);
+		people[0] = { ...people[0], status: DONE, stamp: '' };
+		const templates = [
+			['welcome subject', '', 'Welcome, {first name}'],
+			['welcome email', '', 'Hi {first name}.\nYour page: {your link}'],
+			['welcome mode', '', 'Send'],
+			['send as', '', 'organizer@example.com']
+		];
+		const props: Record<string, string> = { liveSpreadsheetId: 'made-up-live-id' };
+		const writes: { row: number; col: number; value: unknown }[] = [];
+		const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
+		const mailed: { to: string; subject: string; body: string }[] = [];
+		const logs: string[] = [];
+		const grid = gridFor(people);
+		const notes = grid.map((r) => r.map(() => ''));
+		const peopleSheet = {
+			getName: () => 'People',
+			getMaxRows: () => grid.length,
+			getDataRange: () => ({ getValues: () => grid.map((r) => [...r]) }),
+			getRange: (row: number, col: number, rows?: number) => ({
+				getValue: () => grid[row - 1]?.[col - 1] ?? '',
+				setValue: (value: unknown) => {
+					writes.push({ row, col, value });
+					grid[row - 1][col - 1] = value;
+				},
+				getNote: () => notes[row - 1]?.[col - 1] ?? '',
+				setNote: (note: string) => {
+					notes[row - 1][col - 1] = note;
+				},
+				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
+				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
+			})
+		};
+		const templatesSheet = {
+			getName: () => 'Email templates',
+			getDataRange: () => ({ getValues: () => templates.map((r) => [...r]) })
+		};
+		const ss = {
+			getId: () => 'made-up-live-id',
+			getName: () => 'Made-up workbook',
+			getSpreadsheetTimeZone: () => 'America/New_York',
+			getSheetByName: (n: string) => (n === 'People' ? peopleSheet : n === 'Email templates' ? templatesSheet : null)
+		};
+		const ctx = load(
+			{
+				console: { log: (s: string) => logs.push(s) },
+				LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+				SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {} },
+				Session: {
+					getEffectiveUser: () => ({ getEmail: () => 'organizer@example.com' }),
+					getScriptTimeZone: () => 'America/New_York'
+				},
+				Utilities: { formatDate: () => '2026-12-08' },
+				MailApp: {
+					getRemainingDailyQuota: () => 100,
+					sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body })
+				},
+				GmailApp: {
+					getAliases: () => [],
+					sendEmail: (to: string, subject: string, body: string) => gmail.push({ kind: 'sent', to, subject, body }),
+					createDraft: (to: string, subject: string, body: string) => gmail.push({ kind: 'draft', to, subject, body })
+				},
+				PropertiesService: {
+					getScriptProperties: () => ({
+						getProperty: (k: string) => props[k] ?? null,
+						setProperty: (k: string, v: string) => (props[k] = v),
+						getProperties: () => ({ ...props }),
+						deleteProperty: (k: string) => {
+							delete props[k];
+						}
+					})
+				}
+			},
+			true
+		) as Core & vm.Context & { runWelcome(): void; onEditWelcome(e: unknown): void };
+
+		// First run sends normally and stores the People fingerprint.
+		ctx.runWelcome();
+		expect(gmail).toHaveLength(1);
+		expect(gmail[0].to).toBe('person1@example.org');
+		expect(mailed).toEqual([]);
+		const fpKeys = Object.keys(props).filter((k) => k.startsWith(core.WELCOME_PEOPLE_FP_PREFIX));
+		expect(fpKeys.length).toBeGreaterThan(0);
+		const savedFp = Object.fromEntries(fpKeys.map((k) => [k, props[k]]));
+
+		// Mark person 2 due (person 1 already got Welcome on the first run), then sort the first 5 names on their own.
+		people[0] = { ...people[0], stamp: 'Welcome' };
+		people[1] = { ...people[1], status: DONE, stamp: '' };
+		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
+		grid.splice(0, grid.length, ...gridFor(rotated));
+		const writesBefore = writes.length;
+
+		ctx.runWelcome();
+		expect(gmail).toHaveLength(1);
+		expect(writes).toHaveLength(writesBefore);
+		expect(mailed).toHaveLength(1);
+		expect(mailed[0].body).toContain(
+			'Welcome emails held: People names look sorted on their own. Undo the sort, or sort whole rows only. Nothing was sent.'
+		);
+		for (const k of fpKeys) expect(props[k]).toBe(savedFp[k]);
+		const logText = logs.join('\n');
+		for (const p of people) {
+			expect(logText).not.toContain(p.name);
+			expect(logText).not.toContain(p.email);
+		}
+
+		// Edit trigger on People also holds while sorted.
+		ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'People' }) } });
+		expect(gmail).toHaveLength(1);
+
+		// Undo the sort -> next run resumes and sends person 2's Welcome email with person 2's own name.
+		grid.splice(0, grid.length, ...gridFor(people));
+		ctx.runWelcome();
+		expect(gmail).toHaveLength(2);
+		expect(gmail[1].to).toBe('person2@example.org');
+		expect(gmail[1].subject).toBe('Welcome, Blake');
+
+		// Whole-row sort + one genuine rename -> sends normally and refreshes the stored fingerprint.
+		people[1] = { ...people[1], stamp: 'Welcome' };
+		const renamed = people.map((p, i) => (i === 2 ? { ...p, name: 'Casey Chen-Wu', status: DONE, stamp: '' } : p));
+		grid.splice(0, grid.length, ...gridFor([...renamed].reverse()));
+		ctx.runWelcome();
+		expect(gmail).toHaveLength(3);
+		expect(gmail[2].to).toBe('person3@example.org');
+		expect(gmail[2].subject).toBe('Welcome, Casey');
+		expect(core.welcomeUnpackFingerprint(props)).toEqual(core.welcomePeopleFingerprint(gridFor(renamed)));
 	});
 });

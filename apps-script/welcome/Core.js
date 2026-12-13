@@ -486,3 +486,166 @@ function mailAllowed(gate, to) {
 	var allowed = (g.allowed || []).map(welcomeNorm_);
 	return parts.every(function (p) { return allowed.indexOf(p) >= 0; });
 }
+
+/* ---------- People one-column sort guard ---------- */
+
+/**
+ * Suspected one-column sort of the People tab: among rows whose hidden ID is
+ * unchanged and whose Email is unchanged, hold Welcome emails when at least
+ * this many rows AND at least this share of those rows changed Name. One or two
+ * genuine renames stay under `minRows` and still go through.
+ */
+var WELCOME_SORT_GUARD = { minRows: 3, minShare: 0.1 };
+
+/** Alert words used when the People sort guard holds a Welcome run. */
+var WELCOME_SORT_HOLD_WORDS =
+	'Welcome emails held: People names look sorted on their own. Undo the sort, or sort whole rows only. Nothing was sent.';
+
+/** Script Properties prefix for chunked People fingerprints (shared with the shift-email script). */
+var WELCOME_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
+
+/** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
+var WELCOME_PEOPLE_FP_CHUNK = 7500;
+
+function welcomeTrim_(c) {
+	return String(c == null ? '' : c).trim();
+}
+
+function welcomeKey_(c) {
+	return welcomeNorm_(c).replace(/\s+/g, ' ');
+}
+
+/**
+ * Short 6-char lowercase hex hash (FNV-1a 32-bit folded to 24 bits). Pure JS
+ * so Core.js needs no Apps Script calls; used only for change detection.
+ */
+function welcomeShortHash_(text) {
+	var h = 2166136261;
+	var s = String(text == null ? '' : text);
+	for (var i = 0; i < s.length; i++) {
+		h ^= s.charCodeAt(i);
+		h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+	}
+	var hex = ((h ^ (h >>> 24)) & 0xffffff).toString(16);
+	while (hex.length < 6) hex = '0' + hex;
+	return hex;
+}
+
+/**
+ * Compact fingerprint of People: `{ [id]: "<nameHash>.<emailHash>" }` (or
+ * `"<nameHash>"` when Email is blank). Accepts a raw People grid (header row
+ * at index 0). Rows without an ID, with a duplicate ID, or with a blank Name
+ * are skipped. Holds no names or email addresses.
+ */
+function welcomePeopleFingerprint(grid) {
+	var values = grid || [];
+	var out = {};
+	if (values.length < 2) return out;
+	var heads = (values[0] || []).map(welcomeNorm_);
+	var idCol = heads.indexOf('id');
+	var nameCol = heads.indexOf('name');
+	var emailCol = heads.indexOf('email');
+	if (idCol < 0 || nameCol < 0 || emailCol < 0) return out;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var seenId = welcomeTrim_((values[i] || [])[idCol]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	for (i = 1; i < values.length; i++) {
+		var row = values[i] || [];
+		var id = welcomeTrim_(row[idCol]);
+		if (!id || idCount[id] !== 1) continue;
+		var name = welcomeKey_(row[nameCol]);
+		if (!name) continue;
+		var email = welcomeNorm_(row[emailCol]);
+		var nameHash = welcomeShortHash_(id + '\n' + name);
+		var emailHash = email ? welcomeShortHash_(id + '\n' + email) : '';
+		out[id] = emailHash ? nameHash + '.' + emailHash : nameHash;
+	}
+	return out;
+}
+
+/** Splits a fingerprint map into Script Property chunks each at most `maxBytes` characters. */
+function welcomePackFingerprint(fp, maxBytes) {
+	var limit = maxBytes || WELCOME_PEOPLE_FP_CHUNK;
+	var keys = Object.keys(fp || {}).sort();
+	var out = {};
+	if (!keys.length) return out;
+	var chunk = {};
+	var chunkLen = 2;
+	var chunkCount = 0;
+	var index = 0;
+	for (var i = 0; i < keys.length; i++) {
+		var k = keys[i];
+		var entry = JSON.stringify(k) + ':' + JSON.stringify(fp[k]);
+		var add = (chunkCount > 0 ? 1 : 0) + entry.length;
+		if (chunkCount > 0 && chunkLen + add > limit) {
+			out[WELCOME_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+			index++;
+			chunk = {};
+			chunkLen = 2;
+			chunkCount = 0;
+			add = entry.length;
+		}
+		chunk[k] = fp[k];
+		chunkLen += add;
+		chunkCount++;
+	}
+	if (chunkCount > 0) out[WELCOME_PEOPLE_FP_PREFIX + index] = JSON.stringify(chunk);
+	return out;
+}
+
+/** Reads chunked fingerprint properties back into one map, or null when none are stored yet. */
+function welcomeUnpackFingerprint(props) {
+	var all = props || {};
+	var chunkKeys = Object.keys(all)
+		.filter(function (k) { return k.indexOf(WELCOME_PEOPLE_FP_PREFIX) === 0; })
+		.sort();
+	if (!chunkKeys.length) return null;
+	var out = {};
+	var parsedAny = false;
+	for (var i = 0; i < chunkKeys.length; i++) {
+		try {
+			var parsed = JSON.parse(all[chunkKeys[i]]);
+			if (parsed && typeof parsed === 'object') {
+				parsedAny = true;
+				Object.keys(parsed).forEach(function (id) {
+					if (typeof parsed[id] === 'string') out[id] = parsed[id];
+				});
+			}
+		} catch (_err) {
+			// Skip a corrupt chunk; if nothing parses, treat as first run.
+		}
+	}
+	return parsedAny ? out : null;
+}
+
+/**
+ * Compares the stored fingerprint against the current read's fingerprint.
+ * On the first run (`storedFp == null`), returns `{ hold: false, firstRun: true }`.
+ * Otherwise checks rows whose ID and non-blank Email hash stayed the same and
+ * holds when Name hash changed on at least `WELCOME_SORT_GUARD.minRows` rows AND
+ * at least `WELCOME_SORT_GUARD.minShare` of those rows.
+ */
+function welcomeCheckPeopleSort(storedFp, currentFp) {
+	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
+	var cur = currentFp || {};
+	var anchored = 0;
+	var changed = 0;
+	Object.keys(cur).forEach(function (id) {
+		if (!Object.prototype.hasOwnProperty.call(storedFp, id)) return;
+		var oldParts = String(storedFp[id] || '').split('.');
+		var newParts = String(cur[id] || '').split('.');
+		var oldEmail = oldParts[1] || '';
+		var newEmail = newParts[1] || '';
+		if (!oldEmail || !newEmail || oldEmail !== newEmail) return;
+		anchored++;
+		if (oldParts[0] !== newParts[0]) changed++;
+	});
+	var hold =
+		changed >= WELCOME_SORT_GUARD.minRows &&
+		anchored > 0 &&
+		changed / anchored >= WELCOME_SORT_GUARD.minShare;
+	return { hold: hold, firstRun: false, changed: changed, anchored: anchored };
+}

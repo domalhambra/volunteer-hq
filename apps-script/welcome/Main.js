@@ -208,6 +208,15 @@ function welcomeRun_() {
 		welcomeFail_('People is missing these columns: ' + columns.missing.join(', ') + '.');
 		return;
 	}
+	var props = PropertiesService.getScriptProperties();
+	var currentFp = welcomePeopleFingerprint(values);
+	var storedFp = welcomeReadPeopleFp_(props);
+	var sortCheck = welcomeCheckPeopleSort(storedFp, currentFp);
+	if (sortCheck.hold) {
+		console.log('Welcome email: People sort guard triggered (' + sortCheck.changed + ' of ' + sortCheck.anchored + ' rows); holding all emails.');
+		welcomeFail_(WELCOME_SORT_HOLD_WORDS);
+		return;
+	}
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
 	var due = dueRows(rows, columns, formulas);
@@ -273,6 +282,30 @@ function welcomeRun_() {
 	);
 	if (failedRows.length) {
 		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
+	}
+	if (Object.keys(currentFp).length > 0) welcomeWritePeopleFp_(props, currentFp);
+}
+
+/** Reads the stored People fingerprint from Script Properties, or null on the first run. */
+function welcomeReadPeopleFp_(props) {
+	return typeof props.getProperties === 'function' ? welcomeUnpackFingerprint(props.getProperties()) : null;
+}
+
+/** Stores the People fingerprint across chunked Script Properties, removing any stale extra chunks. */
+function welcomeWritePeopleFp_(props, fp) {
+	var packed = welcomePackFingerprint(fp);
+	var keys = Object.keys(packed);
+	if (!keys.length) return;
+	keys.forEach(function (k) {
+		props.setProperty(k, packed[k]);
+	});
+	if (typeof props.getProperties === 'function' && typeof props.deleteProperty === 'function') {
+		var existing = props.getProperties();
+		Object.keys(existing).forEach(function (k) {
+			if (k.indexOf(WELCOME_PEOPLE_FP_PREFIX) === 0 && !Object.prototype.hasOwnProperty.call(packed, k)) {
+				props.deleteProperty(k);
+			}
+		});
 	}
 }
 
