@@ -1168,6 +1168,75 @@ describe('Main.js', () => {
 		expect(refused.sentCell(2)).toBe('');
 	});
 
+	test('a <24h reminder is held when You\'re booked is held at send time (not-allowed, Gmail error), while booked mode Off still marks "not sent, booked late" (EM-15)', () => {
+		const lateShift = (status = WITH_SHEETS) => [shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', status)];
+		const copyOpts = { spreadsheetId: 'copy-id', liveId: '', auditSettings: [['Allowed recipient'], ['sam@example.com']] };
+
+		// Held by recipient guard (EM-15) for both booked and booked-scheduled.
+		for (const status of [WITH_SHEETS, SCHEDULED]) {
+			const heldCopy = fakes({
+				templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }),
+				shifts: lateShift(status),
+				now: `${TODAY} 18:00`,
+				...copyOpts
+			});
+			heldCopy.ctx.runEmails();
+			expect([heldCopy.gmail, heldCopy.writes, heldCopy.noteWrites]).toEqual([[], [], []]);
+			expect(heldCopy.sentCell(2)).toBe('');
+			expect(heldCopy.sentNote(2)).toBe('');
+			expect(heldCopy.logs.some((l) => l.includes('recipient not allowed on this copy') && l.includes('Shifts rows 2'))).toBe(true);
+			expect(heldCopy.logs.some((l) => l.includes("You're booked did not go") && l.includes('Shifts rows 2'))).toBe(true);
+		}
+
+		// Held by Gmail error.
+		const refused = fakes({
+			templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`,
+			failOn: 'alex@example.com'
+		});
+		refused.ctx.runEmails();
+		expect([refused.gmail, refused.writes, refused.noteWrites]).toEqual([[], [], []]);
+		expect(refused.sentCell(2)).toBe('');
+
+		// Held by daily quota exhaustion.
+		const noQuota = fakes({
+			templates: templateGrid({ booked: 'Send', reminder: 'Send' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`
+		});
+		noQuota.ctx.MailApp.getRemainingDailyQuota = () => 0;
+		noQuota.ctx.runEmails();
+		expect([noQuota.gmail, noQuota.writes, noQuota.noteWrites]).toEqual([[], [], []]);
+		expect(noQuota.sentCell(2)).toBe('');
+
+		// Allowed recipient on copy sends booked and marks reminder "not sent, booked late".
+		const allowedCopy = fakes({
+			templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`,
+			spreadsheetId: 'copy-id',
+			liveId: '',
+			auditSettings: [['Allowed recipient'], ['alex@example.com']]
+		});
+		allowedCopy.ctx.runEmails();
+		expect(allowedCopy.gmail).toHaveLength(1);
+		expect(allowedCopy.sentCell(2)).toBe('Confirmation, Day-before');
+		expect(allowedCopy.sentNote(2)).toBe('Confirmation drafted 2026-12-10 18:00\nDay-before not sent, booked late 2026-12-10');
+
+		// booked mode = Off still marks "not sent, Off" and "not sent, booked late".
+		const bookedOff = fakes({
+			templates: templateGrid({ booked: 'Off', reminder: 'Draft' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`,
+			...copyOpts
+		});
+		bookedOff.ctx.runEmails();
+		expect(bookedOff.gmail).toEqual([]);
+		expect(bookedOff.sentCell(2)).toBe('Confirmation, Day-before');
+		expect(bookedOff.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 18:00\nDay-before not sent, booked late 2026-12-10');
+	});
+
 	test('Main.js reads the Confirmation note time: a late booking is marked booked late; a date-only line still gets its reminder', () => {
 		const r = () => [shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
 		const late = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00` });
