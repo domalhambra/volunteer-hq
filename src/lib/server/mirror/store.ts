@@ -255,7 +255,11 @@ async function store(
 				}))
 			);
 		}
-		for (const part of chunks(result.problems)) {
+		const extraProblems =
+			result.columns[TABS.people.name]?.[ID_HEADER] === undefined
+				? [{ tab: TABS.people.name, row: 1, kind: 'no-id-column' as const, column: ID_HEADER }]
+				: [];
+		for (const part of chunks([...result.problems, ...extraProblems])) {
 			await t.insert(schema.problem).values(
 				part.map((p) => ({
 					org_id: orgId,

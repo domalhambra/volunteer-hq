@@ -365,4 +365,36 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		expect(h.props['emailsPeopleFp:0']).toBeDefined();
 		expect(h.props['emailsPeopleFp:1']).toBeUndefined();
 	});
+
+	test('missing People ID column logs a fixed message, sends the alert once, keeps sending shift emails, and resets once ID returns', () => {
+		const people = twentyPeople(3);
+		const withoutId = peopleGrid(people).map((r) => r.slice(0, -1));
+		const h = makeHarness({
+			people: withoutId,
+			shifts: [bookedShift(people[0].name), bookedShift(people[1].name)],
+			modes: { booked: 'Send' }
+		});
+
+		// First run: sends email, logs fixed message, alerts once.
+		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(2);
+		expect(h.logs.some((l) => l.includes('People has no ID column; the People sort guard is off.'))).toBe(true);
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('People has no ID column');
+
+		// Second run: still sends shift emails, still logs, does NOT send a second alert.
+		h.tabs.Shifts.values.push(bookedShift(people[2].name));
+		h.ctx.runEmails();
+		expect(h.gmail).toHaveLength(3);
+		expect(h.mailed).toHaveLength(1);
+
+		// Restore ID column -> clears alerted state; removing again alerts once again.
+		h.tabs.People.values = peopleGrid(people);
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+
+		h.tabs.People.values = withoutId;
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(2);
+	});
 });

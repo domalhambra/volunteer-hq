@@ -13,7 +13,10 @@
 var WELCOME_PEOPLE = 'People';
 var WELCOME_TEMPLATES = 'Email templates';
 var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
+var WELCOME_NO_ID_KEY = 'welcomeNoIdAlertedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
+var WELCOME_NO_ID_WORDS =
+	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
 
 function welcomeWithLock_(logPrefix, fn) {
 	var lock = LockService.getScriptLock();
@@ -209,6 +212,12 @@ function welcomeRun_() {
 		return;
 	}
 	var props = PropertiesService.getScriptProperties();
+	if (welcomePeopleIdColumn(values[0]) < 0) {
+		console.log('Welcome email: People has no ID column; the People sort guard is off.');
+		welcomeAlertOnce_(props, WELCOME_NO_ID_KEY, WELCOME_NO_ID_WORDS);
+	} else if (typeof props.deleteProperty === 'function' && props.getProperty(WELCOME_NO_ID_KEY)) {
+		props.deleteProperty(WELCOME_NO_ID_KEY);
+	}
 	var currentFp = welcomePeopleFingerprint(values);
 	var storedFp = welcomeReadPeopleFp_(props);
 	var sortCheck = welcomeCheckPeopleSort(storedFp, currentFp);
@@ -398,6 +407,30 @@ function migrateEmailStatus() {
 /** The kind of an error, never its message: a message can quote a cell. */
 function welcomeErrorKind_(err) {
 	return (err && err.name) || 'Error';
+}
+
+/** Mails the account running the script once per key until cleared. */
+function welcomeAlertOnce_(props, propKey, words) {
+	try {
+		if (props.getProperty(propKey)) return;
+		var me = Session.getEffectiveUser().getEmail();
+		if (!me) return;
+		var gate = welcomeMailGate_();
+		if (!mailAllowed(gate, me)) {
+			console.log('Welcome email: alert held, recipient not allowed on this copy.');
+			return;
+		}
+		MailApp.sendEmail(
+			me,
+			'Volunteer HQ: the Welcome email script needs a look',
+			'The Welcome email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' needs a look.\n\n' +
+				words + '\n\n' +
+				'You get this alert once until the ID column is back.'
+		);
+		props.setProperty(propKey, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'));
+	} catch (err) {
+		console.log('Welcome email: the alert email could not be sent: ' + welcomeErrorKind_(err) + '.');
+	}
 }
 
 /** Logs the problem, and mails the account running the script at most once a day. */

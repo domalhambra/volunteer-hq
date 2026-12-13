@@ -355,7 +355,7 @@ describe('the sheets screens, from the Sheet log', () => {
 		const s = await petitionState(db, await group(), NOW);
 		expect(s.holders.find((h) => h.key === 'email:devon@example.org')?.sheetsOut).toBe(2);
 		const problems = await db.select().from(schema.problem).where(eq(schema.problem.org_id, orgId));
-		expect(problems.map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([['Sheet log', 6, 'no-id', 'ID']]);
+		expect(problems.filter((p) => p.kind !== 'no-id-column').map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([['Sheet log', 6, 'no-id', 'ID']]);
 	});
 
 	test('the reader writes only handoff words the app knows', () => {

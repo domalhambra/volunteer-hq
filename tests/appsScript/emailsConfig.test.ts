@@ -24,7 +24,7 @@ const core = load();
 const LINK = 'https://example.com/v/made-up-token';
 const TODAY = '2026-12-10';
 const SHIFTS_HEADER = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'ID', 'Stack ID'];
-const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'Email Status'];
+const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'Email Status', 'ID'];
 const SENT_COL = 9;
 const SCHEDULED = 'Confirmed, sheets scheduled';
 const WITH_SHEETS = 'Confirmed with sheets';
@@ -41,8 +41,8 @@ const now = (date: string, hhmm: string) => {
 function peopleGrid() {
 	return [
 		PEOPLE_HEADER,
-		['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome'],
-		['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '']
+		['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', 'p-1'],
+		['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '', 'p-2']
 	];
 }
 

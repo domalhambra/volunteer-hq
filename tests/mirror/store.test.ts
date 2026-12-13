@@ -198,7 +198,8 @@ describe('applyRead', () => {
 			}
 		);
 
-		expect(await scoped.select(schema.problem)).toHaveLength(result.problems.length);
+		const storedProblems = await scoped.select(schema.problem);
+		expect(storedProblems.filter((p) => p.kind !== 'no-id-column')).toHaveLength(result.problems.length);
 
 		const run = await one(scoped.select(schema.import_run));
 		expect(run).toMatchObject({ id: runId, ok: true, error_kind: null, counts: result.counts });
@@ -222,7 +223,7 @@ describe('applyRead', () => {
 
 		expect(after.tables).toEqual(before.tables);
 		expect(after.importRows).toHaveLength(result.originals.length);
-		expect(after.problems).toHaveLength(result.problems.length);
+		expect(after.problems.filter((p) => p.kind !== 'no-id-column')).toHaveLength(result.problems.length);
 		expect(after.runs).toHaveLength(2);
 		expect(after.group.last_matched_at?.getTime()).toBe(LATER.getTime());
 	});
@@ -335,7 +336,7 @@ describe('applyRead', () => {
 		await applyRead(db, a, fixed, LATER);
 
 		const problems = await forOrg(db, a).select(schema.problem);
-		expect(problems).toHaveLength(fixed.problems.length);
+		expect(problems.filter((p) => p.kind !== 'no-id-column')).toHaveLength(fixed.problems.length);
 		expect(problems.some((p) => p.tab === 'Shifts' && p.row_number === 2)).toBe(false);
 	});
 
@@ -376,7 +377,7 @@ describe('applyRead', () => {
 		}
 		const after = await snapshot(db, a);
 		expect(after.importRows).toHaveLength(result.originals.length);
-		expect(after.problems).toHaveLength(result.problems.length);
+		expect(after.problems.filter((p) => p.kind !== 'no-id-column')).toHaveLength(result.problems.length);
 		expect(after.runs).toHaveLength(2);
 	});
 

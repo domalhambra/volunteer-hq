@@ -304,7 +304,7 @@ describe('problems and home', () => {
 			connected: true,
 			readError: 'Google did not answer. The app will try again in a few minutes.'
 		});
-		expect((data as { toFix: number }).toFix).toBe(1);
+		expect((data as { toFix: number }).toFix).toBe(2); // 1 missing People ID column + 1 inserted Shifts problem
 	});
 });
 

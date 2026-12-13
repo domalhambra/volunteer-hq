@@ -633,15 +633,19 @@ describe('Main.js', () => {
 			...over
 		}).map(([k, v]) => [k, '', v]);
 
-	const people = (header = HEADER) => [
-		header,
-		['Sam Rivera', '', 'sam@example.com', DONE, LINK, ''],
-		['Alex Kim', '', '', DONE, `${LINK}-2`, ''],
-		['Jo Park', '', 'jo@example.com', 'Left message', `${LINK}-3`, ''],
-		['Lee Chen', '', 'lee@example.com', DONE, '', ''],
-		['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'Welcome'],
-		['Kim Test', '', 'kim@example.com', DONE, `${LINK}-6`, 'Already onboarded']
-	];
+	const people = (header = HEADER) => {
+		const withId = header === HEADER ? [...header, 'ID'] : header;
+		const row = (cells: unknown[], id: string) => (withId.length > cells.length ? [...cells, id] : cells);
+		return [
+			withId,
+			row(['Sam Rivera', '', 'sam@example.com', DONE, LINK, ''], 'p-1'),
+			row(['Alex Kim', '', '', DONE, `${LINK}-2`, ''], 'p-2'),
+			row(['Jo Park', '', 'jo@example.com', 'Left message', `${LINK}-3`, ''], 'p-3'),
+			row(['Lee Chen', '', 'lee@example.com', DONE, '', ''], 'p-4'),
+			row(['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'Welcome'], 'p-5'),
+			row(['Kim Test', '', 'kim@example.com', DONE, `${LINK}-6`, 'Already onboarded'], 'p-6')
+		];
+	};
 
 	test('draft mode drafts, writes Welcome chip and dated note, and logs no cell value', () => {
 		const f = fakes({ templates: templates('Draft'), people: people() });
@@ -894,7 +898,7 @@ describe('Main.js', () => {
 	});
 
 	describe('recipient guard', () => {
-		const oneDue = () => [HEADER, ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '']];
+		const oneDue = () => [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']];
 
 		test('on live, sends the email and writes the Welcome chip', () => {
 			const f = fakes({ templates: templates('Send'), people: oneDue() });
@@ -1395,5 +1399,110 @@ describe('People one-column sort guard', () => {
 		expect(gmail[2].to).toBe('person3@example.org');
 		expect(gmail[2].subject).toBe('Welcome, Casey');
 		expect(core.welcomeUnpackFingerprint(props)).toEqual(core.welcomePeopleFingerprint(gridFor(renamed)));
+	});
+
+	test('missing People ID column logs a fixed message, sends the alert once, keeps sending Welcome emails, and resets once ID returns', () => {
+		const people = twentyPeople(3);
+		people[0] = { ...people[0], status: DONE, stamp: '' };
+		people[1] = { ...people[1], status: DONE, stamp: '' };
+		const templates = [
+			['welcome subject', '', 'Welcome, {first name}'],
+			['welcome email', '', 'Hi {first name}.\nYour page: {your link}'],
+			['welcome mode', '', 'Send'],
+			['send as', '', 'organizer@example.com']
+		];
+		const props: Record<string, string> = { liveSpreadsheetId: 'made-up-live-id' };
+		const gmail: { kind: string; to: string }[] = [];
+		const mailed: { to: string; subject: string; body: string }[] = [];
+		const logs: string[] = [];
+		const withIdGrid = gridFor(people);
+		const withoutIdGrid = withIdGrid.map((r) => r.slice(0, -1));
+		let currentGrid = withoutIdGrid.map((r) => [...r]);
+		const notes = currentGrid.map((r) => r.map(() => ''));
+		const peopleSheet = {
+			getName: () => 'People',
+			getMaxRows: () => currentGrid.length,
+			getDataRange: () => ({ getValues: () => currentGrid.map((r) => [...r]) }),
+			getRange: (row: number, col: number, rows?: number) => ({
+				getValue: () => currentGrid[row - 1]?.[col - 1] ?? '',
+				setValue: (value: unknown) => {
+					currentGrid[row - 1][col - 1] = value;
+				},
+				getNote: () => notes[row - 1]?.[col - 1] ?? '',
+				setNote: (note: string) => {
+					notes[row - 1][col - 1] = note;
+				},
+				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
+				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
+			})
+		};
+		const templatesSheet = {
+			getName: () => 'Email templates',
+			getDataRange: () => ({ getValues: () => templates.map((r) => [...r]) })
+		};
+		const ss = {
+			getId: () => 'made-up-live-id',
+			getName: () => 'Made-up workbook',
+			getSpreadsheetTimeZone: () => 'America/New_York',
+			getSheetByName: (n: string) => (n === 'People' ? peopleSheet : n === 'Email templates' ? templatesSheet : null)
+		};
+		const ctx = load(
+			{
+				console: { log: (s: string) => logs.push(s) },
+				LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+				SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {} },
+				Session: {
+					getEffectiveUser: () => ({ getEmail: () => 'organizer@example.com' }),
+					getScriptTimeZone: () => 'America/New_York'
+				},
+				Utilities: { formatDate: () => '2026-12-08' },
+				MailApp: {
+					getRemainingDailyQuota: () => 100,
+					sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body })
+				},
+				GmailApp: {
+					getAliases: () => [],
+					sendEmail: (to: string) => gmail.push({ kind: 'sent', to }),
+					createDraft: (to: string) => gmail.push({ kind: 'draft', to })
+				},
+				PropertiesService: {
+					getScriptProperties: () => ({
+						getProperty: (k: string) => props[k] ?? null,
+						setProperty: (k: string, v: string) => (props[k] = v),
+						getProperties: () => ({ ...props }),
+						deleteProperty: (k: string) => {
+							delete props[k];
+						}
+					})
+				}
+			},
+			true
+		) as vm.Context & { runWelcome(): void };
+
+		// First run without ID: sends Welcome emails, logs fixed message, alerts once.
+		ctx.runWelcome();
+		expect(gmail).toHaveLength(2);
+		expect(logs.some((l) => l.includes('People has no ID column; the People sort guard is off.'))).toBe(true);
+		expect(mailed).toHaveLength(1);
+		expect(mailed[0].body).toContain('People has no ID column');
+
+		// Second run without ID: still sends, does NOT send a second alert.
+		people[0] = { ...people[0], stamp: 'Welcome' };
+		people[1] = { ...people[1], stamp: 'Welcome' };
+		people[2] = { ...people[2], status: DONE, stamp: '' };
+		currentGrid = gridFor(people).map((r) => r.slice(0, -1));
+		ctx.runWelcome();
+		expect(gmail).toHaveLength(3);
+		expect(mailed).toHaveLength(1);
+
+		// Restore ID -> clears alerted property; removing again alerts once again.
+		people[2] = { ...people[2], stamp: 'Welcome' };
+		currentGrid = gridFor(people).map((r) => [...r]);
+		ctx.runWelcome();
+		expect(mailed).toHaveLength(1);
+
+		currentGrid = currentGrid.map((r) => r.slice(0, -1));
+		ctx.runWelcome();
+		expect(mailed).toHaveLength(2);
 	});
 });

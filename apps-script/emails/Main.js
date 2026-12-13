@@ -32,7 +32,10 @@ var EMAILS_TABS = {
 	templates: 'Email templates'
 };
 var EMAILS_FAILURE_KEY = 'emailsFailureMailedOn';
+var EMAILS_NO_ID_KEY = 'emailsNoIdAlertedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
+var EMAILS_NO_ID_WORDS =
+	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
 
 /**
  * Runs one pass assuming the caller already holds LockService.getScriptLock().
@@ -269,6 +272,12 @@ function emailsRun_(baseline) {
 		return;
 	}
 	var props = PropertiesService.getScriptProperties();
+	if (data.people.columns.id < 0) {
+		console.log('Volunteer emails: People has no ID column; the People sort guard is off.');
+		if (!baseline) emailsAlertOnce_(props, EMAILS_NO_ID_KEY, EMAILS_NO_ID_WORDS);
+	} else if (props.getProperty(EMAILS_NO_ID_KEY)) {
+		props.deleteProperty(EMAILS_NO_ID_KEY);
+	}
 	var currentFp = emailsPeopleFingerprint(data.people);
 	var storedFp = emailsReadPeopleFp_(props);
 	var sortCheck = emailsCheckPeopleSort(storedFp, currentFp);
@@ -518,6 +527,30 @@ function emailsAddressWrite_(ss, flags) {
 /** The kind of an error, never its message: a message can quote a cell. */
 function emailsErrorKind_(err) {
 	return (err && err.name) || 'Error';
+}
+
+/** Logs the problem, and mails the account running the script once per key until cleared. */
+function emailsAlertOnce_(props, propKey, words) {
+	try {
+		if (props.getProperty(propKey)) return;
+		var me = Session.getEffectiveUser().getEmail();
+		if (!me) return;
+		var gate = emailsMailGate_();
+		if (!mailAllowed(gate, me)) {
+			console.log('Volunteer emails: alert held, recipient not allowed on this copy.');
+			return;
+		}
+		MailApp.sendEmail(
+			me,
+			'Volunteer HQ: the volunteer email script needs a look',
+			'The volunteer email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' needs a look.\n\n' +
+				words + '\n\n' +
+				'You get this alert once until the ID column is back.'
+		);
+		props.setProperty(propKey, emailsNow_().date);
+	} catch (err) {
+		console.log('Volunteer emails: the alert email could not be sent: ' + emailsErrorKind_(err) + '.');
+	}
 }
 
 /** Logs the problem, and mails the account running the script at most once a day. */

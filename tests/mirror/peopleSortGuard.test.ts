@@ -3,9 +3,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
+import { rowsToFix } from '../../src/lib/server/mirror/screens';
 import { drainWrites, queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
 import { readErrorWords } from '../../src/lib/words';
-import { makeWorkbook, PEOPLE_HEADERS } from '../fixtures/workbook';
+import { withoutColumns, makeWorkbook, PEOPLE_HEADERS } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { cellValues, fakeGoogle, SHEET_ID, token } from './google';
 
@@ -56,6 +57,7 @@ function workbookWithPeople(people: FakePerson[], opts: { withoutLink?: boolean 
 		...wb,
 		People: [headers, ...rows],
 		Shifts: [wb['Shifts'][0]],
+		Availability: [wb['Availability'][0]],
 		'Sheet log': [wb['Sheet log'][0]]
 	};
 }
@@ -276,5 +278,27 @@ describe('People one-column sort guard (app)', () => {
 		expect(readErrorWords('people-sorted', '5 of 20')).toBe(
 			'People names look sorted on their own: names moved but IDs and emails stayed. Undo the sort (Ctrl+Z or Version history), or sort whole rows only. The app is holding its changes until then.'
 		);
+	});
+
+	test('missing People ID column records a no-id-column problem without stopping reads, and clears when restored', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		const original = twentyPeople(5);
+		const withId = workbookWithPeople(original);
+		const withoutId = withoutColumns(withId, 'People', ['ID']);
+
+		expect(await runRead(db, orgId, NOW, fakeGoogle(withoutId), options)).toEqual({ ok: true });
+		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
+		const problems = await forOrg(db, orgId).select(schema.problem);
+		expect(problems.map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([
+			['People', 1, 'no-id-column', 'ID']
+		]);
+		expect(await rowsToFix(db, orgId)).toBe(1);
+
+		// Restoring the ID column clears the problem.
+		expect(await runRead(db, orgId, LATER, fakeGoogle(withId), options)).toEqual({ ok: true });
+		expect(await forOrg(db, orgId).select(schema.problem)).toEqual([]);
+		expect(await rowsToFix(db, orgId)).toBe(0);
 	});
 });

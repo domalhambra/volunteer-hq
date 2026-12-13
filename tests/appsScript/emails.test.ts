@@ -27,7 +27,7 @@ const LINK = 'https://example.com/v/made-up-token';
 const TODAY = '2026-12-10';
 
 const SHIFTS_HEADER = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'ID', 'Stack ID'];
-const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'Email Status'];
+const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'Email Status', 'ID'];
 /** 1-based columns of SHIFTS_HEADER. */
 const STATUS_COL = 8;
 const SENT_COL = 9;
@@ -80,11 +80,11 @@ const ALL_DRAFT = { booked: 'Draft', reminder: 'Draft', report: 'Draft' };
 
 const peopleGrid = () => [
 	PEOPLE_HEADER,
-	['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome'],
-	['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, ''],
-	['Jo Park', 'Onboarding call done', '', `${LINK}-3`, ''],
-	['Lee Chen', 'Onboarding call done', 'lee@example.com', '', ''],
-	['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '']
+	['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', 'p-1'],
+	['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '', 'p-2'],
+	['Jo Park', 'Onboarding call done', '', `${LINK}-3`, '', 'p-3'],
+	['Lee Chen', 'Onboarding call done', 'lee@example.com', '', '', 'p-4'],
+	['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '', 'p-5']
 ];
 
 function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; modes?: Record<string, string>; over?: Record<string, string>; baseline?: boolean; sendAsOk?: boolean; fromAddressOk?: boolean; people?: unknown[][]; stacks?: unknown; header?: string[]; shiftNotes?: string[][] }) {
@@ -925,7 +925,8 @@ describe('Main.js', () => {
 		expect(f.gmail[0].body).not.toContain('[');
 		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
 		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10 09:00' }]);
-		expect(f.props).toEqual({ liveSpreadsheetId: 'made-up-live-id', emailsBaselineDone: '2026-12-09' });
+		expect(f.props).toMatchObject({ liveSpreadsheetId: 'made-up-live-id', emailsBaselineDone: '2026-12-09' });
+		expect(f.props['emailsPeopleFp:0']).toBeDefined();
 		const log = f.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 		expect(f.mailed).toEqual([]);
@@ -1199,6 +1200,7 @@ describe('Main.js', () => {
 			`write Shifts 2,${SENT_COL}`,
 			`write Shifts 3,${SENT_COL}`,
 			'flush',
+			'property emailsPeopleFp:0',
 			'property emailsBaselineDone',
 			'delete runEmails',
 			'delete onEditEmails',

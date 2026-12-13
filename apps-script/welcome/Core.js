@@ -536,6 +536,11 @@ function welcomeShortHash_(text) {
 	return hex;
 }
 
+/** 0-based index of the hidden ID column on People, or -1 when missing. */
+function welcomePeopleIdColumn(headerRow) {
+	return (headerRow || []).map(welcomeNorm_).indexOf('id');
+}
+
 /**
  * Compact 5-field fingerprint of People per unique ID, byte-identical to
  * `emailsPeopleFingerprint`: `"<name>.<email>.<phone>.<link>.<status>"`,
