@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import connectPage from '../../src/routes/home/connect/+page.svelte';
+import problemsPage from '../../src/routes/home/problems/+page.svelte';
+import { drainWrites, queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -268,6 +270,66 @@ describe('problems and home', () => {
 	test('problems with no workbook return no tabs, no link, and not connected', async () => {
 		const data = await problemsLoad(event('organizer'));
 		expect(data).toMatchObject({ connected: false, tabs: [], workbookUrl: null });
+	});
+
+	test('an organizer accepts People as-is on /home/problems (even after an intervening read error), lifting the hold on the next read', async () => {
+		const rawWb = makeWorkbook();
+		const baseWb = {
+			...rawWb,
+			People: rawWb.People.map((row, i) => [...row, i === 0 ? 'ID' : `p-${i}`])
+		};
+		held.fetchFn = fakeGoogle(baseWb);
+		await connected();
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+
+		// Rotate Name on rows 1..3 while keeping other columns tied to their IDs.
+		const rotatedWb = structuredClone(baseWb);
+		const p = rotatedWb.People;
+		const names = [p[1][0], p[2][0], p[3][0]];
+		p[1][0] = names[1];
+		p[2][0] = names[2];
+		p[3][0] = names[0];
+		held.fetchFn = fakeGoogle(rotatedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toContain('people-sorted');
+
+		// Queue an outbox write and trigger an intervening Google error.
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'shift-1', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:shift-1' });
+		held.fetchFn = failingGoogle(500, 'temporary glitch');
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).not.toContain('people-sorted');
+
+		// /home/problems still surfaces the People sort hold.
+		const probBefore = (await problemsLoad(event('organizer'))) as never as { peopleSortHeld: boolean; peopleSortAccepted: boolean };
+		expect(probBefore.peopleSortHeld).toBe(true);
+		expect(probBefore.peopleSortAccepted).toBe(false);
+		const htmlBefore = render(problemsPage as never, { props: { data: probBefore, form: null } as never }).body;
+		expect(htmlBefore).toContain('?/acceptPeople');
+
+		// A viewer gets 403.
+		await expect(Promise.resolve().then(() => problemsActions.acceptPeople(event('viewer')))).rejects.toMatchObject({ status: 403 });
+
+		// Organizer confirms keeping People as-is; outbox remains held until next read stores the rows.
+		const withCookies = Object.assign(event('organizer'), { cookies: { get: () => undefined, set: () => {}, delete: () => {} } });
+		await expect(Promise.resolve().then(() => problemsActions.acceptPeople(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		expect((await getOrg()).people_sort_accepted_at).not.toBeNull();
+		const written: string[] = [];
+		const writer: Writer = {
+			writeRow: async (_w, tab, row) => (written.push(`${tab}:${row}`), { ok: true }) as never,
+			appendRow: async () => ({ ok: true }) as never
+		};
+		expect(await drainWrites(db, orgId, new Date(), writer)).toEqual({ written: 0, failed: 0 });
+
+		// Next read with rotatedWb accepts it as the new baseline, clears the flag, and outbox drains.
+		held.fetchFn = fakeGoogle(rotatedWb);
+		await connectActions.check(event('organizer'));
+		const orgAfter = await getOrg();
+		expect(orgAfter.last_read_error).toBeNull();
+		expect(orgAfter.people_sort_accepted_at).toBeNull();
+		const probAfter = (await problemsLoad(event('organizer'))) as never as { peopleSortHeld: boolean };
+		expect(probAfter.peopleSortHeld).toBe(false);
+		expect(await drainWrites(db, orgId, new Date(), writer)).toEqual({ written: 1, failed: 0 });
+		expect(written).toHaveLength(1);
 	});
 
 	test('home shows the address to share with when the workbook is not shared', async () => {

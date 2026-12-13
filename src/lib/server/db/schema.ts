@@ -69,7 +69,9 @@ export const org = pgTable('org', {
 	before_shift_words: text('before_shift_words'),
 	before_shift_ready: boolean('before_shift_ready').notNull().default(false),
 	day_contact_words: text('day_contact_words'),
-	day_contact_ready: boolean('day_contact_ready').notNull().default(false)
+	day_contact_ready: boolean('day_contact_ready').notNull().default(false),
+	// Set when an organizer confirms keeping People after a one-column sort hold; cleared on the next stored read.
+	people_sort_accepted_at: timestamp('people_sort_accepted_at', { withTimezone: true })
 });
 
 export const member = pgTable(

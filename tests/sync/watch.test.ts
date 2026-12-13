@@ -13,7 +13,7 @@ vi.mock('google-auth-library', () => ({
 import * as schema from '../../src/lib/server/db/schema';
 import { tokenFor } from '../../src/lib/server/mirror/fetch';
 import { queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
-import { backstopRead, checkWorkbooks, driveCheck, markPending, rememberSyncedGroups, type Keep } from '../../src/lib/server/sync/watch';
+import { backstopRead, checkWorkbooks, clearSeen, driveCheck, markPending, rememberSyncedGroups, type Keep } from '../../src/lib/server/sync/watch';
 import { makeOrg, testDb } from '../helpers/db';
 import { SHEET_ID } from '../mirror/google';
 
@@ -260,6 +260,20 @@ describe('the 15-minute backstop read', () => {
 		const read = okRead();
 		expect(await backstopRead(db, { keep: memoryKeep(), read, changedAt: async () => T1 })).toEqual([]);
 		expect(read).not.toHaveBeenCalled();
+	});
+
+	test('when people_sort_accepted_at is set, backstopRead reads even if modified time matches seen; clearSeen deletes seen key', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { db, orgId, keep } = await synced();
+		keep.data.set(`seen:${orgId}`, T1);
+		await db.update(schema.org).set({ people_sort_accepted_at: new Date() }).where(eq(schema.org.id, orgId));
+		const read = okRead();
+		const out = await backstopRead(db, { keep, read, changedAt: async () => T1 });
+		expect(out[0].read).toBe(true);
+		expect(read).toHaveBeenCalledTimes(1);
+
+		await clearSeen(orgId, keep);
+		expect(keep.data.has(`seen:${orgId}`)).toBe(false);
 	});
 });
 

@@ -171,6 +171,32 @@ function installEmailTriggers() {
 	console.log('Volunteer emails: 2 triggers installed.');
 }
 
+/**
+ * Organizer exit when 3+ genuine renames or an intentional bulk edit triggered
+ * the People sort guard: stores the current People fingerprint as the new
+ * baseline for both email scripts and logs only the row count.
+ */
+function acceptPeopleAsIs() {
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) throw new Error('Another run is going. Try again in a minute.');
+	try {
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		var peopleGrid = emailsGrid_(ss, EMAILS_TABS.people, false);
+		if (!peopleGrid || !peopleGrid.values.length) {
+			throw new Error('The People tab is missing or empty.');
+		}
+		if (emailsPeopleColumns(peopleGrid.values[0]).id < 0) {
+			console.log('Volunteer emails: People has no ID column; add the ID column back before accepting People as-is.');
+			return;
+		}
+		var fp = emailsPeopleFingerprint(peopleGrid.values);
+		emailsWritePeopleFp_(PropertiesService.getScriptProperties(), fp);
+		console.log('Volunteer emails: accepted current People rows as baseline (' + Object.keys(fp).length + ' rows with ID).');
+	} finally {
+		lock.releaseLock();
+	}
+}
+
 /** Now in the script's time zone: { date: 'yyyy-MM-dd', minutes }. */
 function emailsNow_() {
 	var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');

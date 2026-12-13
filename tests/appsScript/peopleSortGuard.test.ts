@@ -74,9 +74,9 @@ function templateGrid(modes: Record<string, string> = {}) {
 	return [['', 'Email templates', ''], ...Object.entries(rows).map(([k, v]) => [k, '', v])];
 }
 
-function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Record<string, string>; props?: Record<string, string> }) {
+function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Record<string, string>; templates?: unknown[][]; props?: Record<string, string> }) {
 	const tabs: Record<string, { values: unknown[][]; notes?: string[][] }> = {
-		'Email templates': { values: templateGrid(o.modes ?? { booked: 'Send' }) },
+		'Email templates': { values: o.templates ? o.templates.map((r) => r.slice()) : templateGrid(o.modes ?? { booked: 'Send' }) },
 		People: { values: o.people.map((r) => r.slice()) },
 		Shifts: { values: [SHIFTS_HEADER, ...o.shifts.map((r) => r.slice())] },
 		Places: { values: [['Name', 'Address'], ['Made-up Market', '1 Made-up St NW']] },
@@ -109,8 +109,9 @@ function makeHarness(o: { people: unknown[][]; shifts: unknown[][]; modes?: Reco
 				getDisplayValues: () => t.values.map((r) => r.map((c) => (c == null ? '' : String(c)))),
 				getNotes: () => notesOf(t).map((r) => r.slice())
 			}),
-			getRange: (row: number, col: number) => ({
+			getRange: (row: number, col: number, rows?: number) => ({
 				getFormula: () => '',
+				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
 				getValue: () => t.values[row - 1][col - 1],
 				setValue: (v: unknown) => {
 					t.values[row - 1][col - 1] = v;
@@ -446,5 +447,57 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		const writesBefore = h.propWrites.length;
 		h.ctx.runEmails();
 		expect(h.propWrites.slice(writesBefore)).toEqual([]);
+	});
+
+	test('acceptPeopleAsIs() stores the current People fingerprint, cleans stale chunks, logs count only, and unblocks runEmails() and runWelcome()', () => {
+		const people = twentyPeople(20);
+		const pHeader = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'Email Status', 'ID'];
+		const pGrid = (list: FakePerson[]) => [
+			pHeader,
+			...list.map((p, i) => [p.name, p.status ?? 'Onboarding call done', p.email, p.phone ?? '', p.link ?? `${LINK}-${i + 1}`, 'Welcome', p.id])
+		];
+		const h = makeHarness({
+			people: pGrid(people),
+			shifts: [],
+			modes: { booked: 'Off', welcome: 'Send' },
+			props: { 'emailsPeopleFp:99': 'stale-chunk' }
+		});
+		h.ctx.runEmails();
+		expect(h.props['emailsPeopleFp:99']).toBeUndefined();
+
+		// Rotate 5 names -> both runEmails and runWelcome hold with their own alerts.
+		const rotated = people.map((p, i) => (i < 5 ? { ...p, name: people[(i + 1) % 5].name } : p));
+		h.tabs.People.values = pGrid(rotated);
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('Volunteer emails held:');
+		h.ctx.runWelcome();
+		expect(h.mailed).toHaveLength(2);
+		expect(h.mailed[1].body).toContain('Welcome emails held:');
+
+		// Organizer runs acceptPeopleAsIs() from the Emails script: baseline updates, logs count only, stale chunk gone, both scripts pass.
+		const logStart = h.logs.length;
+		const writeStart = h.propWrites.length;
+		h.props['emailsPeopleFp:99'] = 'stale-chunk';
+		h.ctx.acceptPeopleAsIs();
+		const acceptLogs = h.logs.slice(logStart).join('\n');
+		expect(acceptLogs).toContain('20');
+		for (const p of rotated) {
+			expect(acceptLogs).not.toContain(p.name);
+			expect(acceptLogs).not.toContain(p.email);
+			expect(acceptLogs).not.toContain(p.phone ?? '');
+			expect(acceptLogs).not.toContain(p.link ?? '');
+		}
+		expect(h.propWrites.slice(writeStart).some((w) => w.method === 'setProperties')).toBe(true);
+		expect(h.props['emailsPeopleFp:99']).toBeUndefined();
+		expect(core.emailsUnpackFingerprint(h.props)).toEqual(core.emailsPeopleFingerprint(h.tabs.People.values));
+
+		const mailCountAfterAccept = h.mailed.length;
+		const logAfter = h.logs.length;
+		h.ctx.runEmails();
+		h.ctx.runWelcome();
+		expect(h.mailed).toHaveLength(mailCountAfterAccept);
+		expect(h.logs.slice(logAfter).join('\n')).not.toContain('People sort guard');
+		expect(h.logs.slice(logAfter).join('\n')).toContain('Volunteer emails:');
 	});
 });

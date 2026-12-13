@@ -8,7 +8,7 @@ import { drainWrites, queueWrite, type Writer } from '../../src/lib/server/sync/
 import { readErrorWords } from '../../src/lib/words';
 import { withoutColumns, makeWorkbook, PEOPLE_HEADERS } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
-import { cellValues, fakeGoogle, SHEET_ID, token } from './google';
+import { cellValues, failingGoogle, fakeGoogle, SHEET_ID, token } from './google';
 
 const NOW = new Date('2025-12-07T12:00:00Z');
 const LATER = new Date('2025-12-07T12:05:00Z');
@@ -302,5 +302,52 @@ describe('People one-column sort guard (app)', () => {
 		expect(await runRead(db, orgId, LATER, fakeGoogle(withId), options)).toEqual({ ok: true });
 		expect(await forOrg(db, orgId).select(schema.problem)).toEqual([]);
 		expect(await rowsToFix(db, orgId)).toBe(0);
+	});
+
+	test('outbox stays held across intervening non-sort read errors and 7-day failed-run pruning until a successful read clears it', async () => {
+		const { db, orgId } = await linkedOrg('synced');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const original = twentyPeople(20);
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'shift-1',
+			kind: 'update',
+			cells: { Status: 'Tentative' },
+			recordKey: 'row:shift-1'
+		});
+		const written: string[] = [];
+		const writer: Writer = {
+			writeRow: async (_w, tab, row) => (written.push(`${tab}:${row}`), { ok: true }) as never,
+			appendRow: async () => ({ ok: true }) as never
+		};
+
+		// One-column sort triggers people-sorted hold.
+		const rotated = original.map((p, i) => (i < 5 ? { ...p, name: original[(i + 1) % 5].name } : p));
+		expect((await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(rotated)), options)).kind).toBe('people-sorted');
+		expect(await drainWrites(db, orgId, LATER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(written).toEqual([]);
+
+		// A later Google error overwrites org.last_read_error, but the outbox MUST still hold.
+		const errRead = await runRead(db, orgId, AFTER, failingGoogle(500, 'upstream outage'), options);
+		expect(errRead.ok).toBe(false);
+		expect((await getOrg(db, orgId)).last_read_error).not.toBe('people-sorted');
+		expect(await drainWrites(db, orgId, AFTER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(written).toEqual([]);
+
+		// Even 8 days later when >7d failed runs are pruned, the people-sorted run is preserved and the hold stays active.
+		const EIGHT_DAYS_LATER = new Date(AFTER.getTime() + 8 * 86_400_000);
+		await runRead(db, orgId, EIGHT_DAYS_LATER, failingGoogle(500, 'still down'), options);
+		expect(await drainWrites(db, orgId, EIGHT_DAYS_LATER, writer)).toEqual({ written: 0, failed: 0 });
+		expect(written).toEqual([]);
+
+		// Undoing the sort -> next successful read lifts the hold and lets the outbox drain.
+		const NINE_DAYS_LATER = new Date(EIGHT_DAYS_LATER.getTime() + 60_000);
+		expect(await runRead(db, orgId, NINE_DAYS_LATER, fakeGoogle(workbookWithPeople(original)), options)).toEqual({ ok: true });
+		expect(await drainWrites(db, orgId, NINE_DAYS_LATER, writer)).toEqual({ written: 1, failed: 0 });
+		expect(written).toHaveLength(1);
 	});
 });

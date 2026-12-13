@@ -1305,7 +1305,7 @@ describe('People one-column sort guard', () => {
 				getValue: () => grid[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					writes.push({ row, col, value });
-					grid[row - 1][col - 1] = value;
+					grid[row - 1][col - 1] = String(value);
 				},
 				getNote: () => notes[row - 1]?.[col - 1] ?? '',
 				setNote: (note: string) => {
@@ -1458,7 +1458,7 @@ describe('People one-column sort guard', () => {
 			getRange: (row: number, col: number, rows?: number) => ({
 				getValue: () => currentGrid[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
-					currentGrid[row - 1][col - 1] = value;
+					currentGrid[row - 1][col - 1] = String(value);
 				},
 				getNote: () => notes[row - 1]?.[col - 1] ?? '',
 				setNote: (note: string) => {
@@ -1512,7 +1512,7 @@ describe('People one-column sort guard', () => {
 				}
 			},
 			true
-		) as vm.Context & { runWelcome(): void };
+		) as Core & vm.Context & { runWelcome(): void };
 
 		// First run without ID: sends Welcome emails, logs fixed message, alerts once.
 		ctx.runWelcome();

@@ -156,7 +156,8 @@ async function store(
 				mode: schema.org.mode,
 				workbookId: schema.org.workbook_id,
 				lastMatchedAt: schema.org.last_matched_at,
-				timeZone: schema.org.time_zone
+				timeZone: schema.org.time_zone,
+				peopleSortAcceptedAt: schema.org.people_sort_accepted_at
 			})
 			.from(schema.org)
 			.where(eq(schema.org.id, orgId));
@@ -170,8 +171,10 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
-		const sortCheck = detectPeopleSort(await storedPeopleIdentities(t, orgId), incomingPeopleIdentities(result));
-		if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
+		if (!group.peopleSortAcceptedAt) {
+			const sortCheck = detectPeopleSort(await storedPeopleIdentities(t, orgId), incomingPeopleIdentities(result));
+			if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
+		}
 		await rekeyPeople(t, orgId, result);
 		const synced = writesWorkbook(group.mode);
 		const stuck = synced ? await captureStuckBookings(t, orgId) : [];
@@ -278,7 +281,7 @@ async function store(
 		);
 		await t
 			.update(schema.org)
-			.set({ last_matched_at: now, last_read_error: null })
+			.set({ last_matched_at: now, last_read_error: null, people_sort_accepted_at: null })
 			.where(eq(schema.org.id, orgId));
 		// A synced group's writes the sheet does not show yet stay in the app; cleared
 		// cancels are restored as Cancelled before pending writes reapply, and each

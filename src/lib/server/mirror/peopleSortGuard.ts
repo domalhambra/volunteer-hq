@@ -1,4 +1,9 @@
+import { eq } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { forOrg } from '../db/scope';
 import { norm } from '../../workbook/keys';
+import { parseReadError } from '../../words';
 
 /**
  * Suspected partial or one-column sort of the People tab: for each tracked
@@ -133,4 +138,37 @@ export function detectPeopleSort(
 		changed: maxMoved,
 		anchored
 	};
+}
+
+/**
+ * True while a group's workbook is held because of a suspected one-column People
+ * sort: either the latest read error is `people-sorted`, or the newest failed
+ * `people-sorted` run is newer than the newest successful read (so an
+ * intervening timeout/Google error never opens the outbox into a sorted sheet).
+ */
+export async function isPeopleSortHeld(db: Db, orgId: string): Promise<boolean> {
+	const [group] = await db
+		.select({
+			workbookId: schema.org.workbook_id,
+			lastReadError: schema.org.last_read_error,
+			lastMatchedAt: schema.org.last_matched_at
+		})
+		.from(schema.org)
+		.where(eq(schema.org.id, orgId));
+	if (!group || !group.workbookId) return false;
+	if (group.lastReadError && parseReadError(group.lastReadError).kind === 'people-sorted') {
+		return true;
+	}
+	const runs = await forOrg(db, orgId).select(schema.import_run);
+	let latestOk = group.lastMatchedAt ? group.lastMatchedAt.getTime() : -Infinity;
+	let latestSortFail = -Infinity;
+	for (const r of runs) {
+		const t = r.started_at.getTime();
+		if (r.ok) {
+			if (t > latestOk) latestOk = t;
+		} else if (r.error_kind === 'people-sorted') {
+			if (t > latestSortFail) latestSortFail = t;
+		}
+	}
+	return latestSortFail > latestOk;
 }

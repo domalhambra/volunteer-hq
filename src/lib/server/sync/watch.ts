@@ -150,6 +150,16 @@ export async function recordSeen(orgId: string, modified: string | null, keep?: 
 	}
 }
 
+/** Clears the cached `seen:<orgId>` time so the next watch check re-reads the sheet. */
+export async function clearSeen(orgId: string, keep?: Keep): Promise<void> {
+	const store = keep ?? blobKeep();
+	try {
+		await store.delete(`seen:${orgId}`);
+	} catch {
+		// Outside Netlify there is no Blobs store; backstopRead also sees the DB flag.
+	}
+}
+
 /**
  * Read failures that trying again cannot fix: the sheet itself is wrong, or the
  * group no longer reads. They wait for the workbook to change, so a broken sheet
@@ -290,7 +300,8 @@ export async function backstopRead(db: Db, deps: BackstopDeps): Promise<{ orgId:
 			id: schema.org.id,
 			mode: schema.org.mode,
 			workbookId: schema.org.workbook_id,
-			lastReadError: schema.org.last_read_error
+			lastReadError: schema.org.last_read_error,
+			peopleSortAcceptedAt: schema.org.people_sort_accepted_at
 		})
 		.from(schema.org)
 		.where(isNotNull(schema.org.workbook_id));
@@ -312,7 +323,7 @@ export async function backstopRead(db: Db, deps: BackstopDeps): Promise<{ orgId:
 			if (modified === null) console.error(`drive check failed: group ${g.id}`);
 			if (seen === undefined) console.error(`blobs read failed: group ${g.id}`);
 			const notShared = g.lastReadError ? parseReadError(g.lastReadError).kind === 'not-shared' : false;
-			if (!notShared && modified !== null && seen !== undefined && modified === seen) {
+			if (!notShared && !g.peopleSortAcceptedAt && modified !== null && seen !== undefined && modified === seen) {
 				out.push({ orgId: g.id, read: false });
 				continue;
 			}

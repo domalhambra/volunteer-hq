@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -83,11 +83,13 @@ export async function runRead(
 				.set({ last_read_error: message })
 				.where(eq(schema.org.id, orgId));
 			const scoped = forOrg(t, orgId);
-			// Only failed runs: no import_row hangs off them, so nothing cascades.
+			// Only failed runs: no import_row hangs off them, so nothing cascades. Keep people-sorted
+			// runs until a successful read clears the hold, even if other errors intervene over >7 days.
 			await scoped.delete(
 				schema.import_run,
 				and(
 					eq(schema.import_run.ok, false),
+					or(isNull(schema.import_run.error_kind), ne(schema.import_run.error_kind, 'people-sorted')),
 					lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_FAILED_RUNS_MS))
 				)
 			);

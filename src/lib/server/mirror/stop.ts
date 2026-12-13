@@ -48,7 +48,7 @@ export async function stopReading(db: Db, orgId: string): Promise<void> {
 		}
 		await t
 			.update(schema.org)
-			.set({ workbook_id: null, last_read_error: null, last_matched_at: null })
+			.set({ workbook_id: null, last_read_error: null, last_matched_at: null, people_sort_accepted_at: null })
 			.where(eq(schema.org.id, orgId));
 	});
 }

@@ -17,9 +17,25 @@
 	{#if !data.connected}
 		<p>No workbook is connected yet.</p>
 		<p><Button variant="primary" href="/home/connect">Connect your workbook</Button></p>
-	{:else if data.tabs.length === 0 && data.writes.length === 0}
+	{:else if !data.peopleSortHeld && data.tabs.length === 0 && data.writes.length === 0}
 		<p>Nothing to fix. Every row was read.</p>
 	{:else}
+		{#if data.peopleSortHeld}
+			<section class="paper card">
+				<h2>People</h2>
+				{#if data.workbookUrl}
+					<p><a href={data.workbookUrl} target="_blank" rel="noreferrer">Open the workbook</a></p>
+				{/if}
+				<p>{data.peopleSortWords}</p>
+				{#if data.peopleSortAccepted}
+					<p>Marked to keep People as it is. Waiting for the next workbook read.</p>
+				{:else}
+					<form method="POST" action="?/acceptPeople">
+						<Button variant="quiet" type="submit">Keep People as it is</Button>
+					</form>
+				{/if}
+			</section>
+		{/if}
 		{#if data.writes.length > 0}
 			<section class="paper card">
 				<h2>Changes for the workbook</h2>
