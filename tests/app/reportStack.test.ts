@@ -367,4 +367,115 @@ describe('own-sheets volunteer with no prior Sheet log row claims one on report 
 		expect(await stackOf()).toMatchObject({ sheet_log_id: 'S0009' });
 		expect((await bookingOf(CASEY_THU)).stack_sheet_id).toBe('S0009');
 	});
+
+	test('a hand-typed Sheet log row with a blank ID: after a read stamps it, linkable links the volunteer stack to it', async () => {
+		let typedRow: Cell[] = [];
+		let sh: string[] = [];
+		const { g, cell, logCell, readAt } = await synced({
+			planned: false,
+			edit: (wb) => {
+				sh = wb['Sheet log'][0] as string[];
+				typedRow = sh.map((h) => (h === 'ID' ? '' : h === 'Circulator' ? 'Casey Placeholder' : h === 'Sheets' ? 12 : null));
+				wb['Sheet log'].push(typedRow);
+			}
+		});
+		expect(await readAt(secs(1))).toEqual({ ok: true });
+		const stampedId = String(typedRow[sh.indexOf('ID')] ?? '');
+		expect(stampedId).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+
+		await saveSheetPlan(
+			db,
+			orgId,
+			BY,
+			[CASEY_THU],
+			{ has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null },
+			{ now: secs(2), writer: g.writer }
+		);
+		await caseyStep('went', { went: 'yes' }, g, CASEY_THU, secs(2));
+		expect(await caseyStep('count', { signatures: 3 }, g, CASEY_THU, secs(2))).toMatchObject({ ok: true });
+
+		expect(await stackOf()).toMatchObject({ sheet_log_id: stampedId });
+		expect(logCell(stampedId, 'Notes')).toBe('Own sheets');
+		expect(logCell('S0009', 'Circulator')).toBeNull();
+		expect(cell('id4', STACK)).toBe(stampedId);
+	});
+
+	test('no open row left: adds a Sheet log row with an ID in the new format', async () => {
+		const { g, cell, logCell, readAt } = await synced({
+			planned: false,
+			edit: (wb) => {
+				wb['Sheet log'] = wb['Sheet log'].slice(0, -1);
+			}
+		});
+		expect(await scoped().select(schema.sheet_log_open)).toEqual([]);
+		await saveSheetPlan(
+			db,
+			orgId,
+			BY,
+			[CASEY_THU],
+			{ has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null },
+			{ now: FRI, writer: g.writer }
+		);
+		await caseyStep('went', { went: 'yes' }, g);
+		expect(await caseyStep('count', { signatures: 3 }, g)).toMatchObject({ ok: true });
+
+		const stack = await stackOf();
+		const id = stack.sheet_log_id!;
+		expect(id).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+		expect(id).not.toMatch(/^S\d+$/);
+		expect(logCell(id, 'Circulator')).toBe('Casey Placeholder');
+		expect(logCell(id, 'Sheets')).toBeNull();
+		expect(logCell(id, 'Notes')).toBe('Own sheets');
+		expect(cell('id4', STACK)).toBe(id);
+
+		expect(await readAt(new Date(Date.now() + 1000))).toEqual({ ok: true });
+		expect((await bookingOf(CASEY_THU)).stack_sheet_id).toBe(id);
+	});
+
+	test('a count of 0 claims no Sheet log row', async () => {
+		const { g, cell, logCell } = await synced({ planned: false });
+		await saveSheetPlan(
+			db,
+			orgId,
+			BY,
+			[CASEY_THU],
+			{ has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null },
+			{ now: FRI, writer: g.writer }
+		);
+		await caseyStep('went', { went: 'yes' }, g);
+		expect(await caseyStep('count', { signatures: 0 }, g)).toMatchObject({ ok: true });
+
+		expect(await stackOf()).toMatchObject({ sheets: null, sheet_log_id: null });
+		expect(logCell('S0009', 'Circulator')).toBeNull();
+		expect(cell('id4', STACK)).toBeNull();
+		expect((await writesTo('id4')).map((w) => w.cells)).toEqual([{ Status: 'Confirmed with sheets' }, { [SR]: '0' }]);
+		expect((await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log')).toEqual([]);
+	});
+
+	test('an open row already held by another stack is skipped, not taken', async () => {
+		const { g, cell, logCell } = await synced({
+			planned: false,
+			edit: (wb) => {
+				const sh = wb['Sheet log'][0] as string[];
+				wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0010' : null)));
+			}
+		});
+		await scoped().insert(schema.sheet_stack, { person_key: 'email:blake@example.org', sheet_log_id: 'S0009', sheets: 10, opened_at: FRI });
+		await saveSheetPlan(
+			db,
+			orgId,
+			BY,
+			[CASEY_THU],
+			{ has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null },
+			{ now: FRI, writer: g.writer }
+		);
+		await caseyStep('went', { went: 'yes' }, g);
+		expect(await caseyStep('count', { signatures: 3 }, g)).toMatchObject({ ok: true });
+
+		expect(logCell('S0009', 'Circulator')).toBeNull();
+		expect(await stackOf()).toMatchObject({ sheets: null, sheet_log_id: 'S0010' });
+		expect(logCell('S0010', 'Circulator')).toBe('Casey Placeholder');
+		expect(logCell('S0010', 'Notes')).toBe('Own sheets');
+		expect(cell('id4', STACK)).toBe('S0010');
+	});
 });
