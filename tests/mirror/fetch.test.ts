@@ -312,4 +312,19 @@ describe('tokenFor caching', () => {
 		expect(await get()).toBe('recovered-token');
 		expect(attempt).toBe(2);
 	});
+
+	test('a rotated service account key never reuses the old token', async () => {
+		const email = 'rotator@made-up.iam.example.com';
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', JSON.stringify({ client_email: email, private_key: 'key-1' }));
+		let mints = 0;
+		mintTokenImpl = async () => ({ token: `tok-${++mints}` });
+		const get = tokenFor(['https://example.com/key-rotation']);
+
+		expect(await get()).toBe('tok-1');
+		expect(mints).toBe(1);
+
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', JSON.stringify({ client_email: email, private_key: 'key-2' }));
+		expect(await get()).toBe('tok-2');
+		expect(mints).toBe(2);
+	});
 });

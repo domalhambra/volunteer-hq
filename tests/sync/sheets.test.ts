@@ -230,6 +230,35 @@ describe('writeRow', () => {
 		expect(gets[1].url).toContain('values:batchGet');
 		expect(g.writes()).toHaveLength(1);
 	});
+
+	test('a moved ID column still writes the right cell', async () => {
+		const id = 'sheet-moved-id-cache';
+		const before = fake({ Shifts: [['ID', 'Volunteer', 'Status'], ['a', '', ''], ['b', 'Pat', '']] });
+		expect(await checkRow(id, 'Shifts', 'b', { Volunteer: 'Pat' }, { token, fetch: before.fetch })).toEqual({ ok: true });
+
+		const after = fake({ Shifts: [['Inserted', 'ID', 'Volunteer', 'Status'], ['', 'a', '', ''], ['', 'b', 'Pat', '']] });
+		expect(await writeRow(id, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: after.fetch })).toEqual({ ok: true });
+		expect(after.writes()).toHaveLength(1);
+		expect(after.writes()[0].body.data).toEqual([{ range: "'Shifts'!D3", values: [['Tentative']] }]);
+	});
+
+	test('two workbooks with a tab of the same name keep separate remembered columns', async () => {
+		const wbA = 'sheet-cache-a';
+		const wbB = 'sheet-cache-b';
+		const gA1 = fake({ Shifts: [['ID', 'Status'], ['a1', '']] });
+		expect(await checkRow(wbA, 'Shifts', 'a1', { Status: '' }, { token, fetch: gA1.fetch })).toEqual({ ok: true });
+
+		const gB = fake({ Shifts: [['Date', 'Location', 'ID', 'Status'], ['2025-12-05', 'Test Plaza', 'b1', '']] });
+		expect(await writeRow(wbB, 'Shifts', 'b1', { Status: 'Tentative' }, { token, fetch: gB.fetch })).toEqual({ ok: true });
+		expect(gB.writes()).toHaveLength(1);
+		expect(gB.writes()[0].body.data).toEqual([{ range: "'Shifts'!D2", values: [['Tentative']] }]);
+
+		const gA2 = fake({ Shifts: [['ID', 'Status'], ['a1', '']] });
+		expect(await writeRow(wbA, 'Shifts', 'a1', { Status: 'Confirmed' }, { token, fetch: gA2.fetch })).toEqual({ ok: true });
+		expect(new URL(gA2.calls[0].url).searchParams.getAll('ranges')).toEqual(["'Shifts'!1:1", "'Shifts'!A:A"]);
+		expect(gA2.writes()).toHaveLength(1);
+		expect(gA2.writes()[0].body.data).toEqual([{ range: "'Shifts'!B2", values: [['Confirmed']] }]);
+	});
 });
 
 describe('checkRow', () => {
