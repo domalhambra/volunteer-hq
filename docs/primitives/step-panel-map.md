@@ -584,6 +584,7 @@ Six of the 19 objects do not fit any of the five candidate things (**Person**, *
    - **Benefit of fixing:** Four of the 12 settled steps are automatic messages, and unifying manual `/messages` with automatic sending eliminates the drift already visible between `src/lib/server/app/outbox.ts` and `apps-script/emails/Core.js`.
    - **Cost of fixing:** Adding a mail sender integration and per-step mode switch in the fresh app.
    - **Risk of not fixing:** Every new campaign needs separate Google Apps Script installation, triggers, and duplicate template rules outside the web app.
+   - **Decided (Dom, 2026-12-13):** Yes, in the app. The next app sends its own messages, with manual copy, draft or auto send set for each step. The current app is unchanged: it still sends no email, and the workbook scripts stay through this campaign.
 
 2. **Should the fresh kit treat the organizers' 12-step workflow as the reference model instead of the code's 7 Pipeline stops?**
    - **Recommendation:** Adopt the organizers' 12 steps as the reference workflow and drop the separate pre-shift check-in confirmation between Pipeline Stops 3 and 4.
