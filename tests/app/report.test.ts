@@ -547,11 +547,13 @@ describe('the way back (moved)', () => {
 		expect(await back({ how: 'pickup', where: ' 5 Example Ave ' })).toEqual({ ok: true, next: 'thanks' });
 		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '5 Example Ave' });
 
-		// With an address on People, a pickup with no address takes it.
+		// With an address on People, a pickup with no address takes it, in the format volunteers read
+		// everywhere: unit labelled, ZIP after DC (Dennis, 2026-12-12).
 		await moved();
+		await scoped().update(schema.person, { home_address: '12 Sample St NE, Washington, DC', unit: '4', zip: '20002' }, eq(schema.person.source_key, FINLEY));
 		await counted();
 		expect(await back({ how: 'pickup', when: 'after 5 pm' })).toEqual({ ok: true, next: 'thanks' });
-		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm' });
+		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '12 Sample St NE, Unit 4, Washington, DC 20002', return_when: 'after 5 pm' });
 	}, 20_000);
 
 	test('a member chosen from the list is a collector at once; a typed name is not', async () => {

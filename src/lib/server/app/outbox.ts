@@ -285,6 +285,8 @@ export async function oneMessage(db: Db, group: Group, about: string, now: Date,
 	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, b.person_key));
 	if (!shift || !p) return null;
+	// No "How did it go?" for shifts before the fresh start (B16), even from an organizer's Write the ask.
+	if (kind === 'report' && beforeReportsFrom(shift.date, todayIn(group.time_zone, now))) return null;
 	const [v] = await describeShifts(db, group.id, [shift], { seesPrivate: true }, group.time_zone, now);
 	if (!v) return null;
 	const o = {

@@ -24,7 +24,7 @@ import { firstOf } from './signupNote';
 import { myShifts, publicShift, type PublicShift } from './volunteer';
 import { isCount } from '../../schedule/counts';
 import { beforeReportsFrom, ELSEWHERE_NOTE, MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
-import { askMoreIn } from './moreSheets';
+import { addressOnFileOf, askMoreIn } from './moreSheets';
 import { MAX_ASK } from '../../schedule/moreWords';
 
 type Group = typeof schema.org.$inferSelect;
@@ -495,9 +495,10 @@ type WayBackRow = Pick<Report, 'return_how' | 'return_where' | 'return_who_key' 
 const WAYS: readonly ReportReturn[] = ['pickup', 'dropoff', 'handover', 'keep', 'unsure'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LATER = 'Choose a later shift of yours.';
-/** The person's address on People, as the sign-up plan reads it. */
-const homeOf = (p: { home_address: string | null; unit: string | null } | undefined) =>
-	p ? [p.home_address, p.unit].map(text).filter(Boolean).join(', ') || null : null;
+/** The person's address on People, in the format volunteers read everywhere (Dennis, 2026-12-12):
+ * "1234 X St NW, Unit 800, Washington, DC 20009". A unit with no street falls back to the bare unit. */
+const homeOf = (p: { home_address: string | null; unit: string | null; zip?: string | null } | undefined) =>
+	p ? addressOnFileOf({ home_address: p.home_address, unit: p.unit, zip: p.zip ?? null }) ?? ([p.home_address, p.unit].map(text).filter(Boolean).join(', ') || null) : null;
 /** What the team calls a member, as Settings does. */
 const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
 

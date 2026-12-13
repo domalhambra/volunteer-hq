@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { dismissMessage, markSent, offers, undoSent, type Offer } from '../../src/lib/server/app/outbox';
+import { dismissMessage, markSent, offers, oneMessage, undoSent, type Offer } from '../../src/lib/server/app/outbox';
 import { movePerson } from '../../src/lib/server/app/book';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -397,6 +397,13 @@ describe('How did it go', () => {
 		expect(await dates(new Date('2026-12-12T17:00:00Z'))).toEqual(['2026-12-11']);
 		// The 10th, before the fresh start: the 9th was still asked about, as it was then.
 		expect(await dates(new Date('2026-12-10T17:00:00Z'))).toEqual(['2026-12-09']);
+		// An organizer's Write the ask (/messages?only=report:...) cannot draft one for the 9th either.
+		const sat = new Date('2026-12-12T17:00:00Z');
+		const [oldBooking] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, old.source_key));
+		const [newBooking] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.shift_key, rest[0].source_key));
+		expect(oldBooking && newBooking).toBeTruthy();
+		expect(await oneMessage(db, await group(), `report:${oldBooking.source_key}`, sat, ORIGIN)).toBeNull();
+		expect(await oneMessage(db, await group(), `report:${newBooking.source_key}`, sat, ORIGIN)).not.toBeNull();
 	});
 });
 
