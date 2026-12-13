@@ -11,18 +11,13 @@
  */
 
 var WELCOME_PEOPLE = 'People';
-var WELCOME_SHIFTS = 'Shifts';
 var WELCOME_TEMPLATES = 'Email templates';
 var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
 var WELCOME_SORT_FAILURE_KEY = 'welcomeSortHoldMailedOn';
-var WELCOME_SHIFTS_SORT_FAILURE_KEY = 'welcomeShiftsSortHoldMailedOn';
 var WELCOME_NO_ID_KEY = 'welcomeNoIdAlertedOn';
-var WELCOME_NO_SHIFTS_ID_KEY = 'welcomeNoShiftsIdAlertedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
 var WELCOME_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
-var WELCOME_NO_SHIFTS_ID_WORDS =
-	'Shifts has no ID column; the Shifts sort guard is off. Add the ID column back to protect against one-column sorts.';
 
 function welcomeWithLock_(logPrefix, fn) {
 	var lock = LockService.getScriptLock();
@@ -233,35 +228,6 @@ function welcomeRun_() {
 		welcomeFail_(WELCOME_SORT_HOLD_WORDS, WELCOME_SORT_FAILURE_KEY);
 		return;
 	}
-	var currentShiftsFp = null;
-	var shiftsSheet = ss.getSheetByName(WELCOME_SHIFTS);
-	if (shiftsSheet) {
-		var shiftsRange = shiftsSheet.getDataRange();
-		var zone = ss.getSpreadsheetTimeZone();
-		var shiftsValues = shiftsRange.getValues().map(function (r) {
-			return r.map(function (v) {
-				if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, zone, 'yyyy-MM-dd');
-				return welcomeTextDate_(v) || v;
-			});
-		});
-		if (shiftsValues.length >= 2) {
-			if (welcomeShiftsIdColumn(shiftsValues[0]) < 0) {
-				console.log('Welcome email: Shifts has no ID column; the Shifts sort guard is off.');
-				welcomeAlertOnce_(props, WELCOME_NO_SHIFTS_ID_KEY, WELCOME_NO_SHIFTS_ID_WORDS);
-			} else if (typeof props.deleteProperty === 'function' && props.getProperty(WELCOME_NO_SHIFTS_ID_KEY)) {
-				props.deleteProperty(WELCOME_NO_SHIFTS_ID_KEY);
-			}
-			var shiftsDisplay = typeof shiftsRange.getDisplayValues === 'function' ? shiftsRange.getDisplayValues() : shiftsValues;
-			currentShiftsFp = welcomeShiftsFingerprint({ values: shiftsValues, display: shiftsDisplay });
-			var storedShiftsFp = welcomeReadShiftsFp_(props);
-			var shiftsSortCheck = welcomeCheckShiftsSort(storedShiftsFp, currentShiftsFp);
-			if (shiftsSortCheck.hold) {
-				console.log('Welcome email: Shifts sort guard triggered (' + shiftsSortCheck.changed + ' of ' + shiftsSortCheck.anchored + ' rows); holding all emails.');
-				welcomeFail_(WELCOME_SHIFTS_SORT_HOLD_WORDS, WELCOME_SHIFTS_SORT_FAILURE_KEY);
-				return;
-			}
-		}
-	}
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
 	var due = dueRows(rows, columns, formulas);
@@ -329,17 +295,11 @@ function welcomeRun_() {
 		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
 	}
 	if (Object.keys(currentFp).length > 0) welcomeWritePeopleFp_(props, currentFp);
-	if (currentShiftsFp && Object.keys(currentShiftsFp).length > 0) welcomeWriteShiftsFp_(props, currentShiftsFp);
 }
 
 /** Reads the stored People fingerprint from Script Properties, or null on the first run. */
 function welcomeReadPeopleFp_(props) {
 	return typeof props.getProperties === 'function' ? welcomeUnpackFingerprint(props.getProperties(), WELCOME_PEOPLE_FP_PREFIX) : null;
-}
-
-/** Reads the stored Shifts fingerprint from Script Properties, or null on the first run. */
-function welcomeReadShiftsFp_(props) {
-	return typeof props.getProperties === 'function' ? welcomeUnpackFingerprint(props.getProperties(), WELCOME_SHIFTS_FP_PREFIX) : null;
 }
 
 /** Stores a chunked tab fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
@@ -379,10 +339,6 @@ function welcomeWriteFp_(props, fp, prefix) {
 
 function welcomeWritePeopleFp_(props, fp) {
 	welcomeWriteFp_(props, fp, WELCOME_PEOPLE_FP_PREFIX);
-}
-
-function welcomeWriteShiftsFp_(props, fp) {
-	welcomeWriteFp_(props, fp, WELCOME_SHIFTS_FP_PREFIX);
 }
 
 function emailStatusMigrationContext_() {

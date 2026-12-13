@@ -370,7 +370,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		expect(h.gmail.length).toBeGreaterThan(2);
 	});
 
-	test('Welcome script checks Shifts too, holds with its own key and wording, and acceptShiftsAsIs() unblocks both scripts', () => {
+	test('Welcome script does not check or hold on Shifts; runEmails holds and acceptShiftsAsIs() unblocks runEmails', () => {
 		const people = makePeople(6);
 		people[5].status = 'Onboarding call done';
 		const pHeader = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'Email Status', 'ID'];
@@ -386,32 +386,37 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 			props: { 'emailsShiftsFp:99': 'stale-chunk' }
 		});
 
+		// welcomeRun_ alone does not check or store Shifts fingerprint.
+		h.ctx.welcomeRun_();
+		expect(h.gmail).toHaveLength(1); // Welcome email for row 7 sent.
+		expect(h.props['emailsShiftsFp:0']).toBeUndefined();
+		expect(h.props['emailsShiftsFp:99']).toBe('stale-chunk');
+
 		h.ctx.runEmails();
 		expect(h.props['emailsShiftsFp:99']).toBeUndefined();
 
-		// Rotate Volunteer across first 4 rows on Shifts -> both runEmails and runWelcome hold with their own daily keys.
-		const rotated = shifts.map((s, i) => (i < 4 ? { ...s, volunteer: shifts[(i + 1) % 4].volunteer } : s));
-		h.tabs.Shifts.values = shiftsGrid(rotated);
+		// Sort Volunteer descending across first 4 rows on Shifts -> runEmails holds, runWelcome still sends Welcome email.
+		const sorted = shifts.map((s, i) => (i < 4 ? { ...s, volunteer: shifts[3 - i].volunteer } : s));
+		h.tabs.Shifts.values = shiftsGrid(sorted);
 
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain('Volunteer emails held: Shifts looks sorted one column at a time.');
 
+		// Reset People row 7 to due again: runWelcome still sends Welcome despite Shifts sort (piggybacked emails still holds).
+		h.tabs.People.values[6][5] = '';
 		h.ctx.runWelcome();
-		expect(h.gmail).toEqual([]); // Welcome email for row 7 was held!
-		expect(h.mailed).toHaveLength(2);
-		expect(h.mailed[1].body).toContain(
-			'Welcome emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.'
-		);
-		expect(h.props.welcomeShiftsSortHoldMailedOn).toBe(TODAY);
+		expect(h.gmail).toHaveLength(2);
+		expect(h.mailed).toHaveLength(1);
+		expect(h.props.welcomeShiftsSortHoldMailedOn).toBeUndefined();
 
-		// acceptShiftsAsIs() updates baseline, cleans stale chunks, logs count only, and unblocks both scripts.
+		// acceptShiftsAsIs() updates baseline, cleans stale chunks, logs count only, and unblocks runEmails.
 		const logStart = h.logs.length;
 		h.props['emailsShiftsFp:99'] = 'stale-chunk';
 		h.ctx.acceptShiftsAsIs();
 		const acceptLogs = h.logs.slice(logStart).join('\n');
 		expect(acceptLogs).toContain('6');
-		for (const s of rotated) {
+		for (const s of sorted) {
 			expect(acceptLogs).not.toContain(s.volunteer || 'MISSING');
 			expect(acceptLogs).not.toContain(s.location);
 		}
@@ -420,9 +425,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 
 		const mailsBefore = h.mailed.length;
 		h.ctx.runEmails();
-		h.ctx.runWelcome();
 		expect(h.mailed).toHaveLength(mailsBefore);
-		expect(h.gmail).toHaveLength(1); // Held Welcome email now sends!
 	});
 
 	test('missing Shifts ID column logs a fixed message, alerts once per script, keeps sending, and resets when ID returns', () => {
