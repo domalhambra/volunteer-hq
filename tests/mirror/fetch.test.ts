@@ -220,7 +220,7 @@ describe('fetchWorkbook', () => {
 		});
 	});
 
-	test('on a 401 with a cached token, fetchWorkbook drops it, fetches a fresh token once, and retries once; a second 401 returns google-error', async () => {
+	test('on a 401 with a cached token, fetchWorkbook cancels the 401 body, drops the token, fetches a fresh token once, and retries once; a second 401 returns google-error', async () => {
 		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
 		let n = 0;
 		mintTokenImpl = async () => ({ token: `fresh-${++n}` });
@@ -228,24 +228,35 @@ describe('fetchWorkbook', () => {
 		expect(await cached()).toBe('fresh-1');
 
 		const seenAuth: string[] = [];
+		let cancelled = 0;
 		const base = fakeGoogle(makeWorkbook());
 		const retryOnceFetch = ((url: string, init?: RequestInit) => {
 			const auth = (init?.headers as Record<string, string>)?.authorization ?? '';
 			seenAuth.push(auth);
-			if (auth === 'Bearer fresh-1') return Promise.resolve(new Response('{}', { status: 401 }));
+			if (auth === 'Bearer fresh-1') {
+				return Promise.resolve({
+					status: 401,
+					body: {
+						cancel: async () => {
+							cancelled++;
+						}
+					}
+				} as unknown as Response);
+			}
 			return base(url, init);
 		}) as typeof fetch;
 		const ok = await fetchWorkbook(SHEET_ID, retryOnceFetch, { token: cached });
 		expect(ok.ok).toBe(true);
 		expect(n).toBe(2);
+		expect(cancelled).toBe(1);
 		expect(seenAuth[0]).toBe('Bearer fresh-1');
 		expect(seenAuth.slice(1)).toEqual(['Bearer fresh-2', 'Bearer fresh-2']);
 
-		// A second 401 on the retry stops after one retry and returns google-error.
+		// A fake 401 Response without a body does not throw, and a second 401 stops after one retry.
 		let callsOnDouble401 = 0;
 		const always401 = ((_url: string, init?: RequestInit) => {
 			callsOnDouble401++;
-			return Promise.resolve(new Response('{}', { status: 401 }));
+			return Promise.resolve({ status: 401 } as unknown as Response);
 		}) as typeof fetch;
 		const failed = await fetchWorkbook(SHEET_ID, always401, { token: cached });
 		expect(failed).toEqual({ ok: false, kind: 'google-error' });

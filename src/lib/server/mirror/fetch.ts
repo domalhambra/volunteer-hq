@@ -191,6 +191,7 @@ export async function fetchWorkbook(
 		const call = async (url: string) => {
 			const res = await within(fetchFn(url, { signal, headers: { authorization: `Bearer ${bearer}` } }));
 			if (res.status === 401 && dropCachedToken(token, bearer)) {
+				await res.body?.cancel().catch(() => {});
 				bearer = await within(token());
 				return within(fetchFn(url, { signal, headers: { authorization: `Bearer ${bearer}` } }));
 			}

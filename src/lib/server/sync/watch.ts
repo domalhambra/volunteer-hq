@@ -114,6 +114,7 @@ export async function driveCheck(workbookId: string, opts: SheetOptions = {}): P
 			);
 		let res = await send(bearer);
 		if (res.status === 401 && dropCachedToken(token, bearer)) {
+			await res.body?.cancel().catch(() => {});
 			bearer = await within(token());
 			res = await send(bearer);
 		}
