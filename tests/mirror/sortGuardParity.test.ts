@@ -4,7 +4,9 @@ import vm from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import {
 	detectPeopleSort,
+	detectSheetLogSort,
 	detectShiftsSort,
+	type SheetLogIdentity,
 	type ShiftIdentity
 } from '../../src/lib/server/mirror/peopleSortGuard';
 
@@ -24,6 +26,7 @@ const scripts = loadScripts();
 
 const PEOPLE_HEADER = ['ID', 'Name', 'Email', 'Phone', 'Web app link', 'Status'];
 const SHIFTS_HEADER = ['ID', 'Date', 'Start', 'Location', 'Volunteer', 'Status', 'Stack ID', 'Emails sent'];
+const SHEET_LOG_HEADER = ['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
 
 type PersonRow = {
 	id: string;
@@ -43,6 +46,15 @@ type ShiftRow = {
 	status: string;
 	stackId?: string;
 	sent?: string;
+};
+
+type SheetLogRow = {
+	id: string;
+	sheets: string;
+	plan: string;
+	who: string;
+	to: string;
+	delivered: string;
 };
 
 function toPeopleApp(rows: PersonRow[]) {
@@ -80,6 +92,28 @@ function toShiftsGrid(rows: ShiftRow[]) {
 	return { values, display: values };
 }
 
+function toSheetLogApp(rows: SheetLogRow[]): SheetLogIdentity[] {
+	return rows.map((r) => ({
+		sheetId: r.id,
+		sheets: r.sheets,
+		deliveryInstructions: undefined,
+		collectionScheduled: undefined,
+		whoCollects: undefined,
+		collectAt: undefined,
+		collectedOn: undefined,
+		notes: undefined,
+		forShift: undefined,
+		whoDelivers: r.who,
+		handoffLocation: r.to,
+		deliveredOn: r.delivered
+	}));
+}
+
+function toSheetLogGrid(rows: SheetLogRow[]) {
+	const values = [SHEET_LOG_HEADER, ...rows.map((r) => [r.id, r.sheets, r.plan, r.who, r.to, r.delivered])];
+	return { values, display: values };
+}
+
 function checkAllPeople(before: PersonRow[], after: PersonRow[]) {
 	const app = detectPeopleSort(toPeopleApp(before), toPeopleApp(after));
 	const emails = scripts.emailsCheckPeopleSort(
@@ -106,6 +140,15 @@ function checkAllShifts(before: ShiftRow[], after: ShiftRow[]) {
 	return { app: app.suspected, emails: emails.hold, welcome: welcome.hold };
 }
 
+function checkSheetLog(before: SheetLogRow[], after: SheetLogRow[]) {
+	const app = detectSheetLogSort(toSheetLogApp(before), toSheetLogApp(after));
+	const emails = scripts.emailsCheckSheetLogSort(
+		scripts.emailsSheetLogFingerprint(toSheetLogGrid(before)),
+		scripts.emailsSheetLogFingerprint(toSheetLogGrid(after))
+	);
+	return { app: app.suspected, emails: emails.hold };
+}
+
 const makePerson = (i: number, overrides: Partial<PersonRow> = {}): PersonRow => ({
 	id: `p-${i}`,
 	name: `Person ${i}`,
@@ -124,6 +167,16 @@ const makeShift = (i: number, overrides: Partial<ShiftRow> = {}): ShiftRow => ({
 	volunteer: `Volunteer ${i}`,
 	status: 'Confirmed with sheets',
 	sent: '',
+	...overrides
+});
+
+const makeSheetLog = (i: number, overrides: Partial<SheetLogRow> = {}): SheetLogRow => ({
+	id: `sl-${i}`,
+	sheets: String(4 + i),
+	plan: `2026-12-${String(11 + i).padStart(2, '0')}`,
+	who: `Runner ${i}`,
+	to: `Place ${i}`,
+	delivered: '',
 	...overrides
 });
 
@@ -267,6 +320,32 @@ describe('sort guard parity across app, emails script, and welcome script', () =
 			app: expectedHold,
 			emails: expectedHold,
 			welcome: expectedHold
+		});
+	});
+
+	test.each([
+		{
+			name: 'Handoff location (G) sorted alone descending: hold',
+			before: ['100 Elm St', '200 Oak Ave', '300 Pine Rd', '400 Birch Ln'].map((to, i) => makeSheetLog(i, { to })),
+			after: ['400 Birch Ln', '300 Pine Rd', '200 Oak Ave', '100 Elm St'].map((to, i) => makeSheetLog(i, { to })),
+			expectedHold: true
+		},
+		{
+			name: 'Who delivers (F) sorted alone with alternating blanks: hold',
+			before: ['Ann', '', 'Bob', '', 'Cal', '', 'Dee', ''].map((who, i) => makeSheetLog(i, { who })),
+			after: ['Ann', 'Bob', 'Cal', 'Dee', '', '', '', ''].map((who, i) => makeSheetLog(i, { who })),
+			expectedHold: true
+		},
+		{
+			name: 'ordinary Sheet log edits (new runner and delivered dates): no hold',
+			before: [0, 1, 2, 3].map((i) => makeSheetLog(i, { who: '', delivered: '' })),
+			after: [0, 1, 2, 3].map((i) => makeSheetLog(i, { who: `New Runner ${i}`, delivered: `2026-12-1${i}` })),
+			expectedHold: false
+		}
+	])('Sheet log: $name', ({ before, after, expectedHold }) => {
+		expect(checkSheetLog(before, after)).toEqual({
+			app: expectedHold,
+			emails: expectedHold
 		});
 	});
 });

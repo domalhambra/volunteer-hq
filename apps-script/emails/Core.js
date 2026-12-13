@@ -1270,15 +1270,23 @@ var EMAILS_SORT_HOLD_WORDS =
 var EMAILS_SHIFTS_SORT_HOLD_WORDS =
 	'Volunteer emails held: Shifts looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
 
+/** Alert words used when the Sheet log sort guard holds a run. */
+var EMAILS_SHEET_LOG_SORT_HOLD_WORDS =
+	'Volunteer emails held: Sheet log looks sorted one column at a time. If you just did it, use Edit then Undo. Otherwise open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Nothing was sent. If nobody sorted, ask Dom.';
+
 /** Script Properties prefix for chunked People fingerprints. */
 var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
 
 /** Script Properties prefix for chunked Shifts fingerprints. */
 var EMAILS_SHIFTS_FP_PREFIX = 'emailsShiftsFp:';
 
+/** Script Properties prefix for chunked Sheet log fingerprints. */
+var EMAILS_SHEET_LOG_FP_PREFIX = 'emailsSheetLogFp:';
+
 /** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
 var EMAILS_PEOPLE_FP_CHUNK = 7500;
 var EMAILS_SHIFTS_FP_CHUNK = 7500;
+var EMAILS_SHEET_LOG_FP_CHUNK = 7500;
 
 function emailsPhoneNorm_(c) {
 	var digits = String(c == null ? '' : c).replace(/\D/g, '');
@@ -1367,6 +1375,16 @@ function emailsTextDate_(v) {
 	return String(y) + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
 }
 
+function emailsNormDateCell_(raw, disp) {
+	if (emailsIsIso_(raw)) return raw;
+	if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+		return raw.toISOString().slice(0, 10);
+	}
+	var textIso = emailsTextDate_(raw);
+	if (textIso) return textIso;
+	return emailsKey_(disp);
+}
+
 /**
  * Compact 6-field fingerprint of Shifts per unique ID:
  * `"<volunteer>.<date>.<time>.<location>.<status>.<sent>"`, where each slot
@@ -1393,15 +1411,6 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 		if (!present) return '-';
 		return val ? emailsShortHash_(val) : '';
 	}
-	function normDateCell(raw, disp) {
-		if (emailsIsIso_(raw)) return raw;
-		if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
-			return raw.toISOString().slice(0, 10);
-		}
-		var textIso = emailsTextDate_(raw);
-		if (textIso) return textIso;
-		return emailsKey_(disp);
-	}
 	function normTimeCell(d) {
 		if (c.start >= 0 && !emailsBlank_(d[c.start])) {
 			return emailsClock(d[c.start]) || emailsKey_(d[c.start]);
@@ -1419,7 +1428,7 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 		var id = emailsTrim_(v[idCol]);
 		if (!id || idCount[id] !== 1) continue;
 		var volunteer = emailsKey_(d[c.volunteer]);
-		var date = normDateCell(v[c.date], d[c.date]);
+		var date = emailsNormDateCell_(v[c.date], d[c.date]);
 		var time = hasTimeCol ? normTimeCell(d) : '';
 		var location = c.location >= 0 ? emailsKey_(d[c.location]) : '';
 		var status = c.status >= 0 ? emailsKey_(d[c.status]) : '';
@@ -1437,10 +1446,63 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 	return out;
 }
 
+/**
+ * Compact 5-field fingerprint of Sheet log per unique ID:
+ * `"<sheets>.<plan>.<who>.<to>.<delivered>"`, where each slot is a 6-char
+ * hash, `""` when blank, or `"-"` when the column is absent. Accepts
+ * `{ values, display }` or a raw Sheet log grid. Rows without an ID or with a
+ * duplicate ID are skipped. Holds no cell values.
+ */
+function emailsSheetLogFingerprint(sheetLogOrGrid) {
+	var values = Array.isArray(sheetLogOrGrid) ? sheetLogOrGrid : (sheetLogOrGrid && sheetLogOrGrid.values) || [];
+	var display = Array.isArray(sheetLogOrGrid) ? sheetLogOrGrid : (sheetLogOrGrid && sheetLogOrGrid.display) || values;
+	var out = {};
+	if (values.length < 2) return out;
+	var c = emailsColumns_(values[0], EMAILS_HEADERS.sheetLog);
+	if (c.id < 0) return out;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var r = values[i] || [];
+		var dr = display[i] || r;
+		var seenId = emailsTrim_(dr[c.id] != null ? dr[c.id] : r[c.id]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(present, val) {
+		if (!present) return '-';
+		return val ? emailsShortHash_(val) : '';
+	}
+	for (i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || v;
+		var id = emailsTrim_(d[c.id] != null ? d[c.id] : v[c.id]);
+		if (!id || idCount[id] !== 1) continue;
+		var sheets = c.sheets >= 0 ? emailsKey_(d[c.sheets] != null ? d[c.sheets] : v[c.sheets]) : '';
+		var plan = c.plan >= 0 ? emailsNormDateCell_(v[c.plan], d[c.plan]) : '';
+		var who = c.who >= 0 ? emailsKey_(d[c.who]) : '';
+		var to = c.to >= 0 ? emailsKey_(d[c.to]) : '';
+		var delivered = c.delivered >= 0 ? emailsNormDateCell_(v[c.delivered], d[c.delivered]) : '';
+		out[id] = [
+			slot(c.sheets >= 0, sheets),
+			slot(c.plan >= 0, plan),
+			slot(c.who >= 0, who),
+			slot(c.to >= 0, to),
+			slot(c.delivered >= 0, delivered)
+		].join('.');
+	}
+	return out;
+}
+
 /** Splits a fingerprint map into Script Property chunks each at most `maxBytes` characters. */
 function emailsPackFingerprint(fp, maxBytes, prefix) {
 	var propPrefix = prefix || EMAILS_PEOPLE_FP_PREFIX;
-	var limit = maxBytes || (propPrefix === EMAILS_SHIFTS_FP_PREFIX ? EMAILS_SHIFTS_FP_CHUNK : EMAILS_PEOPLE_FP_CHUNK);
+	var limit =
+		maxBytes ||
+		(propPrefix === EMAILS_SHIFTS_FP_PREFIX
+			? EMAILS_SHIFTS_FP_CHUNK
+			: propPrefix === EMAILS_SHEET_LOG_FP_PREFIX
+				? EMAILS_SHEET_LOG_FP_CHUNK
+				: EMAILS_PEOPLE_FP_CHUNK);
 	var keys = Object.keys(fp || {}).sort();
 	var out = {};
 	if (!keys.length) return out;
@@ -1555,4 +1617,11 @@ function emailsCheckPeopleSort(storedFp, currentFp) {
  */
 function emailsCheckShiftsSort(storedFp, currentFp) {
 	return emailsCheckTabSort_(storedFp, currentFp, 6);
+}
+
+/**
+ * Compares the stored Sheet log fingerprint against the current read's fingerprint.
+ */
+function emailsCheckSheetLogSort(storedFp, currentFp) {
+	return emailsCheckTabSort_(storedFp, currentFp, 5);
 }

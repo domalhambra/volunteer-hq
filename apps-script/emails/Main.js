@@ -34,8 +34,10 @@ var EMAILS_TABS = {
 var EMAILS_FAILURE_KEY = 'emailsFailureMailedOn';
 var EMAILS_SORT_FAILURE_KEY = 'emailsSortHoldMailedOn';
 var EMAILS_SHIFTS_SORT_FAILURE_KEY = 'emailsShiftsSortHoldMailedOn';
+var EMAILS_SHEET_LOG_SORT_FAILURE_KEY = 'emailsSheetLogSortHoldMailedOn';
 var EMAILS_NO_ID_KEY = 'emailsNoIdAlertedOn';
 var EMAILS_NO_SHIFTS_ID_KEY = 'emailsNoShiftsIdAlertedOn';
+var EMAILS_NO_SHEET_LOG_ID_KEY = 'emailsNoSheetLogIdAlertedOn';
 var EMAILS_STALE_CHIPS_KEY = 'emailsStaleChipsAlertedOn';
 var EMAILS_BASELINE_KEY = 'emailsBaselineDone';
 var EMAILS_NO_ID_WORDS =
@@ -45,6 +47,9 @@ var EMAILS_MAX_STALE_ROWS = 3;
 
 var EMAILS_NO_SHIFTS_ID_WORDS =
 	'Shifts has no ID column; the Shifts sort guard is off. Add the ID column back to protect against one-column sorts.';
+
+var EMAILS_NO_SHEET_LOG_ID_WORDS =
+	'Sheet log has no ID column; the Sheet log sort guard is off. Add the ID column back to protect against one-column sorts.';
 
 /**
  * Runs one pass assuming the caller already holds LockService.getScriptLock().
@@ -167,6 +172,9 @@ function emailsApplyConfirmMoves_(ss) {
 	if (emailsCheckShiftsSort(emailsReadShiftsFp_(props), emailsShiftsFingerprint(shiftsGrid)).hold) {
 		return 0;
 	}
+	if (emailsCheckSheetLogSort(emailsReadSheetLogFp_(props), emailsSheetLogFingerprint(sheetLog)).hold) {
+		return 0;
+	}
 	var rows = emailsConfirmMoves(emailsReadShifts(shiftsGrid), emailsReadStacks(sheetLog), emailsNow_());
 	var moved = [];
 	rows.forEach(function (row) {
@@ -261,8 +269,38 @@ function acceptShiftsAsIs() {
 	}
 }
 
-function emailsShiftsIdColumn_(headerRow) {
+/**
+ * Organizer exit when 3+ genuine Sheet log edits or an intentional bulk edit
+ * triggered the Sheet log sort guard: stores the current Sheet log fingerprint
+ * as the new baseline and logs only the row count.
+ */
+function acceptSheetLogAsIs() {
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) throw new Error('Another run is going. Try again in a minute.');
+	try {
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		var sheetLogGrid = emailsGrid_(ss, EMAILS_TABS.sheetLog, false);
+		if (!sheetLogGrid || !sheetLogGrid.values.length) {
+			throw new Error('The Sheet log tab is missing or empty.');
+		}
+		if (emailsIdColumn_(sheetLogGrid.values[0]) < 0) {
+			console.log('Volunteer emails: Sheet log has no ID column; add the ID column back before accepting Sheet log as-is.');
+			return;
+		}
+		var fp = emailsSheetLogFingerprint(sheetLogGrid);
+		emailsWriteSheetLogFp_(PropertiesService.getScriptProperties(), fp);
+		console.log('Volunteer emails: accepted current Sheet log rows as baseline (' + Object.keys(fp).length + ' rows with ID).');
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+function emailsIdColumn_(headerRow) {
 	return (headerRow || []).map(emailsNorm_).indexOf('id');
+}
+
+function emailsShiftsIdColumn_(headerRow) {
+	return emailsIdColumn_(headerRow);
 }
 
 /** Now in the script's time zone: { date: 'yyyy-MM-dd', minutes }. */
@@ -342,6 +380,7 @@ function emailsLoad_(ss) {
 		shiftColumns: shiftColumns,
 		shifts: emailsReadShifts(shiftsGrid),
 		addresses: places ? emailsReadAddresses(places.values) : {},
+		sheetLogGrid: sheetLog,
 		stacks: sheetLog ? emailsReadStacks(sheetLog) : {}
 	};
 }
@@ -402,6 +441,24 @@ function emailsRun_(baseline, edit) {
 		if (baseline) throw emailsSafeError_(EMAILS_SHIFTS_SORT_HOLD_WORDS);
 		emailsFail_(EMAILS_SHIFTS_SORT_HOLD_WORDS, EMAILS_SHIFTS_SORT_FAILURE_KEY);
 		return false;
+	}
+	var currentSheetLogFp = null;
+	if (data.sheetLogGrid && data.sheetLogGrid.values && data.sheetLogGrid.values.length) {
+		if (emailsIdColumn_(data.sheetLogGrid.values[0]) < 0) {
+			console.log('Volunteer emails: Sheet log has no ID column; the Sheet log sort guard is off.');
+			if (!baseline) emailsAlertOnce_(props, EMAILS_NO_SHEET_LOG_ID_KEY, EMAILS_NO_SHEET_LOG_ID_WORDS);
+		} else if (props.getProperty(EMAILS_NO_SHEET_LOG_ID_KEY)) {
+			props.deleteProperty(EMAILS_NO_SHEET_LOG_ID_KEY);
+		}
+		currentSheetLogFp = emailsSheetLogFingerprint(data.sheetLogGrid);
+		var storedSheetLogFp = emailsReadSheetLogFp_(props);
+		var sheetLogSortCheck = emailsCheckSheetLogSort(storedSheetLogFp, currentSheetLogFp);
+		if (sheetLogSortCheck.hold) {
+			console.log('Volunteer emails: Sheet log sort guard triggered (' + sheetLogSortCheck.changed + ' of ' + sheetLogSortCheck.anchored + ' rows); holding all emails.');
+			if (baseline) throw emailsSafeError_(EMAILS_SHEET_LOG_SORT_HOLD_WORDS);
+			emailsFail_(EMAILS_SHEET_LOG_SORT_HOLD_WORDS, EMAILS_SHEET_LOG_SORT_FAILURE_KEY);
+			return false;
+		}
 	}
 	var now = emailsNow_();
 	var staleOnlyRow =
@@ -540,6 +597,7 @@ function emailsRun_(baseline, edit) {
 			? emailsShiftsFingerprint(data.shiftsGrid)
 			: currentShiftsFp;
 	if (Object.keys(finalShiftsFp).length > 0) emailsWriteShiftsFp_(props, finalShiftsFp);
+	if (currentSheetLogFp && Object.keys(currentSheetLogFp).length > 0) emailsWriteSheetLogFp_(props, currentSheetLogFp);
 	return true;
 }
 
@@ -551,6 +609,11 @@ function emailsReadPeopleFp_(props) {
 /** Reads the stored Shifts fingerprint from Script Properties, or null on the first run. */
 function emailsReadShiftsFp_(props) {
 	return emailsUnpackFingerprint(props.getProperties(), EMAILS_SHIFTS_FP_PREFIX);
+}
+
+/** Reads the stored Sheet log fingerprint from Script Properties, or null on the first run. */
+function emailsReadSheetLogFp_(props) {
+	return emailsUnpackFingerprint(props.getProperties(), EMAILS_SHEET_LOG_FP_PREFIX);
 }
 
 /** Stores a chunked tab fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
@@ -585,6 +648,10 @@ function emailsWritePeopleFp_(props, fp) {
 
 function emailsWriteShiftsFp_(props, fp) {
 	emailsWriteFp_(props, fp, EMAILS_SHIFTS_FP_PREFIX);
+}
+
+function emailsWriteSheetLogFp_(props, fp) {
+	emailsWriteFp_(props, fp, EMAILS_SHEET_LOG_FP_PREFIX);
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */
