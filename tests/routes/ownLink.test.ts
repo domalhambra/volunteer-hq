@@ -879,10 +879,23 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	const legends = (body: string) => text(body).split(LEGEND).length - 1;
 	const tick = (key: string) =>
 		db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
-	const dayRowsHtml = (body: string) => body.split('class="paper panel day')[1]?.split(/<ul class="shift-rows[^"]*">/)[1]?.split('</ul>')[0] ?? '';
+	// Every row of the first day panel, across both groups (priority shifts, then the rest).
+	const dayRowsHtml = (body: string) => (body.split('class="paper panel day')[1]?.split('</section>')[0] ?? '').split(/<ul class="shift-rows[^"]*">/).slice(1).map((g) => g.split('</ul>')[0]).join('');
+	const groupHeads = (body: string) => [...(body.split('class="paper panel day')[1]?.split('</section>')[0] ?? '').matchAll(/<h3 class="group-head[^"]*">([\s\S]*?)<\/h3>/g)].map((m) => text(m[1]).trim());
 
 	test('a ticked place: first in its day, priority-badge before <strong>, is-priority on row, legend above calendar and day', async () => {
 		await tick('place:test plaza');
+		// A second shift that day at a place not ticked, so the day has both groups.
+		await db.insert(schema.shift).values({
+			org_id: orgId,
+			source_key: 'shift:place:example market:2025-12-05:09:00-10:00',
+			source_row: 97,
+			place_key: 'place:example market',
+			date: '2025-12-05',
+			start_time: '09:00',
+			end_time: '10:00',
+			spots: 2
+		});
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, '?day=2025-12-05');
 		expect(data.rows[0].key).toBe(PLAZA_FRI);
@@ -896,13 +909,24 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(badgeAt).toBeLessThan(strongAt);
 		expect(row).not.toMatch(/<strong[^>]*>[^<]*<span class="priority-badge/);
 		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
-		// The priority checkbox and legend sit inside the day panel above the date heading (D2b+D3), in both side and phone sheet.
-		expect(legends(body)).toBe(2);
+		// The priority checkbox sits inside the day panel above the date heading (D2b+D3), in both side and phone sheet.
+		// With the filter off, the group heading says what the old priority line said, so that line is gone (2026-12-13).
+		expect(legends(body)).toBe(0);
+		expect(body).not.toMatch(/class="[^"]*pri-legend/);
 		const dayPanelStart = body.indexOf('class="paper panel day');
 		expect(dayPanelStart).toBeGreaterThan(-1);
 		expect(body.indexOf('class="pri-filter', dayPanelStart)).toBeGreaterThan(dayPanelStart);
-		expect(body.indexOf('class="pri-legend', dayPanelStart)).toBeGreaterThan(body.indexOf('class="pri-filter', dayPanelStart));
-		expect(body.indexOf('class="pri-legend', dayPanelStart)).toBeLessThan(body.indexOf('Friday, December 5th</h2>', dayPanelStart));
+		expect(body.indexOf('class="pri-filter', dayPanelStart)).toBeLessThan(body.indexOf('Friday, December 5th</h2>', dayPanelStart));
+		// Two groups under the date: priority shifts first, then the rest (mockup panel 2, 2026-12-13).
+		const heads = groupHeads(body);
+		expect(heads[0]).toBe('★ Priority shifts: please consider these first 1 shift');
+		expect(heads[1]).toBe('Other shifts this day 1 shift');
+		const priHead = /<h3 class="group-head[^"]*\bpri\b[^"]*">/;
+		const priAt = body.slice(dayPanelStart).search(priHead) + dayPanelStart;
+		expect(priAt).toBeGreaterThan(body.indexOf('Friday, December 5th</h2>', dayPanelStart));
+		const priList = body.slice(priAt).split('</ul>')[0];
+		expect(priList).toContain('Test Plaza');
+		expect(priList).not.toContain('Example Market');
 		expect(body).toContain('id="pri-filter-side"');
 		expect(body).toContain('id="pri-side"');
 		expect(body).toContain('id="pri-filter-sheet"');
@@ -1008,6 +1032,9 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(text(body)).not.toContain('yours to pick');
 		expect(body).not.toMatch(/class="[^"]*pri-legend/);
 		expect(dayRowsHtml(body)).not.toContain('is-priority');
+		// One group, headed plainly, when no shift that day is a priority.
+		expect(groupHeads(body)).toEqual([expect.stringMatching(/^Shifts this day \d+ shifts?$/)]);
+		expect(body).not.toMatch(/<h3 class="group-head[^"]*\bpri\b/);
 	});
 	test('a Priority data star alone shows nothing to the volunteer', async () => {
 		const token = await personToken(db, orgId, DEVON);
@@ -1140,9 +1167,11 @@ describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 		expect(calCol).not.toContain('priority-legend');
 		const panelOff = off.body.split('class="paper panel day')[1] ?? '';
 		expect(panelOff.indexOf('pri-filter')).toBeGreaterThan(-1);
-		expect(panelOff.indexOf('pri-filter')).toBeLessThan(panelOff.indexOf('priority-legend'));
-		expect(panelOff.indexOf('priority-legend')).toBeLessThan(panelOff.indexOf('Friday, December 5th</h2>'));
-		expect(text(panelOff)).toContain('★ Priority shift: please consider these first.');
+		expect(panelOff.indexOf('pri-filter')).toBeLessThan(panelOff.indexOf('Friday, December 5th</h2>'));
+		// Filter off: no priority line; the priority group's heading says it under the date (2026-12-13).
+		expect(panelOff).not.toContain('priority-legend');
+		expect(text(panelOff)).not.toContain('★ Priority shift: please consider these first.');
+		expect(text(panelOff)).toContain('★ Priority shifts: please consider these first');
 		expect(text(panelOff)).not.toContain('Only priority shifts are displayed below.');
 		expect(offData.days.filter((d) => d.state === 'open' && d.open > 0).map((d) => d.date)).toContain('2025-12-11');
 		// On with pri=1&tod=am: checkbox is checked, hidden fields carry tod=am (not pri), priority line switches to D2, and only Test Plaza stays open.
