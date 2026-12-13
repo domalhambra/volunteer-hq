@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import {
 	lastMatchedWords,
@@ -90,14 +92,41 @@ describe('readErrorWords', () => {
 		for (const [kind, tab] of cases) {
 			const words = readErrorWords(kind, '5 of 20');
 			expect(words).toBe(
-				`On ${tab}, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.`
+				`On ${tab}, this may be a one-column sort, or several values moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.`
 			);
-			expect(words).toContain('this may be a one-column sort, or several names moved or pasted at once');
+			expect(words).toContain('this may be a one-column sort, or several values moved or pasted at once');
 			expect(words).toContain('If it was a sort, undo it');
 			expect(words).toContain('Otherwise, ask Dom to release the hold');
 			expect(words).not.toContain('5 of 20');
 			expect(words).not.toMatch(/[—–]/);
 			expect(words).not.toMatch(/\b(he|him|his|she|her|hers)\b/i);
+		}
+	});
+
+	test('all three sort-guard alert texts stay word-for-word identical across app and scripts', () => {
+		const ctx = vm.createContext({ console: { log: () => {} } }) as {
+			emailsSortHoldWords_(tab: string): string;
+			welcomeSortHoldWords_(tab: string): string;
+		};
+		vm.runInContext(readFileSync('apps-script/emails/Core.js', 'utf8'), ctx);
+		vm.runInContext(readFileSync('apps-script/welcome/Core.js', 'utf8'), ctx);
+
+		for (const [kind, tab] of [
+			['people-sorted', 'People'],
+			['shifts-sorted', 'Shifts'],
+			['sheet-log-sorted', 'Sheet log']
+		] as const) {
+			const appBody = readErrorWords(kind).replace(`On ${tab}, `, '').replace(/ The app is holding its changes\.$/, '');
+			const emailsBody = ctx
+				.emailsSortHoldWords_(tab)
+				.replace(`Volunteer emails held: on ${tab}, `, '')
+				.replace(/ Nothing was sent\.$/, '');
+			const welcomeBody = ctx
+				.welcomeSortHoldWords_(tab)
+				.replace(`Welcome emails held: on ${tab}, `, '')
+				.replace(/ Nothing was sent\.$/, '');
+			expect(emailsBody).toBe(appBody);
+			expect(welcomeBody).toBe(appBody);
 		}
 	});
 

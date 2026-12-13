@@ -382,9 +382,9 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		// Uses its own daily alert key and exact wording, with no cell values.
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain(
-			'Volunteer emails held: on Shifts, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
+			'Volunteer emails held: on Shifts, this may be a one-column sort, or several values moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
 		);
-		expect(h.mailed[0].body).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(h.mailed[0].body).toContain('this may be a one-column sort, or several values moved or pasted at once');
 		expect(h.mailed[0].body).toContain('If it was a sort, undo it');
 		expect(h.mailed[0].body).toContain('Otherwise, ask Dom to release the hold');
 		for (const p of people) {
@@ -439,7 +439,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 
 		h.ctx.runEmails();
 		expect(h.mailed).toHaveLength(1);
-		expect(h.mailed[0].body).toContain('Volunteer emails held: on Shifts, this may be a one-column sort, or several names moved or pasted at once.');
+		expect(h.mailed[0].body).toContain('Volunteer emails held: on Shifts, this may be a one-column sort, or several values moved or pasted at once.');
 
 		// Reset People row 7 to due again: runWelcome still sends Welcome despite Shifts sort (piggybacked emails still holds).
 		h.tabs.People.values[6][5] = '';
@@ -613,6 +613,6 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		expect(h.gmail).toHaveLength(1);
 		expect(h.writes).toHaveLength(writesBefore);
 		expect(h.mailed).toHaveLength(1);
-		expect(h.mailed[0].body).toContain('Volunteer emails held: on Shifts, this may be a one-column sort, or several names moved or pasted at once.');
+		expect(h.mailed[0].body).toContain('Volunteer emails held: on Shifts, this may be a one-column sort, or several values moved or pasted at once.');
 	});
 });

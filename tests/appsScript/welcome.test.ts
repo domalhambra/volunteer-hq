@@ -1420,13 +1420,13 @@ describe('People one-column sort guard', () => {
 		expect(writes).toHaveLength(writesBefore);
 		expect(mailed).toHaveLength(1);
 		expect(mailed[0].body).toContain(
-			'Welcome emails held: on People, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
+			'Welcome emails held: on People, this may be a one-column sort, or several values moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
 		);
-		expect(mailed[0].body).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(mailed[0].body).toContain('this may be a one-column sort, or several values moved or pasted at once');
 		expect(mailed[0].body).toContain('If it was a sort, undo it');
 		expect(mailed[0].body).toContain('Otherwise, ask Dom to release the hold');
 		expect(core.WELCOME_SHIFTS_SORT_HOLD_WORDS).toBe(
-			'Welcome emails held: on Shifts, this may be a one-column sort, or several names moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
+			'Welcome emails held: on Shifts, this may be a one-column sort, or several values moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
 		);
 		expect(mailed[0].body).not.toMatch(/[—–]/);
 		for (const k of fpKeys) expect(props[k]).toBe(savedFp[k]);

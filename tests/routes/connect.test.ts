@@ -306,7 +306,7 @@ describe('problems and home', () => {
 		expect(probBefore.peopleSortAccepted).toBe(false);
 		const htmlBefore = render(problemsPage as never, { props: { data: probBefore, form: null } as never }).body;
 		expect(htmlBefore).toContain('?/acceptPeople');
-		expect(htmlBefore).toContain('this may be a one-column sort, or several names moved or pasted at once');
+		expect(htmlBefore).toContain('this may be a one-column sort, or several values moved or pasted at once');
 		expect(htmlBefore).toContain('If it was a sort, undo it');
 		expect(htmlBefore).toContain('Otherwise, ask Dom to release the hold');
 		expect(htmlBefore).toContain('Only Dom releases this hold, after checking the workbook.');
