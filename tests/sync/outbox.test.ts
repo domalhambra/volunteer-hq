@@ -22,7 +22,7 @@ import {
 	writeProblems
 } from '../../src/lib/server/sync/outbox';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
-import type { Cell, Workbook } from '../../src/lib/workbook/shape';
+import { LINK_HEADER, type Cell, type Workbook } from '../../src/lib/workbook/shape';
 import { makeWorkbook, PLACES_HEADERS, SHIFTS_HEADERS, withExtraColumn, withPlaces } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -1035,5 +1035,114 @@ describe('With circulator on the booking\'s own row', () => {
 		g.wb['Places'].pop();
 		await runRead(db, orgId, secs(7), g.fetch, { token });
 		expect(await parityProblems(db, orgId)).toContainEqual({ recordKey: 'place:birch square', column: 'Name' });
+	});
+});
+
+describe('outbox write priority', () => {
+	test('with 41 queued link back-fills and a booking queued after them, the next batch writes the booking first and all back-fills still complete', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		for (let i = 1; i <= 41; i++) {
+			const n = String(i).padStart(2, '0');
+			await queueWrite(db, orgId, {
+				tab: 'People',
+				sheetId: `pid${n}`,
+				kind: 'update',
+				cells: { [LINK_HEADER]: `https://vhq.example.org/v/tok-${n}` },
+				recordKey: `email:p${n}@example.com`,
+				about: `Person ${n}'s web app link`
+			});
+		}
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'shift-open-1',
+			kind: 'update',
+			cells: { Volunteer: 'Avery Example', Status: 'Tentative' },
+			expect: { Volunteer: '', Status: '' },
+			recordKey: 'row:shift-open-1'
+		});
+
+		const s = scripted();
+		// First batch of 5 writes the booking first, plus 4 back-fills (no starvation).
+		expect(await drainWrites(db, orgId, NOW, s.writer, () => NOW)).toEqual({ written: 5, failed: 0 });
+		expect(s.calls.slice(0, 5).map((c) => [c.args[1], c.args[2]])).toEqual([
+			['Shifts', 'shift-open-1'],
+			['People', 'pid01'],
+			['People', 'pid02'],
+			['People', 'pid03'],
+			['People', 'pid04']
+		]);
+
+		// Subsequent drains finish every remaining link back-fill.
+		let step = 1;
+		while (await hasPendingWrites(db, orgId)) {
+			const at = min(step++);
+			await drainWrites(db, orgId, at, s.writer, () => at);
+		}
+		expect(s.calls).toHaveLength(42);
+		const peopleWritten = s.calls.filter((c) => c.args[1] === 'People').map((c) => c.args[2]);
+		expect(peopleWritten).toHaveLength(41);
+		expect(peopleWritten[0]).toBe('pid01');
+		expect(peopleWritten[40]).toBe('pid41');
+	});
+
+	test('other Shifts spot writes go ahead of link back-fills without changing retry or hold behavior', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		for (let i = 1; i <= 6; i++) {
+			await queueWrite(db, orgId, {
+				tab: 'People',
+				sheetId: `pid${i}`,
+				kind: 'update',
+				cells: { [LINK_HEADER]: `https://vhq.example.org/v/tok-${i}` },
+				recordKey: `email:p${i}@example.com`
+			});
+		}
+		// Queue a Shifts cancel then reopen append after the link writes.
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'shift-c1',
+			kind: 'update',
+			cells: { Status: 'Cancelled' },
+			recordKey: 'row:shift-c1'
+		});
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'shift-reopen-1',
+			kind: 'append',
+			cells: { Date: '45996', Start: '9am', Location: 'Test Plaza' },
+			expect: { ID: 'shift-c1', Status: 'Cancelled' },
+			recordKey: 'row:shift-reopen-1'
+		});
+
+		// First Shifts write hits a transient error and enters backoff; reopen hits changed and is held.
+		// Remaining 3 slots in the batch still drain link back-fills.
+		const s = scripted({
+			write: [{ ok: false, why: 'google-error' }, { ok: true }, { ok: true }, { ok: true }],
+			append: [{ ok: false, why: 'changed', row: 5 }]
+		});
+		expect(await drainWrites(db, orgId, NOW, s.writer, () => NOW)).toEqual({ written: 3, failed: 2 });
+		expect(s.calls.map((c) => [c.fn, c.args[1], c.args[2]])).toEqual([
+			['writeRow', 'Shifts', 'shift-c1'],
+			['appendRow', 'Shifts', 'shift-reopen-1'],
+			['writeRow', 'People', 'pid1'],
+			['writeRow', 'People', 'pid2'],
+			['writeRow', 'People', 'pid3']
+		]);
+
+		// Before the 1-minute backoff expires, remaining link back-fills continue.
+		const s2 = scripted();
+		expect(await drainWrites(db, orgId, min(0.5), s2.writer, () => min(0.5))).toEqual({ written: 3, failed: 0 });
+		expect(s2.calls.map((c) => c.args[2])).toEqual(['pid4', 'pid5', 'pid6']);
+
+		// At 1 minute, the retrying Shifts write runs and lands.
+		expect(await drainWrites(db, orgId, min(1), s2.writer, () => min(1))).toEqual({ written: 1, failed: 0 });
+		expect(s2.calls[3].args.slice(1, 3)).toEqual(['Shifts', 'shift-c1']);
+
+		// The held reopen append stayed held and was not retried.
+		const all = await writes(db, orgId);
+		const reopen = all.find((w) => w.sheet_id === 'shift-reopen-1')!;
+		expect(reopen.held_at).toEqual(NOW);
+		expect(reopen.tries).toBe(0);
 	});
 });
