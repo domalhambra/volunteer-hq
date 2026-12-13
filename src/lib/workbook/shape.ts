@@ -174,14 +174,14 @@ export const TABS = {
 			'Notes',
 			'Signatures reported'
 		],
-		// Start is typed text in the live layout (Time is a formula over Start and
-		// End). Located only so a write can check its row is the one the app read.
+		// Start and End are typed in the live layout (Time is a formula over Start and
+		// End). Located so the reader reads them first and writes can check row identity.
 		// Buddy is Yes or No; Stack ID is the Sheet log ID of
 		// the stack the shift's signatures go on (2026-12-08). Worth going back and
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		// Emails sent is the script's record of Shifts emails (2026-12-09).
 		// Going with a friend (2026-12-11) is no longer read or written (2026-12-12, B8): the column may stay on the tab, or be hidden.
-		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER]
+		optional: ['Start', 'End', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

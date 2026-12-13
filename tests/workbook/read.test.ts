@@ -216,6 +216,7 @@ describe('readWorkbook', () => {
 		workbook = withCell('Shifts', 5, 'Location', 'Nowhere Park', workbook);
 		const result = read(workbook);
 		expect(result.problems).toEqual([
+			{ tab: 'Shifts', row: 2, kind: 'spots-mismatch', column: 'Spots' },
 			{ tab: 'Shifts', row: 3, kind: 'unknown-person', column: 'Volunteer' },
 			{ tab: 'Shifts', row: 5, kind: 'unknown-place', column: 'Location' }
 		]);
@@ -275,11 +276,12 @@ describe('readWorkbook', () => {
 					Date: FRI,
 					Time: '9am–12pm',
 					Location: 'Example Market',
-					Spots: '1 of 5',
+					Spots: '2 of 3',
 					Volunteer: 'Avery Example'
 				},
 				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', Volunteer: 'Blake Sample' },
-				{ Date: FRI, Time: '1–2pm', Location: 'Example Market', Spots: 4 },
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market' },
+				{ Date: FRI, Time: '1–2pm', Location: 'Example Market', Spots: 1 },
 				{
 					Date: FRI,
 					Time: '3–4pm',
@@ -297,8 +299,8 @@ describe('readWorkbook', () => {
 		expect(result.problems).toEqual([]);
 		const spots = Object.fromEntries(result.shifts.map((s) => [`${s.date} ${s.start}`, s.spots]));
 		expect(spots).toEqual({
-			'2025-12-05 09:00': 5, // the Spots cell
-			'2025-12-05 13:00': 4, // a number in the Spots cell
+			'2025-12-05 09:00': 3, // the Spots cell
+			'2025-12-05 13:00': 1, // a number in the Spots cell
 			'2025-12-05 15:00': 2, // unreadable Spots, place wants 2
 			'2025-12-05 11:00': 3, // the place's People wanted per shift
 			'2025-12-05 17:00': 2, // the place has no number: 2
@@ -313,11 +315,26 @@ describe('readWorkbook', () => {
 				Date: FRI,
 				Time: '11am–2pm',
 				Location: 'Test Plaza',
-				Spots: '2 of 6',
+				Spots: '2 of 2',
 				Volunteer: 'Blake Sample'
 			}
 		]);
-		expect(read(workbook).shifts[0].spots).toBe(6);
+		expect(read(workbook).shifts[0].spots).toBe(2);
+	});
+
+	test('S-6: pasted Spots ("9 of 9") larger than the shift\'s non-cancelled/non-moved rows uses row count and flags spots-mismatch', () => {
+		const workbook = withOnly('Shifts', [
+			{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed with sheets' },
+			{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '9 of 9' },
+			{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '0 of 0', Volunteer: 'Blake Sample', Status: 'Cancelled' },
+			{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '0 of 0', Volunteer: 'Casey Placeholder', Status: 'Moved' }
+		]);
+		const result = read(workbook);
+		expect(result.shifts[0].spots).toBe(2);
+		expect(problemsOf(result, 'spots-mismatch')).toEqual([
+			{ tab: 'Shifts', row: 3, column: 'Spots' }
+		]);
+		expectBalanced(result);
 	});
 
 	test('a person on overlapping shifts is double-booked; Moved and Cancelled do not count', () => {

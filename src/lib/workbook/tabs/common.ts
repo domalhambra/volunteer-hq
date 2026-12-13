@@ -26,6 +26,7 @@ export type ProblemKind =
 	| 'no-id-column'
 	| 'double-booked'
 	| 'over-spots'
+	| 'spots-mismatch'
 	| 'unknown-status'
 	| 'week-not-monday'
 	| 'event-other-day'

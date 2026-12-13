@@ -25,6 +25,7 @@ const KINDS: Record<ProblemKind, string> = {
 	'no-id-column': 'This tab has no ID column, so the People sort guard is off. Add the ID column back.',
 	'double-booked': 'This person is in two places at the same time.',
 	'over-spots': 'More people are booked than this shift has spots.',
+	'spots-mismatch': "Spots does not match this shift's rows. Put the Spots formula back in that cell.",
 	'unknown-status': 'The app does not know this status.',
 	'week-not-monday': 'The week does not start on a Monday. The app used the Monday of that week.',
 	'event-other-day': 'This event is on a different day. Change the date, or the event on the Places tab.',
