@@ -170,6 +170,32 @@ function emailsIsIso_(s) {
 	return typeof s === 'string' && EMAILS_ISO.test(s);
 }
 
+/**
+ * Parses an unambiguous full-year text date (`yyyy-MM-dd` or US `M/d/yyyy`)
+ * into `yyyy-MM-dd`, or returns null for ambiguous or invalid strings.
+ */
+function emailsTextDate_(v) {
+	if (typeof v !== 'string') return null;
+	var text = v.trim();
+	var y, mo, d;
+	var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+	if (iso) {
+		y = Number(iso[1]);
+		mo = Number(iso[2]);
+		d = Number(iso[3]);
+	} else {
+		var us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+		if (!us) return null;
+		y = Number(us[3]);
+		mo = Number(us[1]);
+		d = Number(us[2]);
+	}
+	if (y < 1000 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+	var probe = new Date(Date.UTC(y, mo - 1, d));
+	if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null;
+	return String(y) + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+}
+
 function emailsAddDays(iso, n) {
 	return new Date(emailsUtc_(iso).getTime() + n * 86400000).toISOString().slice(0, 10);
 }
@@ -503,7 +529,7 @@ function emailsReadShifts(tab) {
 		var v = values[i] || [];
 		var d = display[i] || [];
 		var n = notes && notes[i] ? notes[i] : null;
-		var date = v[c.date];
+		var date = typeof v[c.date] === 'string' ? emailsTextDate_(v[c.date]) : v[c.date];
 		var start = c.start >= 0 ? emailsClock(d[c.start]) : null;
 		var end = c.end >= 0 ? emailsClock(d[c.end]) : null;
 		if (!start && c.time >= 0) {
@@ -667,9 +693,10 @@ function emailsReadStacks(tab) {
 		var d = display[i] || [];
 		var id = emailsTrim_(d[c.id]);
 		if (!id || id in out) continue;
+		var planDate = c.plan >= 0 ? (typeof v[c.plan] === 'string' ? emailsTextDate_(v[c.plan]) : v[c.plan]) : null;
 		out[id] = {
 			sheets: c.sheets >= 0 ? emailsTrim_(d[c.sheets]) : '',
-			plan: c.plan >= 0 && emailsIsIso_(v[c.plan]) ? v[c.plan] : '',
+			plan: emailsIsIso_(planDate) ? planDate : '',
 			who: c.who >= 0 ? emailsTrim_(d[c.who]) : '',
 			to: c.to >= 0 ? emailsTrim_(d[c.to]) : '',
 			delivered: c.delivered >= 0 ? emailsTrim_(d[c.delivered]) : '',

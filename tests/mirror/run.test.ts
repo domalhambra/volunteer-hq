@@ -7,6 +7,8 @@ import { stopReading } from '../../src/lib/server/mirror/stop';
 import { TABS } from '../../src/lib/workbook/shape';
 import { makeWorkbook, withoutTab, withRenamedHeader, withRetiredTabs } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
+import { sheetsHolding } from '../helpers/fakeSheets';
+import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
 import { cellValues, failingGoogle, fakeGoogle, SHEET_ID, token } from './google';
 
 const NOW = new Date('2025-12-07T12:00:00Z');
@@ -15,7 +17,7 @@ const options = { token };
 
 afterEach(() => vi.restoreAllMocks());
 
-async function linkedOrg(name = 'Group', mode: 'mirror' | 'moved' = 'mirror') {
+async function linkedOrg(name = 'Group', mode: 'mirror' | 'moved' | 'synced' = 'mirror') {
 	const db = await testDb();
 	const orgId = await makeOrg(db, name);
 	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode }).where(eq(schema.org.id, orgId));
@@ -398,5 +400,130 @@ describe('a stop, a change or a newer read during the fetch', () => {
 		expect(after.people).toHaveLength(0);
 		expect(after.runs).toHaveLength(0);
 		expect(after.org.last_matched_at).toBeNull();
+	});
+});
+
+describe('stamping blank Sheet log IDs', () => {
+	test('a synced read stamps blank Sheet log IDs with 12-char IDs, carries them to sheet_request and handoffs, and clears no-id', async () => {
+		const { db, orgId } = await linkedOrg('Synced', 'synced');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = syncedWorkbook();
+		const log = wb['Sheet log'];
+		const idCol = log[0].indexOf('ID');
+		log[1][idCol] = ''; // row 2: Avery Example, Delivered on + Collected on (:out and :back)
+		log[4][idCol] = '  '; // row 5: Blake Sample, waiting to go out
+		const g = sheetsHolding(wb, syncedCompute);
+
+		const first = await runRead(db, orgId, NOW, g.fetch, options);
+		expect(first).toEqual({ ok: true });
+
+		const idRow2 = String(g.wb['Sheet log'][1][idCol] ?? '');
+		const idRow5 = String(g.wb['Sheet log'][4][idCol] ?? '');
+		expect(idRow2).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+		expect(idRow5).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+		expect(idRow2).not.toBe(idRow5);
+
+		const scoped = forOrg(db, orgId);
+		const requests = await scoped.select(schema.sheet_request);
+		expect(requests.some((r) => r.source_key.startsWith('sheetlog:row:'))).toBe(false);
+		const req2 = requests.find((r) => r.source_row === 2)!;
+		const req5 = requests.find((r) => r.source_row === 5)!;
+		expect(req2).toMatchObject({ source_key: `sheetlog:${idRow2}`, sheet_id: idRow2 });
+		expect(req5).toMatchObject({ source_key: `sheetlog:${idRow5}`, sheet_id: idRow5 });
+
+		const handoffs = await scoped.select(schema.handoff);
+		expect(handoffs.some((h) => h.source_key.startsWith('sheetlog:row:'))).toBe(false);
+		expect(handoffs.filter((h) => h.source_key.startsWith(`sheetlog:${idRow2}:`)).map((h) => h.source_key).sort()).toEqual([
+			`sheetlog:${idRow2}:back`,
+			`sheetlog:${idRow2}:out`
+		]);
+
+		const importRows = await scoped.select(schema.import_row, eq(schema.import_row.tab, 'Sheet log'));
+		expect(importRows.find((r) => r.row_number === 2)?.cells[idCol]).toBe(idRow2);
+		expect(importRows.find((r) => r.row_number === 2)?.target_key).toBe(`sheetlog:${idRow2}`);
+		expect(importRows.find((r) => r.row_number === 5)?.cells[idCol]).toBe(idRow5);
+		expect(importRows.find((r) => r.row_number === 5)?.target_key).toBe(`sheetlog:${idRow5}`);
+
+		const problemsAfterFirst = await scoped.select(schema.problem);
+		expect(problemsAfterFirst.filter((p) => p.tab === 'Sheet log' && p.kind === 'no-id')).toEqual([]);
+
+		const second = await runRead(db, orgId, LATER, g.fetch, options);
+		expect(second).toEqual({ ok: true });
+		const requestsAfterSecond = await scoped.select(schema.sheet_request);
+		expect(requestsAfterSecond.find((r) => r.source_row === 2)?.id).toBe(req2.id);
+		expect(requestsAfterSecond.find((r) => r.source_row === 5)?.id).toBe(req5.id);
+		expect((await scoped.select(schema.problem)).filter((p) => p.tab === 'Sheet log' && p.kind === 'no-id')).toEqual([]);
+	});
+
+	test('a synced read still stamps a blank Sheet log ID when Circulator is unknown, without crashing carryStampedIds', async () => {
+		const { db, orgId } = await linkedOrg('Synced', 'synced');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = syncedWorkbook();
+		const log = wb['Sheet log'];
+		const idCol = log[0].indexOf('ID');
+		const circCol = log[0].indexOf('Circulator');
+		log[3][idCol] = '';
+		log[3][circCol] = 'Nobody Known';
+		const g = sheetsHolding(wb, syncedCompute);
+
+		const res = await runRead(db, orgId, NOW, g.fetch, options);
+		expect(res).toEqual({ ok: true });
+
+		const stampedId = String(g.wb['Sheet log'][3][idCol] ?? '');
+		expect(stampedId).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+		const problems = await forOrg(db, orgId).select(schema.problem);
+		expect(problems.filter((p) => p.tab === 'Sheet log' && p.kind === 'no-id')).toEqual([]);
+		expect(problems.filter((p) => p.tab === 'Sheet log' && p.kind === 'unknown-person').map((p) => p.row_number)).toEqual([4]);
+	});
+
+	test('a mirror read leaves blank Sheet log IDs unstamped and keeps no-id', async () => {
+		const { db, orgId } = await linkedOrg('Mirror', 'mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = syncedWorkbook();
+		const log = wb['Sheet log'];
+		const idCol = log[0].indexOf('ID');
+		log[4][idCol] = '';
+		const g = sheetsHolding(wb, syncedCompute);
+
+		const res = await runRead(db, orgId, NOW, g.fetch, options);
+		expect(res).toEqual({ ok: true });
+
+		expect(g.wb['Sheet log'][4][idCol]).toBe('');
+		const scoped = forOrg(db, orgId);
+		expect((await scoped.select(schema.sheet_request)).find((r) => r.source_row === 5)).toMatchObject({
+			source_key: 'sheetlog:row:5',
+			sheet_id: null
+		});
+		expect((await scoped.select(schema.problem)).filter((p) => p.tab === 'Sheet log' && p.kind === 'no-id').map((p) => p.row_number)).toEqual([5]);
+	});
+
+	test('a synced read stamps blank Sheet log rows with uppercase IDs while blank Shifts rows keep newSheetId format', async () => {
+		const { db, orgId } = await linkedOrg('Synced', 'synced');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = syncedWorkbook();
+		const log = wb['Sheet log'];
+		const logIdCol = log[0].indexOf('ID');
+		log[1][logIdCol] = '';
+		const shifts = wb['Shifts'];
+		const shiftIdCol = shifts[0].indexOf('ID');
+		const blankShiftRows: number[] = [];
+		for (let i = 1; i < shifts.length; i++) {
+			if (shifts[i][shiftIdCol]) {
+				shifts[i][shiftIdCol] = '';
+				blankShiftRows.push(i);
+			}
+		}
+		expect(blankShiftRows.length).toBeGreaterThanOrEqual(8);
+		const g = sheetsHolding(wb, syncedCompute);
+
+		const res = await runRead(db, orgId, NOW, g.fetch, options);
+		expect(res).toEqual({ ok: true });
+
+		const logStamped = String(g.wb['Sheet log'][1][logIdCol] ?? '');
+		expect(logStamped).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+
+		const shiftStamped = blankShiftRows.map((i) => String(g.wb['Shifts'][i][shiftIdCol] ?? ''));
+		for (const id of shiftStamped) expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(shiftStamped.some((id) => !/^[A-Z][A-Z0-9]{11}$/.test(id))).toBe(true);
 	});
 });

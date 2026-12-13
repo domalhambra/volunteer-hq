@@ -37,7 +37,7 @@ import {
 	stackAbout,
 	stacksWaitingForRow
 } from './outbox';
-import { newSheetId, type Cells } from './sheets';
+import { newSheetLogId, type Cells } from './sheets';
 
 /**
  * The Sheet log columns the app writes (W3). Never ID, Status, Signatures
@@ -217,7 +217,7 @@ async function queueRow(
 			claiming = true;
 			if (!sheetId) {
 				// No open row left: the app adds one, with an ID of its own, as it does on Shifts.
-				sheetId = newSheetId();
+				sheetId = newSheetLogId();
 				adding = true;
 			}
 		}
@@ -1028,9 +1028,10 @@ export async function syncStack(
 		}
 	}
 	if (Object.keys(cells).length === 0) return null;
+	const allowBlankSheets = facts.pickupOnly || rawCells?.Notes === OWN_SHEETS;
 	const out = await queueSheetLog(t, orgId, stackId, cells, {
 		...(clear ? { clear } : {}),
-		...(facts.pickupOnly ? { allowBlankSheets: true } : {})
+		...(allowBlankSheets ? { allowBlankSheets: true } : {})
 	});
 	// Once linked, each booking of the stack carries the row's ID in Shifts Stack ID (R1, 2026-12-08); a booking
 	// that no longer holds its spot keeps the ID it had (`queuePlanCells`, 2026-12-10). When the app clears and

@@ -65,6 +65,28 @@ export function parseDate(cell: Cell | undefined): DateResult {
 	return { ok: true, iso };
 }
 
+function validIsoDate(year: number, month: number, day: number): string | null {
+	if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+	const probe = new Date(Date.UTC(year, month - 1, day));
+	if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day)
+		return null;
+	return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Unambiguous full-year text dates (`YYYY-MM-DD` or US `M/D/YYYY`) as ISO, or
+ * null for ambiguous or invalid strings such as `'12/4'`.
+ */
+export function parseFullYearTextDate(cell: Cell | undefined): string | null {
+	if (typeof cell !== 'string') return null;
+	const text = cell.trim();
+	const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+	if (iso) return validIsoDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+	const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+	if (us) return validIsoDate(Number(us[3]), Number(us[1]), Number(us[2]));
+	return null;
+}
+
 export type TimeResult =
 	| { ok: true; start: string; end: string }
 	| { ok: false; kind: 'time-unreadable' | 'blank' };

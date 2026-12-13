@@ -1332,6 +1332,18 @@ describe('Main.js', () => {
 			expect(formula.ctx.emailsApplyConfirmMoves_(formula.ctx.SpreadsheetApp.getActiveSpreadsheet())).toBe(0);
 			expect(formula.writes).toEqual([]);
 		});
+
+		test('text dates 12/17/2026 and 2026-12-17 work in Shifts and Sheet log; ambiguous 12/4 is ignored (Row 4)', () => {
+			const textShifts = [
+				shiftRow('12/17/2026', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Tentative', 'S-1'),
+				shiftRow('12/4', '10am', '12pm', 'Made-up Market', 'Max Ortiz', 'Tentative', 'S-1')
+			];
+			const f = fakes({ templates: templateGrid({ booked: 'Draft' }), shifts: textShifts, sheetLog: sheetLog('12/17/2026') });
+			f.ctx.runEmails();
+			expect(f.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
+			expect(f.tabs.Shifts.values[2][STATUS_COL - 1]).toBe('Tentative');
+			expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+		});
 	});
 
 	test('installEmailTriggers: the baseline records every due email "not sent, baseline" before any trigger, emails nobody, then sets only its own triggers', () => {
