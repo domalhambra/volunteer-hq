@@ -23,6 +23,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `primitives/primitive-evidence.md` | You are writing the object map or a primitive's contract and need what the code shows about each job and each object. |
 | `primitives/object-map.md` | You are writing a primitive's contract and need the objects it can show, what each holds and can do, and the one word for each. |
 | `primitives/step-panel-map.md` | You are fitting Volunteer HQ to a campaign's workflow, or want to know which panels each step needs and which repeat. |
+| `primitives/nuance-ledger.md` | You are checking what a leaner workflow loses, or want the lists of set-up switches, exceptions and overrides the future app must handle. |
 | `audit-failure-modes.md` | You are running or recording cases in the Volunteer HQ (audit) failure-mode table: every plausible edit per tab, what breaks today, and what guard each needs. |
 | `superpowers/specs/2026-12-03-volunteer-scheduling-design.md` | You are building or changing behavior. It is the design for version 1. |
 | `superpowers/specs/2026-12-09-shifts-status-build-design.md` | You are changing the Shifts Status words, Shifts Emails sent, the Sheet log columns and steps, the confirmation a Sheet log date sets off, the merged day-before email, or Places Start time and End time. Draft for Dom's yes. |
