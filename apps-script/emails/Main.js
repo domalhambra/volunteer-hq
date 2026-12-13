@@ -343,6 +343,7 @@ function emailsRun_(baseline) {
 	var unrecordedRows = [];
 	var quotaOut = false;
 	var bookedRows = {};
+	var bookedPlannedRows = {};
 	var gate = null;
 	var sentCol = data.shiftColumns.sent + 1;
 	function holdStep(s, why) {
@@ -355,6 +356,7 @@ function emailsRun_(baseline) {
 			holdStep(s, s.why);
 			continue;
 		}
+		if (s.act === 'email' && (s.key === 'booked' || s.key === 'booked-scheduled')) bookedPlannedRows[s.shiftRow] = true;
 		var record = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
 		if (String(record.getFormula() || '').trim() !== '') {
 			console.log('Volunteer emails: Shifts row ' + s.shiftRow + ' Emails sent holds a formula; held.');
@@ -363,7 +365,7 @@ function emailsRun_(baseline) {
 		}
 		if (s.act === 'mark') {
 			// A reminder is left out only once You're booked really went for that row in this run.
-			if (s.outcome === 'not sent, booked' && !bookedRows[s.shiftRow]) {
+			if (bookedPlannedRows[s.shiftRow] && !bookedRows[s.shiftRow] && (s.outcome === 'not sent, booked' || s.outcome === 'not sent, booked late')) {
 				holdStep(s, 'booked-failed');
 				continue;
 			}
