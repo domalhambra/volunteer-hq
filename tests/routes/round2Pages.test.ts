@@ -1,6 +1,7 @@
 // Dennis's round 2 on the volunteer pages (2026-12-12): a started shift goes back with a notice (B1),
 // a shift within the hour is booked by phone when sheets are needed (B2, C1), and the footer (C5).
 import { and, eq } from 'drizzle-orm';
+import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
@@ -12,15 +13,21 @@ import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
 import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { groupContact } from '../../src/lib/schedule/contact';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+vi.mock('$app/state', () => ({ navigating: { to: null } }));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => {} }));
+import * as publicLayoutLoad from '../../src/routes/(public)/+layout.server';
+import PublicLayout from '../../src/routes/(public)/+layout.svelte';
 import * as own from '../../src/routes/(public)/v/[token]/+page.server';
 import ownPage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server';
 import sheetsPage from '../../src/routes/(public)/v/[token]/sheets/+page.svelte';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import * as more from '../../src/routes/(public)/v/[token]/more/+page.server';
+import * as signup from '../../src/routes/(public)/join/[slug]/new/+page.server';
 import ContactFooter from '../../src/lib/components/ContactFooter.svelte';
 import CallDennis from '../../src/lib/components/CallDennis.svelte';
 
@@ -227,5 +234,108 @@ describe('C5: the footer and the call card', () => {
 		expect(text(body)).toContain('Call Dennis');
 		expect(text(body)).toContain('202-905-1153');
 		expect(text(body)).toContain('Text Dennis');
+	});
+
+	test('with a made-up Settings contact, the footer, last-hour cards and each refusal show only that contact; with none set, they show the fallback', async () => {
+		const madeUp = { contact_name: 'Sam Example', contact_phone: '202-555-0142', contact_email: 'sam@example.com' };
+		const children = createRawSnippet(() => ({ render: () => '<main>page</main>' }));
+		const renderLayout = async (params: Record<string, string>, path: string) => {
+			const data = await publicLayoutLoad.load((await eventFor(db, orgId, { params, path, signedOut: true })) as never);
+			return render(PublicLayout as never, { props: { data, children } as never }).body;
+		};
+		const assertOnlyMadeUp = (body: string) => {
+			expect(body).not.toContain('Dennis');
+			expect(body).not.toContain('Volunteer Coordinator');
+			expect(body).not.toContain('202-905-1153');
+			expect(body).not.toContain('12029051153');
+			expect(body).not.toContain('JainForDC');
+		};
+
+		// Fallback when Settings contact is unset: footer via layout load.
+		const token = await personToken(db, orgId, DEVON);
+		await db.update(schema.org).set({ slug: 'made-up-group' }).where(eq(schema.org.id, orgId));
+		const fallbackLayout = await renderLayout({ token }, `/v/${token}`);
+		expect(fallbackLayout).toContain('Questions? Ask Dennis Jaffe, Volunteer Coordinator.');
+		expect(fallbackLayout).toContain('Dennis@JainForDC.com');
+		expect(fallbackLayout).toContain('202-905-1153');
+
+		// Made-up Settings contact: footer on token, join slug, and component renders.
+		await db.update(schema.org).set(madeUp).where(eq(schema.org.id, orgId));
+		const contact = groupContact(madeUp);
+		const footerBody = render(ContactFooter as never, { props: { contact } as never }).body;
+		expect(footerBody).toContain('Questions? Ask Sam Example.');
+		expect(footerBody).toContain('mailto:sam@example.com');
+		expect(footerBody).toContain('sms:+12025550142');
+		expect(footerBody).toContain('tel:+12025550142');
+		expect(footerBody).toContain('202-555-0142');
+		assertOnlyMadeUp(footerBody);
+
+		const callBody = render(CallDennis as never, { props: { contact } as never }).body;
+		expect(callBody).toContain('Call Sam Example');
+		expect(callBody).toContain('Text Sam Example');
+		expect(callBody).toContain('href="tel:+12025550142"');
+		expect(callBody).toContain('href="sms:+12025550142"');
+		assertOnlyMadeUp(callBody);
+
+		for (const [params, path] of [
+			[{ token }, `/v/${token}`],
+			[{ slug: 'made-up-group' }, '/join/made-up-group']
+		] as const) {
+			const layoutBody = await renderLayout(params, path);
+			expect(layoutBody).toContain('sam@example.com');
+			expect(layoutBody).toContain('202-555-0142');
+			expect(layoutBody).toContain('href="tel:+12025550142"');
+			assertOnlyMadeUp(layoutBody);
+		}
+
+		// Last-hour day row card and Sheets step card on /v/[token].
+		vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));
+		const dayBody = await ownBody(token, '?day=2025-12-05');
+		expect(text(dayBody)).toContain('Call or text Sam Example to book this shift.');
+		expect(dayBody).toContain('href="tel:+12025550142"');
+		assertOnlyMadeUp(dayBody);
+
+		const stepBody = await ownBody(token, `?pick=${enc(PLAZA_FRI)}&step=sheets&want=need`);
+		expect(text(stepBody)).toContain('Call or text Sam Example to book this shift.');
+		expect(stepBody).toContain('href="tel:+12025550142"');
+		assertOnlyMadeUp(stepBody);
+
+		// Refusal on /v/[token]?late=1.
+		const refusedStep = await ownBody(token, `?pick=${enc(PLAZA_FRI)}&step=sheets&late=1`);
+		expect(text(refusedStep)).toContain("This shift starts within the hour, so there isn't time to get sheets to you online. Call or text Sam Example at 202-555-0142 to book it.");
+		assertOnlyMadeUp(refusedStep);
+
+		// Refusal on /join/[slug]/new.
+		const joinRefusal = await outcome(async () =>
+			signup.actions.default(
+				(await eventFor(db, orgId, {
+					params: { slug: 'made-up-group' },
+					path: '/join/made-up-group/new',
+					form: { name: 'Rowan Placeholder', email: 'rowan@example.com', shift: PLAZA_FRI, has: 'pickup', sheets: '3' },
+					signedOut: true
+				})) as never
+			)
+		);
+		expect(joinRefusal.returned).toMatchObject({
+			status: 400,
+			data: { error: "This shift starts within the hour, so there isn't time to get sheets to you online. Call or text Sam Example at 202-555-0142 to book it. If you already have sheets, you can book it here." }
+		});
+
+		// Booked shift within the hour: /v/[token]/sheets card and ?/need refusal.
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		await outcome(async () => own.actions.book((await ev(token, `/v/${token}`, { pick: PLAZA_FRI, have: '1' })) as never));
+		const key = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
+		vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));
+		const sheetsData = await sheets.load((await ev(token, `/v/${token}/sheets?booking=${enc(key)}&want=need`)) as never);
+		const sheetsBody = render(sheetsPage as never, { props: { data: sheetsData, form: null } as never }).body;
+		expect(text(sheetsBody)).toContain('Call or text Sam Example.');
+		expect(sheetsBody).toContain('href="tel:+12025550142"');
+		assertOnlyMadeUp(sheetsBody);
+
+		const needRefusal = await outcome(async () => sheets.actions.need((await ev(token, `/v/${token}/sheets?booking=${enc(key)}`, { n: '3', how: 'pickup' })) as never));
+		expect(needRefusal.returned).toMatchObject({
+			status: 400,
+			data: { error: "This shift starts within the hour, so there isn't time to get sheets to you online. Call or text Sam Example at 202-555-0142." }
+		});
 	});
 });

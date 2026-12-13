@@ -9,8 +9,9 @@
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import CallDennis from '../../../../../lib/components/CallDennis.svelte';
 	import { MORE_SHEETS_BUTTON, SHEETS_INTRO } from '../../../../../lib/schedule/moreWords';
-	import { CONTACT } from '../../../../../lib/schedule/contact';
+	import { CONTACT, reachAction } from '../../../../../lib/schedule/contact';
 	let { data, form }: PageProps = $props();
+	const contact = $derived(data.contact ?? CONTACT);
 	// A Save refused for a missing count or way keeps what was typed, with the questions open.
 	const sent = $derived<{ n: string; how: string; instructions?: string } | null>(form && 'typed' in form ? (form.typed as { n: string; how: string; instructions?: string }) : null);
 	// B2: a shift within the hour never opens the questions; the call card stands in for them.
@@ -38,8 +39,8 @@
 		{#if lastHour !== null}
 			<div class="call-card">
 				<h2>I need sheets</h2>
-				<p>Your shift starts in {lastHour} {lastHour === 1 ? 'minute' : 'minutes'}, too soon for us to get sheets to you online. Call or text {CONTACT.name}.</p>
-				<CallDennis />
+				<p>Your shift starts in {lastHour} {lastHour === 1 ? 'minute' : 'minutes'}, too soon for us to get sheets to you online. {reachAction(contact)}.</p>
+				<CallDennis {contact} />
 			</div>
 		{/if}
 		<form method="GET" class="choose" aria-label="Petition sheets">

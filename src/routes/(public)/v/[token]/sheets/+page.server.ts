@@ -6,7 +6,8 @@ import { fromPersonLink, linkProblem, myShifts, startedBooking, STARTED_NOTICE }
 import { plansFor, saveSheetPlan } from '../../../../../lib/server/app/sheetPlan';
 import { addressOnFileOf } from '../../../../../lib/server/app/moreSheets';
 import { COUNT_ERROR, MAX_ASK, moreThanks } from '../../../../../lib/schedule/moreWords';
-import { inLastHour, LATE_SHEETS_BOOKED } from '../../../../../lib/schedule/lastHour';
+import { inLastHour, lateSheetsBooked } from '../../../../../lib/schedule/lastHour';
+import { groupContact } from '../../../../../lib/schedule/contact';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
 
 // Change on a booked shift (2026-12-09): the booking's sheets screen, the two choices and, after I need
@@ -58,6 +59,7 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		token: event.params.token,
 		group: link.group.name,
+		contact: groupContact(link.group),
 		keys: own.keys,
 		bookingQs: bookingQs(own.keys),
 		count: own.keys.length,
@@ -118,7 +120,7 @@ export const actions: Actions = {
 			instructions: String(form.get('instructions') ?? '').trim().slice(0, 500)
 		};
 		// B2: no sheets request online for a shift that starts within the hour (a page left open past the cutoff). Nothing is saved.
-		if (lastHourOf(link, own.shifts, new Date()) !== null) return fail(400, { error: LATE_SHEETS_BOOKED, late: true });
+		if (lastHourOf(link, own.shifts, new Date()) !== null) return fail(400, { error: lateSheetsBooked(groupContact(link.group)), late: true });
 		const n = Number(typed.n);
 		// B4: the message shows under the count box.
 		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { countError: COUNT_ERROR, typed });

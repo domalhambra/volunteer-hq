@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { inLastHour, LAST_HOUR_MINUTES, LATE_SHEETS, LATE_SHEETS_BOOKED, minutesUntil, startsInWords } from '../../src/lib/schedule/lastHour';
-import { CALL_OR_TEXT, CONTACT } from '../../src/lib/schedule/contact';
+import {
+	inLastHour,
+	LAST_HOUR_MINUTES,
+	LATE_SHEETS,
+	LATE_SHEETS_BOOKED,
+	lateSheets,
+	lateSheetsBooked,
+	minutesUntil,
+	startsInWords
+} from '../../src/lib/schedule/lastHour';
+import { CALL_OR_TEXT, callOrText, CONTACT, groupContact } from '../../src/lib/schedule/contact';
 
 // B2 and C1 (2026-12-12): a shift starting within 60 minutes takes no sheets request online.
 // 2026-12-12 15:00 UTC is 10 am in Washington.
@@ -37,5 +46,30 @@ describe('who to call (C5)', () => {
 			expect(w).toContain('202-905-1153');
 			expect(w).not.toContain('—');
 		}
+	});
+	test('groupContact uses Settings contact when set and falls back only when Settings has none', () => {
+		const madeUp = groupContact({ contact_name: 'Sam Example', contact_phone: '202-555-0142', contact_email: 'sam@example.com' });
+		expect(madeUp).toEqual({ name: 'Sam Example', fullName: 'Sam Example', title: null, email: 'sam@example.com', phone: '202-555-0142', dial: '+12025550142' });
+		expect(callOrText(madeUp)).toBe('Call or text Sam Example at 202-555-0142');
+		for (const w of [lateSheets(madeUp), lateSheetsBooked(madeUp)]) {
+			expect(w).toContain('Sam Example');
+			expect(w).toContain('202-555-0142');
+			expect(w).not.toContain('Dennis');
+			expect(w).not.toContain('202-905-1153');
+			expect(w).not.toContain('—');
+		}
+
+		// Email-only Settings contact does not leak fallback phone or name.
+		const emailOnly = groupContact({ contact_name: null, contact_phone: null, contact_email: 'desk@example.com' });
+		expect(emailOnly).toEqual({ name: 'your organizer', fullName: null, title: null, email: 'desk@example.com', phone: null, dial: null });
+		expect(callOrText(emailOnly)).toBe('Email your organizer at desk@example.com');
+		expect(lateSheets(emailOnly)).not.toContain('Dennis');
+		expect(lateSheets(emailOnly)).not.toContain('202-905-1153');
+
+		// None set in Settings returns the fallback constant.
+		expect(groupContact(null)).toEqual(CONTACT);
+		expect(groupContact({ contact_name: '  ', contact_phone: '', contact_email: null })).toEqual(CONTACT);
+		expect(lateSheets()).toBe(LATE_SHEETS);
+		expect(lateSheetsBooked()).toBe(LATE_SHEETS_BOOKED);
 	});
 });
