@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The count question and the two ways to get sheets (spec 4.3), in the words
 	// of spec 11 and N7. Shared by the Sheets step, booked-shift Change, and More sheets.
-	// The count box starts empty with a grey 4 and is required, so a volunteer types a
-	// number rather than taking a default; the server rejects an empty count too (Dom, 2026-12-09).
+	// The count box starts empty and is required, so a volunteer types a number rather than
+	// taking a default; the server rejects an empty count too (Dom, 2026-12-09). No grey example
+	// number: a grey 4 read as an answer, so Next looked dead (Dennis, 2026-12-12).
 	// For no-JS support, the drop-off details block is always rendered inside the drop-off option
 	// and revealed via CSS `:has()` when "I will need them dropped off" is checked.
 	let {

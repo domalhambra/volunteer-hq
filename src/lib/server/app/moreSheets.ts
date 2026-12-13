@@ -30,14 +30,20 @@ const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 /** The address on People, with the unit, or null. */
 export const homeOf = (p: Pick<Person, 'home_address' | 'unit'>) => [p.home_address, p.unit].filter((v) => !blank(v)).map((v) => v!.trim()).join(', ') || null;
-/** The address on file as a volunteer reads it: street, unit, then city and ZIP (Dennis, 2026-12-12).
- * A DC ZIP (200 to 205) reads "Washington, DC 20009"; another ZIP stands alone. Display only: writes keep homeOf. */
+/** The address on file as a volunteer reads it (Dennis, 2026-12-12): "1234 X St NW, Unit 800, Washington, DC 20009".
+ * People's Home address holds "street, Washington, DC" and Unit a bare number, so the unit goes after the street,
+ * labelled, and the ZIP after DC. Any other shape keeps its words, with the unit and a ZIP it lacks after them.
+ * Display only: writes keep homeOf. */
 export const addressOnFileOf = (p: Pick<Person, 'home_address' | 'unit' | 'zip'>) => {
-	const home = homeOf(p);
-	if (!home) return null;
+	const street = text(p.home_address);
+	if (!street) return null;
+	const rawUnit = text(p.unit);
+	const unit = rawUnit ? (/^[0-9a-z-]+$/i.test(rawUnit) ? `Unit ${rawUnit}` : rawUnit) : null;
 	const zip = text(p.zip);
-	if (!zip) return home;
-	return /^20[0-5]/.test(zip) ? `${home}, Washington, DC ${zip}` : `${home}, ${zip}`;
+	const dc = /^(.*?)[,\s]*washington[,\s]+d\.?\s?c\.?\s*$/i.exec(street);
+	if (dc && dc[1].trim()) return [dc[1].trim(), unit, `Washington, DC${zip ? ` ${zip}` : ''}`].filter(Boolean).join(', ');
+	const tail = zip && !street.includes(zip) ? zip : null;
+	return [street, unit, tail].filter(Boolean).join(', ');
 };
 const sheetsWord = (n: number) => `${n} ${n === 1 ? 'sheet' : 'sheets'}`;
 /** A run still waiting for a runner: an ask may change or drop it. */
