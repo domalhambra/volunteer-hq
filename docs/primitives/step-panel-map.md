@@ -603,6 +603,7 @@ Six of the 19 objects do not fit any of the five candidate things (**Person**, *
    - **Benefit of leaving them in the current campaign:** Avoids disrupting Lea and Dennis's live spreadsheet habits and email triggers mid-campaign.
    - **Cost of fixing now:** New outbox sync writers, write-guard checks, and live workbook retraining.
    - **Risk of not fixing in the fresh app:** An app-only campaign without a workbook cannot finish Steps 2, 5, 10, or 11.
+   - **Decided (Dom, 2026-12-13):** The future web app removes the spreadsheet from the workflow completely. So every workbook-only write in Part D needs an in-app panel there, and the next app has no workbook reader, no sync and no `Workbook problem` object. The current campaign is unchanged: its organizers stay in the workbook.
 
 5. **Should `/messages` (`src/lib/server/app/outbox.ts`) be brought into parity with `apps-script/emails/Core.js` (`booked-scheduled`, skipping `Tentative` on confirmations and reminders, and hiding `"Ask About Sheets"` in Step 1 when `petition_on` is false)?**
    - **Recommendation:** Fix the `Before Booking` title when `petition_on` is false, and fix `src/lib/server/app/outbox.ts` parity only if organizers plan to send shift emails from `/messages` instead of turning on the workbook script.
