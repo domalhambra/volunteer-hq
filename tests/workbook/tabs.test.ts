@@ -152,6 +152,48 @@ describe('People', () => {
 		expect(result.rows[0].phone).toBeNull();
 	});
 
+	test('an invalid or comma-separated email is a bad-email problem and the person is still placed', () => {
+		const w = withRows('People', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			copy[0][2] = 'a@example.com, b@example.com';
+			copy[1][2] = 'not-an-email';
+			return copy;
+		});
+		const result = parsePeople(w['People'], columnsOf(w).people);
+		expect(result.problems).toEqual([
+			{ tab: 'People', row: 2, kind: 'bad-email', column: 'Email' },
+			{ tab: 'People', row: 3, kind: 'bad-email', column: 'Email' }
+		]);
+		expect(result.rows).toHaveLength(4);
+		expect(result.rows[0].email).toBe('a@example.com, b@example.com');
+		expect(JSON.stringify(result.problems)).not.toContain('example.com');
+	});
+
+	test('a semicolon-separated email and an address with no dot are bad-email problems', () => {
+		const w = withRows('People', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			copy[0][2] = 'a@example.com; b@example.com';
+			copy[1][2] = 'a@b';
+			return copy;
+		});
+		const result = parsePeople(w['People'], columnsOf(w).people);
+		expect(result.problems).toEqual([
+			{ tab: 'People', row: 2, kind: 'bad-email', column: 'Email' },
+			{ tab: 'People', row: 3, kind: 'bad-email', column: 'Email' }
+		]);
+	});
+
+	test('a blank email is not a problem', () => {
+		const w = withRows('People', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			copy[0][2] = null;
+			return copy;
+		});
+		const result = parsePeople(w['People'], columnsOf(w).people);
+		expect(result.problems).toEqual([]);
+		expect(result.rows[0].email).toBeNull();
+	});
+
 	test('problems never hold a cell value', () => {
 		const w = withRows('People', (rows) => {
 			const copy = rows.map((r) => r.slice());

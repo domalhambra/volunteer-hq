@@ -1461,3 +1461,9 @@ Nine volunteer booking page improvements on `src/routes/(public)/v/[token]/` (P-
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | `tokenFor` in `src/lib/server/mirror/fetch.ts` caches the Google service-account access token per scope set at module level for its hour (refreshing 5 minutes before expiry, sharing one in-flight fetch across concurrent callers, never caching a failed fetch, and dropping and retrying once on HTTP 401), and `src/lib/server/sync/sheets.ts` combines the header-row and ID-column reads into one `values:batchGet` in `checkRow` and `writeRow` when the `ID` column is known (with `verifyOpenRows` in `src/lib/server/app/book.ts` passing the column index from `import_run` and caching it per workbook tab; cold calls, `appendRow`, and `stampIds` still read headers separately). | Booking waits about 3.2 s, of which about 2.4 s is Google Sheets calls; reusing the token saves two auth round trips and combining the two reads saves one Sheets round trip on both the pre-check and the write. | A revoked service-account key keeps working until the cached access token expires (at most an hour). |
+
+## 2026-12-13 Live, Sandbox and Local
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The three places are named Live, Sandbox and Local, and every reported change starts with where it lands (`CLAUDE.md`, Rules). | "Audit" meant both the copy of the workbook and Antigravity's job on it, and "test" also meant code tests and test rows on the live workbook, so Dom could not tell which changes reached real volunteers. | Little: a fourth place would need a name added here. |

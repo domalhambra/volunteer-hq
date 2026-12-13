@@ -49,8 +49,8 @@ const now = (date: string, hhmm: string) => {
 };
 
 /** Email templates rows: the app's default-like words, with a [bracketed] note in each. */
-function templateGrid(modes: Record<string, string> = {}, over: Record<string, string> = {}) {
-	const rows: Record<string, string> = {
+function templateGrid(modes: Record<string, string> = {}, over: Record<string, unknown> = {}) {
+	const rows: Record<string, unknown> = {
 		'booked subject': "You're booked: {place}, {date}",
 		'booked email': "Hi {first name}. You're booked.\n\n{shift}\n\n[Lea: the before-your-shift list goes here]\n\nYour shifts, any time: {your link}",
 		'booked-scheduled subject': "You're booked: {place}, {date}",
@@ -698,10 +698,11 @@ describe('retired menu emails', () => {
 
 /* Main.js against fake Google services. */
 describe('Main.js', () => {
-	type Tab = { values: unknown[][]; notes?: string[][]; formulas?: string[][] };
+	type Tab = { values: unknown[][]; display?: string[][]; notes?: string[][]; formulas?: string[][] };
 
 	function fakes(o: {
 		templates: unknown[][];
+		templateDisplay?: string[][];
 		shifts: unknown[][];
 		shiftsHeader?: string[];
 		people?: unknown[][];
@@ -725,7 +726,7 @@ describe('Main.js', () => {
 		auditSettings?: unknown[][];
 	}) {
 		const tabs: Record<string, Tab> = {
-			'Email templates': { values: o.templates },
+			'Email templates': { values: o.templates, display: o.templateDisplay },
 			Shifts: { values: [o.shiftsHeader ?? SHIFTS_HEADER, ...o.shifts] },
 			People: { values: o.people ?? peopleGrid() },
 			Places: { values: [['Name', 'Address'], ['Made-up Market', '1 Made-up St NW']] }
@@ -758,7 +759,7 @@ describe('Main.js', () => {
 				hideSheet: () => {},
 				getDataRange: () => ({
 					getValues: () => t.values.map((r) => [...r]),
-					getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? ''))),
+					getDisplayValues: () => (t.display ?? t.values.map((r) => r.map((c) => String(c ?? '')))).map((r) => [...r]),
 					getNotes: () => notesOf(t).map((r) => [...r])
 				}),
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
@@ -1096,6 +1097,83 @@ describe('Main.js', () => {
 		expect(f.logs.join('\n')).not.toContain('example.com');
 	});
 
+	test('A whole date in a time-formatted reminder time cell is still flagged, not read as midnight', () => {
+		const loadWith = (cell: unknown, shown: string) => {
+			const templates = templateGrid({ reminder: 'Draft' }, { 'reminder time': cell });
+			const templateDisplay = templateGrid({ reminder: 'Draft' }, { 'reminder time': shown }).map((r) => r.map((c) => String(c ?? '')));
+			const f = fakes({ templates, templateDisplay, shifts: [] });
+			return f.ctx.emailsLoad_(f.ctx.SpreadsheetApp.getActiveSpreadsheet()).templates;
+		};
+		const dateOnly = loadWith(new Date(2026, 11, 14), '12:00:00 AM');
+		expect(dateOnly.reminderTimeBad).toBe(true);
+
+		const dateAndTime = loadWith(new Date(2026, 11, 14, 17, 0, 0), '12/14/2026 17:00:00');
+		expect(dateAndTime.reminderTimeBad).toBe(true);
+
+		const narrowSpace = loadWith(new Date(1899, 11, 30, 17, 0, 0), '5:00\u202fPM');
+		expect(narrowSpace.reminderTimeBad).toBe(false);
+		expect(narrowSpace.reminderMinutes).toBe(17 * 60);
+	});
+
+	test('Date cells in reminder time and report time parse cleanly via display values (EM-5 to EM-8)', () => {
+		const reminderDate = new Date(1899, 11, 30, 17, 0, 0);
+		const reportDate = new Date(1899, 11, 30, 9, 0, 0);
+		const templates = templateGrid(
+			{ reminder: 'Draft', report: 'Draft' },
+			{ 'reminder time': reminderDate, 'report time': reportDate }
+		);
+		const templateDisplay = templateGrid(
+			{ reminder: 'Draft', report: 'Draft' },
+			{ 'reminder time': '5:00 PM', 'report time': '9:00 AM' }
+		).map((r) => r.map((c) => String(c ?? '')));
+
+		const loaded = fakes({ templates, templateDisplay, shifts: [] });
+		const data = loaded.ctx.emailsLoad_(loaded.ctx.SpreadsheetApp.getActiveSpreadsheet());
+		expect(data.templates.reminderTimeBad).toBe(false);
+		expect(data.templates.reminderMinutes).toBe(17 * 60);
+		expect(data.templates.reportTimeBad).toBe(false);
+		expect(data.templates.reportMinutes).toBe(9 * 60);
+
+		for (const mode of ['Draft', 'Send'] as const) {
+			const expectedKind = mode === 'Draft' ? 'draft' : 'sent';
+			const expectedNote = mode === 'Draft' ? 'drafted' : 'sent';
+			const t = templateGrid(
+				{ reminder: mode, report: mode },
+				{ 'reminder time': reminderDate, 'report time': reportDate }
+			);
+			const td = templateGrid(
+				{ reminder: mode, report: mode },
+				{ 'reminder time': '5:00 PM', 'report time': '9:00 AM' }
+			).map((r) => r.map((c) => String(c ?? '')));
+
+			// EM-5 / EM-6: before vs after reminder time (Confirmation already recorded)
+			const remShift = () => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation')];
+			const beforeRem = fakes({ templates: t, templateDisplay: td, shifts: remShift(), now: '2026-12-11 16:59' });
+			beforeRem.ctx.runEmails();
+			expect([beforeRem.gmail, beforeRem.mailed, beforeRem.writes]).toEqual([[], [], []]);
+
+			const afterRem = fakes({ templates: t, templateDisplay: td, shifts: remShift(), now: '2026-12-11 17:00' });
+			afterRem.ctx.runEmails();
+			expect(afterRem.mailed).toEqual([]);
+			expect(afterRem.gmail.map((g) => g.kind)).toEqual([expectedKind]);
+			expect(afterRem.sentCell(2)).toBe('Confirmation, Day-before');
+			expect(afterRem.sentNote(2)).toBe(`Day-before ${expectedNote} 2026-12-11`);
+
+			// EM-7 / EM-8: before vs after report time on date+1 (shift >= EMAILS_REPORTS_FROM)
+			const repShift = () => [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
+			const beforeRep = fakes({ templates: t, templateDisplay: td, shifts: repShift(), now: '2026-12-12 08:59' });
+			beforeRep.ctx.runEmails();
+			expect([beforeRep.gmail, beforeRep.mailed, beforeRep.writes]).toEqual([[], [], []]);
+
+			const afterRep = fakes({ templates: t, templateDisplay: td, shifts: repShift(), now: '2026-12-12 09:00' });
+			afterRep.ctx.runEmails();
+			expect(afterRep.mailed).toEqual([]);
+			expect(afterRep.gmail.map((g) => g.kind)).toEqual([expectedKind]);
+			expect(afterRep.sentCell(2)).toBe('After-shift');
+			expect(afterRep.sentNote(2)).toBe(`After-shift ${expectedNote} 2026-12-12`);
+		}
+	});
+
 	test('a reminder is only marked "not sent, booked" when You\'re booked went in the same run (>24h out)', () => {
 		const r = () => [shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
 		const ok = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00` });
@@ -1106,6 +1184,75 @@ describe('Main.js', () => {
 		const refused = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00`, failOn: 'alex@example.com' });
 		refused.ctx.runEmails();
 		expect(refused.sentCell(2)).toBe('');
+	});
+
+	test('a <24h reminder is held when You\'re booked is held at send time (not-allowed, Gmail error), while booked mode Off still marks "not sent, booked late" (EM-15)', () => {
+		const lateShift = (status = WITH_SHEETS) => [shiftRow('2026-12-11', '8am', '10am', 'Made-up Market', 'Alex Kim', status)];
+		const copyOpts = { spreadsheetId: 'copy-id', liveId: '', auditSettings: [['Allowed recipient'], ['sam@example.com']] };
+
+		// Held by recipient guard (EM-15) for both booked and booked-scheduled.
+		for (const status of [WITH_SHEETS, SCHEDULED]) {
+			const heldCopy = fakes({
+				templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }),
+				shifts: lateShift(status),
+				now: `${TODAY} 18:00`,
+				...copyOpts
+			});
+			heldCopy.ctx.runEmails();
+			expect([heldCopy.gmail, heldCopy.writes, heldCopy.noteWrites]).toEqual([[], [], []]);
+			expect(heldCopy.sentCell(2)).toBe('');
+			expect(heldCopy.sentNote(2)).toBe('');
+			expect(heldCopy.logs.some((l) => l.includes('recipient not allowed on this copy') && l.includes('Shifts rows 2'))).toBe(true);
+			expect(heldCopy.logs.some((l) => l.includes("You're booked did not go") && l.includes('Shifts rows 2'))).toBe(true);
+		}
+
+		// Held by Gmail error.
+		const refused = fakes({
+			templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`,
+			failOn: 'alex@example.com'
+		});
+		refused.ctx.runEmails();
+		expect([refused.gmail, refused.writes, refused.noteWrites]).toEqual([[], [], []]);
+		expect(refused.sentCell(2)).toBe('');
+
+		// Held by daily quota exhaustion.
+		const noQuota = fakes({
+			templates: templateGrid({ booked: 'Send', reminder: 'Send' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`
+		});
+		noQuota.ctx.MailApp.getRemainingDailyQuota = () => 0;
+		noQuota.ctx.runEmails();
+		expect([noQuota.gmail, noQuota.writes, noQuota.noteWrites]).toEqual([[], [], []]);
+		expect(noQuota.sentCell(2)).toBe('');
+
+		// Allowed recipient on copy sends booked and marks reminder "not sent, booked late".
+		const allowedCopy = fakes({
+			templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`,
+			spreadsheetId: 'copy-id',
+			liveId: '',
+			auditSettings: [['Allowed recipient'], ['alex@example.com']]
+		});
+		allowedCopy.ctx.runEmails();
+		expect(allowedCopy.gmail).toHaveLength(1);
+		expect(allowedCopy.sentCell(2)).toBe('Confirmation, Day-before');
+		expect(allowedCopy.sentNote(2)).toBe('Confirmation drafted 2026-12-10 18:00\nDay-before not sent, booked late 2026-12-10');
+
+		// booked mode = Off still marks "not sent, Off" and "not sent, booked late".
+		const bookedOff = fakes({
+			templates: templateGrid({ booked: 'Off', reminder: 'Draft' }),
+			shifts: lateShift(),
+			now: `${TODAY} 18:00`,
+			...copyOpts
+		});
+		bookedOff.ctx.runEmails();
+		expect(bookedOff.gmail).toEqual([]);
+		expect(bookedOff.sentCell(2)).toBe('Confirmation, Day-before');
+		expect(bookedOff.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 18:00\nDay-before not sent, booked late 2026-12-10');
 	});
 
 	test('Main.js reads the Confirmation note time: a late booking is marked booked late; a date-only line still gets its reminder', () => {
