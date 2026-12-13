@@ -34,11 +34,11 @@
 <svelte:window {onkeydown} />
 
 <div class="day-sheet" bind:this={root}>
-	<a class="scrim" href={closeHref} data-sveltekit-noscroll aria-hidden="true" tabindex="-1"></a>
+	<a class="scrim" href={closeHref} data-sveltekit-reset="false" aria-hidden="true" tabindex="-1"></a>
 	<div class="sheet" role="dialog" aria-label={label}>
 		<div class="sheet-top">
 			<span class="grab" aria-hidden="true"></span>
-			<a class="close" href={closeHref} data-sveltekit-noscroll bind:this={close}>Close</a>
+			<a class="close" href={closeHref} data-sveltekit-reset="false" bind:this={close}>Close</a>
 		</div>
 		{@render children()}
 	</div>
