@@ -133,7 +133,9 @@ Each has one recommendation.
 
 1. **A new repository, or this one?** Recommended: a new one. Benefit: the system above is in place before the first line of code, and the current app stays untouched through the campaign. Cost: setting up hosting and a database again. Risk of sharing this one: the old history, branches and habits come along.
 2. **What is the register?** Recommended: GitHub issues in the new repository. One issue is one Change, and its number is the Change number. Benefit: GitHub hands out numbers one at a time, so both agents stay in step with no file to fight over. Cost: one more place beside Basecamp. Risk of a file in the repo: two agents take the same number on two branches.
+   **Decided (Dom, 2026-12-13):** "Makes sense." GitHub issues are the register.
 3. **Who walks the Sandbox before a release?** Recommended: Dom for the first releases, with a written list of what to walk taken from the changed steps. Benefit: one clear owner of "satisfied". Cost: Dom's time at each release. Risk of leaving it open: a release goes out on passing checks alone.
+   **Decided (Dom, 2026-12-13):** "Sounds good." Dom walks the Sandbox before the first releases, from a written list.
 4. **Adopt the labels now, in this repo?** Recommended: yes, for the primitives work only, starting with its first pull request. Benefit: the habit is formed before the new app starts. Cost: none for the live campaign. Risk of waiting: the contracts add more improvised labels.
 
 To confirm before building, because the lead session is not sure:
