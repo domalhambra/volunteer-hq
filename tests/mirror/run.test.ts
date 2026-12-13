@@ -5,7 +5,9 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { runAll, runRead } from '../../src/lib/server/mirror/run';
 import { stopReading } from '../../src/lib/server/mirror/stop';
 import { TABS } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withoutTab, withRenamedHeader, withRetiredTabs } from '../fixtures/workbook';
+import { problemList, rowsToFix } from '../../src/lib/server/mirror/screens';
+import { problemWords } from '../../src/lib/words';
+import { makeWorkbook, withoutTab, withPlaces, withRenamedHeader, withRetiredTabs } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { sheetsHolding } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
@@ -174,6 +176,29 @@ describe('runRead', () => {
 			['Shifts', 2],
 			['Shifts', 3]
 		]);
+	});
+
+	test('header-row spill errors on Places and Sheet log keep reading and surface formula-spill problems', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		let wb = withRenamedHeader(withPlaces(), 'Places', 'Hours', '#REF! Array result was not expanded.');
+		wb = withRenamedHeader(wb, 'Sheet log', 'Status', '#REF!');
+		wb = withRenamedHeader(wb, 'Sheet log', 'Reported on shifts', '#REF!');
+		const result = await runRead(db, orgId, NOW, fakeGoogle(wb), options);
+		expect(result).toEqual({ ok: true });
+		const group = await getOrg(db, orgId);
+		expect(group.last_read_error).toBeNull();
+		expect(group.last_matched_at).toEqual(NOW);
+		expect(await rowsToFix(db, orgId)).toBe(2);
+		const listed = await problemList(db, orgId);
+		expect(listed).toEqual([
+			{ tab: 'Places', row: 1, kind: 'formula-spill', column: 'Hours' },
+			{ tab: 'Sheet log', row: 1, kind: 'formula-spill', column: 'Status' },
+			{ tab: 'Sheet log', row: 1, kind: 'formula-spill', column: 'Reported on shifts' }
+		]);
+		expect(problemWords(listed[0] as never)).toBe(
+			'Someone typed into a cell this column fills on its own. Clear that cell, and the column fills again.'
+		);
 	});
 
 	test('a group that has moved over is skipped and nothing is written', async () => {

@@ -781,6 +781,42 @@ describe('the Sheet log', () => {
 		const result = read(withOnly('Sheet log', [{ ID: 'S0020', Circulator: 'Avery Example', Sheets: 3, 'Delivered on': THU, 'Collected on': FRI, 'Who collects': 'Blake Sample', 'Signatures reported': 17 }], withExtraColumn(makeWorkbook(), 'Sheet log', 'Signatures reported', 99)));
 		expect(result.handoffs.find((h) => h.key === 'sheetlog:S0020:back')).toMatchObject({ whatHappened: 'Filled sheets picked up', signatures: null });
 	});
+
+	test('SL-6: Sheet log Status and Reported on shifts broken to #REF! flags both columns instead of passing silently', () => {
+		let wb = withRenamedHeader(makeWorkbook(), 'Sheet log', 'Status', '#REF! Array result was not expanded because it would overwrite data in B3.');
+		wb = withRenamedHeader(wb, 'Sheet log', 'Reported on shifts', '#REF! Array result was not expanded because it would overwrite data in O2.');
+		wb = withCell('Sheet log', 3, 'Circulator', 'Avery Example', wb);
+		const logGrid = wb['Sheet log'].map((r) => r.slice());
+		logGrid[2][1] = 'Verified';
+		logGrid[1][12] = 999;
+		wb = { ...wb, 'Sheet log': logGrid };
+		const result = read(wb);
+		expect(result.problems).toEqual([
+			{ tab: 'Sheet log', row: 1, kind: 'formula-spill', column: 'Status' },
+			{ tab: 'Sheet log', row: 1, kind: 'formula-spill', column: 'Reported on shifts' }
+		]);
+		expect(result.sheetRequests).toHaveLength(4);
+		expect(result.sheetRequests[1].signaturesOnHand).toBeNull();
+		expectBalanced(result);
+	});
+
+	test('SL-9: Sheet log full-year text dates keep delivered/nextPickup/handoff dates in readWorkbook while flagging date-as-text', () => {
+		let wb = withCell('Sheet log', 5, 'Delivered on', '12/05/2026');
+		wb = withCell('Sheet log', 5, 'Collection scheduled', '12/16/2026', wb);
+		const result = read(wb);
+		expect(result.problems).toEqual([
+			{ tab: 'Sheet log', row: 5, kind: 'date-as-text', column: 'Delivered on' },
+			{ tab: 'Sheet log', row: 5, kind: 'date-as-text', column: 'Collection scheduled' }
+		]);
+		expect(result.sheetRequests.find((s) => s.key === 'sheetlog:S0004')).toMatchObject({
+			delivered: true,
+			nextPickup: '2026-12-16'
+		});
+		expect(result.handoffs.find((h) => h.key === 'sheetlog:S0004:out')).toMatchObject({
+			date: '2026-12-05'
+		});
+		expectBalanced(result);
+	});
 });
 
 describe('retired Priorities and signup tabs', () => {

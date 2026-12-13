@@ -87,7 +87,7 @@ export function parseSheetLog(grid: Grid, columns: Columns) {
 		whoPicksUp: r.text(WHO_COLLECTS_HEADER),
 		pickUpAt: r.text(COLLECT_AT_HEADER),
 		signaturesReported: null,
-		reportedOnShifts: r.number('Reported on shifts'),
+		reportedOnShifts: r.has('Reported on shifts') ? r.number('Reported on shifts') : null,
 		reportedOn: null,
 		signaturesCounted: r.number('Signatures counted'),
 		petitionKeeper: null,

@@ -36,6 +36,7 @@ const STATUS_OFF = ['suggested', 'done'];
 
 export function parsePlaces(grid: Grid, columns: Columns) {
 	const tab = TABS.places;
+	const seenNames = new Set<string>();
 	return readTab<PlaceRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const type = norm(r.text('Type') ?? '');
 		// Send volunteers ticked, and not Suggested or Done.
@@ -47,6 +48,12 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 				r.problem('no-name', 'Name');
 				return null;
 			}
+			const key = norm(name);
+			if (seenNames.has(key)) {
+				r.problem('same-name-twice', 'Name');
+				return null;
+			}
+			seenNames.add(key);
 			return {
 				type: 'location',
 				row: {
@@ -67,14 +74,23 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 			// Start time and End time when the tab has both and both read (2026-12-09, L-46); else Hours, as typed before.
 			const start = r.has(START_TIME_HEADER) ? clockOf(r.cell(START_TIME_HEADER)) : null;
 			const end = r.has(END_TIME_HEADER) ? clockOf(r.cell(END_TIME_HEADER)) : null;
-			const hours = start && end && end > start ? { start, end } : r.time('Hours');
+			const hours = start && end && end > start ? { start, end } : r.has('Hours') ? r.time('Hours') : null;
 			if (!date) return null;
+			const eventName = r.text('Name');
+			if (eventName) {
+				const key = norm(eventName);
+				if (seenNames.has(key)) {
+					r.problem('same-name-twice', 'Name');
+					return null;
+				}
+				seenNames.add(key);
+			}
 			return {
 				type: 'event',
 				row: {
 					...r.base(),
 					date,
-					event: r.text('Name'),
+					event: eventName,
 					address: r.text('Address'),
 					start: hours?.start ?? null,
 					end: hours?.end ?? null,

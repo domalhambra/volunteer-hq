@@ -609,6 +609,28 @@ describe('Availability, Handoffs and Sheets', () => {
 		expect(result.rows[2]).toMatchObject({ id: 'S0003', deliveredOn: null });
 	});
 
+	test('SL-9: all four Sheet log date columns parse full-year text dates via softDate while flagging date-as-text', () => {
+		const w = withRows('Sheet log', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			const cols = columnsOf(makeWorkbook()).sheetLog;
+			copy[3][cols['Drop-off/pickup scheduled']] = '12/05/2026';
+			copy[1][cols['Delivered on']] = '12/05/2026';
+			copy[1][cols['Collection scheduled']] = '12/16/2026';
+			copy[0][cols['Collected on']] = '2026-12-20';
+			return copy;
+		});
+		const result = parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog);
+		expect(result.problems).toEqual([
+			{ tab: 'Sheet log', row: 2, kind: 'date-as-text', column: 'Collected on' },
+			{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Delivered on' },
+			{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Collection scheduled' },
+			{ tab: 'Sheet log', row: 5, kind: 'date-as-text', column: 'Drop-off/pickup scheduled' }
+		]);
+		expect(result.rows[0]).toMatchObject({ id: 'S0001', pickedUpOn: '2026-12-20' });
+		expect(result.rows[1]).toMatchObject({ id: 'S0002', deliveredOn: '2026-12-05', dueBack: '2026-12-16' });
+		expect(result.rows[3]).toMatchObject({ id: 'S0004', planToDeliver: '2026-12-05' });
+	});
+
 	test('due back is Due back as typed, else Delivered on plus the overdue days, else none', () => {
 		expect(dueBack({ dueBack: '2025-12-08', deliveredOn: '2025-12-04' })).toBe('2025-12-08');
 		// Seven days after Delivered on, not eight.

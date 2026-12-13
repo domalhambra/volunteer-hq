@@ -37,7 +37,8 @@ const KINDS: Record<ProblemKind, string> = {
 	'template-unfit': 'This email uses a fill-in that does not belong in it. The app uses its own words for it until the fill-in is taken out.',
 	'template-subject-lines': 'The subject uses a fill-in that holds several lines. The app uses its own words for this email until it is moved to the body.',
 	'template-needs': 'This email is missing a fill-in it cannot go without, such as the link a volunteer taps. The app uses its own words for it until the link is back.',
-	'template-missing': 'This email has no subject line or no email line on the Email templates tab. The app uses its own words for it until both rows are there.'
+	'template-missing': 'This email has no subject line or no email line on the Email templates tab. The app uses its own words for it until both rows are there.',
+	'formula-spill': 'Someone typed into a cell this column fills on its own. Clear that cell, and the column fills again.'
 };
 
 describe('problemWords', () => {
@@ -48,6 +49,12 @@ describe('problemWords', () => {
 	test('no-id-column on Shifts names Shifts, not People', () => {
 		expect(problemWords({ tab: 'Shifts', row: 1, kind: 'no-id-column', column: 'ID' })).toBe(
 			'This tab has no ID column, so the Shifts sort guard is off. Add the ID column back.'
+		);
+	});
+
+	test('same-name-twice on Places names Places, not People', () => {
+		expect(problemWords({ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' })).toBe(
+			'Two places on the Places tab have this name.'
 		);
 	});
 
