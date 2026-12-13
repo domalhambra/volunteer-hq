@@ -26,7 +26,7 @@ const scripts = loadScripts();
 
 const PEOPLE_HEADER = ['ID', 'Name', 'Email', 'Phone', 'Web app link', 'Status'];
 const SHIFTS_HEADER = ['ID', 'Date', 'Start', 'Location', 'Volunteer', 'Status', 'Stack ID', 'Emails sent'];
-const SHEET_LOG_HEADER = ['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
+const SHEET_LOG_HEADER = ['ID', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
 
 type PersonRow = {
 	id: string;
@@ -50,6 +50,7 @@ type ShiftRow = {
 
 type SheetLogRow = {
 	id: string;
+	circ?: string;
 	sheets: string;
 	plan: string;
 	who: string;
@@ -80,6 +81,7 @@ function toShiftsApp(rows: ShiftRow[]): ShiftIdentity[] {
 		location: r.location,
 		volunteer: r.volunteer,
 		status: r.status,
+		stackId: r.stackId ?? '',
 		emailsSent: r.sent ?? ''
 	}));
 }
@@ -95,7 +97,9 @@ function toShiftsGrid(rows: ShiftRow[]) {
 function toSheetLogApp(rows: SheetLogRow[]): SheetLogIdentity[] {
 	return rows.map((r) => ({
 		sheetId: r.id,
+		circulator: r.circ ?? '',
 		sheets: r.sheets,
+		planToDeliver: r.plan,
 		deliveryInstructions: undefined,
 		collectionScheduled: undefined,
 		whoCollects: undefined,
@@ -110,7 +114,7 @@ function toSheetLogApp(rows: SheetLogRow[]): SheetLogIdentity[] {
 }
 
 function toSheetLogGrid(rows: SheetLogRow[]) {
-	const values = [SHEET_LOG_HEADER, ...rows.map((r) => [r.id, r.sheets, r.plan, r.who, r.to, r.delivered])];
+	const values = [SHEET_LOG_HEADER, ...rows.map((r) => [r.id, r.circ ?? '', r.sheets, r.plan, r.who, r.to, r.delivered])];
 	return { values, display: values };
 }
 
@@ -172,6 +176,7 @@ const makeShift = (i: number, overrides: Partial<ShiftRow> = {}): ShiftRow => ({
 
 const makeSheetLog = (i: number, overrides: Partial<SheetLogRow> = {}): SheetLogRow => ({
 	id: `sl-${i}`,
+	circ: `Circulator ${i}`,
 	sheets: String(4 + i),
 	plan: `2026-12-${String(11 + i).padStart(2, '0')}`,
 	who: `Runner ${i}`,
@@ -389,6 +394,12 @@ const SHIFTS_CASES: { name: string; before: ShiftRow[]; after: ShiftRow[]; expec
 			makeShift(i, { status })
 		),
 		expectedHold: false
+	},
+	{
+		name: 'Shifts Stack ID sorted alone: hold',
+		before: ['S-4', 'S-3', 'S-2', 'S-1'].map((stackId, i) => makeShift(i, { stackId })),
+		after: ['S-1', 'S-2', 'S-3', 'S-4'].map((stackId, i) => makeShift(i, { stackId })),
+		expectedHold: true
 	}
 ];
 
@@ -427,6 +438,18 @@ describe('sort guard parity across app, emails script, and welcome script', () =
 			before: [0, 1, 2, 3].map((i) => makeSheetLog(i, { who: '', delivered: '' })),
 			after: [0, 1, 2, 3].map((i) => makeSheetLog(i, { who: `New Runner ${i}`, delivered: `2026-12-1${i}` })),
 			expectedHold: false
+		},
+		{
+			name: 'Drop-off/pickup scheduled (E) sorted alone descending: hold',
+			before: ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14'].map((plan, i) => makeSheetLog(i, { plan })),
+			after: ['2026-12-14', '2026-12-13', '2026-12-12', '2026-12-11'].map((plan, i) => makeSheetLog(i, { plan })),
+			expectedHold: true
+		},
+		{
+			name: 'Circulator sorted alone descending: hold',
+			before: ['Amy', 'Bo', 'Cy', 'Dee'].map((circ, i) => makeSheetLog(i, { circ })),
+			after: ['Dee', 'Cy', 'Bo', 'Amy'].map((circ, i) => makeSheetLog(i, { circ })),
+			expectedHold: true
 		}
 	])('Sheet log: $name', ({ before, after, expectedHold }) => {
 		expect(checkSheetLog(before, after)).toEqual({

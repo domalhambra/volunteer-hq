@@ -25,7 +25,7 @@ const TODAY = '2026-12-10';
 const LINK = 'https://example.com/v/made-up-token';
 const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'Email Status', 'ID'];
 const SHIFTS_HEADER = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'ID', 'Stack ID'];
-const SHEET_LOG_HEADER = ['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
+const SHEET_LOG_HEADER = ['ID', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'];
 
 type FakePerson = { id: string; name: string; email: string; link?: string };
 type FakeShift = {
@@ -41,6 +41,7 @@ type FakeShift = {
 };
 type FakeSheetLog = {
 	id: string;
+	circulator: string;
 	sheets: string;
 	plan: string;
 	who: string;
@@ -86,10 +87,12 @@ function shiftsGrid(shifts: FakeShift[]) {
 }
 
 function makeSheetLogs(count = 5): FakeSheetLog[] {
+	const circs = ['Avery Alvarez', 'Blake Brooks', 'Casey Chen', 'Devon Diaz', 'Ellis Evans'];
 	const whos = ['Kit Runner', 'Lee Runner', 'Morgan Runner', 'Noel Runner', 'Oakley Runner'];
 	const places = ['100 Elm St NW', '200 Oak Ave NE', '300 Pine Rd SE', '400 Birch Ln SW', '500 Cedar Ct NW'];
 	return Array.from({ length: count }, (_, i) => ({
 		id: `S-${i + 1}`,
+		circulator: circs[i % circs.length],
 		sheets: String(4 + i),
 		plan: `2026-12-${11 + i}`,
 		who: whos[i % whos.length],
@@ -105,6 +108,7 @@ function sheetLogGrid(rows: FakeSheetLog[], opts: { withoutId?: boolean } = {}) 
 		...rows.map((r) =>
 			header.map((h) => {
 				if (h === 'ID') return r.id;
+				if (h === 'Circulator') return r.circulator;
 				if (h === 'Sheets') return r.sheets;
 				if (h === 'Drop-off/pickup scheduled') return r.plan;
 				if (h === 'Who delivers') return r.who;
@@ -242,30 +246,31 @@ function makeHarness(o: { people?: unknown[][]; shifts: unknown[][]; sheetLog: u
 }
 
 describe('Core.js Sheet log sort guard (pure functions)', () => {
-	test('emailsSheetLogFingerprint builds compact 5-field hashed map with no raw values and skips blank/duplicate IDs', () => {
+	test('emailsSheetLogFingerprint builds compact 6-field hashed map with no raw values and skips blank/duplicate IDs', () => {
 		const grid = [
 			SHEET_LOG_HEADER,
-			['S-1', '10', '2026-12-11', 'Kit Runner', '100 Elm St NW', '2026-12-12'],
-			['', '5', '2026-12-12', 'Lee Runner', '200 Oak Ave NE', ''],
-			['dup-1', '5', '2026-12-12', 'Lee Runner', '200 Oak Ave NE', ''],
-			['dup-1', '8', '2026-12-13', 'Morgan Runner', '300 Pine Rd SE', '']
+			['S-1', 'Avery Alvarez', '10', '2026-12-11', 'Kit Runner', '100 Elm St NW', '2026-12-12'],
+			['', 'Blake Brooks', '5', '2026-12-12', 'Lee Runner', '200 Oak Ave NE', ''],
+			['dup-1', 'Casey Chen', '5', '2026-12-12', 'Lee Runner', '200 Oak Ave NE', ''],
+			['dup-1', 'Devon Diaz', '8', '2026-12-13', 'Morgan Runner', '300 Pine Rd SE', '']
 		];
 		const fp = core.emailsSheetLogFingerprint(grid);
 		expect(Object.keys(fp)).toEqual(['S-1']);
+		expect(fp['S-1']).not.toContain('avery');
 		expect(fp['S-1']).not.toContain('kit');
 		expect(fp['S-1']).not.toContain('elm');
 		expect(fp['S-1']).not.toContain('2026');
-		expect(fp['S-1'].split('.')).toHaveLength(5);
+		expect(fp['S-1'].split('.')).toHaveLength(6);
 
 		const normalized = [
 			SHEET_LOG_HEADER,
-			['S-1', ' 10 ', '12/11/2026', '  kit   runner ', ' 100  elm st  nw ', '12/12/2026']
+			['S-1', ' avery  alvarez ', ' 10 ', '12/11/2026', '  kit   runner ', ' 100  elm st  nw ', '12/12/2026']
 		];
 		expect(core.emailsSheetLogFingerprint(normalized)).toEqual(fp);
 		expect(core.EMAILS_SHEET_LOG_FP_PREFIX).toBe('emailsSheetLogFp:');
 	});
 
-	test('emailsCheckSheetLogSort detects single-column sorts on E, F, G, Sheets, and Delivered on, and passes whole-row sorts and 2 swaps', () => {
+	test('emailsCheckSheetLogSort detects single-column sorts on C, D, E, F, G, and Delivered on, and passes whole-row sorts and 2 swaps', () => {
 		const rows = makeSheetLogs(5);
 		rows[4].delivered = '2026-12-15';
 		rows[3].delivered = '2026-12-14';
@@ -276,6 +281,7 @@ describe('Core.js Sheet log sort guard (pure functions)', () => {
 		expect(core.emailsCheckSheetLogSort(null, fp1)).toMatchObject({ hold: false, firstRun: true });
 
 		for (const mutate of [
+			(r: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...r, circulator: all[3 - i].circulator } : r),
 			(r: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...r, sheets: all[3 - i].sheets } : r),
 			(r: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...r, plan: all[3 - i].plan } : r),
 			(r: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...r, who: all[3 - i].who } : r),
@@ -432,7 +438,7 @@ describe('Main.js Sheet log sort guard (end-to-end)', () => {
 		logs[2].plan = '2026-12-11';
 		logs[0].who = 'Sam Runner';
 		logs[3].delivered = '2026-12-10';
-		logs.push({ id: 'S-5', sheets: '6', plan: '2026-12-12', who: 'Kit Runner', to: '600 Pine St NW', delivered: '' });
+		logs.push({ id: 'S-5', circulator: 'Finley Flores', sheets: '6', plan: '2026-12-12', who: 'Kit Runner', to: '600 Pine St NW', delivered: '' });
 		h.tabs['Sheet log'].values = sheetLogGrid(logs);
 
 		h.ctx.runEmails();

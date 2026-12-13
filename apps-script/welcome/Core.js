@@ -696,8 +696,8 @@ function welcomePeopleFingerprint(grid) {
 }
 
 /**
- * Compact 6-field fingerprint of Shifts per unique ID, byte-identical to
- * `emailsShiftsFingerprint`: `"<volunteer>.<date>.<time>.<location>.<status>.<sent>"`,
+ * Compact 7-field fingerprint of Shifts per unique ID, byte-identical to
+ * `emailsShiftsFingerprint`: `"<volunteer>.<date>.<time>.<location>.<status>.<sent>.<stackId>"`,
  * where each slot is a 6-char hash, `""` when blank, or `"-"` when the column
  * is absent. Accepts `{ values, display }` or a raw Shifts grid.
  */
@@ -715,6 +715,7 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 	var locCol = heads.indexOf('location');
 	var statusCol = heads.indexOf('status');
 	var sentCol = heads.indexOf('emails sent');
+	var stackIdCol = heads.indexOf('stack id');
 	if (idCol < 0 || volCol < 0 || dateCol < 0) return out;
 	var idCount = {};
 	var i;
@@ -758,14 +759,16 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 		var location = locCol >= 0 ? welcomeKey_(d[locCol]) : '';
 		var status = statusCol >= 0 ? welcomeKey_(d[statusCol]) : '';
 		var sent = sentCol >= 0 ? welcomeChips_(d[sentCol]).join(', ') : '';
-		if (!volunteer && !date && !time && !location && !status && !sent) continue;
+		var stackId = stackIdCol >= 0 ? welcomeKey_(d[stackIdCol]) : '';
+		if (!volunteer && !date && !time && !location && !status && !sent && !stackId) continue;
 		out[id] = [
 			slot(true, volunteer),
 			slot(true, date),
 			slot(hasTimeCol, time),
 			slot(locCol >= 0, location),
 			slot(statusCol >= 0, status),
-			slot(sentCol >= 0, sent)
+			slot(sentCol >= 0, sent),
+			slot(stackIdCol >= 0, stackId)
 		].join('.');
 		rawById[id] = [
 			volunteer,
@@ -773,10 +776,11 @@ function welcomeShiftsFingerprint(shiftsOrGrid) {
 			hasTimeCol ? time : '-',
 			locCol >= 0 ? location : '-',
 			statusCol >= 0 ? status : '-',
-			sentCol >= 0 ? sent : '-'
+			sentCol >= 0 ? sent : '-',
+			stackIdCol >= 0 ? stackId : '-'
 		];
 	}
-	welcomeAttachOrderRanks_(out, rawById, 6);
+	welcomeAttachOrderRanks_(out, rawById, 7);
 	return out;
 }
 
@@ -973,5 +977,5 @@ function welcomeCheckPeopleSort(storedFp, currentFp) {
  * Compares the stored Shifts fingerprint against the current read's fingerprint.
  */
 function welcomeCheckShiftsSort(storedFp, currentFp) {
-	return welcomeCheckTabSort_(storedFp, currentFp, 6);
+	return welcomeCheckTabSort_(storedFp, currentFp, 7);
 }

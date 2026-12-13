@@ -104,6 +104,7 @@ var EMAILS_HEADERS = {
 	places: { name: 'Name', address: 'Address' },
 	sheetLog: {
 		id: 'ID',
+		circulator: 'Circulator',
 		sheets: 'Sheets',
 		plan: 'Drop-off/pickup scheduled',
 		who: 'Who delivers',
@@ -1400,11 +1401,11 @@ function emailsNormDateCell_(raw, disp) {
 }
 
 /**
- * Compact 6-field fingerprint of Shifts per unique ID:
- * `"<volunteer>.<date>.<time>.<location>.<status>.<sent>"`, where each slot
- * is a 6-char hash, `""` when blank, or `"-"` when the column is absent.
- * Accepts `{ values, display }` or a raw Shifts grid. Rows without an ID, with
- * a duplicate ID, or completely empty across all 6 fields are skipped.
+ * Compact 7-field fingerprint of Shifts per unique ID:
+ * `"<volunteer>.<date>.<time>.<location>.<status>.<sent>.<stackId>"`, where
+ * each slot is a 6-char hash, `""` when blank, or `"-"` when the column is
+ * absent. Accepts `{ values, display }` or a raw Shifts grid. Rows without an
+ * ID, with a duplicate ID, or completely empty across all 7 fields are skipped.
  */
 function emailsShiftsFingerprint(shiftsOrGrid) {
 	var values = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.values) || [];
@@ -1448,14 +1449,16 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 		var location = c.location >= 0 ? emailsKey_(d[c.location]) : '';
 		var status = c.status >= 0 ? emailsKey_(d[c.status]) : '';
 		var sent = c.sent >= 0 ? emailsChips_(d[c.sent]).join(', ') : '';
-		if (!volunteer && !date && !time && !location && !status && !sent) continue;
+		var stackId = c.stackId >= 0 ? emailsKey_(d[c.stackId]) : '';
+		if (!volunteer && !date && !time && !location && !status && !sent && !stackId) continue;
 		out[id] = [
 			slot(true, volunteer),
 			slot(true, date),
 			slot(hasTimeCol, time),
 			slot(c.location >= 0, location),
 			slot(c.status >= 0, status),
-			slot(c.sent >= 0, sent)
+			slot(c.sent >= 0, sent),
+			slot(c.stackId >= 0, stackId)
 		].join('.');
 		rawById[id] = [
 			volunteer,
@@ -1463,17 +1466,18 @@ function emailsShiftsFingerprint(shiftsOrGrid) {
 			hasTimeCol ? time : '-',
 			c.location >= 0 ? location : '-',
 			c.status >= 0 ? status : '-',
-			c.sent >= 0 ? sent : '-'
+			c.sent >= 0 ? sent : '-',
+			c.stackId >= 0 ? stackId : '-'
 		];
 	}
-	emailsAttachOrderRanks_(out, rawById, 6);
+	emailsAttachOrderRanks_(out, rawById, 7);
 	return out;
 }
 
 /**
- * Compact 5-field fingerprint of Sheet log per unique ID:
- * `"<sheets>.<plan>.<who>.<to>.<delivered>"`, where each slot is a 6-char
- * hash, `""` when blank, or `"-"` when the column is absent. Accepts
+ * Compact 6-field fingerprint of Sheet log per unique ID:
+ * `"<circulator>.<sheets>.<plan>.<who>.<to>.<delivered>"`, where each slot is a
+ * 6-char hash, `""` when blank, or `"-"` when the column is absent. Accepts
  * `{ values, display }` or a raw Sheet log grid. Rows without an ID or with a
  * duplicate ID are skipped. Holds no cell values.
  */
@@ -1502,12 +1506,14 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 		var d = display[i] || v;
 		var id = emailsTrim_(d[c.id] != null ? d[c.id] : v[c.id]);
 		if (!id || idCount[id] !== 1) continue;
+		var circulator = c.circulator >= 0 ? emailsKey_(d[c.circulator] != null ? d[c.circulator] : v[c.circulator]) : '';
 		var sheets = c.sheets >= 0 ? emailsKey_(d[c.sheets] != null ? d[c.sheets] : v[c.sheets]) : '';
 		var plan = c.plan >= 0 ? emailsNormDateCell_(v[c.plan], d[c.plan]) : '';
 		var who = c.who >= 0 ? emailsKey_(d[c.who]) : '';
 		var to = c.to >= 0 ? emailsKey_(d[c.to]) : '';
 		var delivered = c.delivered >= 0 ? emailsNormDateCell_(v[c.delivered], d[c.delivered]) : '';
 		out[id] = [
+			slot(c.circulator >= 0, circulator),
 			slot(c.sheets >= 0, sheets),
 			slot(c.plan >= 0, plan),
 			slot(c.who >= 0, who),
@@ -1515,6 +1521,7 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 			slot(c.delivered >= 0, delivered)
 		].join('.');
 		rawById[id] = [
+			c.circulator >= 0 ? circulator : '-',
 			c.sheets >= 0 ? sheets : '-',
 			c.plan >= 0 ? plan : '-',
 			c.who >= 0 ? who : '-',
@@ -1522,7 +1529,7 @@ function emailsSheetLogFingerprint(sheetLogOrGrid) {
 			c.delivered >= 0 ? delivered : '-'
 		];
 	}
-	emailsAttachOrderRanks_(out, rawById, 5);
+	emailsAttachOrderRanks_(out, rawById, 6);
 	return out;
 }
 
@@ -1725,12 +1732,12 @@ function emailsCheckPeopleSort(storedFp, currentFp) {
  * Compares the stored Shifts fingerprint against the current read's fingerprint.
  */
 function emailsCheckShiftsSort(storedFp, currentFp) {
-	return emailsCheckTabSort_(storedFp, currentFp, 6);
+	return emailsCheckTabSort_(storedFp, currentFp, 7);
 }
 
 /**
  * Compares the stored Sheet log fingerprint against the current read's fingerprint.
  */
 function emailsCheckSheetLogSort(storedFp, currentFp) {
-	return emailsCheckTabSort_(storedFp, currentFp, 5);
+	return emailsCheckTabSort_(storedFp, currentFp, 6);
 }

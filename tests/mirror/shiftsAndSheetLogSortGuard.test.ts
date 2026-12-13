@@ -27,6 +27,7 @@ type FakeShift = {
 	volunteer: string;
 	status: string;
 	emailsSent?: string;
+	stackId?: string;
 };
 
 type FakeSheetLog = {
@@ -34,6 +35,7 @@ type FakeSheetLog = {
 	status?: string;
 	circulator: string;
 	sheets: number | string;
+	planToDeliver?: number | string;
 	whoDelivers?: string;
 	handoffLocation?: string;
 	deliveryInstructions?: string;
@@ -73,7 +75,8 @@ function makeShifts(count = 6): FakeShift[] {
 		location: PLACES[i % PLACES.length],
 		volunteer: i === 5 ? '' : VOLS[i % VOLS.length],
 		status: STATUSES[i % STATUSES.length],
-		emailsSent: i % 2 === 0 ? 'Confirmation' : 'Confirmation, Day-before'
+		emailsSent: i % 2 === 0 ? 'Confirmation' : 'Confirmation, Day-before',
+		stackId: `S${String(i + 1).padStart(4, '0')}`
 	}));
 }
 
@@ -83,6 +86,7 @@ function makeSheetLogs(count = 6): FakeSheetLog[] {
 		status: i % 2 === 0 ? 'Out' : 'Waiting to go out',
 		circulator: VOLS[i % VOLS.length],
 		sheets: 4 + i,
+		planToDeliver: 45992 + i,
 		whoDelivers: VOLS[(i + 1) % VOLS.length],
 		handoffLocation: PLACES[i % PLACES.length],
 		deliveryInstructions: `Gate ${i + 1}`,
@@ -104,6 +108,7 @@ function workbookWithShifts(
 	const headers = [
 		...SHIFTS_HEADERS.filter((h) => !(opts.withoutEmailsSent && h === 'Emails sent')),
 		...(opts.withStart !== false ? ['Start', 'End'] : []),
+		'Stack ID',
 		...(opts.withoutId ? [] : ['ID'])
 	];
 	const rows = shifts.map((s) =>
@@ -117,7 +122,8 @@ function workbookWithShifts(
 			if (h === 'Spots') return '1 of 1';
 			if (h === 'Volunteer') return s.volunteer;
 			if (h === 'Status') return s.status;
-			if (h === 'Emails sent') return s.emailsSent ?? '';
+			if (h === 'Emails sent') return s.sent ?? s.emailsSent ?? '';
+			if (h === 'Stack ID') return s.stackId ?? '';
 			return null;
 		})
 	);
@@ -156,6 +162,7 @@ function workbookWithSheetLog(
 			if (h === 'Status') return l.status ?? '';
 			if (h === 'Circulator') return l.circulator;
 			if (h === 'Sheets') return l.sheets;
+			if (h === 'Drop-off/pickup scheduled') return l.planToDeliver ?? '';
 			if (h === 'Who delivers') return l.whoDelivers ?? '';
 			if (h === 'Handoff location') return l.handoffLocation ?? '';
 			if (h === 'Delivery instructions') return l.deliveryInstructions ?? '';
@@ -247,7 +254,8 @@ describe('Shifts one-column sort guard (app)', () => {
 		['Start alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[3 - i].start } : s)],
 		['Place (Location) alone', (s: FakeShift, i: number) => ({ ...s, location: ['Example Market', 'Example Market', 'Sample Library', 'Sample Library', 'Test Plaza', 'Test Plaza'][i] })],
 		['Status alone', (s: FakeShift, i: number) => (i < 5 ? { ...s, status: ['Went', 'Tentative', 'No-show', 'Confirmed, sheets scheduled', 'Confirmed with sheets'][i] } : s)],
-		['Emails sent alone', (s: FakeShift, i: number) => (i < 4 ? { ...s, emailsSent: ['Day-before', 'Confirmation, Day-before, After-shift', 'Confirmation, Day-before', 'Confirmation'][i] } : s)]
+		['Emails sent alone', (s: FakeShift, i: number) => (i < 4 ? { ...s, emailsSent: ['Day-before', 'Confirmation, Day-before, After-shift', 'Confirmation, Day-before', 'Confirmation'][i] } : s)],
+		['Stack ID alone', (s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, stackId: all[3 - i].stackId } : s)]
 	])('sorting %s triggers shifts-sorted', async (_label, mutate) => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -392,6 +400,7 @@ describe('Sheet log one-column sort guard (app)', () => {
 	test.each([
 		['Circulator', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, circulator: all[3 - i].circulator } : l)],
 		['Sheets', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, sheets: all[3 - i].sheets } : l)],
+		['Drop-off/pickup scheduled', (l: FakeSheetLog, i: number, all: FakeSheetLog[]) => (i < 4 ? { ...l, planToDeliver: all[3 - i].planToDeliver } : l)],
 		['Status', (l: FakeSheetLog, i: number) => (i < 4 ? { ...l, status: ['Back', 'Due for pickup', 'Out', 'Waiting to go out'][i] } : l)],
 		['Who delivers', (l: FakeSheetLog, i: number) => ({ ...l, whoDelivers: VOLS[i] })],
 		['Handoff location', (l: FakeSheetLog, i: number) => ({ ...l, handoffLocation: ['Example Market', 'Example Market', 'Sample Library', 'Sample Library', 'Test Plaza', 'Test Plaza'][i] })],

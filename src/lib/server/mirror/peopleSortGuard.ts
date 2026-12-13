@@ -15,6 +15,8 @@ import {
 	HANDOFF_HEADER,
 	ID_HEADER,
 	LINK_HEADER,
+	SCHEDULED_HEADER,
+	STACK_ID_HEADER,
 	WHO_COLLECTS_HEADER,
 	type Cell
 } from '../../workbook/shape';
@@ -100,6 +102,7 @@ export type ShiftIdentity = {
 	location?: string | null;
 	status?: string | null;
 	emailsSent?: string | null;
+	stackId?: string | null;
 };
 
 export type SheetLogIdentity = {
@@ -107,6 +110,7 @@ export type SheetLogIdentity = {
 	circulator?: string | null;
 	sheets?: string | null;
 	status?: string | null;
+	planToDeliver?: string | null;
 	whoDelivers?: string | null;
 	handoffLocation?: string | null;
 	deliveryInstructions?: string | null;
@@ -153,13 +157,15 @@ const SHIFTS_FIELDS: readonly FieldSpec<ShiftIdentity>[] = [
 	{ read: (s) => s.time, normalize: normTrim },
 	{ read: (s) => s.location, normalize: normName },
 	{ read: (s) => s.status, normalize: normName },
-	{ read: (s) => s.emailsSent, normalize: normChips }
+	{ read: (s) => s.emailsSent, normalize: normChips },
+	{ read: (s) => s.stackId, normalize: normName }
 ];
 
 const SHEET_LOG_FIELDS: readonly FieldSpec<SheetLogIdentity>[] = [
 	{ read: (l) => l.circulator, normalize: normName },
 	{ read: (l) => l.sheets, normalize: normTrim },
 	{ read: (l) => l.status, normalize: normName },
+	{ read: (l) => l.planToDeliver, normalize: normTrim },
 	{ read: (l) => l.whoDelivers, normalize: normName },
 	{ read: (l) => l.handoffLocation, normalize: normName },
 	{ read: (l) => l.deliveryInstructions, normalize: normName },
@@ -370,7 +376,8 @@ export function shiftIdentityFromCells(cells: Cell[], cols: Record<string, numbe
 		time: shiftTimeCell(cells, cols),
 		location: textCell(cells, cols, 'Location'),
 		status: textCell(cells, cols, 'Status'),
-		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER)
+		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER),
+		stackId: textCell(cells, cols, STACK_ID_HEADER)
 	};
 }
 
@@ -381,6 +388,7 @@ export function sheetLogIdentityFromCells(cells: Cell[], cols: Record<string, nu
 		circulator: textCell(cells, cols, 'Circulator'),
 		sheets: numberOrTextCell(cells, cols, 'Sheets'),
 		status: textCell(cells, cols, 'Status'),
+		planToDeliver: dateCell(cells, cols, SCHEDULED_HEADER),
 		whoDelivers: textCell(cells, cols, 'Who delivers'),
 		handoffLocation: textCell(cells, cols, HANDOFF_HEADER),
 		deliveryInstructions: textCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),

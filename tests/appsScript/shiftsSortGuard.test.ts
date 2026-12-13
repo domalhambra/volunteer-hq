@@ -65,7 +65,7 @@ function makeShifts(count = 6): FakeShift[] {
 		volunteer: i === 5 ? '' : VOLS[i % VOLS.length],
 		status: STATUSES[i % STATUSES.length],
 		sent: ['Confirmation', 'Confirmation, Day-before', 'Day-before', 'Confirmation, Day-before, After-shift', 'After-shift', ''][i % 6],
-		stackId: ''
+		stackId: `S-${i + 1}`
 	}));
 }
 
@@ -229,10 +229,10 @@ function makeHarness(o: { people?: unknown[][]; shifts: unknown[][]; sheetLog?: 
 }
 
 describe('Core.js Shifts sort guard (pure functions)', () => {
-	test('emailsShiftsFingerprint and welcomeShiftsFingerprint produce byte-identical 6-field hashed maps with no raw values, skipping blank and duplicate IDs', () => {
+	test('emailsShiftsFingerprint and welcomeShiftsFingerprint produce byte-identical 7-field hashed maps with no raw values, skipping blank and duplicate IDs', () => {
 		const grid = [
 			SHIFTS_HEADER,
-			['2026-12-12', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Avery Alvarez', 'Confirmed with sheets', 'Confirmation', 'sh-001', ''],
+			['2026-12-12', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Avery Alvarez', 'Confirmed with sheets', 'Confirmation', 'sh-001', 'S-1'],
 			['2026-12-12', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Blake Brooks', 'Tentative', '', '', ''],
 			['2026-12-12', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Casey Chen', 'Tentative', '', 'dup-1', ''],
 			['2026-12-12', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Devon Diaz', 'Tentative', '', 'dup-1', '']
@@ -242,12 +242,13 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 		expect(fp['sh-001']).not.toContain('avery');
 		expect(fp['sh-001']).not.toContain('market');
 		expect(fp['sh-001']).not.toContain('confirmed');
-		expect(fp['sh-001'].split('.')).toHaveLength(6);
+		expect(fp['sh-001']).not.toContain('S-1');
+		expect(fp['sh-001'].split('.')).toHaveLength(7);
 
 		// Normalization matches across whitespace/case/time formatting, and both scripts match on text dates.
 		const normalized = [
 			SHIFTS_HEADER,
-			['12/12/2026', ' 10:00 AM ', '12pm', '', '  made-up   market ', '1 of 1', ' avery  alvarez ', ' confirmed  with sheets ', ' confirmation ', 'sh-001', '']
+			['12/12/2026', ' 10:00 AM ', '12pm', '', '  made-up   market ', '1 of 1', ' avery  alvarez ', ' confirmed  with sheets ', ' confirmation ', 'sh-001', ' S-1 ']
 		];
 		expect(core.emailsShiftsFingerprint(normalized)).toEqual(fp);
 		expect(core.emailsShiftsFingerprint(normalized)).toEqual(core.welcomeShiftsFingerprint(normalized));
@@ -270,7 +271,7 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 		expect(core.emailsShiftsFingerprint(noStartOrSent)).toEqual(core.welcomeShiftsFingerprint(noStartOrSent));
 	});
 
-	test('emailsCheckShiftsSort and welcomeCheckShiftsSort detect single-column sorts across all 6 fields and pass whole-row sorts, 2 swaps, and pipeline moves', () => {
+	test('emailsCheckShiftsSort and welcomeCheckShiftsSort detect single-column sorts across all 7 fields and pass whole-row sorts, 2 swaps, and pipeline moves', () => {
 		const shifts = makeShifts(6);
 		const fp1 = core.emailsShiftsFingerprint(shiftsGrid(shifts));
 
@@ -286,7 +287,8 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, start: all[(i + 3) % 4].start } : s),
 			(s: FakeShift, i: number) => (i < 4 ? { ...s, location: locAsc[i] } : s),
 			(s: FakeShift, i: number) => (i < 5 ? { ...s, status: statusDesc[i] } : s),
-			(s: FakeShift, i: number) => (i < 4 ? { ...s, sent: sentDesc[i] } : s)
+			(s: FakeShift, i: number) => (i < 4 ? { ...s, sent: sentDesc[i] } : s),
+			(s: FakeShift, i: number, all: FakeShift[]) => (i < 4 ? { ...s, stackId: all[3 - i].stackId } : s)
 		]) {
 			const nextFp = core.emailsShiftsFingerprint(shiftsGrid(shifts.map((s, i) => mutate(s, i, shifts))));
 			expect(core.emailsCheckShiftsSort(fp1, nextFp)).toMatchObject({ hold: true, changed: 4, anchored: 6 });
