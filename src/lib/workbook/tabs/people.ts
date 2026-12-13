@@ -53,11 +53,13 @@ export function parsePeople(grid: Grid, columns: Columns) {
 		}
 		const phone = parsePhone(r.cell('Phone'));
 		if (phone.digits && phone.short) r.problem('short-phone', 'Phone');
+		const email = r.text('Email')?.toLowerCase() ?? null;
+		if (email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) r.problem('bad-email', 'Email');
 		return {
 			...r.base(),
 			name,
 			phone: phone.digits || null,
-			email: r.text('Email')?.toLowerCase() ?? null,
+			email,
 			status: r.text('Status'),
 			lastContact: r.quietDate('Last contact'),
 			nextStep: r.text('Next step'),
