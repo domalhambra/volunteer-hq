@@ -2,10 +2,11 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
-import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
+import { fromPersonLink, linkProblem, myShifts, startedBooking, STARTED_NOTICE } from '../../../../../lib/server/app/volunteer';
 import { plansFor, saveSheetPlan } from '../../../../../lib/server/app/sheetPlan';
 import { addressOnFileOf } from '../../../../../lib/server/app/moreSheets';
-import { MAX_ASK, moreThanks } from '../../../../../lib/schedule/moreWords';
+import { COUNT_ERROR, MAX_ASK, moreThanks } from '../../../../../lib/schedule/moreWords';
+import { inLastHour, LATE_SHEETS_BOOKED } from '../../../../../lib/schedule/lastHour';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
 
 // Change on a booked shift (2026-12-09): the booking's sheets screen, the two choices and, after I need
@@ -28,6 +29,20 @@ async function ownBookings(link: Link, url: URL) {
 	return picked.every(Boolean) ? { keys, shifts: picked as typeof mine } : null;
 }
 
+/**
+ * B1 (Dennis, 2026-12-12): a booking of theirs whose shift has started goes back
+ * to their page with the notice; anything else keeps the 404. Nothing is cancelled.
+ */
+async function startedOr404(link: Link, token: string, url: URL): Promise<never> {
+	if (await startedBooking(getDb(), link.group, link.person.source_key, url.searchParams.getAll('booking'), new Date()))
+		redirect(303, `/v/${token}?done=${encodeURIComponent(STARTED_NOTICE)}`);
+	error(404, NOT_YOURS);
+}
+
+/** B2: the minutes until the first of these shifts that starts within the hour, else null. */
+const lastHourOf = (link: Link, shifts: { shift: { date: string; start: string } }[], now: Date) =>
+	shifts.map((m) => inLastHour(m.shift.date, m.shift.start, link.group.time_zone, now)).find((m) => m !== null) ?? null;
+
 const bookingQs = (keys: string[]) => keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&');
 
 export const load: PageServerLoad = async (event) => {
@@ -35,7 +50,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!link) return await linkProblem(getDb(), event.params.token);
 	if (!link.group.petition_on) error(404, 'We could not find this page.');
 	const own = await ownBookings(link, event.url);
-	if (!own) error(404, NOT_YOURS);
+	if (!own) return await startedOr404(link, event.params.token, event.url);
 	const plan = (await plansFor(getDb(), link.group.id, link.person.source_key)).find((p) => p.booking_key === own.keys[0]) ?? null;
 	const saved = plan?.has === 'pickup' || plan?.has === 'dropoff' ? 'need' : plan?.has === 'have' ? 'have' : null;
 	// I need sheets opens the questions by GET (`want=need`), as on the booking's Sheets step; a need answer opens on them.
@@ -47,6 +62,8 @@ export const load: PageServerLoad = async (event) => {
 		bookingQs: bookingQs(own.keys),
 		count: own.keys.length,
 		want,
+		/** B2: a booked shift within the hour: "I need sheets" gives way to a call or a text. */
+		lastHour: lastHourOf(link, own.shifts, new Date()),
 		addressOnFile: addressOnFileOf(link.person),
 		typed: {
 			n: saved === 'need' && plan?.sheets ? String(plan.sheets) : '',
@@ -61,7 +78,12 @@ async function actionGround(event: Parameters<Actions[string]>[0]) {
 	const link = await fromPersonLink(getDb(), event.params.token);
 	if (!link || !link.group.petition_on) error(404, 'We could not find this page.');
 	const own = await ownBookings(link, event.url);
-	if (!own) return { refusal: fail(404, { error: NOT_YOURS }) } as const;
+	if (!own) {
+		// B1: a page left open past the shift's start goes back with the notice, nothing saved.
+		if (await startedBooking(getDb(), link.group, link.person.source_key, event.url.searchParams.getAll('booking'), new Date()))
+			redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(STARTED_NOTICE)}`);
+		return { refusal: fail(404, { error: NOT_YOURS }) } as const;
+	}
 	return { link, own } as const;
 }
 
@@ -95,8 +117,11 @@ export const actions: Actions = {
 			how: String(form.get('how') ?? ''),
 			instructions: String(form.get('instructions') ?? '').trim().slice(0, 500)
 		};
+		// B2: no sheets request online for a shift that starts within the hour (a page left open past the cutoff). Nothing is saved.
+		if (lastHourOf(link, own.shifts, new Date()) !== null) return fail(400, { error: LATE_SHEETS_BOOKED, late: true });
 		const n = Number(typed.n);
-		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { error: 'Type how many sheets you would like.', typed });
+		// B4: the message shows under the count box.
+		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { countError: COUNT_ERROR, typed });
 		if (typed.how !== 'pickup' && typed.how !== 'dropoff') return fail(400, { error: 'Pick how you want to get them.', typed });
 		const how = typed.how;
 		const deliveryInstructions = how === 'dropoff' ? typed.instructions || null : null;

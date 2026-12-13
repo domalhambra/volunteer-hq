@@ -18,13 +18,13 @@ import {
 	draftQuery,
 	gapOf,
 	nextStep,
-	OTHER_PLACE,
 	prevStep,
 	problemAt,
 	readDraft,
 	stepOf,
 	stepsOf,
 	toFollowUp,
+	wentElsewhere,
 	type Draft,
 	type FuStep,
 	type Shape
@@ -54,8 +54,8 @@ async function ownBooking(link: Link, key: string | null) {
 }
 
 /**
- * The link, the booking and the questions this person gets (spec 6): the Sheets
- * step with the petition on, asking the signature count and how the signed
+ * The link, the booking and the questions this person gets (spec 6): with the
+ * petition on, Your shift also asks the signature count and how the signed
  * sheets come back. Since the pipeline restructure (2026-12-08) it asks no
  * blank-sheets question: I need more sheets on the Volunteer Scheduling Page is the way to ask.
  */
@@ -79,17 +79,17 @@ const addressOf = (token: string, key: string, d: Draft, step: FuStep) =>
 	`/v/${token}/report?${[`booking=${encodeURIComponent(key)}`, draftQuery(d), `step=${step}`].filter(Boolean).join('&')}`;
 
 /** The answers each step asks with its own fields; the rest ride along as hidden fields. */
-const OWN: Record<FuStep, (keyof Draft)[]> = { went: ['what', 'instead', 'insteadOther'], sheets: ['sig', 'back', 'n', 'how'], place: ['time', 'note'], check: [] };
+const OWN: Record<FuStep, (keyof Draft)[]> = { shift: ['went', 'instead', 'insteadOther', 'sig', 'back', 'n', 'how'], place: ['time', 'note'], check: [] };
 
+/** Did you go to your shift? (B17, mockup 6B): one question, three answers. */
 const WENT_WORDS = {
-	yes: 'Yes, as planned',
-	time: 'Yes, at a different time',
-	place: 'Yes, at a different place',
-	no: "No, I couldn't go"
+	yes: 'Yes, I went',
+	place: 'I petitioned somewhere else',
+	no: "No, I couldn't make it"
 } as const;
 const PLACE_WORDS = { good: 'Busy. Worth going back.', time: 'Worth going back, at a different time', no: 'Not worth going back' } as const;
 const BACK_WORDS = { pickup: 'Please pick them up from me', bring: "I'll bring them to you" } as const;
-const STEP_WORDS = { went: 'Did you go', sheets: 'Signed sheets', place: 'The place', check: 'Check and send' } as const;
+const STEP_WORDS = { shift: 'Your shift', place: 'The place', check: 'Check and send' } as const;
 
 /** Words, then the note as its own sentence: one full stop between, never two ("Busy. Worth going back.. note"). */
 const withNote = (words: string, note: string | null | undefined) =>
@@ -99,14 +99,15 @@ const withNote = (words: string, note: string | null | undefined) =>
 function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuStep) => string) {
 	const rows: { label: string; words: string; href: string }[] = [];
 	if (!d.went) return rows;
+	// Somewhere else: the place picked from the list, the typed one in brackets after it, or the typed one alone.
 	const wentDetail =
-		d.went === 'time' ? d.what : d.went === 'place' ? (d.instead === OTHER_PLACE ? d.insteadOther : d.instead) : null;
-	rows.push({ label: 'Did you go', words: WENT_WORDS[d.went] + (wentDetail ? `: ${wentDetail}` : ''), href: at('went') });
+		d.went === 'place' ? (d.instead && d.insteadOther ? `${d.instead} (${d.insteadOther})` : (d.instead ?? d.insteadOther)) : null;
+	rows.push({ label: 'Did you go', words: WENT_WORDS[d.went] + (wentDetail ? `: ${wentDetail}` : ''), href: at('shift') });
 	if (d.went === 'no') return rows;
 	if (shape.petitionOn && d.sig !== null) {
-		rows.push({ label: 'Signatures', words: plural(d.sig, 'signature', 'signatures') + (d.sig > 0 && d.back ? `. ${BACK_WORDS[d.back]}.` : ''), href: at('sheets') });
-		if (d.blank === 'enough' && nextDay) rows.push({ label: 'Blank sheets', words: `Enough for ${nextDay}`, href: at('sheets') });
-		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}`, href: at('sheets') });
+		rows.push({ label: 'Signatures', words: plural(d.sig, 'signature', 'signatures') + (d.sig > 0 && d.back ? `. ${BACK_WORDS[d.back]}.` : ''), href: at('shift') });
+		if (d.blank === 'enough' && nextDay) rows.push({ label: 'Blank sheets', words: `Enough for ${nextDay}`, href: at('shift') });
+		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}`, href: at('shift') });
 	}
 	if (d.place) rows.push({ label: 'The place', words: withNote(PLACE_WORDS[d.place] + (d.time ? ` (${d.time})` : ''), d.note), href: at('place') });
 	return rows;
@@ -161,9 +162,9 @@ export const load: PageServerLoad = async (event) => {
 						sig !== null && sig > 0 ? `We have you down for ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
 						sig !== null && sig > 0 ? "You'll hear from the team soon to schedule getting your signed sheets back." : null,
 						ask
-							? `We'll get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone calls you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
+							? `We'll get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone contacts you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
 							: null,
-						!report.went_instead_to && report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
+						!wentElsewhere(report) && report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];
 		let moreHref: string | null = null;
 		let moreLabel: string | null = null;

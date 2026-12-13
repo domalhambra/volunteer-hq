@@ -26,7 +26,7 @@ export async function buddyPeople(db: Db, orgId: string) {
  * panel, or clears it (blank). The name stays in the app, where Updates lists
  * one that matches nobody. It never writes Shifts "Buddy", which holds only the
  * booking question's Wants Buddy or No Buddy Wanted (Dom, 2026-12-09).
- * Volunteers no longer type a name ("Going with a friend?" left their page, D6).
+ * Volunteers never type a name (D6).
  */
 export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string) {
 	const text = cleanBuddy(typed);

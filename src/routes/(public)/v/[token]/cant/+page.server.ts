@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
-import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
+import { fromPersonLink, linkProblem, myShifts, startedBooking, STARTED_NOTICE } from '../../../../../lib/server/app/volunteer';
 import { and, eq, gte } from 'drizzle-orm';
 import * as schema from '../../../../../lib/server/db/schema';
 import { forOrg } from '../../../../../lib/server/db/scope';
@@ -28,7 +28,10 @@ export const load: PageServerLoad = async (event) => {
 	const mine = await myShifts(getDb(), group, person.source_key, new Date());
 	const key = followBookingKey(event.url.searchParams.get('booking') ?? '', person.source_key, known(mine));
 	const m = mine.find((x) => x.bookingKey === key);
-	if (!m) error(404, 'That shift is not on your list.');
+	if (!m) {
+		await startedGoesBack(link, event.params.token, event.url);
+		error(404, 'That shift is not on your list.');
+	}
 	return {
 		token: event.params.token,
 		booking: key,
@@ -36,11 +39,21 @@ export const load: PageServerLoad = async (event) => {
 		words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`,
 		state: m.state,
 		done: !!event.url.searchParams.get('done'),
-		// I want another spot instead releases this spot when a new one is picked: moved groups only.
+		// I want a different shift instead releases this spot when a new one is picked: moved groups only.
 		moved: appEdits(group.mode),
 		group: group.name
 	};
 };
+
+/**
+ * B1 (Dennis, 2026-12-12): their own shift that has started goes back to their
+ * page with the notice, and nothing changes (C2: never cancelled by the app).
+ * Returns when the booking is not theirs, so the caller keeps its 404.
+ */
+async function startedGoesBack(link: { group: Parameters<typeof startedBooking>[1]; person: { source_key: string } }, token: string, url: URL) {
+	if (await startedBooking(getDb(), link.group, link.person.source_key, [url.searchParams.get('booking') ?? ''], new Date()))
+		redirect(303, `/v/${token}?done=${encodeURIComponent(STARTED_NOTICE)}`);
+}
 
 const self = (token: string, booking: string, done = false) =>
 	`/v/${token}/cant?booking=${encodeURIComponent(booking)}${done ? '&done=1' : ''}`;
@@ -54,7 +67,10 @@ async function mineOrFail(token: string, asked: string) {
 	const found = await who(token);
 	const mine = await myShifts(getDb(), found.group, found.person.source_key, new Date());
 	const key = followBookingKey(asked, found.person.source_key, known(mine));
-	return mine.some((x) => x.bookingKey === key) ? { ...found, key } : null;
+	if (mine.some((x) => x.bookingKey === key)) return { ...found, key };
+	// B1: a page left open past the shift's start: back to their page with the notice.
+	if (await startedBooking(getDb(), found.group, found.person.source_key, [asked], new Date())) redirect(303, `/v/${token}?done=${encodeURIComponent(STARTED_NOTICE)}`);
+	return null;
 }
 
 export const actions: Actions = {
@@ -77,7 +93,7 @@ export const actions: Actions = {
 		const now = (await myShifts(getDb(), found.group, found.person.source_key, new Date())).find((x) => x.bookingKey === key);
 		if (now && (now.state === 'booked' || now.state === 'confirmed')) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
 		const done = await answer(getDb(), found.group.id, found.group.time_zone, key, 'putback', { by: `volunteer:${found.person.source_key}`, as: 'volunteer' });
-		if (!done.ok) return fail(400, { error: `${done.why} Pick another shift below.` });
+		if (!done.ok) return fail(400, { error: `${done.why} Pick a different shift below.` });
 		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
 	},
 	why: async (event) => {

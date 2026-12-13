@@ -123,7 +123,7 @@ describe('the app writes Stack ID on Shifts, not the plan words (P2-18, 2026-12-
 		expect((await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log')).toEqual([]);
 		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
 		const after = new Date('2025-12-05T15:00:00Z');
-		const r = await sendReport(db, org, CASEY, c.key, { went: 'yes', what: null, signatures: 34, back: 'bring', blank: null, place: 'good', time: null, note: null }, after, { writer: g.writer });
+		const r = await sendReport(db, org, CASEY, c.key, { went: 'yes', signatures: 34, back: 'bring', blank: null, place: 'good', time: null, note: null }, after, { writer: g.writer });
 		expect(r).toEqual({ ok: true, next: 'thanks' });
 		const log = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
 		expect(log.length).toBeGreaterThan(0);

@@ -99,7 +99,7 @@ describe('PickTray (D10)', () => {
 		expect(remove?.attrs['data-sveltekit-reset']).toBe('false');
 		expect(remove?.attrs['data-sveltekit-noscroll']).toBeUndefined();
 
-		const next = controls(body).find((c) => c.text === 'Next: sheets');
+		const next = controls(body).find((c) => c.text === 'Continue booking');
 		expect(next?.attrs.href).toBe('/v/demo?pick=s1&step=sheets');
 		expect(next?.attrs.class).toContain('key-primary');
 	});
@@ -120,8 +120,22 @@ describe('PickTray (D10)', () => {
 		]);
 		const removes = controls(body).filter((c) => c.attrs.class?.includes('remove'));
 		expect(removes.map((r) => r.attrs.href)).toEqual(['/v/demo?rm=a', '/v/demo?rm=b']);
-		const next = controls(body).find((c) => c.text === 'Next: sheets');
+		const next = controls(body).find((c) => c.text === 'Continue booking');
 		expect(next?.attrs.class).toContain('key-action');
 		expect(next?.attrs.class).not.toContain('key-primary');
+	});
+
+	// B14 and B21 (mockup 3 left, 2026-12-12): in the phone's day sheet the tray is short and pinned to the bottom (CSS sticky, so no script needed).
+	it('pinned: the count, the picked shift, Not booked yet, and Continue booking, never Next: sheets', () => {
+		const one = item({ date: '2026-12-12', start: '15:00', end: '17:00' }, '/v/demo?day=2026-12-12');
+		const { body } = render(PickTray, { props: { tray: [one], nextHref: '/v/demo?pick=s1&step=sheets', pinned: true } });
+		expect(body).toContain('class="pick-tray pinned');
+		const line = elements(body, 'p').find((p) => p.attrs.class?.includes('pin-line'));
+		expect(line?.text).toBe('1 shift picked Saturday, December 12th, 3 to 5 pm, Sample Community Center and Annex. Not booked yet.');
+		expect(elements(body, 'time')).toHaveLength(0);
+		const next = controls(body).find((c) => c.text === 'Continue booking');
+		expect(next?.attrs.href).toBe('/v/demo?pick=s1&step=sheets');
+		expect(next?.attrs.class).toContain('key-primary');
+		expect(body).not.toContain('Next: sheets');
 	});
 });

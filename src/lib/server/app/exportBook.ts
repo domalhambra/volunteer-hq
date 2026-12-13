@@ -13,9 +13,6 @@ import {
 	COLLECTION_HEADER,
 	DELIVERY_INSTRUCTIONS_HEADER,
 	FOR_SHIFT_HEADER,
-	FRIEND_NO,
-	FRIEND_YES,
-	GOING_WITH_FRIEND_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
 	SCHEDULED_HEADER,
@@ -28,6 +25,7 @@ import { parseDate, parseText } from '../../workbook/cells';
 import { columnOf, SHEET_LOG_TAB } from '../sync/outbox';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
 import { appEdits } from './mode';
+import { wentElsewhere } from '../../schedule/followUp';
 
 type Request = typeof schema.sheet_request.$inferSelect;
 type Handoff = typeof schema.handoff.$inferSelect;
@@ -120,13 +118,13 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('ID', (b) => rowIdOf(b)),
 		col<B>('Worth going back', (b) => {
 			const r = reportOf.get(b.source_key);
-			return r?.went_instead_to ? null : (GO_BACK[r?.go_back ?? ''] ?? null);
+			// Petitioned somewhere else (a Places name, or a typed place in the note, B17): no answer for the booked place.
+			return r && wentElsewhere(r) ? null : (GO_BACK[r?.go_back ?? ''] ?? null);
 		}),
 		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
 		col<B>(WENT_INSTEAD_TO_HEADER, (b) => reportOf.get(b.source_key)?.went_instead_to ?? null),
 		col<B>('Stack ID', (b) => b.stack_sheet_id),
-		col<B>('Caller', () => null),
-		col<B>(GOING_WITH_FRIEND_HEADER, (b) => (b.going_with_friend === null ? null : b.going_with_friend ? FRIEND_YES : FRIEND_NO))
+		col<B>('Caller', () => null)
 	], bookings);
 	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the
 	// trimmed headers (2026-12-07). The workbook's own formula columns are left blank or out; Removed is the app's.

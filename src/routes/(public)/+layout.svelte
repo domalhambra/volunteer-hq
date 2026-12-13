@@ -3,6 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import { release, submitOnce } from '../../lib/submitOnce';
+	import ContactFooter from '../../lib/components/ContactFooter.svelte';
 	let { children } = $props();
 	// One press per form (A7): a double press sends one request. Forms still work without script.
 	let posting = $state(false);
@@ -24,9 +25,12 @@
 	{@render children()}
 </div>
 
+<ContactFooter />
+
 <style>
 	/* The "Saving" line: empty and hidden until a press or a page change, then shown after a short pause
-	   so a fast page never flashes it. It sits over the top bar, and is announced. */
+	   so a fast page never flashes it. It sits over the top bar, and is announced. The pause is 120ms
+	   (B20, 2026-12-12): a phone shows it well inside the 150ms Dennis asked for. */
 	.waiting {
 		position: fixed;
 		inset: 0 0 auto 0;
@@ -43,7 +47,7 @@
 	}
 	.waiting.on {
 		visibility: visible;
-		animation: wait-show 0s 0.3s both;
+		animation: wait-show 0s 0.12s both;
 	}
 	@keyframes wait-show {
 		from { visibility: hidden; }

@@ -49,7 +49,6 @@ const secs = (n: number) => new Date(FRI.getTime() + n * 1000);
 
 const PICKUP_SEND: FollowUp = {
 	went: 'yes',
-	what: null,
 	signatures: 14,
 	back: 'pickup',
 	blank: null,
@@ -181,13 +180,14 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 		const res = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, FRI, { writer: t.g.writer });
 		expect(res).toEqual({ ok: true, next: 'thanks' });
 
+		// The address taken from People is written in the shared format, ZIP included (2026-12-12).
 		const writes = await t.logWrites();
 		expect(writes).toHaveLength(1);
 		expect(writes[0].kind).toBe('append');
 		expect(writes[0].cells).toMatchObject({
 			Circulator: 'Casey Placeholder',
 			[FOR_SHIFT_HEADER]: 'id4',
-			[COLLECT_AT_HEADER]: '300 Example St NE',
+			[COLLECT_AT_HEADER]: '300 Example St NE, 20002',
 			Notes: 'Volunteer asked for pickup (2025-12-05)'
 		});
 		expect(t.g.wb[LOG].length).toBe(rowsBefore + 1);
@@ -255,7 +255,7 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 
 		expect(t.g.wb[LOG].length).toBe(rowsBefore);
 		expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe('S0051');
-		expect(t.logCell('S0051', COLLECT_AT_HEADER)).toBe('300 Example St NE');
+		expect(t.logCell('S0051', COLLECT_AT_HEADER)).toBe('300 Example St NE, 20002');
 		expect(t.logCell('S0051', 'Notes')).toBe('Volunteer asked for pickup (2025-12-05)');
 	});
 
@@ -814,7 +814,7 @@ describe('a pickup request reaches the workbook (audit case V-3)', () => {
 			const sent = await sendReport(t.db, await t.group(), CASEY, CASEY_THU, PICKUP_SEND, satSecs(10), { writer: t.g.writer });
 			expect(sent).toEqual({ ok: true, next: 'thanks' });
 			expect(t.shiftCell('id4', STACK_ID_HEADER)).toBe(id);
-			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE');
+			expect(t.logCell(id, COLLECT_AT_HEADER)).toBe('300 Example St NE, 20002');
 
 			const [thuReport] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_THU));
 			const [thuRepLine] = await t.scoped.select(schema.change, eq(schema.change.record_key, thuReport.id));

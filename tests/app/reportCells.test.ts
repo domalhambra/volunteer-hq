@@ -30,7 +30,7 @@ const NOTE = 'Report note';
 const INSTEAD = 'Went instead to';
 /** Friday morning in New York, after Casey's Thursday evening shift. */
 const FRI = new Date('2025-12-05T15:00:00Z');
-const ANSWERED: FollowUp = { went: 'yes', what: null, signatures: 34, back: 'bring', blank: null, place: 'good', time: null, note: null };
+const ANSWERED: FollowUp = { went: 'yes', signatures: 34, back: 'bring', blank: null, place: 'good', time: null, note: null };
 
 /** The synced made-up workbook, with Worth going back, Report note, and Went instead to on Shifts when `withPlace`. */
 function workbook(withPlace: boolean): Workbook {
@@ -82,6 +82,28 @@ describe('the place answer on Shifts (Dom, 2026-12-09)', () => {
 		expect(placeCells({ ...ANSWERED, went: 'place', instead: 'Metro Center', place: 'no' })).toEqual({
 			[INSTEAD]: 'Metro Center'
 		});
+		// A place typed because it is not on the list goes to Report note, never Went instead to (B17).
+		expect(placeCells({ ...ANSWERED, went: 'place', elsewhere: 'Corner of 14th and U', place: 'time', time: 'Mornings', note: 'Shady' })).toEqual({
+			[NOTE]: 'Went instead to: Corner of 14th and U · Better time: Mornings · Shady'
+		});
+		expect(placeCells({ ...ANSWERED, went: 'place', instead: 'Metro Center', elsewhere: 'North exit', place: 'good' })).toEqual({
+			[INSTEAD]: 'Metro Center',
+			[NOTE]: 'Went instead to: North exit'
+		});
+		// A typed place with a plain Yes is not an answer of its own.
+		expect(placeCells({ ...ANSWERED, went: 'yes', instead: 'Metro Center', elsewhere: 'North exit', place: 'good' })).toEqual({ [WGB]: 'Yes' });
+	});
+
+	test('a place not on the list: Status Went, Report note names it, Went instead to and Worth going back stay blank (B17)', async () => {
+		const { g, cell } = await synced();
+		expect(await send(g, { went: 'place', elsewhere: 'Corner of 14th and U', place: 'good', note: 'Busy corner' })).toEqual({ ok: true, next: 'thanks' });
+		const own = await writesTo('id4');
+		expect(own).toHaveLength(1);
+		expect(own[0].cells).toEqual({ [SR]: '34', Status: 'Went', [NOTE]: 'Went instead to: Corner of 14th and U · Busy corner' });
+		expect(cell('id4', 'Status')).toBe('Went');
+		expect(cell('id4', INSTEAD)).toBeNull();
+		expect(cell('id4', WGB)).toBeNull();
+		expect(cell('id4', NOTE)).toBe('Went instead to: Corner of 14th and U · Busy corner');
 	});
 
 	test('different-place report queues Went instead to, keeps Status Went, and skips Worth going back', async () => {
@@ -335,7 +357,7 @@ describe('the Excel export uses the workbook headers of today', () => {
 		expect(headers('People')).toContain('Buddy');
 		expect(headers('Shifts')).toEqual([
 			'Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'Notes',
-			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Went instead to', 'Stack ID', 'Caller', 'Going with a friend'
+			'Signatures reported', 'ID', 'Worth going back', 'Report note', 'Went instead to', 'Stack ID', 'Caller'
 		]);
 		expect(headers('Sheet log')).toEqual([
 			'ID', 'Status', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivery instructions', 'Delivered on', 'Collection scheduled',
@@ -360,5 +382,23 @@ describe('the Excel export uses the workbook headers of today', () => {
 		expect(row[h.indexOf(INSTEAD)]).toBe('Metro Center');
 		expect(row[h.indexOf(WGB)]).toBe('');
 		expect(row[h.indexOf(NOTE)]).toBe('Busy corner');
+	});
+
+	test('exported Shifts leaves Worth going back blank for a place typed under somewhere else, too (B17)', async () => {
+		const { g } = await synced();
+		await send(g, { went: 'place', elsewhere: 'Corner of 14th and U', place: 'good' });
+		const file = await exportWorkbook(db, orgId, 'America/New_York');
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(file as unknown as ArrayBuffer);
+		const ws = book.getWorksheet('Shifts')!;
+		const h = (ws.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows: unknown[][] = [];
+		ws.eachRow((r, n) => {
+			if (n > 1) rows.push((r.values as unknown[]).slice(1));
+		});
+		const row = rows.find((r) => r[h.indexOf('ID')] === 'id4')!;
+		expect(row[h.indexOf(INSTEAD)]).toBe('');
+		expect(row[h.indexOf(WGB)]).toBe('');
+		expect(row[h.indexOf(NOTE)]).toBe('Went instead to: Corner of 14th and U');
 	});
 });

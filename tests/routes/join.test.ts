@@ -100,7 +100,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(t, mode).toContain(WORDS.intro);
 			expect(t, mode).toContain('Your phone number or email');
 			expect(t, mode).toContain('Continue');
-			expect(t, mode).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
+			expect(t, mode).toContain("Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 			expect(t, mode).toContain('New here? Open the volunteer sign-up form');
 			expect(controls(body).find((c) => c.text === 'Open the volunteer sign-up form')?.attrs.href, mode).toBe(SETUP);
 			expect(primaries(body), mode).toBe(1);
@@ -162,7 +162,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 				expect(t).toContain(WORDS.pending);
 				expect(t).toContain(WORDS.pendingWhy);
 				expect(t).toContain('After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.');
-				expect(t).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
+				expect(t).toContain("Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 				expect(t).toContain('There is nothing else to do for now.');
 				for (const gone of ['Continue', 'Pick a day', 'sheets?', 'Sam']) expect(t).not.toContain(gone);
 			}
@@ -494,7 +494,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(t).not.toContain('Tentative');
 		expect(t).toMatch(/\d+ of \d+ volunteers booked/);
 		expect(t).toContain('What happens next');
-		expect(t).toContain("Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
+		expect(t).toContain("Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 		const steps = body.match(/<ol class="steps[^"]*">([\s\S]*?)<\/ol>/)![1];
 		expect(steps.match(/<li>/g)).toHaveLength(4);
 		for (const w of ['Today or tomorrow:', 'Two days before each shift:', 'Before your first shift:', 'Plans change?']) expect(steps).toContain(w);
@@ -711,6 +711,24 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		expect(text(html(await loadAt('?when=2w'), null))).not.toContain('Petition sheets');
 		await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'have' });
 		expect(await plans()).toHaveLength(0);
+	});
+
+	test('no sheets asked for online in the last hour before the shift; own sheets still book (B2)', async () => {
+		await move();
+		// Test Plaza on Friday starts at 11 am in New York (16:00Z): 30 minutes to go.
+		vi.setSystemTime(new Date('2025-12-05T15:30:00Z'));
+		const before = (await db.select().from(schema.booking)).length;
+		const form = { name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: '4' };
+		const e = await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new`, form, signedOut: true });
+		const late = await outcome(async () => signup.actions.default(e as never));
+		expect(late.thrown).toBeUndefined();
+		expect(JSON.stringify(late)).toContain('starts within the hour');
+		expect(await plans()).toEqual([]);
+		expect((await db.select().from(schema.booking)).length).toBe(before);
+		// With their own sheets, the same shift still books here.
+		const own = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'have' });
+		expect(own.location.pathname).toContain('/new');
+		expect((await db.select().from(schema.booking)).length).toBe(before + 1);
 	});
 
 	test('the form has no address box, and a new person\'s posted address is ignored (Dec 8)', async () => {

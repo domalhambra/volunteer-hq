@@ -7,10 +7,16 @@
 	import Button from '../../../../../lib/components/Button.svelte';
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
+	import CallDennis from '../../../../../lib/components/CallDennis.svelte';
+	import { MORE_SHEETS_BUTTON, SHEETS_INTRO } from '../../../../../lib/schedule/moreWords';
+	import { CONTACT } from '../../../../../lib/schedule/contact';
 	let { data, form }: PageProps = $props();
 	// A Save refused for a missing count or way keeps what was typed, with the questions open.
 	const sent = $derived<{ n: string; how: string; instructions?: string } | null>(form && 'typed' in form ? (form.typed as { n: string; how: string; instructions?: string }) : null);
-	const want = $derived(data.off ? null : sent ? 'need' : data.want);
+	// B2: a shift within the hour never opens the questions; the call card stands in for them.
+	const lastHour = $derived(data.off ? null : data.lastHour);
+	const want = $derived(data.off || lastHour !== null ? null : sent ? 'need' : data.want);
+	const countError = $derived(form && 'countError' in form ? (form.countError as string) : null);
 	const typed = $derived<{ n: string; how: string; instructions?: string }>(sent ?? (data.off ? { n: '', how: '', instructions: '' } : data.typed));
 	const backHref = $derived(`/v/${data.token}`);
 </script>
@@ -25,17 +31,25 @@
 {:else}
 	<main class="wrap">
 		<h1>Petition sheets</h1>
-		<p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
-		<p class="quiet">This covers your {data.count === 1 ? 'shift' : `${data.count} shifts`}. After your sheets arrive, you can ask for more from your booked shift on your Volunteer Scheduling Page.</p>
+		<p>{SHEETS_INTRO}</p>
+		<!-- B18 (2026-12-12): the Sheets step's line about more sheets, in place of "This covers your shift...". -->
+		<p class="quiet">Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap '{MORE_SHEETS_BUTTON}.'</p>
 		{#if form?.error && !sent}<p class="err" role="alert">{form.error}</p>{/if}
+		{#if lastHour !== null}
+			<div class="call-card">
+				<h2>I need sheets</h2>
+				<p>Your shift starts in {lastHour} {lastHour === 1 ? 'minute' : 'minutes'}, too soon for us to get sheets to you online. Call or text {CONTACT.name}.</p>
+				<CallDennis />
+			</div>
+		{/if}
 		<form method="GET" class="choose" aria-label="Petition sheets">
 			{#each data.keys as k (k)}<input type="hidden" name="booking" value={k} />{/each}
-			<button class="key key-action big" name="want" value="need" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
+			{#if lastHour === null}<button class="key key-action big" name="want" value="need" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>{/if}
 			<button class="key key-action big" formmethod="POST" formaction={`?/have&${data.bookingQs}`} formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
 		</form>
 		{#if want === 'need'}
-			<form method="POST" action={`?/need&${data.bookingQs}`} class="paper panel">
-				<SheetsQuestions {typed} addressOnFile={data.addressOnFile} />
+			<form method="POST" action={`?/need&${data.bookingQs}`} class="paper panel" novalidate>
+				<SheetsQuestions {typed} addressOnFile={data.addressOnFile} {countError} />
 				{#if form?.error && sent}<p class="q err" role="alert">{form.error}</p>{/if}
 				<div class="q end">
 					<Button variant="primary">Save</Button>
@@ -57,6 +71,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+	}
+	.call-card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border: 2px solid var(--accent-fill);
+		border-radius: var(--radius);
+		background: var(--azurite-wash);
+	}
+	.call-card h2 {
+		margin: 0;
+		color: var(--text-strong);
 	}
 	.choose {
 		display: flex;

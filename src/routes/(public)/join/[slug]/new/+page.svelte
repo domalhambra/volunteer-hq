@@ -30,7 +30,7 @@
 	{#if data.done !== null}
 		<h1>{data.first ? `You're in, ${data.first}` : "You're in"}</h1>
 		{#each data.notes as n, i (i)}<p class="attention">{n}</p>{/each}
-		{#if data.notes.length}<p class="quiet">Pick another from this form, or the organizer will find you one.</p>{/if}
+		{#if data.notes.length}<p class="quiet">Pick a different one from this form, or the organizer will find you one.</p>{/if}
 		{#if data.buddy}<p>{data.buddy}</p>{/if}
 		{#if data.took.length}
 			<section class="paper panel">
@@ -62,7 +62,7 @@
 				{/if}
 				<li><strong>Plans change?</strong> Use your link to say you can't make it, so someone else can take the shift.</li>
 			</ol>
-			<p class="email-note quiet">Our emails come from a jainfordc.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
+			<p class="email-note quiet">Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		</section>
 		<p><a href="?">Sign up someone else</a></p>
 	{:else}

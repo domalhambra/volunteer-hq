@@ -17,6 +17,8 @@ import { describeShifts, type ShiftView } from './schedule';
 import { reportEndInstant } from './report';
 import { followBookingKey } from '../../workbook/keys';
 import { MAX_ASK } from '../../schedule/moreWords';
+import { endsWithQuadrant, tidyAddress } from '../../schedule/address';
+import { partLetters } from '../../schedule/planWords';
 
 export type SheetAsk = typeof schema.sheet_ask.$inferSelect;
 type Group = typeof schema.org.$inferSelect;
@@ -30,20 +32,27 @@ const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 /** The address on People, with the unit, or null. */
 export const homeOf = (p: Pick<Person, 'home_address' | 'unit'>) => [p.home_address, p.unit].filter((v) => !blank(v)).map((v) => v!.trim()).join(', ') || null;
-/** The address on file as a volunteer reads it (Dennis, 2026-12-12): "1234 X St NW, Unit 800, Washington, DC 20009".
+/**
+ * The address on file as a volunteer reads it (Dennis, 2026-12-12): "1234 X St NW, Unit 800, Washington, DC 20009".
  * People's Home address holds "street, Washington, DC" and Unit a bare number, so the unit goes after the street,
- * labelled, and the ZIP after DC. Any other shape keeps its words, with the unit and a ZIP it lacks after them.
- * Display only: writes keep homeOf. */
-export const addressOnFileOf = (p: Pick<Person, 'home_address' | 'unit' | 'zip'>) => {
-	const street = text(p.home_address);
-	if (!street) return null;
+ * labelled, and the ZIP after DC. People's Quadrant follows the street, unless the street already ends with one
+ * (B5 and C9, 2026-12-12). Any other shape keeps its words, the quadrant after its first part, with the unit and a
+ * ZIP it lacks after them. A blank quadrant, unit or ZIP leaves no stray comma, space or dot (`tidyAddress`).
+ * Also what a report pickup writes when the volunteer gives no address (2026-12-12). `home_quadrant` is optional, so a caller that does not pick it still compiles.
+ */
+export const addressOnFileOf = (p: Pick<Person, 'home_address' | 'unit' | 'zip'> & Partial<Pick<Person, 'home_quadrant'>>) => {
+	const whole = tidyAddress(p.home_address);
+	if (!whole) return null;
 	const rawUnit = text(p.unit);
 	const unit = rawUnit ? (/^[0-9a-z-]+$/i.test(rawUnit) ? `Unit ${rawUnit}` : rawUnit) : null;
 	const zip = text(p.zip);
-	const dc = /^(.*?)[,\s]*washington[,\s]+d\.?\s?c\.?\s*$/i.exec(street);
-	if (dc && dc[1].trim()) return [dc[1].trim(), unit, `Washington, DC${zip ? ` ${zip}` : ''}`].filter(Boolean).join(', ');
-	const tail = zip && !street.includes(zip) ? zip : null;
-	return [street, unit, tail].filter(Boolean).join(', ');
+	const quadrant = partLetters(p.home_quadrant);
+	const withQuadrant = (street: string) => (quadrant && !endsWithQuadrant(street) ? `${street} ${quadrant}` : street);
+	const dc = /^(.*?)[,\s]*washington[,\s]+d\.?\s?c\.?\s*$/i.exec(whole);
+	if (dc && tidyAddress(dc[1])) return tidyAddress([withQuadrant(tidyAddress(dc[1])!), unit, `Washington, DC${zip ? ` ${zip}` : ''}`].filter(Boolean).join(', '));
+	const [first, ...rest] = whole.split(', ');
+	const tail = zip && !whole.includes(zip) ? zip : null;
+	return tidyAddress([withQuadrant(first), ...rest, unit, tail].filter(Boolean).join(', '));
 };
 const sheetsWord = (n: number) => `${n} ${n === 1 ? 'sheet' : 'sheets'}`;
 /** A run still waiting for a runner: an ask may change or drop it. */

@@ -268,6 +268,8 @@ From the shift's end until 14 days after, the own link's first panel is "How did
 
 ### 6.2 The volunteer's screens
 
+*Superseded in part on 2026-12-12 (Dennis round 2, B17; `docs/decisions.md`): the follow-up's first page, Your shift, asks "Did you go to your shift?" with "Yes, I went", "I petitioned somewhere else" (the Places list, or a typed place that goes to Report note) and "No, I couldn't make it", together with the count and the way back; then The place, then Check and send. The screens below are the first design.*
+
 One question per screen. Each step saves as it goes, so a volunteer who stops halfway has told us something.
 
 Every report screen starts with the quiet label "Your signature collection report" above its question (N1).
@@ -344,7 +346,7 @@ With no signatures and sheets held (got none, or didn't go):
 > We pick them up from 12 Sample St NE, after 5 pm today.
 >
 > **What happens next**
-> 1. Your organizer plans the pickup and tells you who is coming. *(by the way back: "Bring them to the office front desk when you said." / "Your organizer checks with the person who has them." / "Bring them to your shift on Tuesday. We ask again after it." / "Your organizer will call you about getting them back.")*
+> 1. Your organizer plans the pickup and tells you who is coming. *(by the way back: "Bring them to the office front desk when you said." / "Your organizer checks with the person who has them." / "Bring them to your shift on Tuesday. We ask again after it." / "Your organizer will contact you about getting them back.")*
 > 2. Your signatures count toward the goal once they are checked.
 >
 > **Go again?**
@@ -384,7 +386,7 @@ One `shift_report` row per booking (section 11), saved step by step.
 
 - has sheets: "Bring your petition sheets and a pen."
 - prints own: "Bring the sheets you printed."
-- picks up: "Pick up your sheets: <spot and time when given, else 'your organizer will call you about where'>."
+- picks up: "Pick up your sheets: <spot and time when given, else 'your organizer will contact you about where'>."
 - drop-off, run planned: "Avery drops off 40 sheets at 12 Sample St NE on Thursday."
 - drop-off, not planned yet: "We drop off sheets at 12 Sample St NE before your shift."
 - no answer, with a link: "Do you have petition sheets? Tell us here: <link>/sheets?booking=<key>"

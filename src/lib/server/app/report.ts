@@ -23,8 +23,8 @@ import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { myShifts, publicShift, type PublicShift } from './volunteer';
 import { isCount } from '../../schedule/counts';
-import { MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
-import { askMoreIn } from './moreSheets';
+import { beforeReportsFrom, ELSEWHERE_NOTE, MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
+import { addressOnFileOf, askMoreIn } from './moreSheets';
 import { MAX_ASK } from '../../schedule/moreWords';
 
 type Group = typeof schema.org.$inferSelect;
@@ -495,9 +495,10 @@ type WayBackRow = Pick<Report, 'return_how' | 'return_where' | 'return_who_key' 
 const WAYS: readonly ReportReturn[] = ['pickup', 'dropoff', 'handover', 'keep', 'unsure'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LATER = 'Choose a later shift of yours.';
-/** The person's address on People, as the sign-up plan reads it. */
-const homeOf = (p: { home_address: string | null; unit: string | null } | undefined) =>
-	p ? [p.home_address, p.unit].map(text).filter(Boolean).join(', ') || null : null;
+/** The person's address on People, in the format volunteers read everywhere (Dennis, 2026-12-12):
+ * "1234 X St NW, Unit 800, Washington, DC 20009". A unit with no street falls back to the bare unit. */
+const homeOf = (p: { home_address: string | null; unit: string | null; zip?: string | null } | undefined) =>
+	p ? addressOnFileOf({ home_address: p.home_address, unit: p.unit, zip: p.zip ?? null }) ?? ([p.home_address, p.unit].map(text).filter(Boolean).join(', ') || null) : null;
 /** What the team calls a member, as Settings does. */
 const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
 
@@ -783,9 +784,9 @@ export async function saveBlank(
 
 /** The follow-up's answers Send refuses, in the words its steps use, or null. Only what the group asks is checked. */
 function followUpProblem(r: FollowUp, petitionOn: boolean): string | null {
-	if (r.went !== 'yes' && r.went !== 'time' && r.went !== 'place' && r.went !== 'no') return MISSING.went;
+	if (r.went !== 'yes' && r.went !== 'place' && r.went !== 'no') return MISSING.went;
 	if (r.went === 'no') return null;
-	if (r.went === 'place' && !kept(r.instead)) return MISSING.instead;
+	if (r.went === 'place' && !kept(r.instead) && !kept(r.elsewhere)) return MISSING.instead;
 	if (petitionOn) {
 		if (!isCount(r.signatures)) return MISSING.signatures;
 		if (r.signatures > 0 && r.back !== 'pickup' && r.back !== 'bring') return MISSING.back;
@@ -807,35 +808,53 @@ const kept = (v: string | null | undefined) => {
 };
 
 /**
+ * The report's one note, as Send saves it and Shifts Report note gets it: a
+ * place typed under "I petitioned somewhere else" ("Went instead to: ...",
+ * B17), the "Better time: ..." words when the place answer was a different
+ * time, then the volunteer's "Anything else about the place?". Null for a No,
+ * or when all are blank.
+ */
+export function reportNoteOf(r: FollowUp): string | null {
+	if (r.went === 'no') return null;
+	const elsewhere = r.went === 'place' ? kept(r.elsewhere) : null;
+	return (
+		[elsewhere ? `${ELSEWHERE_NOTE}${elsewhere}` : null, r.place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)]
+			.filter(Boolean)
+			.join(' · ') || null
+	);
+}
+
+/**
  * The Shifts cells a Send's place answer writes (Dom, 2026-12-09): Worth going
  * back Yes for "Busy. Worth going back." and "at a different time", No for "Not
- * worth going back" (the app never writes Maybe), and Report note the
- * volunteer's "Anything else about the place?", after the "Better time: ..."
- * words when the answer was a different time. When Went instead to is set
- * ("Yes, at a different place"), Worth going back is left off for the booked
- * place and Went instead to gets the chosen or typed place name. Nothing for a
- * No report, and no note when both are blank.
+ * worth going back" (the app never writes Maybe), and Report note (`reportNoteOf`).
+ * After "I petitioned somewhere else" (B17), Worth going back is left off for
+ * the booked place, and Went instead to gets the place picked from the Places
+ * list (only a Places name, so it keeps matching Places); a place typed because
+ * it is not on the list goes in Report note instead. Nothing for a No report,
+ * and no note when it is blank.
  */
 export function placeCells(r: FollowUp): { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string; 'Went instead to'?: string } {
 	if (r.went === 'no') return {};
 	const out: { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string; 'Went instead to'?: string } = {};
-	const wentInstead = r.went === 'place' ? kept(r.instead) : null;
-	if (wentInstead) {
-		out['Went instead to'] = wentInstead;
+	if (r.went === 'place') {
+		const instead = kept(r.instead);
+		if (instead) out['Went instead to'] = instead;
 	} else {
 		if (r.place === 'good' || r.place === 'time') out['Worth going back'] = 'Yes';
 		else if (r.place === 'no') out['Worth going back'] = 'No';
 	}
-	const note = [r.place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)].filter(Boolean).join(' · ');
+	const note = reportNoteOf(r);
 	if (note) out['Report note'] = note;
 	return out;
 }
 
 /**
  * The follow-up's Send (spec 6, D1): every answer in one transaction under the
- * group's lock, so nothing is saved before it. Did you go: "changed" is a Yes,
- * with what was different kept in the note; a No saves only that (and takes
- * back a count an old part-way report put on the booking). Sheets, with the
+ * group's lock, so nothing is saved before it. Did you go: "I petitioned
+ * somewhere else" is a Yes, with the Places name in `went_instead_to` and a
+ * typed place in the note (B17); a No saves only that (and takes back a count
+ * an old part-way report put on the booking). Sheets, with the
  * petition on: the count as a report step saves it (`putCount`); "Please pick
  * them up from me" is today's pickup (the People address when there is one, no
  * address otherwise: the organizer messages to set where) and "I'll bring them
@@ -877,11 +896,7 @@ export async function sendReport(
 		const sheets = went === 'yes' && g.petition_on;
 		const signatures = sheets ? r.signatures : null;
 		const place = went === 'yes' ? r.place : null;
-		const note = went === 'yes'
-			? [r.went === 'time' && kept(r.what) ? `What was different: ${kept(r.what)}` : null, place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)]
-					.filter(Boolean)
-					.join(' · ') || null
-			: null;
+		const note = reportNoteOf(r);
 		const row = {
 			went,
 			signatures,
@@ -1087,7 +1102,8 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
  * The reports a person is offered on the scheduling link (6.1, S12): bookings that
  * held a spot, from the shift's end until `LATE.reportOfferDays` after, with no
  * finished report and custody not moved (R6: a read-only report is no ask), oldest first. `started` when a report is saved part way.
- * The offer only: the Pipeline keeps everyone until the signatures are back.
+ * A shift dated before the fresh start (`REPORTS_FROM`, B16) is not offered: the band never shows for it.
+ * The offer only: the Pipeline keeps everyone until the signatures are back, and a report link already sent still opens.
  */
 export async function reportDue(
 	db: Db,
@@ -1102,10 +1118,11 @@ export async function reportDue(
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	const reports = await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, bookings.map((b) => b.source_key)));
 	const offerMs = LATE.reportOfferDays * 86_400_000;
+	const today = todayIn(group.time_zone, now);
 	const due: { bookingKey: string; shift: PublicShift; started: boolean; end: Date }[] = [];
 	for (const b of bookings) {
 		const s = views.find((v) => v.key === b.shift_key);
-		if (!s) continue;
+		if (!s || beforeReportsFrom(s.date, today)) continue;
 		const end = reportEndInstant(s.date, s.start, s.end, group.time_zone);
 		if (end > now || now.getTime() - end.getTime() > offerMs) continue;
 		const r = reports.find((x) => x.booking_key === b.source_key);

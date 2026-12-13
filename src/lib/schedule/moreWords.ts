@@ -3,6 +3,12 @@ import { monthDayOrdinal } from './dates';
 /** The most sheets one ask takes, as the count question on booking (A1 carry). */
 export const MAX_ASK = 500;
 
+/** B3 (Dennis, 2026-12-12): the first line of every Sheets screen. */
+export const SHEETS_INTRO = 'Use only the official sheets we give you, or use a printer that can print 8½ × 14.';
+
+/** B4 (Dennis, 2026-12-12): under the count box when it is empty or not a usable number. */
+export const COUNT_ERROR = 'How many sheets? Type a number.';
+
 /** Button label on each booked shift card once sheets are in hand, also quoted on the Sheets step. */
 export const MORE_SHEETS_BUTTON = 'I need more sheets for this shift';
 

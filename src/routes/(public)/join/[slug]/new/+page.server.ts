@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
-import { countFull, groupBySlug, matchOrAdd, openSpots, storeAnswers } from '../../../../../lib/server/app/volunteer';
+import { countFull, groupBySlug, inLastHourOf, matchOrAdd, openSpots, storeAnswers } from '../../../../../lib/server/app/volunteer';
+import { LATE_SHEETS } from '../../../../../lib/schedule/lastHour';
 import { inGroup } from '../../../../../lib/server/app/history';
 import { takeNotes, takeSpots } from '../../../../../lib/server/app/book';
 import { saveSheetPlan } from '../../../../../lib/server/app/sheetPlan';
@@ -135,6 +136,10 @@ export const actions: Actions = {
 		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', ...typed });
 		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', ...typed });
 		if (sheets !== null && !isCount(sheets)) return fail(400, { error: 'Type a number of sheets.', ...typed });
+		// B2: no sheets asked for online in the last hour before a shift; the same refusal as the scheduling link.
+		if ((has === 'pickup' || has === 'dropoff') && (await inLastHourOf(db, group, picked, new Date())) !== null) {
+			return fail(400, { error: LATE_SHEETS, ...typed });
+		}
 		const today = todayIn(group.time_zone);
 		const { person, isNew } = await inGroup(db, group.id, async (t) => {
 			const { person, isNew } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page', new Date());

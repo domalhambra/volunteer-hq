@@ -36,13 +36,6 @@ export const BUDDY_COLUMN = 'Buddy';
 export const BUDDY_YES = 'Wants Buddy';
 /** The Buddy cell's word for "does not want one": the volunteer's button (Dom, 2026-12-09). */
 export const BUDDY_NO = 'No Buddy Wanted';
-/**
- * Shifts' optional "Going with a friend" column (2026-12-11): Yes or No chip
- * per shift, separate from People Buddy (campaign pairing). Blank when unanswered.
- */
-export const GOING_WITH_FRIEND_HEADER = 'Going with a friend';
-export const FRIEND_YES = 'Yes';
-export const FRIEND_NO = 'No';
 /** Shifts' hidden Stack ID: the Sheet log ID (column A) of the stack this shift's signatures go on. Optional. */
 export const STACK_ID_HEADER = 'Stack ID';
 
@@ -62,8 +55,9 @@ export const EMAILS_SENT_HEADER = 'Emails sent';
 export const WORTH_GOING_BACK_HEADER = 'Worth going back';
 export const REPORT_NOTE_HEADER = 'Report note';
 /**
- * Shifts' optional "Went instead to" column (2026-12-11): the place name when
- * the volunteer's after-shift report says "Yes, at a different place".
+ * Shifts' optional "Went instead to" column (2026-12-11): the Places name when
+ * the volunteer's after-shift report says "I petitioned somewhere else" and
+ * picks from the list (2026-12-12). A typed place goes to Report note instead.
  */
 export const WENT_INSTEAD_TO_HEADER = 'Went instead to';
 
@@ -186,8 +180,8 @@ export const TABS = {
 		// the stack the shift's signatures go on (2026-12-08). Worth going back and
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		// Emails sent is the script's record of Shifts emails (2026-12-09).
-		// Going with a friend is Yes or No per shift (2026-12-11).
-		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, GOING_WITH_FRIEND_HEADER, WENT_INSTEAD_TO_HEADER]
+		// Going with a friend (2026-12-11) is no longer read or written (2026-12-12, B8): the column may stay on the tab, or be hidden.
+		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

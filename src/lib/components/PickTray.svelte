@@ -2,22 +2,40 @@
 	// The picked tray (spec 4.3, D10): heading, next-step note, one card per
 	// picked shift with a calendar-matched date tile, remove link, and Next.
 	// Nothing is booked yet; every link is a plain address, so Back walks it.
+	// B14 and B21 (mockup 3 left, 2026-12-12): in the phone's day sheet the tray is
+	// `pinned`: short (the count, the picked shift, the key) and stuck to the bottom
+	// of the screen while the day's list scrolls under it. CSS only, so without
+	// script it still sits at the end of the list. The key reads "Continue booking".
 	import type { TrayItem } from '../schedule/ownLink';
 	import Button from './Button.svelte';
 
 	let {
 		tray,
 		nextHref,
-		primary = true
+		primary = true,
+		pinned = false
 	}: {
 		tray: Pick<TrayItem, 'key' | 'date' | 'weekday' | 'day' | 'month' | 'fullDate' | 'time' | 'place' | 'removeHref'>[];
 		nextHref: string;
 		/** Next is the page's filled key unless something above it is due (G21, P-5). */
 		primary?: boolean;
+		/** The phone's day sheet: the short tray, stuck to the bottom of the screen. */
+		pinned?: boolean;
 	} = $props();
 </script>
 
-{#if tray.length}
+{#if tray.length && pinned}
+	<section class="pick-tray pinned" aria-label="Picked shifts">
+		<p class="pin-line">
+			<b>{tray.length} {tray.length === 1 ? 'shift' : 'shifts'} picked</b>
+			{#each tray as t (t.key)}<span>{t.fullDate}, {t.time}, {t.place}.</span>{/each}
+			<span>Not booked yet.</span>
+		</p>
+		<p class="pick-actions">
+			<Button variant={primary ? 'primary' : 'action'} href={nextHref}>Continue booking</Button>
+		</p>
+	</section>
+{:else if tray.length}
 	<section class="pick-tray" aria-label="Picked shifts">
 		<div class="pick-head">
 			<h2>{tray.length} {tray.length === 1 ? 'shift' : 'shifts'} picked</h2>
@@ -41,7 +59,7 @@
 			{/each}
 		</ul>
 		<p class="pick-actions">
-			<Button variant={primary ? 'primary' : 'action'} href={nextHref}>Next: sheets</Button>
+			<Button variant={primary ? 'primary' : 'action'} href={nextHref}>Continue booking</Button>
 		</p>
 	</section>
 {/if}
@@ -57,6 +75,30 @@
 		border: 2px solid var(--accent-fill);
 		border-radius: var(--radius);
 		color: var(--text);
+	}
+	/* Stuck to the sheet's bottom edge, which is the screen's: the sheet's own bottom padding is taken back,
+	   and it runs edge to edge over the list. */
+	.pinned {
+		position: sticky;
+		bottom: calc(-1 * var(--space-4));
+		z-index: 2;
+		gap: var(--space-2);
+		margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-4));
+		padding: var(--space-3) var(--space-3) var(--space-4);
+		border-width: 2px 0 0;
+		border-radius: 0;
+		box-shadow: var(--sheet-shadow);
+	}
+	.pin-line {
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		font-size: var(--fs-body);
+		color: var(--text);
+	}
+	.pin-line b {
+		font-size: var(--fs-h2);
+		color: var(--text-strong);
 	}
 	.pick-head {
 		display: flex;

@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
+import { knownCell, readCellsOfRows, SHEET_LOG_TAB } from '../sync/outbox';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type GiverKind, type ReturnHow, type SheetHas } from '../db/schema';
@@ -800,6 +800,39 @@ export async function confirmOwn(db: Db, orgId: string, by: string, personKey: s
 export async function plansFor(db: Db, orgId: string, personKey: string): Promise<SheetPlanRow[]> {
 	const rows = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, personKey));
 	return rows.sort((a, b) => a.answered_at.getTime() - b.answered_at.getTime() || a.shift_key.localeCompare(b.shift_key));
+}
+
+/**
+ * B7 (2026-12-12): the bookings, of those given, whose sheets the Sheet log
+ * shows as scheduled and not yet delivered: the row of the booking's stack
+ * (Shifts Stack ID, else its plan's stack) has Drop-off/pickup scheduled
+ * filled and Delivered on blank. The organizer types both; the app never
+ * writes them, so the last good read is the truth. Synced groups only; one
+ * read of the Sheet log rows for every booking.
+ */
+export async function scheduledOnSheetLog(
+	db: Db,
+	orgId: string,
+	bookings: { source_key: string; stack_sheet_id: string | null }[],
+	plans: Pick<SheetPlanRow, 'booking_key' | 'stack_id'>[]
+): Promise<Set<string>> {
+	const out = new Set<string>();
+	const stackIds = [...new Set(plans.map((p) => p.stack_id).filter((v): v is string => !!v))];
+	const stacks = stackIds.length ? await forOrg(db, orgId).select(schema.sheet_stack, inArray(schema.sheet_stack.id, stackIds)) : [];
+	const logIdOfStack = new Map(stacks.map((s) => [s.id, s.sheet_log_id]));
+	const rowOf = new Map<string, string>();
+	for (const b of bookings) {
+		const stack = plans.find((p) => p.booking_key === b.source_key)?.stack_id ?? null;
+		const id = b.stack_sheet_id || (stack ? logIdOfStack.get(stack) : null);
+		if (id) rowOf.set(b.source_key, id);
+	}
+	if (!rowOf.size) return out;
+	const cells = await readCellsOfRows(db, orgId, SHEET_LOG_TAB, [...rowOf.values()], [SCHEDULED_HEADER, 'Delivered on']);
+	for (const [key, id] of rowOf) {
+		const c = cells.get(id);
+		if (c && !blank(c[SCHEDULED_HEADER]) && blank(c['Delivered on'])) out.add(key);
+	}
+	return out;
 }
 
 /** A booking's plan, or null. */

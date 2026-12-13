@@ -307,15 +307,32 @@ describe('when each email is due', () => {
 		const yesterday = shift({ date: '2026-12-09', start: '09:00', end: '15:00' });
 		expect(core.emailsReportDue(yesterday, now(TODAY, '08:59'), at9)).toBe(false);
 		expect(core.emailsReportDue(yesterday, now(TODAY, '09:00'), at9)).toBe(true);
-		expect(core.emailsReportDue(s, now('2026-12-12', '06:00'), at9)).toBe(true);
-		expect(core.emailsReportDue(s, now('2026-12-15', '23:00'), at9)).toBe(true);
-		expect(core.emailsReportDue(s, now('2026-12-16', '09:00'), at9)).toBe(false);
-		const next = now('2026-12-11', '10:00');
-		expect(core.emailsReportDue({ ...s, status: 'went' }, next, at9)).toBe(false);
-		expect(core.emailsReportDue({ ...s, status: 'no-show' }, next, at9)).toBe(false);
-		expect(core.emailsReportDue({ ...s, status: 'cancelled' }, next, at9)).toBe(false);
-		expect(core.emailsReportDue({ ...s, status: 'confirmed with sheets' }, next, at9)).toBe(true);
-		expect(core.emailsReportDue({ ...s, status: 'confirmed, sheets scheduled' }, next, at9)).toBe(true);
+		// Days 2 to 5, on a shift after the fresh start (B16, test below), so only the window decides.
+		const later = shift({ date: '2026-12-11', start: '09:00', end: '15:00' });
+		expect(core.emailsReportDue(later, now('2026-12-13', '06:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(later, now('2026-12-16', '23:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(later, now('2026-12-17', '09:00'), at9)).toBe(false);
+		const next = now('2026-12-12', '10:00');
+		expect(core.emailsReportDue({ ...later, status: 'went' }, next, at9)).toBe(false);
+		expect(core.emailsReportDue({ ...later, status: 'no-show' }, next, at9)).toBe(false);
+		expect(core.emailsReportDue({ ...later, status: 'cancelled' }, next, at9)).toBe(false);
+		expect(core.emailsReportDue({ ...later, status: 'confirmed with sheets' }, next, at9)).toBe(true);
+		expect(core.emailsReportDue({ ...later, status: 'confirmed, sheets scheduled' }, next, at9)).toBe(true);
+	});
+
+	test('How did it go?: never for a shift dated before 11 December 2026, once that day has come (B16)', () => {
+		const at9 = 9 * 60;
+		expect(core.EMAILS_REPORTS_FROM).toBe('2026-12-11');
+		const dec10 = shift({ date: '2026-12-10', start: '09:00', end: '12:00' });
+		// The evening of the 10th, before the fresh start: it still goes, as it did then.
+		expect(core.emailsReportDue(dec10, now('2026-12-10', '18:00'), at9)).toBe(true);
+		// From the 11th, within the 5 days that would have allowed it: never.
+		expect(core.emailsReportDue(dec10, now('2026-12-11', '09:00'), at9)).toBe(false);
+		expect(core.emailsReportDue(shift({ date: '2026-12-07' }), now('2026-12-12', '10:00'), at9)).toBe(false);
+		// The 11th itself and after: as before.
+		const dec11 = shift({ date: '2026-12-11', start: '09:00', end: '12:00' });
+		expect(core.emailsReportDue(dec11, now('2026-12-11', '12:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(dec11, now('2026-12-12', '09:00'), at9)).toBe(true);
 	});
 });
 

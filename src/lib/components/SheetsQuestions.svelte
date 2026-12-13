@@ -1,28 +1,45 @@
 <script lang="ts">
 	// The count question and the two ways to get sheets (spec 4.3), in the words
 	// of spec 11 and N7. Shared by the Sheets step, booked-shift Change, and More sheets.
-	// The count box starts empty and is required, so a volunteer types a number rather than
-	// taking a default; the server rejects an empty count too (Dom, 2026-12-09). No grey example
+	// The count box starts empty, so a volunteer types a number rather than taking a default.
+	// The server checks the count and sends back "How many sheets? Type a number." to show under
+	// the box (B4, 2026-12-12); the browser's own check is off (`novalidate` on each form), so the
+	// message reads the same with or without script. No grey example
 	// number: a grey 4 read as an answer, so Next looked dead (Dennis, 2026-12-12).
 	// For no-JS support, the drop-off details block is always rendered inside the drop-off option
 	// and revealed via CSS `:has()` when "I will need them dropped off" is checked.
 	let {
 		typed,
-		addressOnFile = null
+		addressOnFile = null,
+		countError = null
 	}: {
 		typed: { n: string; how: string; instructions?: string };
 		addressOnFile?: string | null;
+		/** B4: the server's message for an empty or unusable count, shown under the box. */
+		countError?: string | null;
 	} = $props();
 </script>
 
 <div class="q">
 	<label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
-	<p class="quiet" id="need-hint">Most people use 3 to 5 sheets a shift.</p>
-	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" required aria-describedby="need-hint" value={typed.n} />
+	<p class="quiet" id="need-hint">Most people take 3 to 5 sheets.</p>
+	<input
+		id="need"
+		name="n"
+		type="number"
+		inputmode="numeric"
+		min="1"
+		max="500"
+		aria-required="true"
+		aria-invalid={countError ? 'true' : undefined}
+		aria-describedby={countError ? 'need-hint need-err' : 'need-hint'}
+		value={typed.n}
+	/>
+	{#if countError}<p class="err" id="need-err" role="alert">{countError}</p>{/if}
 </div>
 <fieldset class="q">
 	<legend class="l">How do you want to get them?</legend>
-	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll figure out who you can get them from.</small></span></label>
+	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll message you soon with where and when.</small></span></label>
 	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off <small>We'll message you soon.</small></span></label>
 	<div class="dropoff-details">
 		{#if addressOnFile}
@@ -68,6 +85,10 @@
 	legend.l {
 		float: left;
 		width: 100%;
+	}
+	.err {
+		color: var(--danger);
+		font-weight: 700;
 	}
 	input[type='number'] {
 		width: 7rem;

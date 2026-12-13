@@ -63,6 +63,13 @@ var EMAILS_AUTO = ['booked', 'booked-scheduled', 'reminder', 'report'];
 /** How long after a shift How did it go? may still go, in days. */
 var EMAILS_REPORT_DAYS = 5;
 
+/**
+ * The fresh start for after-shift reports (B16, the call of 2026-12-12): once
+ * it has begun, How did it go? never goes for a shift dated before it. The
+ * app's `REPORTS_FROM` (src/lib/schedule/followUp.ts) holds the same day.
+ */
+var EMAILS_REPORTS_FROM = '2026-12-11';
+
 /** The reminder time when the `reminder time` row is blank or missing: 5 pm. */
 var EMAILS_DEFAULT_REMINDER_MINUTES = 17 * 60;
 
@@ -800,10 +807,12 @@ function emailsReportEndMinutes_(shift) {
 /**
  * How did it go?: a held spot (not yet Went or No-show), once the shift's end
  * time has passed on the shift's own day (Start + 3h with no End), and from
- * the report time on the day after through the 5th day after it.
+ * the report time on the day after through the 5th day after it. Never for a
+ * shift dated before the fresh start (`EMAILS_REPORTS_FROM`), once it has begun.
  */
 function emailsReportDue(shift, now, reportMinutes) {
 	if (!emailsHeld_(shift)) return false;
+	if (now.date >= EMAILS_REPORTS_FROM && shift.date < EMAILS_REPORTS_FROM) return false;
 	var ago = emailsDaysBetween(shift.date, now.date);
 	if (ago < 0 || ago > EMAILS_REPORT_DAYS) return false;
 	if (ago === 0) return now.minutes >= emailsReportEndMinutes_(shift);

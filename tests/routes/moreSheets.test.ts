@@ -111,10 +111,13 @@ describe('D2a: I need more sheets for this shift moves onto each eligible shift 
 		expect(text(await ownBody(token))).toContain('I need more sheets for this shift');
 		expect(await more.load((await ev(token, moreUrl(token, friKey))) as never)).toMatchObject({ shiftKey: friKey });
 
-		// 2:00 pm EST (19:00Z) -> ended -> 404 on /more and gone from card.
+		// 2:00 pm EST (19:00Z) -> ended -> gone from card; /more sends their own started booking back with the notice (B1, 2026-12-12).
 		vi.setSystemTime(new Date('2025-12-05T19:00:00Z'));
 		expect(text(await ownBody(token))).not.toContain('I need more sheets for this shift');
-		await expect(more.load((await ev(token, moreUrl(token, friKey))) as never)).rejects.toMatchObject({ status: 404 });
+		await expect(more.load((await ev(token, moreUrl(token, friKey))) as never)).rejects.toMatchObject({
+			status: 303,
+			location: `/v/${token}?done=${encodeURIComponent("Oops! This shift has already started, so it can't be changed here. Please book another shift.")}`
+		});
 	});
 
 	test('before delivery in a synced group, Change on the shift updates the same Sheet log row', async () => {
@@ -233,7 +236,7 @@ describe('D2b, D2c, N7: the per-shift request page (/v/<token>/more?shift=...)',
 		const friKey = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
 
 		const none = await send(token, friKey, { how: 'pickup' });
-		expect(none.returned).toMatchObject({ status: 400, data: { error: 'Type how many sheets you would like.' } });
+		expect(none.returned).toMatchObject({ status: 400, data: { countError: 'How many sheets? Type a number.' } });
 		const noWay = await send(token, friKey, { n: '4', instructions: 'Side gate' });
 		expect(noWay.returned).toMatchObject({ status: 400, data: { error: 'Pick how you want to get them.', typed: { n: '4', how: '', instructions: 'Side gate' } } });
 		expect(await db.select().from(schema.sheet_ask)).toEqual([]);

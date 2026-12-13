@@ -69,7 +69,7 @@ Each section names the file to edit, the test that judges it, and the check that
 - I need more sheets: `src/lib/server/app/moreSheets.ts`, its page `src/routes/(public)/v/[token]/more/`, and the tag rule in `src/lib/schedule/sheetsTag.ts`.
 - The calendar file or Before your shift: `src/lib/schedule/ics.ts`, the one list in the Email templates booked template (its default `DEFAULT_BEFORE_SHIFT` in `src/lib/schedule/dennisWords.ts`; since the Dec 7 call neither the Booked screen nor the file shows it), the endpoint `src/routes/(public)/v/[token]/calendar.ics/+server.ts`, and the Booked screen in `src/routes/(public)/v/[token]/+page.svelte`.
 - Saving: `src/lib/server/app/sheetPlan.ts` and `src/lib/server/app/report.ts`. Which open stack an answer joins is `openStack` in `sheetPlan.ts` (2026-12-10: an own-sheets answer skips a stack with a delivery planned for another booking); the tests are `tests/app/stackRebook.test.ts`. The words and the report's next screen: `src/lib/schedule/sheets.ts`. Who holds what: `src/lib/schedule/custody.ts`.
-- The volunteer's follow-up (spec 6) keeps its answers in the address (`src/lib/schedule/followUp.ts`) and writes once, on Send (`sendReport` in `report.ts`), with any ask for more sheets (`askMoreIn` in `moreSheets.ts`) in the same transaction and batch. The band on the scheduling link comes from `reportDue`.
+- The volunteer's follow-up (spec 6) has two pages and Check and send: Your shift (Did you go, with the signed-sheets questions) and The place (`STEPS` in `src/lib/schedule/followUp.ts`, 2026-12-12). The reveal of the place fields and the hiding of the signed-sheets questions after No are CSS only, in `src/routes/(public)/v/[token]/report/+page.svelte`. The fresh-start date `REPORTS_FROM` is in `followUp.ts`, with its copy `EMAILS_REPORTS_FROM` in `apps-script/emails/Core.js`. It keeps its answers in the address (`src/lib/schedule/followUp.ts`) and writes once, on Send (`sendReport` in `report.ts`), with any ask for more sheets (`askMoreIn` in `moreSheets.ts`) in the same transaction and batch. The band on the scheduling link comes from `reportDue`.
 - Report steps are untracked; only the finished report writes a history line. A save that touches several records shares one `change.batch`.
 - The tests are `tests/app/sheetPlan.test.ts`, `tests/app/report.test.ts`, `tests/schedule/sheets.test.ts`, `tests/schedule/custody.test.ts`, `tests/schedule/followUp.test.ts` and the follow-up screens in `tests/routes/personLinks.test.ts`.
 
@@ -96,6 +96,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - Edit `src/lib/server/app/book.ts`. Every change runs in `inGroup` and writes a history line through `src/lib/server/app/history.ts`.
 - The test is `tests/app/book.test.ts`: capacity, overlap, two bookings for the last spot, every state change, a move and Undo.
+- A volunteer's started shift (B1) is `startedBooking` in `src/lib/server/app/volunteer.ts`, used by the per-shift pages and I'll be there; the hour before a shift (B2) is `src/lib/schedule/lastHour.ts`, read by the day rows, the Sheets step and the `sheets`, `book` and booked-shift `need` actions. The contact on the call card and the footer is `src/lib/schedule/contact.ts`. Tests: `tests/routes/round2Pages.test.ts`, `tests/schedule/lastHour.test.ts`.
 
 ## Change a message
 
