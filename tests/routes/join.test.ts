@@ -713,6 +713,24 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		expect(await plans()).toHaveLength(0);
 	});
 
+	test('no sheets asked for online in the last hour before the shift; own sheets still book (B2)', async () => {
+		await move();
+		// Test Plaza on Friday starts at 11 am in New York (16:00Z): 30 minutes to go.
+		vi.setSystemTime(new Date('2025-12-05T15:30:00Z'));
+		const before = (await db.select().from(schema.booking)).length;
+		const form = { name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: '4' };
+		const e = await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new`, form, signedOut: true });
+		const late = await outcome(async () => signup.actions.default(e as never));
+		expect(late.thrown).toBeUndefined();
+		expect(JSON.stringify(late)).toContain('starts within the hour');
+		expect(await plans()).toEqual([]);
+		expect((await db.select().from(schema.booking)).length).toBe(before);
+		// With their own sheets, the same shift still books here.
+		const own = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'have' });
+		expect(own.location.pathname).toContain('/new');
+		expect((await db.select().from(schema.booking)).length).toBe(before + 1);
+	});
+
 	test('the form has no address box, and a new person\'s posted address is ignored (Dec 8)', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
