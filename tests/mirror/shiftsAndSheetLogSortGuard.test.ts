@@ -60,13 +60,16 @@ const VOLS = ['Avery Example', 'Blake Sample', 'Casey Placeholder', 'Devon Testw
 const PLACES = ['Example Market', 'Sample Library', 'Test Plaza', 'Example Market', 'Sample Library', 'Test Plaza'];
 const STATUSES = ['Confirmed with sheets', 'Tentative', 'Confirmed, sheets scheduled', 'Went', 'No-show', ''];
 
+/** An hour (0 to 23) as a Time cell label such as 9am or 1pm. Every row's time is a real one. */
+const clockLabel = (h: number) => (h === 12 ? '12pm' : h < 12 ? `${h}am` : `${h - 12}pm`);
+
 function makeShifts(count = 6): FakeShift[] {
 	return Array.from({ length: count }, (_, i) => ({
 		id: `sh-${String(i + 1).padStart(3, '0')}`,
 		date: 45995 + (i % 5),
-		start: `${9 + (i % 4)}am`,
-		end: `${11 + (i % 4)}am`,
-		time: `${9 + (i % 4)}am-${11 + (i % 4)}am`,
+		start: clockLabel([8, 9, 10, 13][i % 4]),
+		end: clockLabel([10, 11, 12, 15][i % 4]),
+		time: `${clockLabel([8, 9, 10, 13][i % 4])}-${clockLabel([10, 11, 12, 15][i % 4])}`,
 		location: PLACES[i % PLACES.length],
 		volunteer: i === 5 ? '' : VOLS[i % VOLS.length],
 		status: STATUSES[i % STATUSES.length],
