@@ -214,7 +214,7 @@ describe('D2b, D2c, N7: the per-shift request page (/v/<token>/more?shift=...)',
 		expect(t).toContain('Address we have on file: 12 Sample St NE, Apt 2');
 		expect(t).toContain('If this address changed, let us know in the box below.');
 		expect(t).toContain('Anything we should know to drop them off? (you can skip this)');
-		expect(body).toContain('placeholder="Gate code, apartment number, where to leave them, or a different drop-off address"');
+		expect(body).toContain('placeholder="Gate code, unit number, where to leave them, or a different drop-off address"');
 		expect(body).toMatch(/<input[^>]*name="n"[^>]*required/);
 		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*placeholder=/);
 		expect(primaries(body)).toBe(1);
