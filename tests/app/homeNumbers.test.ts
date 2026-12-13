@@ -345,6 +345,33 @@ describe('the Sheet log stages', () => {
 		expect(stageOf(out, THU, 7, null).due).toBe(THU);
 	});
 
+	test('an own-sheets row or a row with reported signatures counts as out without Delivered on (audit row 33)', () => {
+		const own = { ...line, notes: 'Own sheets', sheets: null };
+		expect(stageOf(own, THU, 7)).toEqual({ stage: 'In use', due: null });
+		expect(stageOf({ ...own, sheets: 0 }, THU, 7)).toEqual({ stage: 'In use', due: null });
+		expect(stageOf({ ...line, notes: ' own sheets ' }, THU, 7, '2025-12-05')).toEqual({ stage: 'In use', due: '2025-12-06' });
+		expect(stageOf(own, THU, 7, '2025-12-03')).toEqual({ stage: 'Due for pickup', due: THU });
+		expect(stageOf(own, THU, 7, '2025-12-02')).toEqual({ stage: 'Due for pickup', due: '2025-12-03' });
+		expect(stageOf({ ...own, dueBack: '2025-12-10' }, THU, 7, '2025-12-02')).toEqual({ stage: 'Collection scheduled', due: '2025-12-10' });
+		expect(stageOf({ ...own, shiftsOff: true }, THU, 7).stage).toBe('Shift cancelled, sheets out');
+		expect(stageOf({ ...own, pickedUpOn: '2025-12-04' }, THU, 7).stage).toBe('Collected');
+		expect(stageOf({ ...own, pickedUpOn: '2025-12-04', signaturesCounted: 7 }, THU, 7).stage).toBe('Counted');
+		expect(stageOf({ ...own, pickedUpOn: '2025-12-04', signaturesCounted: 7, signaturesVerified: 7 }, THU, 7).stage).toBe('Verified');
+
+		// Pickup-only stack with reported signatures above 0 (no Delivered on, no Own sheets note).
+		const pickup = { ...line, signaturesReported: 7, sheets: null };
+		expect(stageOf(pickup, THU, 7, '2025-12-05')).toEqual({ stage: 'In use', due: '2025-12-06' });
+		expect(stageOf(pickup, THU, 7, '2025-12-03')).toEqual({ stage: 'Due for pickup', due: THU });
+		expect(stageOf({ ...pickup, sheets: 0 }, THU, 7, '2025-12-05').stage).toBe('In use');
+		expect(stageOf({ ...pickup, dueBack: '2025-12-10' }, THU, 7).stage).toBe('Collection scheduled');
+		expect(stageOf({ ...pickup, shiftsOff: true }, THU, 7).stage).toBe('Shift cancelled, sheets out');
+		expect(stageOf({ ...pickup, pickedUpOn: '2025-12-04' }, THU, 7).stage).toBe('Collected');
+
+		// Zero reported signatures without Delivered on or Own sheets stays pre-delivery.
+		expect(stageOf({ ...line, signaturesReported: 0 }, THU, 7).stage).toBe('Need sheets');
+		expect(stageOf({ ...line, signaturesReported: 0, sheets: 0 }, THU, 7).stage).toBe('Cancelled');
+	});
+
 	test('every stack is a card; a next step with nobody set to go is Not assigned', async () => {
 		const cards = await stackCards(db, orgId, THU, 7);
 		// Only the stack in use with nobody set to collect is Not assigned; a counted stack has no next step.

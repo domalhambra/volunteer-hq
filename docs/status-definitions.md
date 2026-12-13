@@ -47,10 +47,12 @@ The formula picks the furthest step reached. Listed here from the furthest back.
 - **Verified**: Signatures verified (Q) is filled.
 - **Counted**: Signatures counted (P) is filled.
 - **Collected**: Collected on (N) is filled. It alone moves a row here.
-- **Collection scheduled**: Collection scheduled (J) is filled, and Delivered on (I) is filled.
-- **Due for pickup**: Delivered on is filled, and Due for pickup (K) is on or before today. Covers what was Pickup due and Pickup overdue.
-- **In use**: Delivered on (I) is filled. Typing it is the only thing that moves a row here.
-- **Drop-off/pickup scheduled**: Drop-off/pickup scheduled (E) is filled.
+- **Collection scheduled**: Collection scheduled (J) is filled, and the stack is out with the circulator (Delivered on (I) is filled, Notes (R) is `Own sheets`, or Reported on shifts (O) is above 0).
+- **Due for pickup**: the stack is out with the circulator (Delivered on, `Own sheets`, or Reported on shifts above 0), and Due for pickup (K) is on or before today. Covers what was Pickup due and Pickup overdue.
+- **In use**: the stack is out with the circulator: Delivered on (I) is filled, Notes (R) is `Own sheets`, or Reported on shifts (O) is above 0.
+- **Shift cancelled, sheets out**: the stack is out with the circulator, and every Shifts row naming it is Cancelled, Rescheduled or No-show.
+- **Drop-off/pickup scheduled**: Drop-off/pickup scheduled (E) is filled (before the stack is out).
+- **Cancelled**: not yet out, and either Sheets (D) is 0 or every Shifts row naming it is Cancelled, Rescheduled or No-show.
 - **Need sheets**: none of the above.
 
 Email: none of these steps sends one by itself. Column E sends one indirectly, through the confirmation (section 2).

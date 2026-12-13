@@ -10,6 +10,7 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as stages from '../../src/routes/(app)/petition/stages/+page.server';
+import type { StackCard } from '../../src/lib/server/app/stages';
 import stagesPage from '../../src/routes/(app)/petition/stages/+page.svelte';
 import * as sheets from '../../src/routes/(app)/petition/sheets/+page.server';
 import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
@@ -37,6 +38,38 @@ describe('every stack, by stage', () => {
 		expect(body).toContain('This page shows it; it changes nothing.');
 		expect(body).not.toContain('Plan a pickup');
 		expect(body).toContain('Deliveries and pickups, the next 7 days');
+	});
+
+	test('an own-sheets stack with no Delivered on and blank Sheets lands in In use / Due for pickup, not Need sheets or Cancelled (audit row 33)', async () => {
+		await db.insert(schema.sheet_request).values({
+			org_id: orgId,
+			source_key: 'sheetlog:SOWN00000001',
+			source_row: 20,
+			sheet_id: 'SOWN00000001',
+			person_key: 'email:avery@example.org',
+			volunteer: 'Avery Example',
+			sheets_needed: null,
+			signatures_on_hand: 7,
+			notes: 'Own sheets'
+		});
+		await db
+			.update(schema.booking)
+			.set({ stack_sheet_id: 'SOWN00000001', with_circulator: 7, attendance: 'showed' })
+			.where(and(eq(schema.booking.person_key, 'email:avery@example.org'), eq(schema.booking.shift_key, 'shift:place:example market:2025-12-04:09:00-12:00')));
+		const data = await stages.load(await eventFor(db, orgId, { path: '/petition/stages' }));
+		if (!data) throw new Error('missing stages data');
+		const card = data.columns.flatMap((col: { cards: StackCard[] }) => col.cards).find((c: StackCard) => c.key === 'SOWN00000001');
+		expect(card).toMatchObject({ stage: 'In use', due: '2025-12-05', signatures: 7 });
+
+		// On the next day (2025-12-05), the same own-sheets stack moves to Due for pickup.
+		vi.setSystemTime(new Date('2025-12-05T14:00:00Z'));
+		const nextDay = await stages.load(await eventFor(db, orgId, { path: '/petition/stages' }));
+		if (!nextDay) throw new Error('missing next-day stages data');
+		expect(nextDay.columns.flatMap((col: { cards: StackCard[] }) => col.cards).find((c: StackCard) => c.key === 'SOWN00000001')).toMatchObject({
+			stage: 'Due for pickup',
+			due: '2025-12-05',
+			overdue: false
+		});
 	});
 });
 
