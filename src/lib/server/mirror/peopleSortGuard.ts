@@ -84,7 +84,7 @@ export type StoredPersonIdentity = {
 };
 
 export type IncomingPersonIdentity = {
-	sheetId?: string;
+	sheetId?: string | null;
 	name?: string | null;
 	email?: string | null;
 	phone?: string | null;
