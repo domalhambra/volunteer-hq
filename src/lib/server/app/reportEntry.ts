@@ -8,6 +8,7 @@ import { count } from './forms';
 import { firstName } from './petition';
 import { flush } from './book';
 import { inGroup } from './history';
+import { addressOnFileOf } from './moreSheets';
 import { lockedWords, readWayBack, saveBlank, saveReport, saveWayBack, type ReportResult, type Within } from './report';
 
 type Group = typeof schema.org.$inferSelect;
@@ -99,7 +100,9 @@ export async function reportFormFor(db: Db, group: Group, personKey: string, boo
 				})
 				.sort((a, b) => startOf(a.s).localeCompare(startOf(b.s)))[0]
 		: undefined;
-	const home = [person?.home_address, person?.unit].map(text).filter(Boolean).join(', ');
+	// The pickup box starts from the address on file as the rest of the app shows it (B5, 2026-12-12):
+	// "1234 X St NW, Unit 800, Washington, DC 20009", and a blank part leaves no stray comma.
+	const home = (person && addressOnFileOf(person)) ?? '';
 	const how = report?.return_how ?? null;
 	const zero = report?.went === 'no' || report?.signatures === 0;
 	const way =
