@@ -36,6 +36,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
 - Quote only paths that exist. The docs check fails on a dead path.
 - When a rule or a column changes on a workbook tab, check every writer and reader of that tab against it (app sync, both scripts, formulas, filters, Home, Needs Attention), and add a guard test or a Needs Attention check that fails if it breaks. Say an action on the live sheet is safe only after checking the sheet itself.
+- Three places, three names, no others: Live (the campaign workbook and volunteer.ankitdc.org), Sandbox (the audit copy of the workbook and the audit Netlify site with its own Neon branch), and Local (a preview on Dom's Mac with made-up rows). Never call a place "audit" or "test". Every reported change starts with where it lands: Live app (a pull request merged to `main`), Live sheet (a script push or cell edit, snapshot first), Sandbox app, Sandbox sheet, or Code only. Merging to `main` does not update the Sandbox app.
 - When the app drops something Dennis and Lea don't want, its code, tests, fixtures, types and doc mentions go too. Ask Dom before keeping any of it for a changeover; anything he keeps gets a dated TODO naming the step that removes it.
 
 ## Working here

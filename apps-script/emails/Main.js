@@ -359,9 +359,12 @@ function emailsLoad_(ss) {
 	var templatesSheet = ss.getSheetByName(EMAILS_TABS.templates);
 	if (!templatesSheet) return { error: 'The Email templates tab is missing.' };
 	var range = templatesSheet.getDataRange(), display = range.getDisplayValues();
+	// Sheets stores a time with no date as a Date in 1899. Only those read as their
+	// shown text; a cell holding a real date stays a Date, so it is flagged "not a time".
 	var values = range.getValues().map(function (r, i) {
 		return r.map(function (v, j) {
-			return Object.prototype.toString.call(v) === '[object Date]' ? display[i][j] : v;
+			var isDate = Object.prototype.toString.call(v) === '[object Date]';
+			return isDate && v.getFullYear() < 1900 ? display[i][j] : v;
 		});
 	});
 	var templates = emailsReadTemplates(values);
@@ -539,7 +542,7 @@ function emailsRun_(baseline, edit) {
 			continue;
 		}
 		if (s.act === 'mark') {
-			// A reminder is left out only once You're booked really went for that row in this run.
+			// A reminder is left out only once You're booked, or You're booked late, really went for that row in this run.
 			if (bookedPlannedRows[s.shiftRow] && !bookedRows[s.shiftRow] && (s.outcome === 'not sent, booked' || s.outcome === 'not sent, booked late')) {
 				holdStep(s, 'booked-failed');
 				continue;
