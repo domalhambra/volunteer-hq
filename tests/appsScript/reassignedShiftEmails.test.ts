@@ -1352,6 +1352,42 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-1403']);
 	});
 
+	test('a latched row whose spot was opened on purpose (Volunteer and Emails sent blank, note kept) is named in the alert with how to release it', () => {
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
+		const h = makeHarness({
+			shifts: [
+				shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1501'),
+				shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Casey Chen', WITH_SHEETS, 'Confirmation', 'sh-1502'),
+				shiftRow('2026-12-13', '4pm', '6pm', 'Made-up Market', 'Devon Diaz', WITH_SHEETS, 'Confirmation', 'sh-1503')
+			],
+			shiftNotes: [note, note, note],
+			props: { emailsFailureMailedOn: '2026-12-11', emailsStaleChipsAlertedOn: '2026-12-10' },
+			now: '2026-12-11 09:00'
+		});
+		h.ctx.runEmails();
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).not.toContain('empty Emails sent');
+
+		// Fix rows 2 and 3 by hand; open row 4 on purpose by blanking Volunteer and Emails sent (the note stays).
+		h.tabs.Shifts.values[1][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.tabs.Shifts.values[2][VOLUNTEER_COL - 1] = 'Sam Rivera';
+		h.tabs.Shifts.values[3][VOLUNTEER_COL - 1] = '';
+		h.tabs.Shifts.values[3][SENT_COL - 1] = '';
+		h.ctx.Utilities.formatDate = (_d?: unknown, _tz?: unknown, fmt?: string) =>
+			fmt === 'yyyy-MM-dd HH:mm' ? '2026-12-12 09:00' : '2026-12-12';
+		h.ctx.runEmails();
+		expect(h.gmail).toEqual([]);
+		expect(JSON.parse(h.props.emailsStaleHeldIds)).toEqual(['sh-1503']);
+		expect(h.mailed).toHaveLength(2);
+		const body = h.mailed[1].body;
+		expect(body).toContain('Shifts row 4 has an empty Emails sent cell');
+		expect(body).toContain('Delete note');
+		expect(body).toContain('ask Dom');
+		expect(body).not.toMatch(/[—–]/);
+		for (const s of SECRETS) expect(body).not.toContain(s);
+		expect(body).not.toContain('Devon');
+	});
+
 	test('a past latched ID drops once outside the 5-day report window so blank-ID rows stop holding', () => {
 		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		let nowStamp = '2026-12-17 10:00'; // Day 5 after 2026-12-12: still inside 5-day report window.

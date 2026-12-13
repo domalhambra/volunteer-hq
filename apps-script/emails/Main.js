@@ -730,8 +730,9 @@ function emailsRowListWords_(rows) {
 }
 
 /** Plain daily alert naming held future and past Shifts row numbers (never cell values). */
-function emailsStaleAlertWords_(futureRows, pastRows, blankIdRows, causeRows) {
+function emailsStaleAlertWords_(futureRows, pastRows, blankIdRows, causeRows, emptyCellRows) {
 	var blankRows = blankIdRows || [];
+	var emptyRows = emptyCellRows || [];
 	var latchedRows = causeRows || [];
 	var named = {};
 	var i;
@@ -747,7 +748,7 @@ function emailsStaleAlertWords_(futureRows, pastRows, blankIdRows, causeRows) {
 			'Shifts ' +
 			emailsRowListWords_(futureRows) +
 			(futureRows.length === 1 ? ' has' : ' have') +
-			' Emails sent chips for a different volunteer, so the script left ' +
+			' Emails sent chips or notes for a different volunteer, so the script left ' +
 			(futureRows.length === 1 ? 'it' : 'them') +
 			' alone and is not emailing ' +
 			(futureRows.length === 1 ? 'that shift.' : 'those shifts.');
@@ -763,7 +764,7 @@ function emailsStaleAlertWords_(futureRows, pastRows, blankIdRows, causeRows) {
 			'Past Shifts ' +
 			emailsRowListWords_(pastRows) +
 			(pastRows.length === 1 ? ' has' : ' have') +
-			' Emails sent chips for a different volunteer, so the script left ' +
+			' Emails sent chips or notes for a different volunteer, so the script left ' +
 			(pastRows.length === 1 ? 'it' : 'them') +
 			' alone and is not emailing ' +
 			(pastRows.length === 1 ? 'that shift.' : 'those shifts.');
@@ -778,6 +779,13 @@ function emailsStaleAlertWords_(futureRows, pastRows, blankIdRows, causeRows) {
 			' held while Shifts ' +
 			emailsRowListWords_(latchedRows) +
 			(latchedRows.length === 1 ? ' stays held.' : ' stay held.');
+	}
+	if (emptyRows.length) {
+		lead +=
+			' Shifts ' +
+			emailsRowListWords_(emptyRows) +
+			(emptyRows.length === 1 ? ' has an empty Emails sent cell, but its note' : ' have empty Emails sent cells, but their notes') +
+			' still name a different volunteer. If the spot was opened on purpose, right-click the Emails sent cell, choose Delete note, and the row is released. If nobody meant to change it, ask Dom.';
 	}
 	return (
 		lead +
@@ -857,7 +865,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 			hasLatched = true;
 			latchedCauseRows.push(shift.row);
 		}
-		found.push({ shift: shift, res: res, id: rowId, latched: latched });
+		found.push({ shift: shift, res: res, id: rowId, latched: latched, emptyCell: !emailsTrim_(rawCell) });
 	}
 	var futureFound = [];
 	for (var f = 0; f < found.length; f++) {
@@ -913,6 +921,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 	var alertFuture = [];
 	var alertPast = [];
 	var blankIdHeldRows = [];
+	var emptyCellHeldRows = [];
 	for (var h = 0; h < found.length; h++) {
 		var item = found[h];
 		var rowNum = item.shift.row;
@@ -926,12 +935,14 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 			if (emailsNotStarted_(item.shift, refNow)) {
 				if (capTripped || item.latched || (!item.id && hasLatched)) {
 					alertFuture.push(rowNum);
+					if (item.emptyCell) emptyCellHeldRows.push(rowNum);
 					if (!capTripped && !item.latched && !item.id && hasLatched) {
 						blankIdHeldRows.push(rowNum);
 					}
 				}
 			} else if (emailsDaysBetween(item.shift.date, refNow.date) <= EMAILS_STALE_PAST_ALERT_DAYS) {
 				alertPast.push(rowNum);
+				if (item.emptyCell) emptyCellHeldRows.push(rowNum);
 			}
 		}
 	}
@@ -960,7 +971,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 		}
 		console.log('Volunteer emails: ' + logParts.join('; ') + '; cleared none of those. Edit each row\'s Volunteer to clear it.');
 		if (!baseline) {
-			emailsFail_(emailsStaleAlertWords_(alertFuture, alertPast, blankIdHeldRows, latchedCauseRows), EMAILS_STALE_CHIPS_KEY);
+			emailsFail_(emailsStaleAlertWords_(alertFuture, alertPast, blankIdHeldRows, latchedCauseRows, emptyCellHeldRows), EMAILS_STALE_CHIPS_KEY);
 		}
 	}
 	return { cleared: clearedRows, held: heldRows };
