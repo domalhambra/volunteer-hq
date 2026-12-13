@@ -31,6 +31,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Palette: `src/lib/styles/tokens.css` is the single source, canon values only, and no hex outside it. Main tokens: surface `#F4F8F3`, metal (the `--metal` gradient in `materials.css`, `#FFFFFF` to `#EAEEE9`), azurite fill `#4973B3`, link `#38619F`, limonite wash `#EAE0D3` with ink `#835800`, azurite wash `#DBE3EE`.
 - The app sends no email and no text.
 - No model identifier in any commit, pull request or file.
+- A change to what volunteers see covers both volunteer pages, the Volunteer Scheduling Page and the sign-up page, unless Dom says otherwise.
 - A mockup is the authority for layout and clicks, the spec for rules and words. When they disagree, stop and ask Dom. Never resolve a mockup comment thread before a parity check (`docs/mockup-parity.md`).
 - Work on a `claude/*` branch. Never commit to `main`.
 - Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
@@ -46,6 +47,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Before calling a plan done, check it item by item against the plan and this file's done rules (docs, the pitfalls doc, a live test), and list what is left.
 - `npm test` runs Vitest once, including the docs check.
 - `npm run check` and `npm run build` must also pass before a commit.
+- Before reporting a change to a screen as built, look at it in the local preview with made-up data, on desktop and phone.
 - The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.
 - A new document needs a row in `docs/README.md`.
 
