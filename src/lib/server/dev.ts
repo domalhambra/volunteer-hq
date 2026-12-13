@@ -6,8 +6,14 @@
  * workbook in an in-memory Postgres, with its dates moved 52 weeks later so the
  * made-up Thursday is 2026-12-03, and signs every request in as a made-up
  * organizer, or as a viewer with `?as=viewer`; `?dev-move` moves the group over.
- * `/v/preview-link-for-a-made-up-volunteer-000000` is a made-up volunteer's Volunteer Scheduling Page, once the group has moved over;
- * `...-000001` is another's, with a follow-up waiting; `...-000002` is a made-up runner's, with Sheet runs (spec 7).
+ * The made-up links, each a Volunteer Scheduling Page once the group has moved over:
+ * - `/v/preview-link-for-a-made-up-volunteer-000000`: Avery, a made-up volunteer (every mode).
+ * - `/v/preview-link-for-a-made-up-volunteer-000001`: Casey, with a follow-up waiting (every mode).
+ * - `/v/preview-link-for-a-made-up-volunteer-000002`: Blake, a made-up runner with Sheet runs, spec 7 (every mode).
+ * - `/v/preview-link-for-a-made-up-volunteer-000003` and `...-000004`: Devon and Rowan (`parity` only).
+ * - `/v/preview-link-for-a-made-up-runner-000000` and `/v/preview-link-for-a-made-up-late-dropoff-000000`:
+ *   Corin, a runner, and Bryn, whose drop-off has not come (`crowd` only; `CASES` in `devCrowd.ts`).
+ * Every token is unique across modes: a repeat fails the first request.
  * `VHQ_DEV=parity` is `seeded` plus the states a parity check needs (`seedParity`).
  * No real data is involved.
  */
