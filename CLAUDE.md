@@ -31,6 +31,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Palette: `src/lib/styles/tokens.css` is the single source, canon values only, and no hex outside it. Main tokens: surface `#F4F8F3`, metal (the `--metal` gradient in `materials.css`, `#FFFFFF` to `#EAEEE9`), azurite fill `#4973B3`, link `#38619F`, limonite wash `#EAE0D3` with ink `#835800`, azurite wash `#DBE3EE`.
 - The app sends no email and no text.
 - No model identifier in any commit, pull request or file.
+- A change to what volunteers see covers both volunteer pages, the Volunteer Scheduling Page and the sign-up page, unless Dom says otherwise.
 - A mockup is the authority for layout and clicks, the spec for rules and words. When they disagree, stop and ask Dom. Never resolve a mockup comment thread before a parity check (`docs/mockup-parity.md`).
 - Work on a `claude/*` branch. Never commit to `main`.
 - Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
