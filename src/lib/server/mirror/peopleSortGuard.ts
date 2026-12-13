@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -374,7 +374,14 @@ export async function heldSorts(db: Db, orgId: string): Promise<SortHoldFlags> {
 	if (!group || !group.workbookId) return { people: false, shifts: false, sheetLog: false };
 
 	const errKind = group.lastReadError ? parseReadError(group.lastReadError).kind : null;
-	const runs = await forOrg(db, orgId).select(schema.import_run);
+	const r = schema.import_run;
+	const runs = await forOrg(db, orgId).select(
+		r,
+		or(
+			and(eq(r.ok, true), sql`${r.started_at} = (select max(i.started_at) from import_run i where i.org_id = ${orgId} and i.ok)`),
+			and(eq(r.ok, false), inArray(r.error_kind, [...SORT_ERROR_KINDS]))
+		)
+	);
 	let latestOk = group.lastMatchedAt ? group.lastMatchedAt.getTime() : -Infinity;
 	const latestFail: Record<SortErrorKind, number> = {
 		'people-sorted': -Infinity,

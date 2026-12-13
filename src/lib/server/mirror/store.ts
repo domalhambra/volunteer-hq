@@ -186,20 +186,27 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
+		const latestOk =
+			!group.peopleSortAcceptedAt || !group.shiftsSortAcceptedAt || !group.sheetLogSortAcceptedAt
+				? await latestOkRun(t, orgId)
+				: undefined;
 		if (!group.peopleSortAcceptedAt) {
-			const sortCheck = detectPeopleSort(await storedPeopleIdentities(t, orgId), incomingPeopleIdentities(result));
+			const sortCheck = detectPeopleSort(
+				await storedPeopleIdentities(t, orgId, latestOk),
+				incomingPeopleIdentities(result)
+			);
 			if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
 		}
 		if (!group.shiftsSortAcceptedAt) {
 			const sortCheck = detectShiftsSort(
-				await storedTabRows(t, orgId, TABS.shifts.name, shiftIdentityFromCells),
+				await storedTabRows(t, orgId, latestOk, TABS.shifts.name, shiftIdentityFromCells),
 				incomingTabRows(result, TABS.shifts.name, shiftIdentityFromCells)
 			);
 			if (sortCheck.suspected) throw new ShiftsSortedError(sortCheck.changed, sortCheck.anchored);
 		}
 		if (!group.sheetLogSortAcceptedAt) {
 			const sortCheck = detectSheetLogSort(
-				await storedTabRows(t, orgId, TABS.sheetLog.name, sheetLogIdentityFromCells),
+				await storedTabRows(t, orgId, latestOk, TABS.sheetLog.name, sheetLogIdentityFromCells),
 				incomingTabRows(result, TABS.sheetLog.name, sheetLogIdentityFromCells)
 			);
 			if (sortCheck.suspected) throw new SheetLogSortedError(sortCheck.changed, sortCheck.anchored);
@@ -1032,20 +1039,27 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 	];
 }
 
+type ImportRunRow = typeof schema.import_run.$inferSelect;
+
+async function latestOkRun(t: Db, orgId: string): Promise<ImportRunRow | undefined> {
+	const r = schema.import_run;
+	const runs = await forOrg(t, orgId).select(
+		r,
+		and(eq(r.ok, true), sql`${r.started_at} = (select max(i.started_at) from import_run i where i.org_id = ${orgId} and i.ok)`)
+	);
+	return runs.sort((a, b) => b.started_at.getTime() - a.started_at.getTime())[0];
+}
+
 async function storedTabRows<T>(
 	t: Db,
 	orgId: string,
+	latest: ImportRunRow | undefined,
 	tab: string,
 	mapRow: (cells: Cell[], cols: Record<string, number>) => T
 ): Promise<T[]> {
-	const scoped = forOrg(t, orgId);
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const latest = runs[0];
 	const cols = latest?.columns?.[tab];
 	if (!latest || !cols) return [];
-	const rows = await scoped.select(
+	const rows = await forOrg(t, orgId).select(
 		schema.import_row,
 		and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, tab))
 	);
@@ -1062,12 +1076,12 @@ function incomingTabRows<T>(
 	return result.originals.filter((o) => o.tab === tab).map((o) => mapRow(o.cells, cols));
 }
 
-async function storedPeopleIdentities(t: Db, orgId: string): Promise<StoredPersonIdentity[]> {
+async function storedPeopleIdentities(
+	t: Db,
+	orgId: string,
+	latest: ImportRunRow | undefined
+): Promise<StoredPersonIdentity[]> {
 	const scoped = forOrg(t, orgId);
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const latest = runs[0];
 	const cols = latest?.columns?.[TABS.people.name];
 	if (latest && cols) {
 		const rows = await scoped.select(

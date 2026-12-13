@@ -520,7 +520,12 @@ function emailsRun_(baseline, edit) {
 	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
 	if (report.length) emailsFail_(report.join('\n'));
 	if (Object.keys(currentFp).length > 0) emailsWritePeopleFp_(props, currentFp);
-	if (Object.keys(currentShiftsFp).length > 0) emailsWriteShiftsFp_(props, currentShiftsFp);
+	var finalShiftsGrid =
+		clearedRows.length || counts.sent || counts.drafted || counts.marked
+			? emailsGrid_(ss, EMAILS_TABS.shifts, false)
+			: data.shiftsGrid;
+	var finalShiftsFp = finalShiftsGrid ? emailsShiftsFingerprint(finalShiftsGrid) : currentShiftsFp;
+	if (Object.keys(finalShiftsFp).length > 0) emailsWriteShiftsFp_(props, finalShiftsFp);
 	return true;
 }
 

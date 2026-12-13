@@ -490,4 +490,44 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		expect(h.mailed).toEqual([]);
 		expect(h.gmail).toHaveLength(3);
 	});
+
+	test('stored Shifts fingerprint reflects the run\'s own writes (confirm moves, stale-chip clears, and sent chips), and a repeat run with no edits does not hold or rewrite properties', () => {
+		const people = makePeople(6);
+		const samHash = core.emailsShortHash_('avery alvarez');
+		const shifts: FakeShift[] = [
+			{ id: 'sh-001', date: '2026-12-12', start: '9am', end: '11am', location: 'Made-up Market', volunteer: people[0].name, status: 'Tentative', sent: '', stackId: 'S-1' },
+			{ id: 'sh-002', date: '2026-12-12', start: '10am', end: '12pm', location: 'Made-up Market', volunteer: people[1].name, status: 'Tentative', sent: '', stackId: 'S-2' },
+			{ id: 'sh-003', date: '2026-12-12', start: '11am', end: '1pm', location: 'Made-up Market', volunteer: people[2].name, status: 'Confirmed with sheets', sent: '', stackId: '' },
+			{ id: 'sh-004', date: '2026-12-12', start: '12pm', end: '2pm', location: 'Made-up Market', volunteer: people[3].name, status: 'Confirmed with sheets', sent: 'Confirmation', stackId: '' }
+		];
+		const h = makeHarness({
+			people: peopleGrid(people),
+			shifts: shiftsGrid(shifts),
+			sheetLog: [
+				['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'],
+				['S-1', '10', '2026-12-11', 'Kit Runner', 'Gate', ''],
+				['S-2', '10', '2026-12-11', 'Kit Runner', 'Gate', '']
+			],
+			modes: { booked: 'Send' }
+		});
+		h.tabs.Shifts.notes = h.tabs.Shifts.values.map((r) => r.map(() => ''));
+		h.tabs.Shifts.notes[4][8] = `Confirmation sent 2026-12-09 09:00 [id:p-001 v:${samHash}]`;
+
+		h.ctx.runEmails();
+		expect(h.mailed).toEqual([]);
+		expect(h.gmail).toHaveLength(4);
+		expect(core.emailsUnpackFingerprint(h.props, core.EMAILS_SHIFTS_FP_PREFIX)).toEqual(
+			core.emailsShiftsFingerprint({
+				values: h.tabs.Shifts.values,
+				display: h.tabs.Shifts.values.map((r) => r.map((c) => (c == null ? '' : String(c))))
+			})
+		);
+
+		const propWritesBefore = h.propWrites.length;
+		const gmailBefore = h.gmail.length;
+		h.ctx.runEmails();
+		expect(h.mailed).toEqual([]);
+		expect(h.gmail).toHaveLength(gmailBefore);
+		expect(h.propWrites.slice(propWritesBefore)).toEqual([]);
+	});
 });
