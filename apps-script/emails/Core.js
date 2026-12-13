@@ -534,7 +534,7 @@ function emailsReadShifts(tab) {
 	return out;
 }
 
-var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+)\])?\s*$/i;
+var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+?)(?:\s+v:([0-9a-f]+))?\])?\s*$/i;
 
 /**
  * When the last Confirmation line in Emails sent's cell note was written:
@@ -552,9 +552,9 @@ function emailsConfirmedAt_(noteText) {
 }
 
 /**
- * Recorded People ID per chip key (`confirmation`, `day-before`, `after-shift`)
- * from an Emails sent cell note. Lines with no `[id:...]` map to null. Last
- * line for a chip wins.
+ * Recorded People ID and Volunteer text hash per chip key (`confirmation`,
+ * `day-before`, `after-shift`) from an Emails sent cell note. Lines without
+ * `[id:...]` map to `{ id: null, volHash: null }`. Last line for a chip wins.
  */
 function emailsChipRecipients(noteText) {
 	var lines = emailsText_(noteText).split('\n');
@@ -564,16 +564,18 @@ function emailsChipRecipients(noteText) {
 		if (!m) continue;
 		var chipKey = emailsKey_(m[1]);
 		var id = m[2] ? emailsTrim_(m[2]) : '';
-		out[chipKey] = id || null;
+		var volHash = m[3] ? emailsNorm_(m[3]) : '';
+		out[chipKey] = { id: id || null, volHash: volHash || null };
 	}
 	return out;
 }
 
 /**
  * Checks one Shifts row's Emails sent cell and note against the current
- * volunteer's People ID. Any chip whose recorded ID differs from the current
- * volunteer's People ID is cleared along with its script note lines; chips
- * without a recorded ID (pre-change or hand-typed) and non-script note lines
+ * volunteer's People ID and Volunteer text. Any chip whose recorded ID and
+ * recorded Volunteer hash both differ from the current row's volunteer is
+ * cleared along with its script note lines; chips without both tags
+ * (pre-change, missing v-hash, or hand-typed) and non-script note lines
  * stay as is.
  */
 function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
@@ -582,6 +584,9 @@ function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
 	if (emailsBlank_(rawCell)) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
 	var person = emailsFindPerson(people, volunteerName);
 	if (!person.ok || !person.id) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
+	var currentVol = emailsKey_(volunteerName);
+	var currentVolHash = currentVol ? emailsShortHash_(currentVol) : '';
+	if (!currentVolHash) return { clear: false, cell: rawCell, note: rawNote, cleared: [] };
 	var byChip = emailsChipRecipients(rawNote);
 	var parts = rawCell.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
 	var keptChips = [];
@@ -589,8 +594,8 @@ function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
 	var cleared = [];
 	for (var i = 0; i < parts.length; i++) {
 		var chipKey = emailsKey_(parts[i]);
-		var recordedId = Object.prototype.hasOwnProperty.call(byChip, chipKey) ? byChip[chipKey] : null;
-		if (recordedId && recordedId !== person.id) {
+		var rec = Object.prototype.hasOwnProperty.call(byChip, chipKey) ? byChip[chipKey] : null;
+		if (rec && rec.id && rec.id !== person.id && rec.volHash && rec.volHash !== currentVolHash) {
 			clearedMap[chipKey] = true;
 			cleared.push(chipKey);
 		} else {
@@ -949,6 +954,7 @@ function emailsPlan(input) {
 		if (input.baseline) {
 			var basePerson = emailsFindPerson(input.people, shift.volunteer);
 			if (basePerson.ok) s.person = basePerson;
+			s.volunteer = shift.volunteer;
 			s.act = 'mark';
 			s.outcome = 'not sent, baseline';
 			return s;
@@ -959,6 +965,7 @@ function emailsPlan(input) {
 		if (forceMark || markAs || t.emails[key].mode === 'off') {
 			var markPerson = emailsFindPerson(input.people, shift.volunteer);
 			if (markPerson.ok) s.person = markPerson;
+			s.volunteer = shift.volunteer;
 			s.act = 'mark';
 			s.outcome = markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
@@ -969,6 +976,7 @@ function emailsPlan(input) {
 		var person = emailsFindPerson(input.people, shift.volunteer);
 		if (!person.ok) return hold(s, person.why);
 		s.person = person;
+		s.volunteer = shift.volunteer;
 		if (!person.email) return hold(s, 'no-email');
 		var mail = emailsRender(t.emails[key].subject, t.emails[key].body, emailsValues(key, person, shift, ctx));
 		if (!mail) return hold(s, 'no-link');
@@ -1034,14 +1042,18 @@ var EMAILS_WHY_WORDS = {
 
 /**
  * The Shifts Emails sent note line for one email, carrying the recipient's
- * People ID when known (never a name, email, or phone):
- * "Confirmation sent 2026-12-10 14:05 [id:p-1]".
+ * People ID and a short hash of the Volunteer cell text when known (never a
+ * name, email, or phone):
+ * "Confirmation sent 2026-12-10 14:05 [id:p-1 v:2d422b]".
  */
-function emailsShiftNoteFor(key, outcome, isoDate, personId) {
+function emailsShiftNoteFor(key, outcome, isoDate, personId, volunteerName) {
 	// isoDate may carry a time ("2026-12-10 14:05"): the Confirmation line keeps it for the late-booking rule.
 	var line = EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
 	var id = emailsTrim_(personId);
-	return id ? line + ' [id:' + id + ']' : line;
+	if (!id) return line;
+	var vol = emailsKey_(volunteerName);
+	var volHash = vol ? emailsShortHash_(vol) : '';
+	return line + ' [id:' + id + (volHash ? ' v:' + volHash : '') + ']';
 }
 
 /**

@@ -20,6 +20,8 @@ function load(extra: Record<string, unknown> = {}, withMain = false, withWelcome
 }
 
 const core = load();
+const SAM_V = core.emailsShortHash_('sam rivera');
+const SAM_TAG = `[id:p-1 v:${SAM_V}]`;
 
 const LINK = 'https://example.com/v/made-up-token';
 const TODAY = '2026-12-10';
@@ -201,9 +203,12 @@ function makeHarness(o: {
 const SECRETS = ['Sam', 'Rivera', 'Alex', 'Kim', 'Casey', 'Chen', 'Devon', 'Diaz', 'example.com', '555', LINK, 'Made-up Market', 'p-1', 'p-2', 'p-3', 'p-4'];
 
 describe('audit row 30: reassigned shift emails belong to the recipient', () => {
-	test('chip note records People ID (never name, email or phone), and emailsConfirmedAt_ still parses it', () => {
+	test('chip note records People ID and Volunteer hash (never name, email or phone), and emailsConfirmedAt_ still parses it', () => {
 		expect(core.emailsShiftNoteFor('booked', 'sent', '2026-12-10 09:00', 'p-1')).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]');
-		expect(core.emailsConfirmedAt_('Confirmation sent 2026-12-10 09:00 [id:p-1]')).toEqual({ date: '2026-12-10', minutes: 540 });
+		expect(core.emailsShiftNoteFor('booked', 'sent', '2026-12-10 09:00', 'p-1', 'Sam Rivera')).toBe(
+			`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`
+		);
+		expect(core.emailsConfirmedAt_(`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`)).toEqual({ date: '2026-12-10', minutes: 540 });
 		expect(core.emailsConfirmedAt_('Confirmation drafted 2026-12-10')).toEqual({ date: '2026-12-10', minutes: null });
 
 		const h = makeHarness({
@@ -213,7 +218,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		h.ctx.runEmails();
 		expect(h.gmail).toHaveLength(1);
 		expect(h.sentCell(2)).toBe('Confirmation');
-		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]');
+		expect(h.sentNote(2)).toBe(`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`);
 		expect(h.sentNote(2)).not.toContain('Sam');
 		expect(h.sentNote(2)).not.toContain('example.com');
 		expect(h.sentNote(2)).not.toContain('555');
@@ -225,14 +230,14 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		// Reassigned on the morning of the shift (before 10am start): Confirmation is due, Day-before is not due.
 		const h = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`],
 			now: '2026-12-12 08:00'
 		});
 		h.ctx.runEmails();
 		expect(h.gmail).toHaveLength(1);
 		expect(h.gmail[0]).toMatchObject({ kind: 'sent', to: 'alex@example.com', subject: "You're booked: Made-up Market, December 12th" });
 		expect(h.sentCell(2)).toBe('Confirmation');
-		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-12 08:00 [id:p-2]');
+		expect(h.sentNote(2)).toBe(`Confirmation sent 2026-12-12 08:00 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 		const log = h.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 	});
@@ -240,28 +245,68 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 	test('reassigning preserves organizer notes and pre-change unattributed chips, clearing only mismatched chips', () => {
 		const h = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
-			shiftNotes: ['Organizer note: gate key\nConfirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`Organizer note: gate key\nConfirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11 ${SAM_TAG}`],
 			now: '2026-12-12 08:00'
 		});
 		h.ctx.runEmails();
-		// Confirmation had no recorded recipient -> kept as is (never re-sent). Day-before had [id:p-1] -> cleared, not due today.
+		// Confirmation had no recorded recipient -> kept as is (never re-sent). Day-before had SAM_TAG -> cleared, not due today.
 		expect(h.gmail).toEqual([]);
 		expect(h.sentCell(2)).toBe('Confirmation');
 		expect(h.sentNote(2)).toBe('Organizer note: gate key\nConfirmation sent 2026-12-10 09:00');
 	});
 
-	test('an old chip without a recorded recipient is kept as is and never re-sent', () => {
+	test('old untagged notes and notes without a Volunteer hash are never cleared by the timed path', () => {
 		const h = makeHarness({
-			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11'],
+			shifts: [
+				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1'),
+				shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-2')
+			],
+			shiftNotes: [
+				'Confirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11',
+				'Confirmation sent 2026-12-10 09:00 [id:p-1]'
+			],
 			now: '2026-12-12 08:00'
 		});
 		h.ctx.runEmails();
-		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
-		h.ctx.onEditWelcome(h.editEvent('Shifts', 2, VOLUNTEER_COL));
 		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
 		expect(h.sentCell(2)).toBe('Confirmation, Day-before');
-		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00\nDay-before sent 2026-12-11');
+		expect(h.sentCell(3)).toBe('Confirmation');
+	});
+
+	test('renaming the original of two same-named people on People does not move or clear chips', () => {
+		// Original Sam Rivera (p-1) got Confirmation, then a newcomer Sam Rivera (p-5) joined,
+		// and the organizer renamed p-1 to "Sam Rivera-Jones" on People while Shifts still reads "Sam Rivera".
+		const people = [
+			PEOPLE_HEADER,
+			['Sam Rivera-Jones', 'Onboarding call done', 'sam@example.com', '202-555-0101', `${LINK}-1`, 'Welcome', 'p-1'],
+			['Sam Rivera', 'Onboarding call done', 'sam.new@example.com', '202-555-0105', `${LINK}-5`, 'Welcome', 'p-5']
+		];
+		const h = makeHarness({
+			people,
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
+		expect(h.sentCell(2)).toBe('Confirmation, Day-before');
+	});
+
+	test('a dedupe merge on People that keeps a different People ID for the same name does not re-send', () => {
+		// Sam Rivera originally had p-1; after a dedupe merge, the surviving row for Sam Rivera is p-9.
+		const people = [
+			PEOPLE_HEADER,
+			['Sam Rivera', 'Onboarding call done', 'sam@example.com', '202-555-0101', `${LINK}-9`, 'Welcome', 'p-9']
+		];
+		const h = makeHarness({
+			people,
+			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'Confirmation', 'sh-1')],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`],
+			now: '2026-12-12 08:00'
+		});
+		h.ctx.runEmails();
+		expect([h.gmail, h.writes, h.noteWrites]).toEqual([[], [], []]);
+		expect(h.sentCell(2)).toBe('Confirmation');
 	});
 
 	test('onEditEmails and onEditWelcome on Shifts.Volunteer with chips run the check for that row only', () => {
@@ -273,8 +318,8 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 					shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-2')
 				],
 				shiftNotes: [
-					'Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]',
-					'Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'
+					`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`,
+					`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`
 				],
 				now: '2026-12-12 08:00'
 			});
@@ -283,10 +328,10 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 			expect(h.gmail[0].subject).toBe("You're booked: Made-up Market, December 12th");
 			expect(h.gmail[0].body).toContain('1 to 3 pm');
 			expect(h.sentCell(3)).toBe('Confirmation');
-			expect(h.sentNote(3)).toBe('Confirmation sent 2026-12-12 08:00 [id:p-2]');
+			expect(h.sentNote(3)).toBe(`Confirmation sent 2026-12-12 08:00 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 			// Row 2 was not edited, so its chips and note stay untouched.
 			expect(h.sentCell(2)).toBe('Confirmation, Day-before');
-			expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]');
+			expect(h.sentNote(2)).toBe(`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`);
 			const log = h.logs.join('\n');
 			for (const s of SECRETS) expect(log).not.toContain(s);
 		}
@@ -362,14 +407,14 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 	test('Off mode sends nothing and records the new volunteer People ID', () => {
 		const h = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`],
 			modes: { booked: 'Off', reminder: 'Off', report: 'Off' },
 			now: '2026-12-12 08:00'
 		});
 		h.ctx.runEmails();
 		expect(h.gmail).toEqual([]);
 		expect(h.sentCell(2)).toBe('Confirmation');
-		expect(h.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-12 08:00 [id:p-2]');
+		expect(h.sentNote(2)).toBe(`Confirmation not sent, Off 2026-12-12 08:00 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 		const log = h.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 	});
@@ -377,7 +422,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 	test('recipient guard stays intact: disallowed new volunteer gets no email, allowed new volunteer gets Confirmation', () => {
 		const blocked = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`],
 			spreadsheetId: 'copy-id',
 			liveId: '',
 			auditSettings: [['Allowed recipient'], ['sam@example.com']],
@@ -391,7 +436,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 
 		const allowed = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, Day-before', 'sh-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`],
 			spreadsheetId: 'copy-id',
 			liveId: '',
 			auditSettings: [['Allowed recipient'], ['alex@example.com']],
@@ -401,13 +446,13 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(allowed.gmail).toHaveLength(1);
 		expect(allowed.gmail[0].to).toBe('alex@example.com');
 		expect(allowed.sentCell(2)).toBe('Confirmation');
-		expect(allowed.sentNote(2)).toBe('Confirmation sent 2026-12-12 08:00 [id:p-2]');
+		expect(allowed.sentNote(2)).toBe(`Confirmation sent 2026-12-12 08:00 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 	});
 
 	test('reassigning on the evening before sends Confirmation and marks Day-before booked late without double-sending', () => {
 		const h = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Confirmed, sheets scheduled', 'Confirmation, Day-before', 'sh-1', 'S-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]\nDay-before sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}\nDay-before sent 2026-12-11 ${SAM_TAG}`],
 			now: '2026-12-11 18:00'
 		});
 		h.tabs['Sheet log'].values.push(['S-1', '10', '2026-12-11', 'Kit Runner', 'Gate', '']);
@@ -416,13 +461,15 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(h.gmail[0].to).toBe('alex@example.com');
 		expect(h.gmail[0].body).toContain('Kit drops off 10 sheets at Gate on Friday.');
 		expect(h.sentCell(2)).toBe('Confirmation, Day-before');
-		expect(h.sentNote(2)).toBe('Confirmation sent 2026-12-11 18:00 [id:p-2]\nDay-before not sent, booked late 2026-12-11 [id:p-2]');
+		expect(h.sentNote(2)).toBe(
+			`Confirmation sent 2026-12-11 18:00 [id:p-2 v:${core.emailsShortHash_('alex kim')}]\nDay-before not sent, booked late 2026-12-11 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`
+		);
 	});
 
 	test('an Emails sent cell holding a formula is never cleared or written, and After-shift clears for a new volunteer', () => {
 		const formula = makeHarness({
 			shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1')],
-			shiftNotes: ['Confirmation sent 2026-12-10 09:00 [id:p-1]'],
+			shiftNotes: [`Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`],
 			now: '2026-12-12 08:00'
 		});
 		formula.tabs.Shifts.formulas = formula.tabs.Shifts.values.map((r) => r.map(() => ''));
@@ -432,18 +479,18 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 
 		const report = makeHarness({
 			shifts: [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'After-shift', 'sh-2')],
-			shiftNotes: ['After-shift sent 2026-12-11 [id:p-1]'],
+			shiftNotes: [`After-shift sent 2026-12-11 ${SAM_TAG}`],
 			now: '2026-12-12 10:00'
 		});
 		report.ctx.runEmails();
 		expect(report.gmail).toHaveLength(1);
 		expect(report.gmail[0].to).toBe('alex@example.com');
 		expect(report.sentCell(2)).toBe('After-shift');
-		expect(report.sentNote(2)).toBe('After-shift sent 2026-12-12 [id:p-2]');
+		expect(report.sentNote(2)).toBe(`After-shift sent 2026-12-12 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 	});
 
 	test('a timed run that finds three or more reassigned rows clears no chips and sends nothing (it looks like a sort)', () => {
-		const note = 'Confirmation sent 2026-12-10 09:00 [id:p-1]';
+		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		const h = makeHarness({
 			shifts: [
 				shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation', 'sh-1'),

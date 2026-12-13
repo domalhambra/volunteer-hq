@@ -466,7 +466,7 @@ function emailsRun_(baseline, edit) {
 				holdStep(s, 'booked-failed');
 				continue;
 			}
-			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now), s.person && s.person.id);
+			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
 			counts.marked++;
 			continue;
 		}
@@ -495,7 +495,7 @@ function emailsRun_(baseline, edit) {
 		if (s.key === 'booked' || s.key === 'booked-scheduled') bookedRows[s.shiftRow] = true;
 		try {
 			// The record first, straight after the email, so a run that stops never sends twice.
-			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now), s.person && s.person.id);
+			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
 			SpreadsheetApp.flush();
 			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
 		} catch (err) {
@@ -628,11 +628,11 @@ function emailsClearStaleChips_(data, onlyRow) {
 /**
  * The no-repeat record: adds the email's chip to a Shifts row's Emails sent
  * cell, keeping its other chips, and the note line "<chip> <outcome> <date>
- * [id:<personId>]" (Confirmation lines carry the time too: see emailsNoteStamp).
+ * [id:<personId> v:<volHash>]" (Confirmation lines carry the time too: see emailsNoteStamp).
  */
-function emailsRecord_(cell, key, outcome, today, personId) {
+function emailsRecord_(cell, key, outcome, today, personId, volunteerName) {
 	cell.setValue(addEmailChip(cell.getValue(), EMAILS_KINDS[key].shiftChip));
-	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today, personId)));
+	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today, personId, volunteerName)));
 }
 
 /* ---------- The address check: read and flag only ---------- */
