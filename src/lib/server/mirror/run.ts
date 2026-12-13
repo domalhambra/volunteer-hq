@@ -22,7 +22,7 @@ import { SORT_ERROR_KINDS } from './peopleSortGuard';
 import { inGroup } from '../app/history';
 import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
-import { newSheetId, stampIds } from '../sync/sheets';
+import { newSheetId, newSheetLogId, stampIds } from '../sync/sheets';
 import { repairDroppedStacks, syncWaitingStacks } from '../sync/sheetLog';
 import { syncPersonLinks } from '../sync/personLinks';
 
@@ -166,8 +166,9 @@ export async function runRead(
 
 /**
  * Carries IDs stamped on the workbook into the stored `import_row` cells,
- * `person.sheet_id`, and `shift.open_sheet_ids` so newly added open Shifts
- * rows are offered and bookable after this single read. Runs under the group
+ * `person.sheet_id`, `sheet_request.sheet_id` (rekeying `sheetlog:row:<n>` to
+ * `sheetlog:<id>` and clearing its `no-id` problem), and `shift.open_sheet_ids`
+ * so newly added rows are ready after this single read. Runs under the group
  * lock and stops if a newer good read already landed.
  */
 async function carryStampedIds(
@@ -200,7 +201,12 @@ async function carryStampedIds(
 			if (!id) continue;
 			const cells = r.cells.slice();
 			cells[idCol] = id;
-			await scoped.update(schema.import_row, { cells }, eq(schema.import_row.id, r.id));
+			const targetKey = r.target_table === 'sheetRequests' && r.target_key ? `sheetlog:${id}` : undefined;
+			await scoped.update(
+				schema.import_row,
+				{ cells, ...(targetKey ? { target_key: targetKey } : {}) },
+				eq(schema.import_row.id, r.id)
+			);
 		}
 
 		if (tab === TABS.people.name) {
@@ -210,6 +216,46 @@ async function carryStampedIds(
 				await scoped.update(schema.person, { sheet_id: s.id }, eq(schema.person.source_key, orig.targetKey));
 				const person = result.people.find((p) => p.key === orig.targetKey);
 				if (person) person.sheetId = s.id;
+			}
+			return;
+		}
+
+		if (tab === TABS.sheetLog.name) {
+			await scoped.delete(
+				schema.problem,
+				and(
+					eq(schema.problem.tab, tab),
+					eq(schema.problem.kind, 'no-id'),
+					inArray(schema.problem.row_number, stamped.map((s) => s.row))
+				)
+			);
+			for (const s of stamped) {
+				const orig = result.originals.find((o) => o.tab === tab && o.row === s.row);
+				if (orig?.targetTable !== 'sheetRequests' || !orig.targetKey) continue;
+				const oldKey = orig.targetKey;
+				const newKey = `sheetlog:${s.id}`;
+				await scoped.update(
+					schema.sheet_request,
+					{ sheet_id: s.id, source_key: newKey },
+					eq(schema.sheet_request.source_key, oldKey)
+				);
+				for (const suffix of ['out', 'back', 'keeper'] as const) {
+					await scoped.update(
+						schema.handoff,
+						{ source_key: `${newKey}:${suffix}` },
+						eq(schema.handoff.source_key, `${oldKey}:${suffix}`)
+					);
+				}
+				const req = result.sheetRequests.find((r) => r.key === oldKey);
+				if (req) {
+					req.key = newKey;
+					req.sheetId = s.id;
+				}
+				for (const h of result.handoffs) {
+					for (const suffix of ['out', 'back', 'keeper'] as const) {
+						if (h.key === `${oldKey}:${suffix}`) h.key = `${newKey}:${suffix}`;
+					}
+				}
 			}
 			return;
 		}
@@ -282,19 +328,20 @@ async function afterSyncedRead(
 	options: FetchOptions & { fetch: typeof fetch },
 	excludedOpenIds: ReadonlySet<string> = new Set()
 ) {
+	const makeId = (tab: string) => (tab === TABS.sheetLog.name ? newSheetLogId() : newSheetId());
 	const byTab = new Map<string, { row: number; id: string; read: ReadOk['originals'][number]['cells']; replace?: string }[]>();
 	for (const { tab, sourceRow } of rowsMissingIds(result)) {
 		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
 		if (!original) continue;
 		if (!byTab.has(tab)) byTab.set(tab, []);
-		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells });
+		byTab.get(tab)!.push({ row: sourceRow, id: makeId(tab), read: original.cells });
 	}
 	// Open copies of a row carry its ID: each gets its own, so a booking can fill it.
 	for (const { tab, sourceRow, id } of result.restampIds) {
 		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
 		if (!original) continue;
 		if (!byTab.has(tab)) byTab.set(tab, []);
-		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells, replace: id });
+		byTab.get(tab)!.push({ row: sourceRow, id: makeId(tab), read: original.cells, replace: id });
 	}
 	for (const [tab, stamps] of byTab) {
 		try {

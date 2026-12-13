@@ -188,7 +188,8 @@ describe('linking and claiming a Sheet log row', () => {
 		const adding = await stack('Rowan Example');
 		const r = await queue(adding, { ...CLAIM, 'Who delivers': 'Alex Sample' });
 		const id = r.sheetId!;
-		expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(id).toMatch(/^[A-Z][A-Z0-9]{11}$/);
+		expect(id).not.toMatch(/^S\d+$/);
 		expect(r).toEqual({ sheetId: id, queued: ['Circulator', 'Sheets', 'Who delivers'], skipped: [] });
 		expect((await stackRow(adding)).sheet_log_id).toBe(id);
 		const [w] = (await all()).filter((x) => x.sheet_id === id);

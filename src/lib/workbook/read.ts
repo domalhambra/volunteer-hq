@@ -455,10 +455,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 	};
 	problems.sort((a, b) => order(a.tab) - order(b.tab) || a.row - b.row);
 
-	// Only the tabs the app writes by its own IDs. The Sheet log keeps its
-	// own S#### IDs and Places has none: never stamp either.
+	// Only the tabs the app writes by its own IDs. Places has none: never stamp it.
 	const missingIds: { tab: string; sourceRow: number }[] = [];
-	for (const key of ['shifts', 'people'] as TabKey[]) {
+	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
 		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		for (const o of originals) {

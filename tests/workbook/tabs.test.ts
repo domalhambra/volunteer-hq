@@ -269,6 +269,18 @@ describe('Shifts', () => {
 		expect(result.rows.map((r) => r.sourceRow)).not.toContain(4);
 	});
 
+	test('a shift with an unambiguous M/D/YYYY or YYYY-MM-DD text date logs date-as-text yet keeps the shift placed', () => {
+		for (const raw of ['12/17/2026', '2026-12-17']) {
+			const result = edited((rows) => (rows[2][0] = raw));
+			expect(result.problems).toEqual([{ tab: 'Shifts', row: 4, kind: 'date-as-text', column: 'Date' }]);
+			expect(result.rows).toHaveLength(7);
+			expect(result.rows[2]).toMatchObject({ sourceRow: 4, date: '2026-12-17' });
+		}
+		const short = edited((rows) => (rows[2][0] = '12/4'));
+		expect(short.problems).toEqual([{ tab: 'Shifts', row: 4, kind: 'date-as-text', column: 'Date' }]);
+		expect(short.rows).toHaveLength(6);
+	});
+
 	test.each([3000000, 2025550123])(
 		'a date serial of %d is one date-unreadable problem and the shift is not placed',
 		(serial) => {
@@ -550,6 +562,22 @@ describe('Availability, Handoffs and Sheets', () => {
 		expect(result.problems).toEqual([{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Delivered on' }]);
 		expect(result.rows).toHaveLength(4);
 		expect(result.rows[1]).toMatchObject({ id: 'S0002', deliveredOn: null });
+	});
+
+	test('a Sheet log date typed as 12/17/2026 logs date-as-text and keeps the parsed ISO date; 12/4 stays null', () => {
+		const w = withRows('Sheet log', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			copy[1][5] = '12/17/2026';
+			copy[2][5] = '12/4';
+			return copy;
+		});
+		const result = parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog);
+		expect(result.problems).toEqual([
+			{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Delivered on' },
+			{ tab: 'Sheet log', row: 4, kind: 'date-as-text', column: 'Delivered on' }
+		]);
+		expect(result.rows[1]).toMatchObject({ id: 'S0002', deliveredOn: '2026-12-17' });
+		expect(result.rows[2]).toMatchObject({ id: 'S0003', deliveredOn: null });
 	});
 
 	test('due back is Due back as typed, else Delivered on plus the overdue days, else none', () => {

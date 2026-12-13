@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
 	isBlankRow,
 	parseDate,
+	parseFullYearTextDate,
 	parsePhone,
 	parseSpots,
 	parseAttendance,
@@ -51,6 +52,28 @@ describe('parseDate: a number no date can be made from is date-unreadable', () =
 		[Number.NaN, bad],
 		[Number.POSITIVE_INFINITY, bad],
 		[Number.MAX_VALUE, bad]
+	]);
+});
+
+describe('parseFullYearTextDate', () => {
+	table(parseFullYearTextDate, [
+		['12/17/2026', '2026-12-17'],
+		['1/5/2026', '2026-01-05'],
+		[' 12/04/2026 ', '2026-12-04'],
+		['2026-12-17', '2026-12-17'],
+		[' 2026-01-05 ', '2026-01-05'],
+		['12/4', null],
+		['12/17/26', null],
+		['13/17/2026', null],
+		['2/29/2026', null],
+		['2/29/2024', '2024-02-29'],
+		['2026-02-30', null],
+		['Thu, Nov 19', null],
+		['not a date', null],
+		['', null],
+		[null, null],
+		[45995, null],
+		[true, null]
 	]);
 });
 

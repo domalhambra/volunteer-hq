@@ -330,7 +330,8 @@ function emailsGrid_(ss, name, withNotes) {
 	var zone = ss.getSpreadsheetTimeZone();
 	var values = range.getValues().map(function (r) {
 		return r.map(function (v) {
-			return Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, zone, 'yyyy-MM-dd') : v;
+			if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, zone, 'yyyy-MM-dd');
+			return emailsTextDate_(v) || v;
 		});
 	});
 	return {
