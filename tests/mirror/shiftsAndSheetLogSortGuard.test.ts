@@ -351,6 +351,43 @@ describe('Shifts one-column sort guard (app)', () => {
 		expect(await runRead(db, orgId, T7, fakeGoogle(workbookWithShifts(movedThree)), options)).toEqual({ ok: true });
 	});
 
+	test('two-value Shifts columns hold at 8 moved values and leave 7 moved values and 3-row block swaps unheld', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const base7 = makeShifts(8).map((s, i) => ({
+			...s,
+			location: i < 3 ? 'Sample Library' : i === 3 ? '' : 'Example Market'
+		}));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithShifts(base7)), options)).toEqual({ ok: true });
+		const moved7 = base7.map((s, i) => ({
+			...s,
+			location: i < 4 ? 'Example Market' : i < 7 ? 'Sample Library' : ''
+		}));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithShifts(moved7)), options)).toEqual({ ok: true });
+
+		// 3-row block swap on a 2-value column (6 moved values) -> no hold.
+		const blockBase = makeShifts(8).map((s, i) => ({ ...s, location: i < 3 ? 'Example Market' : 'Sample Library' }));
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(workbookWithShifts(blockBase)), options)).toEqual({ ok: true });
+		const T3 = new Date(AFTER.getTime() + 60_000);
+		const blockSwap = blockBase.map((s, i) => ({
+			...s,
+			location: i < 3 ? 'Sample Library' : i < 6 ? 'Example Market' : 'Sample Library'
+		}));
+		expect(await runRead(db, orgId, T3, fakeGoogle(workbookWithShifts(blockSwap)), options)).toEqual({ ok: true });
+
+		// 8 moved values on a 2-value column -> shifts-sorted hold.
+		const base8 = makeShifts(8).map((s, i) => ({ ...s, location: i < 4 ? 'Sample Library' : 'Example Market' }));
+		const T4 = new Date(T3.getTime() + 60_000);
+		const T5 = new Date(T4.getTime() + 60_000);
+		expect(await runRead(db, orgId, T4, fakeGoogle(workbookWithShifts(base8)), options)).toEqual({ ok: true });
+		const moved8 = base8.map((s, i) => ({ ...s, location: i < 4 ? 'Example Market' : 'Sample Library' }));
+		const held = await runRead(db, orgId, T5, fakeGoogle(workbookWithShifts(moved8)), options);
+		expect(held.ok).toBe(false);
+		expect(held.kind).toBe('shifts-sorted');
+	});
+
 	test('missing Shifts ID column records no-id-column without stopping reads, and clears when restored', async () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -600,5 +637,40 @@ describe('Sheet log one-column sort guard (app)', () => {
 		const numRes = await runRead(numOrg.db, numOrg.orgId, LATER, fakeGoogle(workbookWithSheetLog(numSorted)), options);
 		expect(numRes.ok).toBe(false);
 		expect(numRes.kind).toBe('sheet-log-sorted');
+	});
+
+	test('two-value Sheet log column holds at 8 moved values and leaves 7 moved values and 3-row block swaps unheld', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const base7 = makeSheetLogs(8).map((l, i) => ({
+			...l,
+			whoDelivers: i < 3 ? 'Runner B' : i === 3 ? '' : 'Runner A'
+		}));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithSheetLog(base7)), options)).toEqual({ ok: true });
+		const moved7 = base7.map((l, i) => ({
+			...l,
+			whoDelivers: i < 4 ? 'Runner A' : i < 7 ? 'Runner B' : ''
+		}));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithSheetLog(moved7)), options)).toEqual({ ok: true });
+
+		const blockBase = makeSheetLogs(8).map((l, i) => ({ ...l, whoDelivers: i < 3 ? 'Runner A' : 'Runner B' }));
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(workbookWithSheetLog(blockBase)), options)).toEqual({ ok: true });
+		const T3 = new Date(AFTER.getTime() + 60_000);
+		const blockSwap = blockBase.map((l, i) => ({
+			...l,
+			whoDelivers: i < 3 ? 'Runner B' : i < 6 ? 'Runner A' : 'Runner B'
+		}));
+		expect(await runRead(db, orgId, T3, fakeGoogle(workbookWithSheetLog(blockSwap)), options)).toEqual({ ok: true });
+
+		const base8 = makeSheetLogs(8).map((l, i) => ({ ...l, whoDelivers: i < 4 ? 'Runner B' : 'Runner A' }));
+		const T4 = new Date(T3.getTime() + 60_000);
+		const T5 = new Date(T4.getTime() + 60_000);
+		expect(await runRead(db, orgId, T4, fakeGoogle(workbookWithSheetLog(base8)), options)).toEqual({ ok: true });
+		const moved8 = base8.map((l, i) => ({ ...l, whoDelivers: i < 4 ? 'Runner A' : 'Runner B' }));
+		const held = await runRead(db, orgId, T5, fakeGoogle(workbookWithSheetLog(moved8)), options);
+		expect(held.ok).toBe(false);
+		expect(held.kind).toBe('sheet-log-sorted');
 	});
 });

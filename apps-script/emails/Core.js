@@ -1262,12 +1262,13 @@ function emailsAddressSheetRows(flags) {
 /* ---------- People one-column sort guard ---------- */
 
 /**
- * Suspected partial or one-column sort of the People tab: for each tracked
- * field (Name, Email, Phone, Web app link, Status), count rows whose value
- * changed to the old value of another changed row. Hold all emails when any
- * field reaches `minRows`.
+ * Suspected partial or one-column sort of a guarded tab: for each tracked
+ * field, hold when the changed rows' multiset is reshuffled with at least
+ * `minRows` (4) non-blank moved values across `minDistinct` (3+) distinct
+ * values, or `twoValueMinRows` (8) non-blank moved values across 2 distinct
+ * values.
  */
-var EMAILS_SORT_GUARD = { minRows: 4, minDistinct: 3, orderMaxRows: 4 };
+var EMAILS_SORT_GUARD = { minRows: 4, minDistinct: 3, twoValueMinRows: 8, orderMaxRows: 4 };
 
 /** Alert words used when the People sort guard holds a run (review item 4: moved/pasted wording waits on Dom). */
 var EMAILS_SORT_HOLD_WORDS =
@@ -1825,9 +1826,14 @@ function emailsRanksSorted_(ranks) {
 	return true;
 }
 
-// Review item 2: columns with only 2 distinct values skip here; proposed 8+ moved-value rule waits on Dom.
 function emailsMeetsMovedThreshold_(nonBlankMoved, distinctCount) {
-	return nonBlankMoved >= EMAILS_SORT_GUARD.minRows && distinctCount >= EMAILS_SORT_GUARD.minDistinct;
+	if (distinctCount >= EMAILS_SORT_GUARD.minDistinct) {
+		return nonBlankMoved >= EMAILS_SORT_GUARD.minRows;
+	}
+	if (distinctCount === 2) {
+		return nonBlankMoved >= EMAILS_SORT_GUARD.twoValueMinRows;
+	}
+	return false;
 }
 
 // Review item 4: 5+ moved/pasted values hold here; alert wording and hold release wait on Dom.

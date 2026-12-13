@@ -298,6 +298,19 @@ describe('Core.js Sheet log sort guard (pure functions)', () => {
 
 		// Whole-row sort -> OK.
 		expect(core.emailsCheckSheetLogSort(fp1, core.emailsSheetLogFingerprint(sheetLogGrid([...rows].reverse())))).toMatchObject({ hold: false, changed: 0 });
+
+		// Two-value Who delivers column: 8 moved holds; 7 moved and 3-row block swap stay unheld.
+		const two8Base = makeSheetLogs(8).map((r, i) => ({ ...r, who: i < 4 ? 'Lee Runner' : 'Kit Runner' }));
+		const two8Next = two8Base.map((r, i) => ({ ...r, who: i < 4 ? 'Kit Runner' : 'Lee Runner' }));
+		expect(core.emailsCheckSheetLogSort(core.emailsSheetLogFingerprint(sheetLogGrid(two8Base)), core.emailsSheetLogFingerprint(sheetLogGrid(two8Next)))).toMatchObject({ hold: true, changed: 8 });
+
+		const two7Base = makeSheetLogs(8).map((r, i) => ({ ...r, who: i < 3 ? 'Lee Runner' : i === 3 ? '' : 'Kit Runner' }));
+		const two7Next = two7Base.map((r, i) => ({ ...r, who: i < 4 ? 'Kit Runner' : i < 7 ? 'Lee Runner' : '' }));
+		expect(core.emailsCheckSheetLogSort(core.emailsSheetLogFingerprint(sheetLogGrid(two7Base)), core.emailsSheetLogFingerprint(sheetLogGrid(two7Next)))).toMatchObject({ hold: false });
+
+		const blockBase = makeSheetLogs(8).map((r, i) => ({ ...r, who: i < 3 ? 'Kit Runner' : 'Lee Runner' }));
+		const blockNext = blockBase.map((r, i) => ({ ...r, who: i < 3 ? 'Lee Runner' : i < 6 ? 'Kit Runner' : 'Lee Runner' }));
+		expect(core.emailsCheckSheetLogSort(core.emailsSheetLogFingerprint(sheetLogGrid(blockBase)), core.emailsSheetLogFingerprint(sheetLogGrid(blockNext)))).toMatchObject({ hold: false });
 	});
 });
 

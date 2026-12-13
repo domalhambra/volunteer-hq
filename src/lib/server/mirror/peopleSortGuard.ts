@@ -26,23 +26,30 @@ import { parseReadError } from '../../words';
  * Suspected partial or one-column sort of a guarded tab (`People`, `Shifts`,
  * `Sheet log`): for each tracked field, check whether the changed rows' old
  * values and new values are the exact same multiset reshuffled (blanks
- * included) with at least `minRows` non-blank values moved and at least
- * `minDistinct` distinct non-blank moved values. For `minRows` to
- * `orderMaxRows` moved values, also require Sheets-order sorted evidence on
- * that field (or on `ID` / another guarded field whose values changed at sheet
- * position when `ID` moved on every changed row); larger reshuffles already
- * hold on the multiset and distinctness rules alone.
+ * included) with at least `minRows` (4) non-blank values moved when at least
+ * `minDistinct` (3) distinct non-blank values move, or at least
+ * `twoValueMinRows` (8) non-blank values moved when 2 distinct non-blank
+ * values move. For `minRows` to `orderMaxRows` moved values, also require
+ * Sheets-order sorted evidence on that field (or on `ID` / another guarded
+ * field whose values changed at sheet position when `ID` moved on every
+ * changed row); larger reshuffles already hold on the multiset and
+ * distinctness rules alone.
  */
 export const PEOPLE_SORT_GUARD = {
 	minRows: 4,
 	minDistinct: 3,
+	twoValueMinRows: 8,
 	orderMaxRows: 4
 } as const;
 
-// Review item 2: columns with only 2 distinct values (e.g. 2 sites/slots, Status,
-// Emails sent) skip below; proposed rule holds at 8+ moved values (waits on Dom).
 function meetsMovedThreshold(nonBlankMoved: number, distinctMovedCount: number): boolean {
-	return nonBlankMoved >= PEOPLE_SORT_GUARD.minRows && distinctMovedCount >= PEOPLE_SORT_GUARD.minDistinct;
+	if (distinctMovedCount >= PEOPLE_SORT_GUARD.minDistinct) {
+		return nonBlankMoved >= PEOPLE_SORT_GUARD.minRows;
+	}
+	if (distinctMovedCount === 2) {
+		return nonBlankMoved >= PEOPLE_SORT_GUARD.twoValueMinRows;
+	}
+	return false;
 }
 
 // Review item 4: 5+ moved/pasted values hold here; alert wording and hold release wait on Dom.

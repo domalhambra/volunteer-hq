@@ -1280,6 +1280,25 @@ describe('People one-column sort guard', () => {
 			changed: 0,
 			anchored: 20
 		});
+
+		// Two-value Status column: 8 moved holds; 7 moved and 3-row block swap stay unheld.
+		const two8Base = people.slice(0, 8).map((p, i) => ({ ...p, status: i < 4 ? 'New' : 'Active' }));
+		const two8Next = two8Base.map((p, i) => ({ ...p, status: i < 4 ? 'Active' : 'New' }));
+		expect(
+			core.welcomeCheckPeopleSort(core.welcomePeopleFingerprint(gridFor(two8Base)), core.welcomePeopleFingerprint(gridFor(two8Next)))
+		).toMatchObject({ hold: true, changed: 8 });
+
+		const two7Base = people.slice(0, 8).map((p, i) => ({ ...p, status: i < 3 ? 'New' : i === 3 ? '' : 'Active' }));
+		const two7Next = two7Base.map((p, i) => ({ ...p, status: i < 4 ? 'Active' : i < 7 ? 'New' : '' }));
+		expect(
+			core.welcomeCheckPeopleSort(core.welcomePeopleFingerprint(gridFor(two7Base)), core.welcomePeopleFingerprint(gridFor(two7Next)))
+		).toMatchObject({ hold: false });
+
+		const blockBase = people.slice(0, 8).map((p, i) => ({ ...p, status: i < 3 ? 'Active' : 'New' }));
+		const blockNext = blockBase.map((p, i) => ({ ...p, status: i < 3 ? 'New' : i < 6 ? 'Active' : 'New' }));
+		expect(
+			core.welcomeCheckPeopleSort(core.welcomePeopleFingerprint(gridFor(blockBase)), core.welcomePeopleFingerprint(gridFor(blockNext)))
+		).toMatchObject({ hold: false });
 	});
 
 	test('runWelcome stores fingerprint, holds Welcome emails on one-column sort with plain alert words, and resumes on undo', () => {

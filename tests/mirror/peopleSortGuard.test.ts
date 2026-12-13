@@ -441,4 +441,43 @@ describe('People one-column sort guard (app)', () => {
 		expect(res.ok).toBe(false);
 		expect(res.kind).toBe('people-sorted');
 	});
+
+	test('two-value Status column holds at 8 moved values and skips 7 moved values and 3-row block swaps', async () => {
+		const { db, orgId } = await linkedOrg('mirror');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const base = twentyPeople(8).map((p, i) => ({
+			...p,
+			status: i < 3 ? 'New' : i === 3 ? '' : 'Active'
+		}));
+		expect(await runRead(db, orgId, NOW, fakeGoogle(workbookWithPeople(base)), options)).toEqual({ ok: true });
+
+		// 7 moved non-blank values + 1 blank -> no hold.
+		const moved7 = base.map((p, i) => ({
+			...p,
+			status: i < 4 ? 'Active' : i < 7 ? 'New' : ''
+		}));
+		expect(await runRead(db, orgId, LATER, fakeGoogle(workbookWithPeople(moved7)), options)).toEqual({ ok: true });
+
+		// Reset baseline with 3-row block swap (6 moved values) -> no hold.
+		const blockBase = twentyPeople(8).map((p, i) => ({ ...p, status: i < 3 ? 'Active' : 'New' }));
+		const T3 = new Date(AFTER.getTime() + 60_000);
+		const T4 = new Date(T3.getTime() + 60_000);
+		expect(await runRead(db, orgId, AFTER, fakeGoogle(workbookWithPeople(blockBase)), options)).toEqual({ ok: true });
+		const blockSwap = blockBase.map((p, i) => ({
+			...p,
+			status: i < 3 ? 'New' : i < 6 ? 'Active' : 'New'
+		}));
+		expect(await runRead(db, orgId, T3, fakeGoogle(workbookWithPeople(blockSwap)), options)).toEqual({ ok: true });
+
+		// 8 moved values across 2 distinct values -> hold with people-sorted.
+		const twoValBase = twentyPeople(8).map((p, i) => ({ ...p, status: i < 4 ? 'New' : 'Active' }));
+		expect(await runRead(db, orgId, T4, fakeGoogle(workbookWithPeople(twoValBase)), options)).toEqual({ ok: true });
+		const twoValSorted = twoValBase.map((p, i) => ({ ...p, status: i < 4 ? 'Active' : 'New' }));
+		const T5 = new Date(T4.getTime() + 60_000);
+		const held = await runRead(db, orgId, T5, fakeGoogle(workbookWithPeople(twoValSorted)), options);
+		expect(held.ok).toBe(false);
+		expect(held.kind).toBe('people-sorted');
+	});
 });

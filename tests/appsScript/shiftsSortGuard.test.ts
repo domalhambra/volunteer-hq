@@ -311,6 +311,28 @@ describe('Core.js Shifts sort guard (pure functions)', () => {
 		const pipeBase = makeShifts(6).map((s, i) => ({ ...s, status: i < 3 ? 'Tentative' : 'Confirmed, sheets scheduled' }));
 		const pipeNext = pipeBase.map((s, i) => ({ ...s, status: i < 3 ? 'Confirmed, sheets scheduled' : 'Went' }));
 		expect(core.emailsCheckShiftsSort(core.emailsShiftsFingerprint(shiftsGrid(pipeBase)), core.emailsShiftsFingerprint(shiftsGrid(pipeNext)))).toMatchObject({ hold: false });
+
+		// Two-value Location column: 8 moved holds; 7 moved and 3-row block swap stay unheld in both scripts.
+		const two8Base = makeShifts(8).map((s, i) => ({ ...s, location: i < 4 ? 'Sample Library' : 'Made-up Market' }));
+		const two8Next = two8Base.map((s, i) => ({ ...s, location: i < 4 ? 'Made-up Market' : 'Sample Library' }));
+		const fpTwo8Base = core.emailsShiftsFingerprint(shiftsGrid(two8Base));
+		const fpTwo8Next = core.emailsShiftsFingerprint(shiftsGrid(two8Next));
+		expect(core.emailsCheckShiftsSort(fpTwo8Base, fpTwo8Next)).toMatchObject({ hold: true, changed: 8 });
+		expect(core.welcomeCheckShiftsSort(fpTwo8Base, fpTwo8Next)).toMatchObject({ hold: true, changed: 8 });
+
+		const two7Base = makeShifts(8).map((s, i) => ({ ...s, location: i < 3 ? 'Sample Library' : i === 3 ? '' : 'Made-up Market' }));
+		const two7Next = two7Base.map((s, i) => ({ ...s, location: i < 4 ? 'Made-up Market' : i < 7 ? 'Sample Library' : '' }));
+		const fpTwo7Base = core.emailsShiftsFingerprint(shiftsGrid(two7Base));
+		const fpTwo7Next = core.emailsShiftsFingerprint(shiftsGrid(two7Next));
+		expect(core.emailsCheckShiftsSort(fpTwo7Base, fpTwo7Next)).toMatchObject({ hold: false });
+		expect(core.welcomeCheckShiftsSort(fpTwo7Base, fpTwo7Next)).toMatchObject({ hold: false });
+
+		const blockBase = makeShifts(8).map((s, i) => ({ ...s, location: i < 3 ? 'Made-up Market' : 'Sample Library' }));
+		const blockNext = blockBase.map((s, i) => ({ ...s, location: i < 3 ? 'Sample Library' : i < 6 ? 'Made-up Market' : 'Sample Library' }));
+		const fpBlockBase = core.emailsShiftsFingerprint(shiftsGrid(blockBase));
+		const fpBlockNext = core.emailsShiftsFingerprint(shiftsGrid(blockNext));
+		expect(core.emailsCheckShiftsSort(fpBlockBase, fpBlockNext)).toMatchObject({ hold: false });
+		expect(core.welcomeCheckShiftsSort(fpBlockBase, fpBlockNext)).toMatchObject({ hold: false });
 	});
 });
 

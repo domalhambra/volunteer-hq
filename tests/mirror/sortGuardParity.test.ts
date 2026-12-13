@@ -321,9 +321,27 @@ const PEOPLE_CASES: { name: string; before: PersonRow[]; after: PersonRow[]; exp
 		expectedHold: false
 	},
 	{
-		name: '6 rows with only 2 distinct Status values reshuffled (below 3 distinct): no hold',
+		name: '6 rows with only 2 distinct Status values reshuffled (below 8 moved): no hold',
 		before: ['Active', 'New', 'Active', 'New', 'Active', 'New'].map((status, i) => makePerson(i, { status })),
 		after: ['Active', 'Active', 'Active', 'New', 'New', 'New'].map((status, i) => makePerson(i, { status })),
+		expectedHold: false
+	},
+	{
+		name: 'People Status 2-value column with 8 moved values: hold',
+		before: ['New', 'New', 'New', 'New', 'Active', 'Active', 'Active', 'Active'].map((status, i) => makePerson(i, { status })),
+		after: ['Active', 'Active', 'Active', 'Active', 'New', 'New', 'New', 'New'].map((status, i) => makePerson(i, { status })),
+		expectedHold: true
+	},
+	{
+		name: 'People Status 2-value column with 7 moved non-blank values and 1 blank: no hold',
+		before: ['New', 'New', 'New', '', 'Active', 'Active', 'Active', 'Active'].map((status, i) => makePerson(i, { status })),
+		after: ['Active', 'Active', 'Active', 'Active', 'New', 'New', 'New', ''].map((status, i) => makePerson(i, { status })),
+		expectedHold: false
+	},
+	{
+		name: 'People Status 2-value column 3-row block swap (6 moved values): no hold',
+		before: ['Active', 'Active', 'Active', 'New', 'New', 'New'].map((status, i) => makePerson(i, { status })),
+		after: ['New', 'New', 'New', 'Active', 'Active', 'Active'].map((status, i) => makePerson(i, { status })),
 		expectedHold: false
 	},
 	{
@@ -949,6 +967,32 @@ const SHIFTS_CASES: { name: string; before: ShiftRow[]; after: ShiftRow[]; expec
 		before: ['30', '4', '9', '12'].map((stackId, i) => makeShift(i, { stackId })),
 		after: ['12', '30', '4', '9'].map((stackId, i) => makeShift(i, { stackId })),
 		expectedHold: true
+	},
+	{
+		name: 'Shifts Location 2-value column sorted A-Z with 8 moved values: hold',
+		before: ['Place B', 'Place B', 'Place B', 'Place B', 'Place A', 'Place A', 'Place A', 'Place A'].map((location, i) =>
+			makeShift(i, { location })
+		),
+		after: ['Place A', 'Place A', 'Place A', 'Place A', 'Place B', 'Place B', 'Place B', 'Place B'].map((location, i) =>
+			makeShift(i, { location })
+		),
+		expectedHold: true
+	},
+	{
+		name: 'Shifts Start 2-value column sorted with 7 moved non-blank values and 1 blank: no hold',
+		before: ['1:00 PM', '1:00 PM', '1:00 PM', '', '9:00 AM', '9:00 AM', '9:00 AM', '9:00 AM'].map((start, i) =>
+			makeShift(i, { start })
+		),
+		after: ['9:00 AM', '9:00 AM', '9:00 AM', '9:00 AM', '1:00 PM', '1:00 PM', '1:00 PM', ''].map((start, i) =>
+			makeShift(i, { start })
+		),
+		expectedHold: false
+	},
+	{
+		name: 'Shifts Location 2-value column 2-row block swap (4 moved values): no hold',
+		before: ['Place A', 'Place A', 'Place B', 'Place B', 'Place A'].map((location, i) => makeShift(i, { location })),
+		after: ['Place B', 'Place B', 'Place A', 'Place A', 'Place A'].map((location, i) => makeShift(i, { location })),
+		expectedHold: false
 	}
 ];
 
@@ -1078,6 +1122,36 @@ describe('sort guard parity across app, emails script, and welcome script', () =
 				}));
 			})(),
 			expectedHold: true
+		},
+		{
+			name: 'Sheet log Who delivers 2-value column sorted with 8 moved values: hold',
+			before: ['Runner B', 'Runner B', 'Runner B', 'Runner B', 'Runner A', 'Runner A', 'Runner A', 'Runner A'].map(
+				(who, i) => makeSheetLog(i, { who })
+			),
+			after: ['Runner A', 'Runner A', 'Runner A', 'Runner A', 'Runner B', 'Runner B', 'Runner B', 'Runner B'].map(
+				(who, i) => makeSheetLog(i, { who })
+			),
+			expectedHold: true
+		},
+		{
+			name: 'Sheet log Who delivers 2-value column sorted with 7 moved non-blank values and 1 blank: no hold',
+			before: ['Runner B', 'Runner B', 'Runner B', '', 'Runner A', 'Runner A', 'Runner A', 'Runner A'].map(
+				(who, i) => makeSheetLog(i, { who })
+			),
+			after: ['Runner A', 'Runner A', 'Runner A', 'Runner A', 'Runner B', 'Runner B', 'Runner B', ''].map(
+				(who, i) => makeSheetLog(i, { who })
+			),
+			expectedHold: false
+		},
+		{
+			name: 'Sheet log Who delivers 2-value column 3-row block swap (6 moved values): no hold',
+			before: ['Runner A', 'Runner A', 'Runner A', 'Runner B', 'Runner B', 'Runner B'].map((who, i) =>
+				makeSheetLog(i, { who })
+			),
+			after: ['Runner B', 'Runner B', 'Runner B', 'Runner A', 'Runner A', 'Runner A'].map((who, i) =>
+				makeSheetLog(i, { who })
+			),
+			expectedHold: false
 		}
 	])('Sheet log: $name', ({ before, after, expectedHold }) => {
 		expect(checkSheetLog(before, after)).toEqual({

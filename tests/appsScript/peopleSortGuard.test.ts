@@ -289,6 +289,22 @@ describe('Core.js People sort guard (pure functions)', () => {
 		// 5 people changed email to brand new addresses -> OK.
 		const emailsChanged = people.map((p, i) => (i < 5 ? { ...p, email: `new${i}@example.org` } : p));
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(emailsChanged)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });
+
+		// Two-value Status column: 8 moved holds; 7 moved and 3-row block swap stay unheld.
+		const twoValBase = people.slice(0, 8).map((p, i) => ({ ...p, status: i < 4 ? 'New' : 'Active' }));
+		const fpTwo8 = core.emailsPeopleFingerprint(peopleGrid(twoValBase));
+		const twoValMoved8 = twoValBase.map((p, i) => ({ ...p, status: i < 4 ? 'Active' : 'New' }));
+		expect(core.emailsCheckPeopleSort(fpTwo8, core.emailsPeopleFingerprint(peopleGrid(twoValMoved8)))).toMatchObject({ hold: true, changed: 8 });
+
+		const twoValBase7 = people.slice(0, 8).map((p, i) => ({ ...p, status: i < 3 ? 'New' : i === 3 ? '' : 'Active' }));
+		const fpTwo7 = core.emailsPeopleFingerprint(peopleGrid(twoValBase7));
+		const twoValMoved7 = twoValBase7.map((p, i) => ({ ...p, status: i < 4 ? 'Active' : i < 7 ? 'New' : '' }));
+		expect(core.emailsCheckPeopleSort(fpTwo7, core.emailsPeopleFingerprint(peopleGrid(twoValMoved7)))).toMatchObject({ hold: false });
+
+		const blockSwapBase = people.slice(0, 8).map((p, i) => ({ ...p, status: i < 3 ? 'Active' : 'New' }));
+		const fpBlock = core.emailsPeopleFingerprint(peopleGrid(blockSwapBase));
+		const blockSwapped = blockSwapBase.map((p, i) => ({ ...p, status: i < 3 ? 'New' : i < 6 ? 'Active' : 'New' }));
+		expect(core.emailsCheckPeopleSort(fpBlock, core.emailsPeopleFingerprint(peopleGrid(blockSwapped)))).toMatchObject({ hold: false });
 	});
 });
 
