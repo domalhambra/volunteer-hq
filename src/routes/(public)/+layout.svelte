@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
+	import { navigating } from '$app/state';
 	import { release, submitOnce } from '../../lib/submitOnce';
 	let { children } = $props();
 	// One press per form (A7): a double press sends one request. Forms still work without script.
-	onMount(() => submitOnce(document, window));
-	afterNavigate(() => release(document));
+	let posting = $state(false);
+	onMount(() => submitOnce(document, window, (on) => (posting = on)));
+	afterNavigate(() => release(document, (on) => (posting = on)));
+	// A press shows it was taken until the next page arrives (Dennis, 2026-12-12).
+	const waiting = $derived(posting ? 'Saving. One moment…' : navigating.to ? 'Loading…' : '');
 </script>
 
 <!-- The frame a volunteer sees: one slim metal bar with the app's name, then the page.
@@ -14,11 +18,52 @@
 	<div class="wrap narrow-public"><span class="brand-app">Volunteer HQ</span></div>
 </header>
 
+<p class="waiting" class:on={waiting !== ''} role="status">{waiting}</p>
+
 <div class="public">
 	{@render children()}
 </div>
 
 <style>
+	/* The "Saving" line: empty and hidden until a press or a page change, then shown after a short pause
+	   so a fast page never flashes it. It sits over the top bar, and is announced. */
+	.waiting {
+		position: fixed;
+		inset: 0 0 auto 0;
+		z-index: 10;
+		margin: 0;
+		padding: var(--space-2) var(--gutter);
+		text-align: center;
+		font-size: var(--fs-body);
+		font-weight: 700;
+		color: var(--text-strong);
+		background: var(--azurite-wash);
+		border-bottom: 1px solid var(--border-strong);
+		visibility: hidden;
+	}
+	.waiting.on {
+		visibility: visible;
+		animation: wait-show 0s 0.3s both;
+	}
+	@keyframes wait-show {
+		from { visibility: hidden; }
+		to { visibility: visible; }
+	}
+	/* The pressed key keeps its size and says "Saving…" in place of its label. */
+	.public :global(button[data-saving]) {
+		position: relative;
+		color: transparent;
+		cursor: progress;
+	}
+	.public :global(button[data-saving])::after {
+		content: attr(data-saving);
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--text-strong);
+	}
 	.narrow-public {
 		max-width: 36rem;
 		min-height: var(--control-h);

@@ -7,9 +7,18 @@
  * Without JavaScript nothing here runs, and the server treats a repeat as
  * harmless. A page shown again from the back/forward cache, or after a
  * client-side navigation, starts with its buttons live again.
+ *
+ * It also shows that the press was taken (Dennis, 2026-12-12: a slow page made a
+ * press look ignored). The pressed button reads "Saving…" through its
+ * `data-saving` attribute, drawn by CSS so its label and size stay as they are,
+ * and `onBusy` tells the page to show its "Saving" line until the next page.
  */
 
 const SENT = 'sent';
+/** What the pressed button reads while its page loads. */
+export const SAVING = 'Saving…';
+/** Tells the page a guarded press is on its way (true) or over (false). */
+export type OnBusy = (on: boolean) => void;
 
 /** The parts of a form and its buttons the guard reads: duck-typed, so a test can pass plain objects. */
 type Btn = { type: string; disabled: boolean; tagName: string; getAttribute(n: string): string | null; setAttribute(n: string, v: string): void; removeAttribute(n: string): void };
@@ -29,7 +38,8 @@ function submitButtons(form: Form): Btn[] {
 /** Handles one submit event: stops a second submit, and disables the buttons after the first. */
 export function onSubmit(
 	event: { defaultPrevented: boolean; target: unknown; submitter?: { getAttribute(n: string): string | null } | null; preventDefault(): void },
-	later: (fn: () => void) => void = (fn) => setTimeout(fn, 0)
+	later: (fn: () => void) => void = (fn) => setTimeout(fn, 0),
+	onBusy: OnBusy = () => {}
 ): void {
 	if (event.defaultPrevented) return;
 	const form = event.target as Form | null;
@@ -40,30 +50,38 @@ export function onSubmit(
 		return;
 	}
 	form.dataset[SENT] = '1';
+	const pressed = event.submitter ?? null;
 	later(() => {
-		for (const b of submitButtons(form)) {
+		const buttons = submitButtons(form);
+		for (const b of buttons) {
 			b.disabled = true;
 			b.setAttribute('aria-busy', 'true');
 		}
+		// The pressed button, or the form's only button when it was sent by Enter.
+		const shown = buttons.find((b) => b === pressed) ?? (buttons.length === 1 ? buttons[0] : undefined);
+		shown?.setAttribute('data-saving', SAVING);
+		onBusy(true);
 	});
 }
 
 /** Makes every guarded form on the page live again. */
-export function release(root: { querySelectorAll(s: string): ArrayLike<unknown> }): void {
+export function release(root: { querySelectorAll(s: string): ArrayLike<unknown> }, onBusy: OnBusy = () => {}): void {
 	for (const form of Array.from(root.querySelectorAll('form[data-sent]') as ArrayLike<Form>)) {
 		delete form.dataset[SENT];
 		for (const b of submitButtons(form)) {
 			b.disabled = false;
 			b.removeAttribute('aria-busy');
+			b.removeAttribute('data-saving');
 		}
 	}
+	onBusy(false);
 }
 
 /** Starts the guard on a document; returns the function that stops it. */
-export function submitOnce(doc: Document, win: Window): () => void {
-	const submit = (e: Event) => onSubmit(e as SubmitEvent);
+export function submitOnce(doc: Document, win: Window, onBusy: OnBusy = () => {}): () => void {
+	const submit = (e: Event) => onSubmit(e as SubmitEvent, undefined, onBusy);
 	const shown = (e: PageTransitionEvent) => {
-		if (e.persisted) release(doc);
+		if (e.persisted) release(doc, onBusy);
 	};
 	doc.addEventListener('submit', submit);
 	win.addEventListener('pageshow', shown);
