@@ -444,10 +444,23 @@ function emailsRun_(baseline, edit) {
 	var bookedRows = {};
 	var bookedPlannedRows = {};
 	var gate = null;
-	var sentCol = data.shiftColumns.sent + 1;
+	var sentColIdx = data.shiftColumns.sent;
+	var sentCol = sentColIdx + 1;
 	function holdStep(s, why) {
 		(held[why] = held[why] || []).push(s.shiftRow);
 		counts.held++;
+	}
+	function patchSent(shiftRow, key, outcome, personId, volunteerName) {
+		var rIdx = shiftRow - 1;
+		var curVal = data.shiftsGrid.display[rIdx] ? data.shiftsGrid.display[rIdx][sentColIdx] : '';
+		var curNote = data.shiftsGrid.notes && data.shiftsGrid.notes[rIdx] ? data.shiftsGrid.notes[rIdx][sentColIdx] : '';
+		emailsPatchShiftsSent_(
+			data.shiftsGrid,
+			shiftRow,
+			sentColIdx,
+			addEmailChip(curVal, EMAILS_KINDS[key].shiftChip),
+			addEmailNote(curNote, emailsShiftNoteFor(key, outcome, emailsNoteStamp(key, now), personId, volunteerName))
+		);
 	}
 	for (var i = 0; i < plan.steps.length; i++) {
 		var s = plan.steps[i];
@@ -469,6 +482,7 @@ function emailsRun_(baseline, edit) {
 				continue;
 			}
 			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
+			patchSent(s.shiftRow, s.key, s.outcome, s.person && s.person.id, s.volunteer);
 			counts.marked++;
 			continue;
 		}
@@ -498,6 +512,7 @@ function emailsRun_(baseline, edit) {
 		try {
 			// The record first, straight after the email, so a run that stops never sends twice.
 			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
+			patchSent(s.shiftRow, s.key, outcome, s.person && s.person.id, s.volunteer);
 			SpreadsheetApp.flush();
 			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
 		} catch (err) {
@@ -520,11 +535,10 @@ function emailsRun_(baseline, edit) {
 	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
 	if (report.length) emailsFail_(report.join('\n'));
 	if (Object.keys(currentFp).length > 0) emailsWritePeopleFp_(props, currentFp);
-	var finalShiftsGrid =
+	var finalShiftsFp =
 		clearedRows.length || counts.sent || counts.drafted || counts.marked
-			? emailsGrid_(ss, EMAILS_TABS.shifts, false)
-			: data.shiftsGrid;
-	var finalShiftsFp = finalShiftsGrid ? emailsShiftsFingerprint(finalShiftsGrid) : currentShiftsFp;
+			? emailsShiftsFingerprint(data.shiftsGrid)
+			: currentShiftsFp;
 	if (Object.keys(finalShiftsFp).length > 0) emailsWriteShiftsFp_(props, finalShiftsFp);
 	return true;
 }
@@ -646,11 +660,19 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline) {
 		if (String(record.getFormula() || '').trim() !== '') continue;
 		record.setValue(res.cell);
 		record.setNote(res.note);
+		emailsPatchShiftsSent_(data.shiftsGrid, shift.row, sentColIdx, res.cell, res.note);
 		shift.sent = emailsChips_(res.cell);
 		shift.confirmedAt = emailsConfirmedAt_(res.note);
 		clearedRows.push(shift.row);
 	}
 	return clearedRows;
+}
+
+function emailsPatchShiftsSent_(shiftsGrid, row, colIdx, cellVal, noteVal) {
+	var rIdx = row - 1;
+	if (shiftsGrid.values && shiftsGrid.values[rIdx]) shiftsGrid.values[rIdx][colIdx] = cellVal;
+	if (shiftsGrid.display && shiftsGrid.display[rIdx]) shiftsGrid.display[rIdx][colIdx] = String(cellVal == null ? '' : cellVal);
+	if (shiftsGrid.notes && shiftsGrid.notes[rIdx]) shiftsGrid.notes[rIdx][colIdx] = noteVal;
 }
 
 /**

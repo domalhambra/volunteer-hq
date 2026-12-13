@@ -533,4 +533,48 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		expect(h.gmail).toHaveLength(gmailBefore);
 		expect(h.propWrites.slice(propWritesBefore)).toEqual([]);
 	});
+
+	test('one-column Volunteer sort landing between first read and end of run still holds on the next run', () => {
+		const people = makePeople(6);
+		const shifts: FakeShift[] = [
+			{ id: 'sh-001', date: '2026-12-12', start: '9am', end: '11am', location: 'Made-up Market', volunteer: people[0].name, status: 'Confirmed with sheets', sent: '' },
+			{ id: 'sh-002', date: '2026-12-12', start: '10am', end: '12pm', location: 'Made-up Market', volunteer: people[1].name, status: 'Confirmed with sheets', sent: 'Confirmation' },
+			{ id: 'sh-003', date: '2026-12-12', start: '11am', end: '1pm', location: 'Made-up Market', volunteer: people[2].name, status: 'Confirmed with sheets', sent: 'Confirmation' },
+			{ id: 'sh-004', date: '2026-12-12', start: '12pm', end: '2pm', location: 'Made-up Market', volunteer: people[3].name, status: 'Confirmed with sheets', sent: 'Confirmation' }
+		];
+		const h = makeHarness({
+			people: peopleGrid(people),
+			shifts: shiftsGrid(shifts),
+			modes: { booked: 'Send' }
+		});
+
+		// Simulate an organizer sorting Shifts.Volunteer alone while runEmails() is sending.
+		const origSend = h.ctx.GmailApp.sendEmail;
+		let sortedDuringRun = false;
+		const volCol = SHIFTS_HEADER.indexOf('Volunteer');
+		h.ctx.GmailApp.sendEmail = (to: string, subject: string, body: string) => {
+			origSend(to, subject, body);
+			if (!sortedDuringRun) {
+				sortedDuringRun = true;
+				const reversed = shifts.slice(0, 4).map((s) => s.volunteer).reverse();
+				for (let i = 0; i < 4; i++) {
+					h.tabs.Shifts.values[i + 1][volCol] = reversed[i];
+				}
+			}
+		};
+
+		h.ctx.runEmails();
+		expect(sortedDuringRun).toBe(true);
+		expect(h.gmail).toHaveLength(1);
+
+		// Add another due shift and run again: the concurrent sort MUST hold on the next run!
+		h.tabs.Shifts.values.push(['2026-12-12', '1pm', '3pm', '1pm-3pm', 'Made-up Market', '1 of 1', people[4].name, 'Confirmed with sheets', '', 'sh-005', '']);
+		const writesBefore = h.writes.length;
+		h.ctx.runEmails();
+
+		expect(h.gmail).toHaveLength(1);
+		expect(h.writes).toHaveLength(writesBefore);
+		expect(h.mailed).toHaveLength(1);
+		expect(h.mailed[0].body).toContain('Volunteer emails held: Shifts looks sorted one column at a time.');
+	});
 });
