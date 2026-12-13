@@ -1,7 +1,7 @@
 import type { Cookies } from '@sveltejs/kit';
 
 /**
- * The drop-off note a volunteer types on the booking's Sheets step (N7): a gate code, an apartment
+ * The drop-off note a volunteer types on the booking's Sheets step (N7): a gate code, a unit
  * number, a different address. Typed personal details never go in the address (live test, 2026-12-11),
  * so the Sheets step posts the note and it rides from there to Check and book in a short-lived cookie
  * scoped to the volunteer's Volunteer Scheduling Page and tied to the picked shift. Book posts it back in the form body

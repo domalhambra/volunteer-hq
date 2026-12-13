@@ -627,7 +627,7 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		expect(sheetsNoAddr.body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
 		expect(text(sheetsNoAddr.body)).toContain("We don't have an address on file for you yet. Type your drop-off address below, or we'll ask for it when we call to schedule drop-off.");
 		expect(text(sheetsNoAddr.body)).toContain('Anything we should know to drop them off? (you can skip this)');
-		expect(sheetsNoAddr.body).toContain('placeholder="Gate code, apartment number, where to leave them, or a different drop-off address"');
+		expect(sheetsNoAddr.body).toContain('placeholder="Gate code, unit number, where to leave them, or a different drop-off address"');
 
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
 		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone contacts you to schedule the sheet drop-off.");

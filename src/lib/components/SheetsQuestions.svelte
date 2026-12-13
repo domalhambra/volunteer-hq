@@ -55,7 +55,7 @@
 				name="instructions"
 				rows="2"
 				maxlength="500"
-				placeholder="Gate code, apartment number, where to leave them, or a different drop-off address"
+				placeholder="Gate code, unit number, where to leave them, or a different drop-off address"
 			>{typed.instructions ?? ''}</textarea>
 		</div>
 	</div>
