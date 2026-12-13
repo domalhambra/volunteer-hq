@@ -13,7 +13,7 @@ import { writesWorkbook } from './mode';
 import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
 import { norm, rowKey } from '../../workbook/keys';
-import { EMAILS_SENT_HEADER, ID_HEADER } from '../../workbook/shape';
+import { EMAILS_SENT_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
@@ -277,6 +277,8 @@ async function fillOpenRow(
 	const cells: Cells = { Volunteer: volunteer, Status: status };
 	// Emails sent belongs to the row's last person: cleared, so old chips never block the new person's emails (2026-12-09).
 	if (await shiftsHas(t, orgId, EMAILS_SENT_HEADER)) cells[EMAILS_SENT_HEADER] = '';
+	// Stack ID belongs to the row's last person: cleared, so a reused or copied open row never inherits an old stack link.
+	if (await shiftsHas(t, orgId, STACK_ID_HEADER)) cells[STACK_ID_HEADER] = '';
 	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells, expect: { Volunteer: '', Status: '' } } };
 }
 
