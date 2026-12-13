@@ -4,6 +4,32 @@
 	import Button from '../../../lib/components/Button.svelte';
 
 	let { data }: PageProps = $props();
+
+	const sortHolds = $derived(
+		[
+			{
+				tab: 'People',
+				held: data.peopleSortHeld,
+				accepted: data.peopleSortAccepted,
+				words: data.peopleSortWords,
+				action: '?/acceptPeople'
+			},
+			{
+				tab: 'Shifts',
+				held: data.shiftsSortHeld,
+				accepted: data.shiftsSortAccepted,
+				words: data.shiftsSortWords,
+				action: '?/acceptShifts'
+			},
+			{
+				tab: 'Sheet log',
+				held: data.sheetLogSortHeld,
+				accepted: data.sheetLogSortAccepted,
+				words: data.sheetLogSortWords,
+				action: '?/acceptSheetLog'
+			}
+		].filter((h) => h.held)
+	);
 </script>
 
 <svelte:head>
@@ -17,9 +43,26 @@
 	{#if !data.connected}
 		<p>No workbook is connected yet.</p>
 		<p><Button variant="primary" href="/home/connect">Connect your workbook</Button></p>
-	{:else if data.tabs.length === 0 && data.writes.length === 0}
+	{:else if sortHolds.length === 0 && data.tabs.length === 0 && data.writes.length === 0}
 		<p>Nothing to fix. Every row was read.</p>
 	{:else}
+		{#each sortHolds as hold (hold.tab)}
+			<section class="paper card">
+				<h2>{hold.tab}</h2>
+				{#if data.workbookUrl}
+					<p><a href={data.workbookUrl} target="_blank" rel="noreferrer">Open the workbook</a></p>
+				{/if}
+				<p>{hold.words}</p>
+				{#if hold.accepted}
+					<p>Marked to keep {hold.tab} as it is. Waiting for the next workbook read.</p>
+				{:else}
+					<p>Only Dom releases this hold, after checking the workbook.</p>
+					<form method="POST" action={hold.action}>
+						<Button variant="quiet" type="submit">Keep {hold.tab} as it is</Button>
+					</form>
+				{/if}
+			</section>
+		{/each}
 		{#if data.writes.length > 0}
 			<section class="paper card">
 				<h2>Changes for the workbook</h2>

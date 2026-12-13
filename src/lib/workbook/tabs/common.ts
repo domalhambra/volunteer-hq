@@ -23,6 +23,7 @@ export type ProblemKind =
 	| 'same-name-twice'
 	| 'same-id-twice'
 	| 'no-id'
+	| 'no-id-column'
 	| 'double-booked'
 	| 'over-spots'
 	| 'unknown-status'

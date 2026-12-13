@@ -14,6 +14,7 @@ const PROBLEM_WORDS: Record<ProblemKind, string> = {
 	'same-name-twice': 'Two people on the People tab have this name.',
 	'same-id-twice': 'Another row has the same hidden ID, often from copying a whole row. Clear the ID on the copy; the app gives it a new one.',
 	'no-id': 'This row has no ID. The app used the row number for now, so add the ID back.',
+	'no-id-column': 'This tab has no ID column, so the People sort guard is off. Add the ID column back.',
 	'double-booked': 'This person is in two places at the same time.',
 	'over-spots': 'More people are booked than this shift has spots.',
 	'unknown-status': 'The app does not know this status.',
@@ -37,8 +38,14 @@ export const NOT_CONFIGURED = 'The app is not set up to read workbooks yet.';
 const NO_ANSWER = 'Google did not answer. The app will try again in a few minutes.';
 
 export function problemWords(p: Problem): string {
+	if (p.kind === 'no-id-column' && p.tab === 'Shifts') {
+		return 'This tab has no ID column, so the Shifts sort guard is off. Add the ID column back.';
+	}
 	return PROBLEM_WORDS[p.kind] ?? FALLBACK_PROBLEM;
 }
+
+const sortErrorWords = (tab: string) =>
+	`On ${tab}, this may be a one-column sort, or several values moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. The app is holding its changes.`;
 
 /**
  * The words for why the last read failed. `kind` and `detail` come from
@@ -63,6 +70,12 @@ export function readErrorWords(kind: string, detail?: string): string {
 			if (!detail || at < 0) return 'The app could not find a column.';
 			return `On the ${detail.slice(0, at)} tab, the app could not find the column named ${detail.slice(at + 2)}.`;
 		}
+		case 'people-sorted':
+			return sortErrorWords('People');
+		case 'shifts-sorted':
+			return sortErrorWords('Shifts');
+		case 'sheet-log-sorted':
+			return sortErrorWords('Sheet log');
 		default:
 			return FALLBACK_READ;
 	}

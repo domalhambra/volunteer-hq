@@ -99,11 +99,12 @@ var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
  * the old names after it.
  */
 var EMAILS_HEADERS = {
-	people: { name: 'Name', email: 'Email', link: 'Web app link' },
+	people: { name: 'Name', email: 'Email', phone: 'Phone', link: 'Web app link', status: 'Status', id: 'ID' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
 	sheetLog: {
 		id: 'ID',
+		circulator: 'Circulator',
 		sheets: 'Sheets',
 		plan: 'Drop-off/pickup scheduled',
 		who: 'Who delivers',
@@ -484,10 +485,10 @@ function emailsColumns_(headerRow, wanted) {
 	return out;
 }
 
-/** People's columns. `missing` lists the headers not found. */
+/** People's columns. `id` is optional; `missing` lists the required headers not found. */
 function emailsPeopleColumns(headerRow) {
 	var c = emailsColumns_(headerRow, EMAILS_HEADERS.people);
-	c.missing = Object.keys(EMAILS_HEADERS.people)
+	c.missing = ['name', 'email', 'link']
 		.filter(function (k) { return c[k] < 0; })
 		.map(function (k) { return EMAILS_HEADERS.people[k]; });
 	return c;
@@ -560,19 +561,118 @@ function emailsReadShifts(tab) {
 	return out;
 }
 
+var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+?)(?:\s+v:([0-9a-f]+))?\])?\s*$/i;
+
 /**
  * When the last Confirmation line in Emails sent's cell note was written:
- * { date, minutes } for "Confirmation sent 2026-12-10 14:05", { date, minutes:
- * null } for a line with a date only, or null when there is none.
+ * { date, minutes } for "Confirmation sent 2026-12-10 14:05 [id:p-1]",
+ * { date, minutes: null } for a line with a date only, or null when none.
  */
 function emailsConfirmedAt_(noteText) {
 	var lines = emailsText_(noteText).split('\n');
 	var found = null;
 	for (var i = 0; i < lines.length; i++) {
-		var m = /^\s*confirmation\b.*?(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}):(\d{2}))?\s*$/i.exec(lines[i]);
+		var m = /^\s*confirmation\b.*?(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}):(\d{2}))?(?:\s+\[id:[^\]\r\n]+\])?\s*$/i.exec(lines[i]);
 		if (m && emailsIsIso_(m[1])) found = { date: m[1], minutes: m[2] === undefined ? null : Number(m[2]) * 60 + Number(m[3]) };
 	}
 	return found;
+}
+
+/**
+ * Recorded People ID and Volunteer text hash per chip key (`confirmation`,
+ * `day-before`, `after-shift`) from an Emails sent cell note. Lines without
+ * `[id:...]` map to `{ id: null, volHash: null }`. Last line for a chip wins.
+ */
+function emailsChipRecipients(noteText) {
+	var lines = emailsText_(noteText).split('\n');
+	var out = {};
+	for (var i = 0; i < lines.length; i++) {
+		var m = EMAILS_NOTE_LINE_RE.exec(lines[i]);
+		if (!m) continue;
+		var chipKey = emailsKey_(m[1]);
+		var id = m[2] ? emailsTrim_(m[2]) : '';
+		var volHash = m[3] ? emailsNorm_(m[3]) : '';
+		out[chipKey] = { id: id || null, volHash: volHash || null };
+	}
+	return out;
+}
+
+/**
+ * Checks one Shifts row's Emails sent cell and note against the current
+ * volunteer's People ID and Volunteer text. Any chip whose recorded ID and
+ * recorded Volunteer hash both differ from the current row's volunteer is
+ * cleared along with its script note lines; chips without both tags
+ * (pre-change, missing v-hash, or hand-typed) and non-script note lines
+ * stay as is. `settled` is true only on positive evidence that the row is clear:
+ * the cell has no chips and either Volunteer is not blank or the note has no
+ * script line with a People ID, or the volunteer matches a single People row
+ * with an ID and no chip or script note line belongs to a different volunteer.
+ */
+function emailsStaleChipsForRow(cellText, noteText, volunteerName, people) {
+	var rawCell = String(cellText == null ? '' : cellText);
+	var rawNote = String(noteText == null ? '' : noteText);
+	var parts = rawCell.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
+	if (emailsBlank_(rawCell) || !parts.length) {
+		var blankVol = emailsBlank_(volunteerName);
+		var blankSettled = !blankVol;
+		if (blankVol) {
+			var blankNoteRecipients = emailsChipRecipients(rawNote);
+			blankSettled = !Object.keys(blankNoteRecipients).some(function (k) {
+				return !!(blankNoteRecipients[k] && blankNoteRecipients[k].id);
+			});
+		}
+		return { clear: false, settled: blankSettled, cell: rawCell, note: rawNote, cleared: [] };
+	}
+	var person = emailsFindPerson(people, volunteerName);
+	if (!person.ok || !person.id) {
+		return { clear: false, settled: false, cell: rawCell, note: rawNote, cleared: [] };
+	}
+	var currentVol = emailsKey_(volunteerName);
+	var currentVolHash = currentVol ? emailsShortHash_(currentVol) : '';
+	if (!currentVolHash) {
+		return { clear: false, settled: false, cell: rawCell, note: rawNote, cleared: [] };
+	}
+	var byChip = emailsChipRecipients(rawNote);
+	var keptChips = [];
+	var clearedMap = {};
+	var cleared = [];
+	var hasOther = false;
+	for (var i = 0; i < parts.length; i++) {
+		var chipKey = emailsKey_(parts[i]);
+		var rec = Object.prototype.hasOwnProperty.call(byChip, chipKey) ? byChip[chipKey] : null;
+		if (rec && rec.id && rec.id !== person.id && rec.volHash && rec.volHash !== currentVolHash) {
+			clearedMap[chipKey] = true;
+			cleared.push(chipKey);
+			hasOther = true;
+		} else {
+			if (rec && rec.id && rec.id !== person.id && (!rec.volHash || rec.volHash !== currentVolHash)) {
+				hasOther = true;
+			}
+			keptChips.push(parts[i]);
+		}
+	}
+	Object.keys(byChip).forEach(function (noteChipKey) {
+		var rec = byChip[noteChipKey];
+		if (rec && rec.id && rec.id !== person.id && (!rec.volHash || rec.volHash !== currentVolHash)) {
+			hasOther = true;
+		}
+	});
+	if (!cleared.length) {
+		return { clear: false, settled: !hasOther, cell: rawCell, note: rawNote, cleared: [] };
+	}
+	var lines = emailsText_(rawNote).split('\n').filter(function (line) {
+		var m = EMAILS_NOTE_LINE_RE.exec(line);
+		return !(m && clearedMap[emailsKey_(m[1])]);
+	});
+	while (lines.length && lines[0].trim() === '') lines.shift();
+	while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+	return {
+		clear: true,
+		settled: false,
+		cell: keptChips.join(', '),
+		note: lines.join('\n'),
+		cleared: cleared
+	};
 }
 
 /** The chips in a chip cell ("Confirmation, Day-before"), each read as emailsKey_ reads it. */
@@ -658,6 +758,7 @@ function emailsFindPerson(people, name) {
 		ok: true,
 		index: i,
 		row: i + 1,
+		id: c.id >= 0 ? emailsTrim_(cells[c.id]) : '',
 		name: emailsTrim_(cells[c.name]),
 		email: emailsTrim_(cells[c.email]),
 		link: emailsTrim_(cells[c.link])
@@ -853,7 +954,7 @@ function emailsReportDue(shift, now, reportMinutes) {
  *
  * `input`: { templates (emailsReadTemplates), shifts (emailsReadShifts),
  * people (emailsReadPeople), addresses, stacks, now: { date, minutes },
- * sendAsOk, fromAddressOk?, baseline }.
+ * sendAsOk, fromAddressOk?, baseline, staleRows? }.
  *
  * The record is the Shifts row's Emails sent cell: an email whose chip is
  * there is not due. Each step is { key, chip, shiftRow, act, why?, outcome?,
@@ -866,10 +967,11 @@ function emailsReportDue(shift, now, reportMinutes) {
  * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
  *   add the chip with "sent" or "drafted".
  * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
- *   Emails sent column), 'missing-mode', 'template', 'send-as', 'from-address',
- *   'no-person', 'two-people', 'no-email', 'no-link', or 'booked-failed' (a
- *   reminder whose You're booked was held in the same run). A bad send as or
- *   from address holds drafts and sends only; marks still go in.
+ *   Emails sent column), 'stale-chips' (reassigned chips held by the cap),
+ *   'missing-mode', 'template', 'send-as', 'from-address', 'no-person',
+ *   'two-people', 'no-email', 'no-link', or 'booked-failed' (a reminder whose
+ *   You're booked was held in the same run). A bad send as or from address holds
+ *   drafts and sends only; marks still go in.
  *
  * Also returns `problems`: one per email whose mode row is missing, one per
  * email whose mode is not Off and whose rows the app would not use, and one
@@ -902,6 +1004,7 @@ function emailsPlan(input) {
 	}
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
+	var staleRows = input.staleRows || {};
 	var noRecord = false;
 	function step(key, shift, forceMark, markAs) {
 		var s = { key: key, chip: EMAILS_KINDS[key].shiftChip, shiftRow: shift.row };
@@ -909,7 +1012,11 @@ function emailsPlan(input) {
 			noRecord = true;
 			return hold(s, 'no-record');
 		}
+		if (staleRows[shift.row]) return hold(s, 'stale-chips');
 		if (input.baseline) {
+			var basePerson = emailsFindPerson(input.people, shift.volunteer);
+			if (basePerson.ok) s.person = basePerson;
+			s.volunteer = shift.volunteer;
 			s.act = 'mark';
 			s.outcome = 'not sent, baseline';
 			return s;
@@ -918,6 +1025,9 @@ function emailsPlan(input) {
 		// Marks go in even while send as or from address is bad, so rows that came
 		// due meanwhile do not all go late once a kind is switched on (audit row 6).
 		if (forceMark || markAs || t.emails[key].mode === 'off') {
+			var markPerson = emailsFindPerson(input.people, shift.volunteer);
+			if (markPerson.ok) s.person = markPerson;
+			s.volunteer = shift.volunteer;
 			s.act = 'mark';
 			s.outcome = markAs && t.emails[key].mode !== 'off' ? markAs : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
@@ -928,6 +1038,7 @@ function emailsPlan(input) {
 		var person = emailsFindPerson(input.people, shift.volunteer);
 		if (!person.ok) return hold(s, person.why);
 		s.person = person;
+		s.volunteer = shift.volunteer;
 		if (!person.email) return hold(s, 'no-email');
 		var mail = emailsRender(t.emails[key].subject, t.emails[key].body, emailsValues(key, person, shift, ctx));
 		if (!mail) return hold(s, 'no-link');
@@ -952,7 +1063,9 @@ function emailsPlan(input) {
 			bookedHeld = b.act === 'hold' && b.why !== 'no-record';
 		}
 		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
-			if (bookedHeld) {
+			if (staleRows[shift.row]) {
+				steps.push(hold({ key: 'reminder', chip: EMAILS_KINDS.reminder.shiftChip, shiftRow: shift.row }, 'stale-chips'));
+			} else if (bookedHeld) {
 				// You're booked was held, so the booking time is not known yet: no late mark for good.
 				steps.push(hold({ key: 'reminder', chip: EMAILS_KINDS.reminder.shiftChip, shiftRow: shift.row }, 'booked-failed'));
 			} else {
@@ -979,6 +1092,7 @@ function emailsPlan(input) {
 /** The words for a hold or skip reason, for logs. */
 var EMAILS_WHY_WORDS = {
 	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
+	'stale-chips': 'Emails sent chips belong to a different volunteer',
 	'missing-mode': 'its mode row is missing on Email templates',
 	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
@@ -992,12 +1106,19 @@ var EMAILS_WHY_WORDS = {
 };
 
 /**
- * The Shifts Emails sent note line for one email: "Confirmation sent 2026-12-10",
- * "Day-before drafted 2026-12-11", "After-shift not sent, Off 2026-12-12".
+ * The Shifts Emails sent note line for one email, carrying the recipient's
+ * People ID and a short hash of the Volunteer cell text when known (never a
+ * name, email, or phone):
+ * "Confirmation sent 2026-12-10 14:05 [id:p-1 v:2d422b]".
  */
-function emailsShiftNoteFor(key, outcome, isoDate) {
+function emailsShiftNoteFor(key, outcome, isoDate, personId, volunteerName) {
 	// isoDate may carry a time ("2026-12-10 14:05"): the Confirmation line keeps it for the late-booking rule.
-	return EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
+	var line = EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
+	var id = emailsTrim_(personId);
+	if (!id) return line;
+	var vol = emailsKey_(volunteerName);
+	var volHash = vol ? emailsShortHash_(vol) : '';
+	return line + ' [id:' + id + (volHash ? ' v:' + volHash : '') + ']';
 }
 
 /**
@@ -1194,4 +1315,760 @@ function emailsAddressSheetRows(flags) {
 			return [f.row, f.problem];
 		})
 	);
+}
+
+/* ---------- People one-column sort guard ---------- */
+
+/**
+ * Suspected partial or one-column sort of a guarded tab: for each tracked
+ * field, hold when the changed rows' multiset is reshuffled with at least
+ * `minRows` (4) non-blank moved values across `minDistinct` (3+) distinct
+ * values, or `twoValueMinRows` (8) non-blank moved values across 2 distinct
+ * values.
+ */
+var EMAILS_SORT_GUARD = { minRows: 4, minDistinct: 3, twoValueMinRows: 8, orderMaxRows: 4 };
+
+/** Shared alert wording when a tab sort guard holds a run. */
+function emailsSortHoldWords_(tab) {
+	return (
+		'Volunteer emails held: on ' +
+		tab +
+		', this may be a one-column sort, or several values moved or pasted at once. If it was a sort, undo it with Edit then Undo, or open File, then Version history, and restore the version from before the sort. Sorting again does not fix it. Otherwise, ask Dom to release the hold. Nothing was sent.'
+	);
+}
+
+/** Alert words used when the People sort guard holds a run. */
+var EMAILS_SORT_HOLD_WORDS = emailsSortHoldWords_('People');
+
+/** Alert words used when the Shifts sort guard holds a run. */
+var EMAILS_SHIFTS_SORT_HOLD_WORDS = emailsSortHoldWords_('Shifts');
+
+/** Alert words used when the Sheet log sort guard holds a run. */
+var EMAILS_SHEET_LOG_SORT_HOLD_WORDS = emailsSortHoldWords_('Sheet log');
+
+/** Script Properties prefix for chunked People fingerprints. */
+var EMAILS_PEOPLE_FP_PREFIX = 'emailsPeopleFp:';
+
+/** Script Properties prefix for chunked Shifts fingerprints. */
+var EMAILS_SHIFTS_FP_PREFIX = 'emailsShiftsFp:';
+
+/** Script Properties prefix for chunked Sheet log fingerprints. */
+var EMAILS_SHEET_LOG_FP_PREFIX = 'emailsSheetLogFp:';
+
+/** Max characters per Script Property chunk, well below Apps Script's 9 KB per-value limit. */
+var EMAILS_PEOPLE_FP_CHUNK = 7500;
+var EMAILS_SHIFTS_FP_CHUNK = 7500;
+var EMAILS_SHEET_LOG_FP_CHUNK = 7500;
+
+function emailsPhoneNorm_(c) {
+	var digits = String(c == null ? '' : c).replace(/\D/g, '');
+	return digits.length === 11 && digits.charAt(0) === '1' ? digits.slice(1) : digits;
+}
+
+/**
+ * Short 6-char lowercase hex hash (FNV-1a 32-bit folded to 24 bits). Pure JS
+ * so Core.js needs no Apps Script calls; used only for change detection.
+ */
+function emailsShortHash_(text) {
+	var h = 2166136261;
+	var s = String(text == null ? '' : text);
+	for (var i = 0; i < s.length; i++) {
+		h ^= s.charCodeAt(i);
+		h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+	}
+	var hex = ((h ^ (h >>> 24)) & 0xffffff).toString(16);
+	while (hex.length < 6) hex = '0' + hex;
+	return hex;
+}
+
+/**
+ * Compact 5-field fingerprint of People per unique ID:
+ * `"<name>.<email>.<phone>.<link>.<status>"`, where each slot is a 6-char hash,
+ * `""` when the cell is blank, or `"-"` when the column is absent. Accepts
+ * `emailsReadPeople(grid)` or a raw People grid. Rows without an ID or with a
+ * duplicate ID are skipped; a blank Name is kept as an empty slot. Holds no cell values.
+ */
+function emailsRawOrderCell_(cell) {
+	if (cell == null) return '';
+	if (typeof cell === 'number') return isFinite(cell) ? cell : '';
+	if (typeof cell === 'boolean') return cell ? 'TRUE' : 'FALSE';
+	var s = String(cell);
+	return s.trim() === '' ? '' : s;
+}
+
+function emailsRawValueOrDisplayCell_(raw, disp) {
+	if (typeof raw === 'number' && isFinite(raw)) return raw;
+	return emailsRawOrderCell_(disp != null && !emailsBlank_(disp) ? disp : raw);
+}
+
+function emailsRawDateOrderCell_(raw, disp, normIso) {
+	if (emailsBlank_(raw) && emailsBlank_(disp)) return '';
+	if (
+		emailsIsIso_(raw) ||
+		typeof raw === 'number' ||
+		(Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime()))
+	) {
+		return normIso;
+	}
+	return emailsRawOrderCell_(disp != null && !emailsBlank_(disp) ? disp : raw);
+}
+
+var EMAILS_SHEET_COLLATOR_ =
+	typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+		? new Intl.Collator('en', { sensitivity: 'base' })
+		: null;
+
+function emailsSortKey_(cell) {
+	if (cell == null) return { kind: 2, num: 0, text: '' };
+	if (typeof cell === 'number') {
+		return isFinite(cell) ? { kind: 0, num: cell, text: '' } : { kind: 2, num: 0, text: '' };
+	}
+	var raw = String(cell);
+	if (!raw.trim()) return { kind: 2, num: 0, text: '' };
+	return { kind: 1, num: 0, text: raw };
+}
+
+function emailsCompareSortKeys_(a, b) {
+	if (a.kind !== b.kind) return a.kind - b.kind;
+	if (a.kind === 0) return a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
+	if (a.kind === 1) {
+		if (EMAILS_SHEET_COLLATOR_) return EMAILS_SHEET_COLLATOR_.compare(a.text, b.text);
+		var at = a.text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		var bt = b.text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		return at < bt ? -1 : at > bt ? 1 : 0;
+	}
+	return 0;
+}
+
+function emailsSortKeyId_(k) {
+	return k.kind === 0 ? 'n:' + k.num : k.kind === 1 ? 't:' + k.text : '';
+}
+
+function emailsPeopleFingerprint(peopleOrGrid) {
+	var people = Array.isArray(peopleOrGrid) ? emailsReadPeople(peopleOrGrid) : peopleOrGrid;
+	var out = {};
+	if (!people || !people.columns || people.columns.id < 0 || people.columns.name < 0) return out;
+	var values = people.values || [];
+	var c = people.columns;
+	var idCount = {};
+	var rawById = {};
+	var rawIdById = {};
+	var order = [];
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var seenId = emailsTrim_((values[i] || [])[c.id]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(col, val) {
+		if (col < 0) return '-';
+		return val ? emailsShortHash_(val) : '';
+	}
+	for (i = 1; i < values.length; i++) {
+		var row = values[i] || [];
+		var id = emailsTrim_(row[c.id]);
+		if (!id || idCount[id] !== 1) continue;
+		var name = emailsKey_(row[c.name]);
+		var email = c.email >= 0 ? emailsNorm_(row[c.email]) : '';
+		var phone = c.phone >= 0 ? emailsPhoneNorm_(row[c.phone]) : '';
+		var link = c.link >= 0 ? emailsTrim_(row[c.link]) : '';
+		var status = c.status >= 0 ? emailsKey_(row[c.status]) : '';
+		out[id] = [
+			slot(c.name, name),
+			slot(c.email, email),
+			slot(c.phone, phone),
+			slot(c.link, link),
+			slot(c.status, status)
+		].join('.');
+		rawById[id] = [
+			emailsRawOrderCell_(row[c.name]),
+			c.email >= 0 ? emailsRawOrderCell_(row[c.email]) : '-',
+			c.phone >= 0 ? emailsRawOrderCell_(row[c.phone]) : '-',
+			c.link >= 0 ? emailsRawOrderCell_(row[c.link]) : '-',
+			c.status >= 0 ? emailsRawOrderCell_(row[c.status]) : '-'
+		];
+		rawIdById[id] = emailsRawOrderCell_(row[c.id]);
+		order.push(id);
+	}
+	emailsAttachOrderRanks_(out, rawById, 5, order, rawIdById);
+	return out;
+}
+
+function emailsTextDate_(v) {
+	if (typeof v !== 'string') return null;
+	var text = v.trim();
+	var y, mo, d;
+	var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+	if (iso) {
+		y = Number(iso[1]);
+		mo = Number(iso[2]);
+		d = Number(iso[3]);
+	} else {
+		var us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+		if (!us) return null;
+		y = Number(us[3]);
+		mo = Number(us[1]);
+		d = Number(us[2]);
+	}
+	if (y < 1000 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+	var probe = new Date(Date.UTC(y, mo - 1, d));
+	if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null;
+	return String(y) + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+}
+
+function emailsNormDateCell_(raw, disp) {
+	if (emailsIsIso_(raw)) return raw;
+	if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+		return raw.toISOString().slice(0, 10);
+	}
+	var textIso = emailsTextDate_(raw);
+	if (textIso) return textIso;
+	return emailsKey_(disp);
+}
+
+/**
+ * Compact 7-field fingerprint of Shifts per unique ID:
+ * `"<volunteer>.<date>.<time>.<location>.<status>.<sent>.<stackId>"`, where
+ * each slot is a 6-char hash, `""` when blank, or `"-"` when the column is
+ * absent. Accepts `{ values, display }` or a raw Shifts grid. Rows without an
+ * ID, with a duplicate ID, or completely empty across all 7 fields are skipped.
+ */
+function emailsShiftsFingerprint(shiftsOrGrid) {
+	var values = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.values) || [];
+	var display = Array.isArray(shiftsOrGrid) ? shiftsOrGrid : (shiftsOrGrid && shiftsOrGrid.display) || values;
+	var out = {};
+	if (values.length < 2) return out;
+	var c = emailsColumns_(values[0], EMAILS_HEADERS.shifts);
+	if (c.id === undefined) c = emailsColumns_(values[0], Object.assign({}, EMAILS_HEADERS.shifts, { id: 'ID' }));
+	var idCol = (values[0] || []).map(emailsNorm_).indexOf('id');
+	if (idCol < 0 || c.volunteer < 0 || c.date < 0) return out;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var seenId = emailsTrim_((values[i] || [])[idCol]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(present, val) {
+		if (!present) return '-';
+		return val ? emailsShortHash_(val) : '';
+	}
+	function normTimeCell(d) {
+		if (c.start >= 0 && !emailsBlank_(d[c.start])) {
+			return emailsClock(d[c.start]) || emailsKey_(d[c.start]);
+		}
+		if (c.time >= 0 && !emailsBlank_(d[c.time])) {
+			var r = emailsTimeRange(d[c.time]);
+			return r ? r.start : emailsKey_(d[c.time]);
+		}
+		return '';
+	}
+	var hasTimeCol = c.start >= 0 || c.time >= 0;
+	var rawById = {};
+	var rawIdById = {};
+	var order = [];
+	for (i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || v;
+		var id = emailsTrim_(v[idCol]);
+		if (!id || idCount[id] !== 1) continue;
+		var volunteer = emailsKey_(d[c.volunteer]);
+		var date = emailsNormDateCell_(v[c.date], d[c.date]);
+		var time = hasTimeCol ? normTimeCell(d) : '';
+		var location = c.location >= 0 ? emailsKey_(d[c.location]) : '';
+		var status = c.status >= 0 ? emailsKey_(d[c.status]) : '';
+		var sent = c.sent >= 0 ? emailsChips_(d[c.sent]).join(', ') : '';
+		var stackId = c.stackId >= 0 ? emailsKey_(d[c.stackId]) : '';
+		if (!volunteer && !date && !time && !location && !status && !sent && !stackId) continue;
+		out[id] = [
+			slot(true, volunteer),
+			slot(true, date),
+			slot(hasTimeCol, time),
+			slot(c.location >= 0, location),
+			slot(c.status >= 0, status),
+			slot(c.sent >= 0, sent),
+			slot(c.stackId >= 0, stackId)
+		].join('.');
+		rawById[id] = [
+			emailsRawValueOrDisplayCell_(v[c.volunteer], d[c.volunteer]),
+			emailsRawDateOrderCell_(v[c.date], d[c.date], date),
+			hasTimeCol ? time : '-',
+			c.location >= 0 ? emailsRawValueOrDisplayCell_(v[c.location], d[c.location]) : '-',
+			c.status >= 0 ? emailsRawValueOrDisplayCell_(v[c.status], d[c.status]) : '-',
+			c.sent >= 0 ? emailsRawValueOrDisplayCell_(v[c.sent], d[c.sent]) : '-',
+			c.stackId >= 0 ? emailsRawValueOrDisplayCell_(v[c.stackId], d[c.stackId]) : '-'
+		];
+		rawIdById[id] = emailsRawValueOrDisplayCell_(v[idCol], d[idCol]);
+		order.push(id);
+	}
+	emailsAttachOrderRanks_(out, rawById, 7, order, rawIdById);
+	return out;
+}
+
+/**
+ * Compact 6-field fingerprint of Sheet log per unique ID:
+ * `"<circulator>.<sheets>.<plan>.<who>.<to>.<delivered>"`, where each slot is a
+ * 6-char hash, `""` when blank, or `"-"` when the column is absent. Accepts
+ * `{ values, display }` or a raw Sheet log grid. Rows without an ID or with a
+ * duplicate ID are skipped. Holds no cell values.
+ */
+function emailsSheetLogFingerprint(sheetLogOrGrid) {
+	var values = Array.isArray(sheetLogOrGrid) ? sheetLogOrGrid : (sheetLogOrGrid && sheetLogOrGrid.values) || [];
+	var display = Array.isArray(sheetLogOrGrid) ? sheetLogOrGrid : (sheetLogOrGrid && sheetLogOrGrid.display) || values;
+	var out = {};
+	if (values.length < 2) return out;
+	var c = emailsColumns_(values[0], EMAILS_HEADERS.sheetLog);
+	if (c.id < 0) return out;
+	var idCount = {};
+	var i;
+	for (i = 1; i < values.length; i++) {
+		var r = values[i] || [];
+		var dr = display[i] || r;
+		var seenId = emailsTrim_(dr[c.id] != null ? dr[c.id] : r[c.id]);
+		if (seenId) idCount[seenId] = (idCount[seenId] || 0) + 1;
+	}
+	function slot(present, val) {
+		if (!present) return '-';
+		return val ? emailsShortHash_(val) : '';
+	}
+	var rawById = {};
+	var rawIdById = {};
+	var order = [];
+	for (i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || v;
+		var id = emailsTrim_(d[c.id] != null ? d[c.id] : v[c.id]);
+		if (!id || idCount[id] !== 1) continue;
+		var circulator = c.circulator >= 0 ? emailsKey_(d[c.circulator] != null ? d[c.circulator] : v[c.circulator]) : '';
+		var sheets = c.sheets >= 0 ? emailsKey_(d[c.sheets] != null ? d[c.sheets] : v[c.sheets]) : '';
+		var plan = c.plan >= 0 ? emailsNormDateCell_(v[c.plan], d[c.plan]) : '';
+		var who = c.who >= 0 ? emailsKey_(d[c.who]) : '';
+		var to = c.to >= 0 ? emailsKey_(d[c.to]) : '';
+		var delivered = c.delivered >= 0 ? emailsNormDateCell_(v[c.delivered], d[c.delivered]) : '';
+		out[id] = [
+			slot(c.circulator >= 0, circulator),
+			slot(c.sheets >= 0, sheets),
+			slot(c.plan >= 0, plan),
+			slot(c.who >= 0, who),
+			slot(c.to >= 0, to),
+			slot(c.delivered >= 0, delivered)
+		].join('.');
+		rawById[id] = [
+			c.circulator >= 0 ? emailsRawValueOrDisplayCell_(v[c.circulator], d[c.circulator]) : '-',
+			c.sheets >= 0 ? emailsRawValueOrDisplayCell_(v[c.sheets], d[c.sheets]) : '-',
+			c.plan >= 0 ? emailsRawDateOrderCell_(v[c.plan], d[c.plan], plan) : '-',
+			c.who >= 0 ? emailsRawValueOrDisplayCell_(v[c.who], d[c.who]) : '-',
+			c.to >= 0 ? emailsRawValueOrDisplayCell_(v[c.to], d[c.to]) : '-',
+			c.delivered >= 0 ? emailsRawDateOrderCell_(v[c.delivered], d[c.delivered], delivered) : '-'
+		];
+		rawIdById[id] = emailsRawValueOrDisplayCell_(v[c.id], d[c.id]);
+		order.push(id);
+	}
+	emailsAttachOrderRanks_(out, rawById, 6, order, rawIdById);
+	return out;
+}
+
+/** Splits a fingerprint map into Script Property chunks each at most `maxBytes` characters. */
+function emailsPackFingerprint(fp, maxBytes, prefix) {
+	var propPrefix = prefix || EMAILS_PEOPLE_FP_PREFIX;
+	var limit =
+		maxBytes ||
+		(propPrefix === EMAILS_SHIFTS_FP_PREFIX
+			? EMAILS_SHIFTS_FP_CHUNK
+			: propPrefix === EMAILS_SHEET_LOG_FP_PREFIX
+				? EMAILS_SHEET_LOG_FP_CHUNK
+				: EMAILS_PEOPLE_FP_CHUNK);
+	var keys = Object.keys(fp || {}).sort();
+	var out = {};
+	if (!keys.length) return out;
+	var order = fp && Array.isArray(fp._order) ? fp._order : null;
+	var posOf = {};
+	var hasOrder = false;
+	if (order && order.length >= keys.length) {
+		hasOrder = true;
+		for (var o = 0; o < order.length; o++) posOf[order[o]] = o;
+		for (var ok = 0; ok < keys.length; ok++) {
+			if (posOf[keys[ok]] === undefined) {
+				hasOrder = false;
+				break;
+			}
+		}
+	}
+	function emitChunk(chunkMap, idx) {
+		if (hasOrder) {
+			var chunkIds = Object.keys(chunkMap).sort();
+			chunkMap.__ord = chunkIds.map(function (cid) { return posOf[cid]; });
+		}
+		out[propPrefix + idx] = JSON.stringify(chunkMap);
+	}
+	var chunk = {};
+	var chunkLen = 2;
+	var chunkOrdLen = 0;
+	var chunkCount = 0;
+	var index = 0;
+	for (var i = 0; i < keys.length; i++) {
+		var k = keys[i];
+		var entry = JSON.stringify(k) + ':' + JSON.stringify(fp[k]);
+		var add = (chunkCount > 0 ? 1 : 0) + entry.length;
+		var ordAdd = hasOrder ? (chunkOrdLen === 0 ? 11 : 1) + String(posOf[k]).length : 0;
+		if (chunkCount > 0 && chunkLen + add + chunkOrdLen + ordAdd > limit) {
+			emitChunk(chunk, index);
+			index++;
+			chunk = {};
+			chunkLen = 2;
+			chunkOrdLen = 0;
+			chunkCount = 0;
+			add = entry.length;
+			ordAdd = hasOrder ? 11 + String(posOf[k]).length : 0;
+		}
+		chunk[k] = fp[k];
+		chunkLen += add;
+		chunkOrdLen += ordAdd;
+		chunkCount++;
+	}
+	if (chunkCount > 0) emitChunk(chunk, index);
+	return out;
+}
+
+/** Reads chunked fingerprint properties back into one map, or null when none are stored yet. */
+function emailsUnpackFingerprint(props, prefix) {
+	var propPrefix = prefix || EMAILS_PEOPLE_FP_PREFIX;
+	var all = props || {};
+	var chunkKeys = Object.keys(all)
+		.filter(function (k) { return k.indexOf(propPrefix) === 0; })
+		.sort();
+	if (!chunkKeys.length) return null;
+	var out = {};
+	var parsedAny = false;
+	var ordPairs = [];
+	var missingOrd = false;
+	for (var i = 0; i < chunkKeys.length; i++) {
+		try {
+			var parsed = JSON.parse(all[chunkKeys[i]]);
+			if (parsed && typeof parsed === 'object') {
+				parsedAny = true;
+				var chunkIds = [];
+				Object.keys(parsed).forEach(function (id) {
+					if (id !== '__ord' && typeof parsed[id] === 'string') {
+						out[id] = parsed[id];
+						chunkIds.push(id);
+					}
+				});
+				if (Array.isArray(parsed.__ord) && parsed.__ord.length === chunkIds.length) {
+					chunkIds.sort();
+					for (var j = 0; j < chunkIds.length; j++) {
+						ordPairs.push({ pos: parsed.__ord[j], id: chunkIds[j] });
+					}
+				} else if (chunkIds.length > 0) {
+					missingOrd = true;
+				}
+			}
+		} catch (_err) {
+			// Skip a corrupt chunk; if nothing parses, treat as first run.
+		}
+	}
+	if (!parsedAny) return null;
+	if (!missingOrd && ordPairs.length > 0) {
+		ordPairs.sort(function (a, b) { return a.pos - b.pos; });
+		Object.defineProperty(out, '_order', {
+			value: ordPairs.map(function (p) { return p.id; }),
+			enumerable: false
+		});
+	}
+	return out;
+}
+
+function emailsAttachOrderRanks_(out, rawById, slotCount, order, rawIdById) {
+	var ids = order && order.length ? order : Object.keys(rawById);
+	if (!ids.length) return;
+	var ranks = {};
+	var i;
+	for (var f = 0; f < slotCount; f++) {
+		var seen = {};
+		var items = [];
+		for (i = 0; i < ids.length; i++) {
+			var v = rawById[ids[i]][f];
+			if (v === '-' || v === '') continue;
+			var sk = emailsSortKey_(v);
+			if (sk.kind === 2) continue;
+			var kid = emailsSortKeyId_(sk);
+			if (!seen[kid]) {
+				seen[kid] = true;
+				items.push({ key: sk, kid: kid });
+			}
+		}
+		items.sort(function (a, b) {
+			return emailsCompareSortKeys_(a.key, b.key);
+		});
+		var map = {};
+		var rank = 0;
+		for (var j = 0; j < items.length; j++) {
+			if (j === 0 || emailsCompareSortKeys_(items[j - 1].key, items[j].key) !== 0) rank++;
+			map[items[j].kid] = rank;
+		}
+		for (var m = 0; m < ids.length; m++) {
+			var id = ids[m];
+			if (!ranks[id]) ranks[id] = [];
+			var cell = rawById[id][f];
+			if (cell === '-') {
+				ranks[id][f] = -1;
+			} else {
+				var ck = emailsSortKey_(cell);
+				ranks[id][f] = ck.kind === 2 ? 0 : map[emailsSortKeyId_(ck)];
+			}
+		}
+	}
+	var idItems = [];
+	var seenId = {};
+	for (i = 0; i < ids.length; i++) {
+		var rawId = rawIdById && Object.prototype.hasOwnProperty.call(rawIdById, ids[i]) ? rawIdById[ids[i]] : ids[i];
+		var isk = emailsSortKey_(rawId);
+		if (isk.kind === 2) continue;
+		var ikid = emailsSortKeyId_(isk);
+		if (!seenId[ikid]) {
+			seenId[ikid] = true;
+			idItems.push({ key: isk, kid: ikid });
+		}
+	}
+	idItems.sort(function (a, b) {
+		return emailsCompareSortKeys_(a.key, b.key);
+	});
+	var idRankMap = {};
+	var idRank = 0;
+	for (var r = 0; r < idItems.length; r++) {
+		if (r === 0 || emailsCompareSortKeys_(idItems[r - 1].key, idItems[r].key) !== 0) idRank++;
+		idRankMap[idItems[r].kid] = idRank;
+	}
+	var idRanks = {};
+	for (i = 0; i < ids.length; i++) {
+		var rid = ids[i];
+		var rraw = rawIdById && Object.prototype.hasOwnProperty.call(rawIdById, rid) ? rawIdById[rid] : rid;
+		var rsk = emailsSortKey_(rraw);
+		idRanks[rid] = rsk.kind === 2 ? 0 : idRankMap[emailsSortKeyId_(rsk)];
+	}
+	Object.defineProperty(out, '_ranks', { value: ranks, enumerable: false });
+	Object.defineProperty(out, '_idRanks', { value: idRanks, enumerable: false });
+	Object.defineProperty(out, '_order', { value: ids.slice(), enumerable: false });
+}
+
+function emailsRanksSorted_(ranks) {
+	if (ranks.length <= 1) return true;
+	var blanks = 0;
+	var i;
+	for (i = 0; i < ranks.length; i++) {
+		if (ranks[i] === 0) blanks++;
+	}
+	var nonBlanks = [];
+	if (blanks > 0) {
+		var blanksFirst = true;
+		var blanksLast = true;
+		for (i = 0; i < blanks; i++) {
+			if (ranks[i] !== 0) {
+				blanksFirst = false;
+				break;
+			}
+		}
+		for (i = ranks.length - blanks; i < ranks.length; i++) {
+			if (ranks[i] !== 0) {
+				blanksLast = false;
+				break;
+			}
+		}
+		if (!blanksFirst && !blanksLast) return false;
+		for (i = 0; i < ranks.length; i++) {
+			if (ranks[i] !== 0) nonBlanks.push(ranks[i]);
+		}
+	} else {
+		nonBlanks = ranks;
+	}
+	if (nonBlanks.length <= 1) return true;
+	var asc = true;
+	var desc = true;
+	for (i = 1; i < nonBlanks.length; i++) {
+		if (nonBlanks[i - 1] > nonBlanks[i]) asc = false;
+		if (nonBlanks[i - 1] < nonBlanks[i]) desc = false;
+		if (!asc && !desc) return false;
+	}
+	return true;
+}
+
+function emailsMeetsMovedThreshold_(nonBlankMoved, distinctCount) {
+	if (distinctCount >= EMAILS_SORT_GUARD.minDistinct) {
+		return nonBlankMoved >= EMAILS_SORT_GUARD.minRows;
+	}
+	if (distinctCount === 2) {
+		return nonBlankMoved >= EMAILS_SORT_GUARD.twoValueMinRows;
+	}
+	return false;
+}
+
+// 5+ moved or pasted values hold here; Dom releases holds after checking the sheet.
+function emailsIsBulkMoveHold_(nonBlankMoved) {
+	return nonBlankMoved > EMAILS_SORT_GUARD.orderMaxRows;
+}
+
+/** Shared multiset + sorted-order sort detector for any fixed-slot tab fingerprint. */
+function emailsCheckTabSort_(storedFp, currentFp, slotCount) {
+	if (!storedFp) return { hold: false, firstRun: true, changed: 0, anchored: 0 };
+	var cur = currentFp || {};
+	var curRanks = cur._ranks || null;
+	var curIdRanks = cur._idRanks || null;
+	var storedOrderRaw = Array.isArray(storedFp._order) ? storedFp._order : Object.keys(storedFp);
+	var curOrderRaw = Array.isArray(cur._order) ? cur._order : Object.keys(cur);
+	var partsByOldId = {};
+	var partsByCurId = {};
+	var existingOrder = [];
+	var i;
+	for (i = 0; i < curOrderRaw.length; i++) {
+		var cid = curOrderRaw[i];
+		if (!Object.prototype.hasOwnProperty.call(cur, cid) || !Object.prototype.hasOwnProperty.call(storedFp, cid)) continue;
+		var cp = String(cur[cid] || '').split('.');
+		var sp = String(storedFp[cid] || '').split('.');
+		if (cp.length !== slotCount || sp.length !== slotCount) continue;
+		partsByCurId[cid] = cp;
+		partsByOldId[cid] = sp;
+	}
+	for (i = 0; i < storedOrderRaw.length; i++) {
+		var oid = storedOrderRaw[i];
+		if (partsByOldId[oid]) existingOrder.push(oid);
+	}
+	var pairs = [];
+	var pos = 0;
+	for (i = 0; i < curOrderRaw.length; i++) {
+		var id = curOrderRaw[i];
+		if (!partsByCurId[id]) continue;
+		pairs.push({
+			id: id,
+			oldIdAtPos: existingOrder[pos++],
+			oldParts: partsByOldId[id],
+			newParts: partsByCurId[id]
+		});
+	}
+	var anchored = pairs.length;
+	var maxHeld = 0;
+	var maxCandidate = 0;
+	for (var f = 0; f < slotCount; f++) {
+		var changedCount = 0;
+		var oldCounts = {};
+		var newVals = [];
+		var newRanks = [];
+		var changedIdx = [];
+		for (i = 0; i < pairs.length; i++) {
+			var oldVal = pairs[i].oldParts[f];
+			var newVal = pairs[i].newParts[f];
+			if (oldVal === '-' || newVal === '-' || oldVal === newVal) continue;
+			changedCount++;
+			var oldKey = 'h:' + oldVal;
+			oldCounts[oldKey] = (oldCounts[oldKey] || 0) + 1;
+			newVals.push(newVal);
+			changedIdx.push(i);
+			if (curRanks && curRanks[pairs[i].id]) newRanks.push(curRanks[pairs[i].id][f]);
+		}
+		if (!changedCount) continue;
+		// Set test (blanks included): a sort reshuffles the changed rows' own
+		// multiset (including blanks); Status chains and genuine edits change counts.
+		var nonBlankMoved = 0;
+		var distinctMoved = {};
+		var distinctCount = 0;
+		var sameMultiset = true;
+		for (var j = 0; j < newVals.length; j++) {
+			var v = newVals[j];
+			var key = 'h:' + v;
+			if (!oldCounts[key]) {
+				sameMultiset = false;
+				break;
+			}
+			oldCounts[key]--;
+			if (v !== '') {
+				nonBlankMoved++;
+				if (!distinctMoved[key]) {
+					distinctMoved[key] = true;
+					distinctCount++;
+				}
+			}
+		}
+		if (!sameMultiset) continue;
+		var changedAtPosField = 0;
+		for (var fpIdx = 0; fpIdx < changedIdx.length; fpIdx++) {
+			var chPos = changedIdx[fpIdx];
+			var atPosF = partsByOldId[pairs[chPos].oldIdAtPos];
+			if (atPosF && atPosF[f] !== pairs[chPos].newParts[f]) changedAtPosField++;
+		}
+		var fieldSorted = changedAtPosField >= 2 && (!curRanks || emailsRanksSorted_(newRanks));
+		if (!emailsMeetsMovedThreshold_(nonBlankMoved, distinctCount)) {
+			if (fieldSorted && nonBlankMoved > maxCandidate) maxCandidate = nonBlankMoved;
+			continue;
+		}
+		var hasSortEvidence = emailsIsBulkMoveHold_(nonBlankMoved) || fieldSorted;
+		if (!hasSortEvidence && curRanks) {
+			var allMovedId = changedIdx.every(function (p) { return pairs[p].oldIdAtPos !== pairs[p].id; });
+			if (allMovedId) {
+				if (curIdRanks && changedIdx.length >= EMAILS_SORT_GUARD.minDistinct) {
+					var idRanksList = changedIdx.map(function (p) { return curIdRanks[pairs[p].id]; });
+					if (emailsRanksSorted_(idRanksList)) hasSortEvidence = true;
+				}
+				if (!hasSortEvidence) {
+					for (var g = 0; g < slotCount; g++) {
+						if (g === f) continue;
+						var missingOther = false;
+						var distinctOther = {};
+						var distinctOtherCount = 0;
+						var changedAtPos = 0;
+						var otherRanks = [];
+						for (var cIdx = 0; cIdx < changedIdx.length; cIdx++) {
+							var pIdx = changedIdx[cIdx];
+							var oldAtPosParts = partsByOldId[pairs[pIdx].oldIdAtPos];
+							var gOld = oldAtPosParts ? oldAtPosParts[g] : '-';
+							var gNew = pairs[pIdx].newParts[g];
+							var gOldById = pairs[pIdx].oldParts[g];
+							if (gOld === '-' || gNew === '-' || gOldById === '-') {
+								missingOther = true;
+								break;
+							}
+							if (gOld !== gNew) changedAtPos++;
+							if (gNew !== '') {
+								var gk = 'h:' + gNew;
+								if (!distinctOther[gk]) {
+									distinctOther[gk] = true;
+									distinctOtherCount++;
+								}
+							}
+							otherRanks.push(curRanks[pairs[pIdx].id] ? curRanks[pairs[pIdx].id][g] : 0);
+						}
+						if (
+							!missingOther &&
+							distinctOtherCount >= EMAILS_SORT_GUARD.minDistinct &&
+							changedAtPos >= 2 &&
+							emailsRanksSorted_(otherRanks)
+						) {
+							hasSortEvidence = true;
+							break;
+						}
+					}
+				}
+			}
+		}
+		if (hasSortEvidence && nonBlankMoved > maxHeld) maxHeld = nonBlankMoved;
+	}
+	var hold = maxHeld >= EMAILS_SORT_GUARD.minRows;
+	return { hold: hold, firstRun: false, changed: hold ? maxHeld : maxCandidate, anchored: anchored };
+}
+
+/**
+ * Compares the stored People fingerprint against the current read's fingerprint.
+ */
+function emailsCheckPeopleSort(storedFp, currentFp) {
+	return emailsCheckTabSort_(storedFp, currentFp, 5);
+}
+
+/**
+ * Compares the stored Shifts fingerprint against the current read's fingerprint.
+ */
+function emailsCheckShiftsSort(storedFp, currentFp) {
+	return emailsCheckTabSort_(storedFp, currentFp, 7);
+}
+
+/**
+ * Compares the stored Sheet log fingerprint against the current read's fingerprint.
+ */
+function emailsCheckSheetLogSort(storedFp, currentFp) {
+	return emailsCheckTabSort_(storedFp, currentFp, 6);
 }

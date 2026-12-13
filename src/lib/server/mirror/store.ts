@@ -11,7 +11,7 @@ import { forOrg } from '../db/scope';
 import { isBlank } from '../../workbook/cells';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { BUDDY_COLUMN, ID_HEADER, TABS } from '../../workbook/shape';
+import { BUDDY_COLUMN, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -19,6 +19,20 @@ import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending }
 import { rowIdOf } from '../sync/shiftCells';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
+import {
+	detectPeopleSort,
+	detectSheetLogSort,
+	detectShiftsSort,
+	PeopleSortedError,
+	personIdentityFromCells,
+	SheetLogSortedError,
+	sheetLogIdentityFromCells,
+	ShiftsSortedError,
+	shiftIdentityFromCells,
+	type StoredPersonIdentity
+} from './peopleSortGuard';
+
+export { PeopleSortedError, SheetLogSortedError, ShiftsSortedError };
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -119,7 +133,10 @@ export async function applyRead(
 		if (
 			error instanceof GroupMovedError ||
 			error instanceof WorkbookChangedError ||
-			error instanceof NewerReadError
+			error instanceof NewerReadError ||
+			error instanceof PeopleSortedError ||
+			error instanceof ShiftsSortedError ||
+			error instanceof SheetLogSortedError
 		)
 			throw error;
 		throw new StoreError(postgresCode(error));
@@ -152,7 +169,10 @@ async function store(
 				mode: schema.org.mode,
 				workbookId: schema.org.workbook_id,
 				lastMatchedAt: schema.org.last_matched_at,
-				timeZone: schema.org.time_zone
+				timeZone: schema.org.time_zone,
+				peopleSortAcceptedAt: schema.org.people_sort_accepted_at,
+				shiftsSortAcceptedAt: schema.org.shifts_sort_accepted_at,
+				sheetLogSortAcceptedAt: schema.org.sheet_log_sort_accepted_at
 			})
 			.from(schema.org)
 			.where(eq(schema.org.id, orgId));
@@ -166,6 +186,31 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
+		const latestOk =
+			!group.peopleSortAcceptedAt || !group.shiftsSortAcceptedAt || !group.sheetLogSortAcceptedAt
+				? await latestOkRun(t, orgId)
+				: undefined;
+		if (!group.peopleSortAcceptedAt) {
+			const sortCheck = detectPeopleSort(
+				await storedPeopleIdentities(t, orgId, latestOk),
+				incomingPeopleIdentities(result)
+			);
+			if (sortCheck.suspected) throw new PeopleSortedError(sortCheck.changed, sortCheck.anchored);
+		}
+		if (!group.shiftsSortAcceptedAt) {
+			const sortCheck = detectShiftsSort(
+				await storedTabRows(t, orgId, latestOk, TABS.shifts.name, shiftIdentityFromCells),
+				incomingTabRows(result, TABS.shifts.name, shiftIdentityFromCells)
+			);
+			if (sortCheck.suspected) throw new ShiftsSortedError(sortCheck.changed, sortCheck.anchored);
+		}
+		if (!group.sheetLogSortAcceptedAt) {
+			const sortCheck = detectSheetLogSort(
+				await storedTabRows(t, orgId, latestOk, TABS.sheetLog.name, sheetLogIdentityFromCells),
+				incomingTabRows(result, TABS.sheetLog.name, sheetLogIdentityFromCells)
+			);
+			if (sortCheck.suspected) throw new SheetLogSortedError(sortCheck.changed, sortCheck.anchored);
+		}
 		await rekeyPeople(t, orgId, result);
 		const synced = writesWorkbook(group.mode);
 		const stuck = synced ? await captureStuckBookings(t, orgId) : [];
@@ -249,7 +294,15 @@ async function store(
 				}))
 			);
 		}
-		for (const part of chunks(result.problems)) {
+		const extraProblems = [
+			...(result.columns[TABS.people.name]?.[ID_HEADER] === undefined
+				? [{ tab: TABS.people.name, row: 1, kind: 'no-id-column' as const, column: ID_HEADER }]
+				: []),
+			...(result.columns[TABS.shifts.name]?.[ID_HEADER] === undefined
+				? [{ tab: TABS.shifts.name, row: 1, kind: 'no-id-column' as const, column: ID_HEADER }]
+				: [])
+		];
+		for (const part of chunks([...result.problems, ...extraProblems])) {
 			await t.insert(schema.problem).values(
 				part.map((p) => ({
 					org_id: orgId,
@@ -268,7 +321,13 @@ async function store(
 		);
 		await t
 			.update(schema.org)
-			.set({ last_matched_at: now, last_read_error: null })
+			.set({
+				last_matched_at: now,
+				last_read_error: null,
+				people_sort_accepted_at: null,
+				shifts_sort_accepted_at: null,
+				sheet_log_sort_accepted_at: null
+			})
 			.where(eq(schema.org.id, orgId));
 		// A synced group's writes the sheet does not show yet stay in the app; cleared
 		// cancels are restored as Cancelled before pending writes reapply, and each
@@ -978,4 +1037,68 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 		),
 		...homeBatches
 	];
+}
+
+type ImportRunRow = typeof schema.import_run.$inferSelect;
+
+async function latestOkRun(t: Db, orgId: string): Promise<ImportRunRow | undefined> {
+	const r = schema.import_run;
+	const runs = await forOrg(t, orgId).select(
+		r,
+		and(eq(r.ok, true), sql`${r.started_at} = (select max(i.started_at) from import_run i where i.org_id = ${orgId} and i.ok)`)
+	);
+	return runs.sort((a, b) => b.started_at.getTime() - a.started_at.getTime())[0];
+}
+
+async function storedTabRows<T>(
+	t: Db,
+	orgId: string,
+	latest: ImportRunRow | undefined,
+	tab: string,
+	mapRow: (cells: Cell[], cols: Record<string, number>) => T
+): Promise<T[]> {
+	const cols = latest?.columns?.[tab];
+	if (!latest || !cols) return [];
+	const rows = await forOrg(t, orgId).select(
+		schema.import_row,
+		and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, tab))
+	);
+	rows.sort((a, b) => a.row_number - b.row_number);
+	return rows.map((r) => mapRow(r.cells, cols));
+}
+
+function incomingTabRows<T>(
+	result: ReadOk,
+	tab: string,
+	mapRow: (cells: Cell[], cols: Record<string, number>) => T
+): T[] {
+	const cols = result.columns[tab];
+	if (!cols) return [];
+	return result.originals
+		.filter((o) => o.tab === tab)
+		.sort((a, b) => a.row - b.row)
+		.map((o) => mapRow(o.cells, cols));
+}
+
+async function storedPeopleIdentities(
+	t: Db,
+	orgId: string,
+	latest: ImportRunRow | undefined
+): Promise<StoredPersonIdentity[]> {
+	const raw = await storedTabRows(t, orgId, latest, TABS.people.name, personIdentityFromCells);
+	if (raw.length > 0) return raw;
+	const people = await forOrg(t, orgId).select(schema.person);
+	people.sort((a, b) => a.source_row - b.source_row);
+	return people.map((p) => ({
+		sheetId: p.sheet_id,
+		name: p.name ?? '',
+		email: p.email ?? '',
+		phone: p.phone ?? '',
+		webAppLink: undefined,
+		status: p.status ?? ''
+	}));
+}
+
+function incomingPeopleIdentities(result: ReadOk): StoredPersonIdentity[] {
+	return incomingTabRows(result, TABS.people.name, personIdentityFromCells);
 }

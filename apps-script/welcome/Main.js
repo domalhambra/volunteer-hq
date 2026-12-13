@@ -13,7 +13,11 @@
 var WELCOME_PEOPLE = 'People';
 var WELCOME_TEMPLATES = 'Email templates';
 var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
+var WELCOME_SORT_FAILURE_KEY = 'welcomeSortHoldMailedOn';
+var WELCOME_NO_ID_KEY = 'welcomeNoIdAlertedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
+var WELCOME_NO_ID_WORDS =
+	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
 
 function welcomeWithLock_(logPrefix, fn) {
 	var lock = LockService.getScriptLock();
@@ -36,10 +40,10 @@ function welcomePass_() {
 	}
 }
 
-function welcomeEmailsPass_(fromEdit) {
+function welcomeEmailsPass_(fromEdit, edit) {
 	if (typeof emailsRunLocked_ !== 'function') return;
 	try {
-		emailsRunLocked_(fromEdit);
+		emailsRunLocked_(fromEdit, edit);
 	} catch (err) {
 		if (typeof emailsFail_ === 'function') {
 			emailsFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
@@ -71,8 +75,9 @@ function onEditWelcome(e) {
 		typeof EMAILS_TABS !== 'undefined' &&
 		(name === EMAILS_TABS.shifts || name === EMAILS_TABS.sheetLog)
 	) {
+		var edit = typeof emailsEditTarget_ === 'function' ? emailsEditTarget_(e) : null;
 		welcomeWithLock_('Volunteer emails', function () {
-			welcomeEmailsPass_(true);
+			welcomeEmailsPass_(true, edit);
 		});
 	}
 }
@@ -208,6 +213,21 @@ function welcomeRun_() {
 		welcomeFail_('People is missing these columns: ' + columns.missing.join(', ') + '.');
 		return;
 	}
+	var props = PropertiesService.getScriptProperties();
+	if (welcomePeopleIdColumn(values[0]) < 0) {
+		console.log('Welcome email: People has no ID column; the People sort guard is off.');
+		welcomeAlertOnce_(props, WELCOME_NO_ID_KEY, WELCOME_NO_ID_WORDS);
+	} else if (typeof props.deleteProperty === 'function' && props.getProperty(WELCOME_NO_ID_KEY)) {
+		props.deleteProperty(WELCOME_NO_ID_KEY);
+	}
+	var currentFp = welcomePeopleFingerprint(values);
+	var storedFp = welcomeReadPeopleFp_(props);
+	var sortCheck = welcomeCheckPeopleSort(storedFp, currentFp);
+	if (sortCheck.hold) {
+		console.log('Welcome email: People sort guard triggered (' + sortCheck.changed + ' of ' + sortCheck.anchored + ' rows); holding all emails.');
+		welcomeFail_(WELCOME_SORT_HOLD_WORDS, WELCOME_SORT_FAILURE_KEY);
+		return;
+	}
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
 	var due = dueRows(rows, columns, formulas);
@@ -274,6 +294,51 @@ function welcomeRun_() {
 	if (failedRows.length) {
 		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
 	}
+	if (Object.keys(currentFp).length > 0) welcomeWritePeopleFp_(props, currentFp);
+}
+
+/** Reads the stored People fingerprint from Script Properties, or null on the first run. */
+function welcomeReadPeopleFp_(props) {
+	return typeof props.getProperties === 'function' ? welcomeUnpackFingerprint(props.getProperties(), WELCOME_PEOPLE_FP_PREFIX) : null;
+}
+
+/** Stores a chunked tab fingerprint in one setProperties call, skipping when unchanged and removing stale extra chunks. */
+function welcomeWriteFp_(props, fp, prefix) {
+	var packed = welcomePackFingerprint(fp, undefined, prefix);
+	var keys = Object.keys(packed);
+	if (typeof props.getProperties !== 'function' || typeof props.setProperties !== 'function') {
+		if (!keys.length) return;
+		keys.forEach(function (k) {
+			props.setProperty(k, packed[k]);
+		});
+		return;
+	}
+	var existing = props.getProperties();
+	var stale = [];
+	var existingCount = 0;
+	var unchanged = true;
+	Object.keys(existing).forEach(function (k) {
+		if (k.indexOf(prefix) !== 0) return;
+		existingCount++;
+		if (!Object.prototype.hasOwnProperty.call(packed, k)) {
+			stale.push(k);
+			unchanged = false;
+		} else if (existing[k] !== packed[k]) {
+			unchanged = false;
+		}
+	});
+	if (existingCount !== keys.length) unchanged = false;
+	if (unchanged) return;
+	if (keys.length) props.setProperties(packed);
+	if (typeof props.deleteProperty === 'function') {
+		stale.forEach(function (k) {
+			props.deleteProperty(k);
+		});
+	}
+}
+
+function welcomeWritePeopleFp_(props, fp) {
+	welcomeWriteFp_(props, fp, WELCOME_PEOPLE_FP_PREFIX);
 }
 
 function emailStatusMigrationContext_() {
@@ -367,13 +432,38 @@ function welcomeErrorKind_(err) {
 	return (err && err.name) || 'Error';
 }
 
-/** Logs the problem, and mails the account running the script at most once a day. */
-function welcomeFail_(words) {
+/** Mails the account running the script once per key until cleared. */
+function welcomeAlertOnce_(props, propKey, words) {
+	try {
+		if (props.getProperty(propKey)) return;
+		var me = Session.getEffectiveUser().getEmail();
+		if (!me) return;
+		var gate = welcomeMailGate_();
+		if (!mailAllowed(gate, me)) {
+			console.log('Welcome email: alert held, recipient not allowed on this copy.');
+			return;
+		}
+		MailApp.sendEmail(
+			me,
+			'Volunteer HQ: the Welcome email script needs a look',
+			'The Welcome email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' needs a look.\n\n' +
+				words + '\n\n' +
+				'You get this alert once until the ID column is back.'
+		);
+		props.setProperty(propKey, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'));
+	} catch (err) {
+		console.log('Welcome email: the alert email could not be sent: ' + welcomeErrorKind_(err) + '.');
+	}
+}
+
+/** Logs the problem, and mails the account running the script at most once a day per property key. */
+function welcomeFail_(words, propKey) {
 	console.log('Welcome email stopped: ' + words);
 	try {
 		var props = PropertiesService.getScriptProperties();
 		var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-		if (props.getProperty(WELCOME_FAILURE_KEY) === today) return;
+		var key = propKey || WELCOME_FAILURE_KEY;
+		if (props.getProperty(key) === today) return;
 		var me = Session.getEffectiveUser().getEmail();
 		if (!me) return;
 		var gate = welcomeMailGate_();
@@ -389,7 +479,7 @@ function welcomeFail_(words) {
 				'Fix it in the workbook and the script tries again within five minutes. ' +
 				'You get this email at most once a day.'
 		);
-		props.setProperty(WELCOME_FAILURE_KEY, today);
+		props.setProperty(key, today);
 	} catch (err) {
 		console.log('Welcome email: the failure email could not be sent: ' + welcomeErrorKind_(err) + '.');
 	}

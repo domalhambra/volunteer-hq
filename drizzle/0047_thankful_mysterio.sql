@@ -1,0 +1,1 @@
+ALTER TABLE "org" ADD COLUMN "people_sort_accepted_at" timestamp with time zone;

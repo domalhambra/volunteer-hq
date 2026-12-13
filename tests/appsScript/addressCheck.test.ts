@@ -298,6 +298,9 @@ describe('the address check in Main.js', () => {
 					setProperty: (k: string, v: string) => {
 						props[k] = v;
 					},
+					setProperties: (map: Record<string, string>) => {
+						Object.assign(props, map);
+					},
 					getProperties: () => ({ ...props }),
 					getKeys: () => Object.keys(props),
 					deleteProperty: (k: string) => delete props[k]

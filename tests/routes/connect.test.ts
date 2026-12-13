@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import connectPage from '../../src/routes/home/connect/+page.svelte';
+import problemsPage from '../../src/routes/home/problems/+page.svelte';
+import { drainWrites, queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -270,6 +272,139 @@ describe('problems and home', () => {
 		expect(data).toMatchObject({ connected: false, tabs: [], workbookUrl: null });
 	});
 
+	test('an organizer accepts People as-is on /home/problems (even after an intervening read error), lifting the hold on the next read', async () => {
+		const rawWb = makeWorkbook();
+		const baseWb = {
+			...rawWb,
+			People: rawWb.People.map((row, i) => [...row, i === 0 ? 'ID' : `p-${i}`])
+		};
+		held.fetchFn = fakeGoogle(baseWb);
+		await connected();
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+
+		// Sort Name descending across rows 1..4 while keeping other columns tied to their IDs.
+		const rotatedWb = structuredClone(baseWb);
+		const p = rotatedWb.People;
+		const names = [p[1][0], p[2][0], p[3][0], p[4][0]];
+		p[1][0] = names[3];
+		p[2][0] = names[2];
+		p[3][0] = names[1];
+		p[4][0] = names[0];
+		held.fetchFn = fakeGoogle(rotatedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toContain('people-sorted');
+
+		// Queue an outbox write and trigger an intervening Google error.
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'shift-1', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:shift-1' });
+		held.fetchFn = failingGoogle(500, 'temporary glitch');
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).not.toContain('people-sorted');
+
+		// /home/problems still surfaces the People sort hold.
+		const probBefore = (await problemsLoad(event('organizer'))) as never as { peopleSortHeld: boolean; peopleSortAccepted: boolean };
+		expect(probBefore.peopleSortHeld).toBe(true);
+		expect(probBefore.peopleSortAccepted).toBe(false);
+		const htmlBefore = render(problemsPage as never, { props: { data: probBefore, form: null } as never }).body;
+		expect(htmlBefore).toContain('?/acceptPeople');
+		expect(htmlBefore).toContain('this may be a one-column sort, or several values moved or pasted at once');
+		expect(htmlBefore).toContain('If it was a sort, undo it');
+		expect(htmlBefore).toContain('Otherwise, ask Dom to release the hold');
+		expect(htmlBefore).toContain('Only Dom releases this hold, after checking the workbook.');
+		for (let i = 1; i < p.length; i++) {
+			expect(htmlBefore).not.toContain(String(p[i][0] ?? ''));
+		}
+
+		// A viewer gets 403.
+		await expect(Promise.resolve().then(() => problemsActions.acceptPeople(event('viewer')))).rejects.toMatchObject({ status: 403 });
+
+		// Organizer confirms keeping People as-is; outbox remains held until next read stores the rows.
+		const withCookies = Object.assign(event('organizer'), { cookies: { get: () => undefined, set: () => {}, delete: () => {} } });
+		await expect(Promise.resolve().then(() => problemsActions.acceptPeople(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		expect((await getOrg()).people_sort_accepted_at).not.toBeNull();
+		const written: string[] = [];
+		const writer: Writer = {
+			writeRow: async (_w, tab, row) => (written.push(`${tab}:${row}`), { ok: true }) as never,
+			appendRow: async () => ({ ok: true }) as never
+		};
+		expect(await drainWrites(db, orgId, new Date(), writer)).toEqual({ written: 0, failed: 0 });
+
+		// Next read with rotatedWb accepts it as the new baseline, clears the flag, and outbox drains.
+		held.fetchFn = fakeGoogle(rotatedWb);
+		await connectActions.check(event('organizer'));
+		const orgAfter = await getOrg();
+		expect(orgAfter.last_read_error).toBeNull();
+		expect(orgAfter.people_sort_accepted_at).toBeNull();
+		const probAfter = (await problemsLoad(event('organizer'))) as never as { peopleSortHeld: boolean };
+		expect(probAfter.peopleSortHeld).toBe(false);
+		expect(await drainWrites(db, orgId, new Date(), writer)).toEqual({ written: 1, failed: 0 });
+		expect(written).toHaveLength(1);
+	});
+
+	test('an organizer accepts Shifts and Sheet log as-is on /home/problems, lifting each hold on the next read', async () => {
+		const rawWb = makeWorkbook();
+		const baseWb = {
+			...rawWb,
+			People: rawWb.People.map((row, i) => [...row, i === 0 ? 'ID' : `p-${i}`]),
+			Shifts: rawWb.Shifts.map((row, i) => [...row, i === 0 ? 'ID' : `sh-${i}`])
+		};
+		held.fetchFn = fakeGoogle(baseWb);
+		await connected();
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+
+		// Sort Shifts Volunteer descending across rows 1..5 while ID and other columns stay in place.
+		const shiftsSortedWb = structuredClone(baseWb);
+		const s = shiftsSortedWb.Shifts;
+		const vCol = s[0].indexOf('Volunteer');
+		const vols = [s[1][vCol], s[2][vCol], s[3][vCol], s[4][vCol], s[5][vCol]].sort().reverse();
+		for (let i = 0; i < vols.length; i++) s[i + 1][vCol] = vols[i];
+		held.fetchFn = fakeGoogle(shiftsSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toContain('shifts-sorted');
+
+		const probShifts = (await problemsLoad(event('organizer'))) as never as { shiftsSortHeld: boolean; shiftsSortAccepted: boolean };
+		expect(probShifts.shiftsSortHeld).toBe(true);
+		expect(probShifts.shiftsSortAccepted).toBe(false);
+		const shiftsHtml = render(problemsPage as never, { props: { data: probShifts, form: null } as never }).body;
+		expect(shiftsHtml).toContain('?/acceptShifts');
+		expect(shiftsHtml).toContain('Only Dom releases this hold, after checking the workbook.');
+		await expect(Promise.resolve().then(() => problemsActions.acceptShifts(event('viewer')))).rejects.toMatchObject({ status: 403 });
+
+		const withCookies = Object.assign(event('organizer'), { cookies: { get: () => undefined, set: () => {}, delete: () => {} } });
+		await expect(Promise.resolve().then(() => problemsActions.acceptShifts(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		expect((await getOrg()).shifts_sort_accepted_at).not.toBeNull();
+
+		held.fetchFn = fakeGoogle(shiftsSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toBeNull();
+		expect((await getOrg()).shifts_sort_accepted_at).toBeNull();
+
+		// Sort Sheet log Circulator descending across rows 1..4 while IDs stay in place.
+		const logSortedWb = structuredClone(shiftsSortedWb) as Record<string, (string | number | boolean | null)[][]>;
+		const sl = logSortedWb['Sheet log'];
+		const cCol = sl[0].indexOf('Circulator');
+		const circs = [sl[1][cCol], sl[2][cCol], sl[3][cCol], sl[4][cCol]].sort().reverse();
+		for (let i = 0; i < circs.length; i++) sl[i + 1][cCol] = circs[i];
+		held.fetchFn = fakeGoogle(logSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toContain('sheet-log-sorted');
+
+		const probLog = (await problemsLoad(event('organizer'))) as never as { sheetLogSortHeld: boolean; sheetLogSortAccepted: boolean };
+		expect(probLog.sheetLogSortHeld).toBe(true);
+		expect(probLog.sheetLogSortAccepted).toBe(false);
+		const logHtml = render(problemsPage as never, { props: { data: probLog, form: null } as never }).body;
+		expect(logHtml).toContain('?/acceptSheetLog');
+		expect(logHtml).toContain('Only Dom releases this hold, after checking the workbook.');
+		await expect(Promise.resolve().then(() => problemsActions.acceptSheetLog(event('viewer')))).rejects.toMatchObject({ status: 403 });
+
+		await expect(Promise.resolve().then(() => problemsActions.acceptSheetLog(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		expect((await getOrg()).sheet_log_sort_accepted_at).not.toBeNull();
+
+		held.fetchFn = fakeGoogle(logSortedWb);
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_read_error).toBeNull();
+		expect((await getOrg()).sheet_log_sort_accepted_at).toBeNull();
+	});
+
 	test('home shows the address to share with when the workbook is not shared', async () => {
 		held.fetchFn = failingGoogle(403, 'x');
 		await connected();
@@ -304,7 +439,7 @@ describe('problems and home', () => {
 			connected: true,
 			readError: 'Google did not answer. The app will try again in a few minutes.'
 		});
-		expect((data as { toFix: number }).toFix).toBe(1);
+		expect((data as { toFix: number }).toFix).toBe(3); // 1 missing People ID column + 1 missing Shifts ID column + 1 inserted Shifts problem
 	});
 });
 

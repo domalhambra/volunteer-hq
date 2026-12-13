@@ -27,7 +27,7 @@ const LINK = 'https://example.com/v/made-up-token';
 const TODAY = '2026-12-10';
 
 const SHIFTS_HEADER = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Emails sent', 'ID', 'Stack ID'];
-const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'Email Status'];
+const PEOPLE_HEADER = ['Name', 'Status', 'Email', 'Web app link', 'Email Status', 'ID'];
 /** 1-based columns of SHIFTS_HEADER. */
 const STATUS_COL = 8;
 const SENT_COL = 9;
@@ -80,11 +80,11 @@ const ALL_DRAFT = { booked: 'Draft', reminder: 'Draft', report: 'Draft' };
 
 const peopleGrid = () => [
 	PEOPLE_HEADER,
-	['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome'],
-	['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, ''],
-	['Jo Park', 'Onboarding call done', '', `${LINK}-3`, ''],
-	['Lee Chen', 'Onboarding call done', 'lee@example.com', '', ''],
-	['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '']
+	['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', 'p-1'],
+	['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '', 'p-2'],
+	['Jo Park', 'Onboarding call done', '', `${LINK}-3`, '', 'p-3'],
+	['Lee Chen', 'Onboarding call done', 'lee@example.com', '', '', 'p-4'],
+	['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '', 'p-5']
 ];
 
 function plan(o: { shifts: unknown[][]; now: { date: string; minutes: number }; modes?: Record<string, string>; over?: Record<string, string>; baseline?: boolean; sendAsOk?: boolean; fromAddressOk?: boolean; people?: unknown[][]; stacks?: unknown; header?: string[]; shiftNotes?: string[][] }) {
@@ -893,6 +893,12 @@ describe('Main.js', () => {
 						events.push(`property ${k}`);
 						props[k] = v;
 					},
+					setProperties: (map: Record<string, string>) => {
+						for (const [k, v] of Object.entries(map)) {
+							events.push(`property ${k}`);
+							props[k] = v;
+						}
+					},
 					getProperties: () => ({ ...props }),
 					getKeys: () => Object.keys(props),
 					deleteProperty: (k: string) => delete props[k]
@@ -925,8 +931,9 @@ describe('Main.js', () => {
 		expect(f.gmail[0]).toMatchObject({ kind: 'draft', to: 'alex@example.com', subject: "You're booked: Made-up Market, December 12th" });
 		expect(f.gmail[0].body).not.toContain('[');
 		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
-		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10 09:00' }]);
-		expect(f.props).toEqual({ liveSpreadsheetId: 'made-up-live-id', emailsBaselineDone: '2026-12-09' });
+		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10 09:00 [id:p-2 v:44bcc2]' }]);
+		expect(f.props).toMatchObject({ liveSpreadsheetId: 'made-up-live-id', emailsBaselineDone: '2026-12-09' });
+		expect(f.props['emailsPeopleFp:0']).toBeDefined();
 		const log = f.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 		expect(f.mailed).toEqual([]);
@@ -944,7 +951,7 @@ describe('Main.js', () => {
 		f.ctx.runEmails();
 		expect(f.gmail.map((g) => g.kind)).toEqual(['sent']);
 		expect(f.sentCell(2)).toBe('After-shift, Confirmation');
-		expect(f.sentNote(2)).toBe('After-shift not sent, Off 2026-12-01\nConfirmation sent 2026-12-10 09:00');
+		expect(f.sentNote(2)).toBe('After-shift not sent, Off 2026-12-01\nConfirmation sent 2026-12-10 09:00 [id:p-1 v:2d422b]');
 		expect(f.tabs.People.values[1][4]).toBe('Welcome');
 		expect(f.tabs.People.notes[1][4]).toBe('Welcome sent 2026-12-01');
 		expect(f.writes.filter((w) => w.tab === 'People')).toEqual([]);
@@ -977,7 +984,7 @@ describe('Main.js', () => {
 		expect([f.gmail, f.mailed]).toEqual([[], []]);
 		expect(f.writes.filter((w) => w.tab === 'People')).toEqual([]);
 		expect(f.sentCell(2)).toBe('Confirmation');
-		expect(f.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 09:00');
+		expect(f.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 09:00 [id:p-2 v:44bcc2]');
 		// Switching it on later does not email what was due while it was Off.
 		f.tabs['Email templates'].values = templateGrid({ booked: 'Send' });
 		f.ctx.runEmails();
@@ -1083,7 +1090,7 @@ describe('Main.js', () => {
 		});
 		offBad.ctx.runEmails();
 		expect(offBad.gmail).toEqual([]);
-		expect(offBad.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 09:00');
+		expect(offBad.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 09:00 [id:p-2 v:44bcc2]');
 		expect(offBad.mailed).toEqual([]);
 	});
 
@@ -1157,7 +1164,7 @@ describe('Main.js', () => {
 			expect(afterRem.mailed).toEqual([]);
 			expect(afterRem.gmail.map((g) => g.kind)).toEqual([expectedKind]);
 			expect(afterRem.sentCell(2)).toBe('Confirmation, Day-before');
-			expect(afterRem.sentNote(2)).toBe(`Day-before ${expectedNote} 2026-12-11`);
+			expect(afterRem.sentNote(2)).toBe(`Day-before ${expectedNote} 2026-12-11 [id:p-2 v:44bcc2]`);
 
 			// EM-7 / EM-8: before vs after report time on date+1 (shift >= EMAILS_REPORTS_FROM)
 			const repShift = () => [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS)];
@@ -1170,7 +1177,7 @@ describe('Main.js', () => {
 			expect(afterRep.mailed).toEqual([]);
 			expect(afterRep.gmail.map((g) => g.kind)).toEqual([expectedKind]);
 			expect(afterRep.sentCell(2)).toBe('After-shift');
-			expect(afterRep.sentNote(2)).toBe(`After-shift ${expectedNote} 2026-12-12`);
+			expect(afterRep.sentNote(2)).toBe(`After-shift ${expectedNote} 2026-12-12 [id:p-2 v:44bcc2]`);
 		}
 	});
 
@@ -1180,7 +1187,7 @@ describe('Main.js', () => {
 		ok.ctx.runEmails();
 		expect(ok.gmail).toHaveLength(1);
 		expect(ok.sentCell(2)).toBe('Confirmation, Day-before');
-		expect(ok.sentNote(2)).toBe('Confirmation drafted 2026-12-10 18:00\nDay-before not sent, booked 2026-12-10');
+		expect(ok.sentNote(2)).toBe('Confirmation drafted 2026-12-10 18:00 [id:p-2 v:44bcc2]\nDay-before not sent, booked 2026-12-10 [id:p-2 v:44bcc2]');
 		const refused = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00`, failOn: 'alex@example.com' });
 		refused.ctx.runEmails();
 		expect(refused.sentCell(2)).toBe('');
@@ -1240,7 +1247,7 @@ describe('Main.js', () => {
 		allowedCopy.ctx.runEmails();
 		expect(allowedCopy.gmail).toHaveLength(1);
 		expect(allowedCopy.sentCell(2)).toBe('Confirmation, Day-before');
-		expect(allowedCopy.sentNote(2)).toBe('Confirmation drafted 2026-12-10 18:00\nDay-before not sent, booked late 2026-12-10');
+		expect(allowedCopy.sentNote(2)).toBe('Confirmation drafted 2026-12-10 18:00 [id:p-2 v:44bcc2]\nDay-before not sent, booked late 2026-12-10 [id:p-2 v:44bcc2]');
 
 		// booked mode = Off still marks "not sent, Off" and "not sent, booked late".
 		const bookedOff = fakes({
@@ -1252,7 +1259,7 @@ describe('Main.js', () => {
 		bookedOff.ctx.runEmails();
 		expect(bookedOff.gmail).toEqual([]);
 		expect(bookedOff.sentCell(2)).toBe('Confirmation, Day-before');
-		expect(bookedOff.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 18:00\nDay-before not sent, booked late 2026-12-10');
+		expect(bookedOff.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 18:00 [id:p-2 v:44bcc2]\nDay-before not sent, booked late 2026-12-10 [id:p-2 v:44bcc2]');
 	});
 
 	test('Main.js reads the Confirmation note time: a late booking is marked booked late; a date-only line still gets its reminder', () => {
@@ -1264,7 +1271,7 @@ describe('Main.js', () => {
 		expect(late.gmail).toEqual([]);
 		expect(late.mailed).toEqual([]);
 		expect(late.sentCell(2)).toBe('Confirmation, Day-before');
-		expect(late.sentNote(2)).toBe('Confirmation drafted 2026-12-10 09:00\nDay-before not sent, booked late 2026-12-10');
+		expect(late.sentNote(2)).toBe('Confirmation drafted 2026-12-10 09:00\nDay-before not sent, booked late 2026-12-10 [id:p-2 v:44bcc2]');
 		const dateOnly = fakes({ templates: templateGrid({ booked: 'Draft', reminder: 'Draft' }), shifts: r(), now: `${TODAY} 18:00` });
 		dateOnly.tabs.Shifts.notes = dateOnly.tabs.Shifts.values.map((row) => row.map(() => ''));
 		dateOnly.tabs.Shifts.notes[1][SENT_COL - 1] = 'Confirmation drafted 2026-12-10';
@@ -1320,7 +1327,7 @@ describe('Main.js', () => {
 			const f = fakes({ templates: templateGrid({}), shifts: r(), sheetLog: sheetLog() });
 			f.ctx.runEmails();
 			expect(f.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
-			expect(f.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 09:00');
+			expect(f.sentNote(2)).toBe('Confirmation not sent, Off 2026-12-10 09:00 [id:p-2 v:44bcc2]');
 		});
 
 		test('no scheduled date, no move; a Status holding a formula is not written', () => {
@@ -1353,11 +1360,12 @@ describe('Main.js', () => {
 		expect([f.gmail, f.mailed]).toEqual([[], []]);
 		expect(f.writes.filter((w) => w.tab === 'People')).toEqual([]);
 		expect(f.props.emailsBaselineDone).toBe(TODAY);
-		expect([f.sentNote(2), f.sentNote(3)]).toEqual(['Confirmation not sent, baseline 2026-12-10 09:00', 'After-shift not sent, baseline 2026-12-10']);
+		expect([f.sentNote(2), f.sentNote(3)]).toEqual(['Confirmation not sent, baseline 2026-12-10 09:00 [id:p-2 v:44bcc2]', 'After-shift not sent, baseline 2026-12-10 [id:p-1 v:2d422b]']);
 		expect(f.events).toEqual([
 			`write Shifts 2,${SENT_COL}`,
 			`write Shifts 3,${SENT_COL}`,
 			'flush',
+			'property emailsPeopleFp:0',
 			'property emailsBaselineDone',
 			'delete runEmails',
 			'delete onEditEmails',
@@ -1402,8 +1410,8 @@ describe('Main.js', () => {
 		f.ctx.runEmails();
 		expect([f.gmail, f.mailed, f.geocoded]).toEqual([[], [], []]);
 		expect(f.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
-		expect(f.sentNote(2)).toBe('Confirmation not sent, baseline 2026-12-10 09:00');
-		expect(f.sentNote(3)).toBe('After-shift not sent, baseline 2026-12-10');
+		expect(f.sentNote(2)).toBe('Confirmation not sent, baseline 2026-12-10 09:00 [id:p-1 v:2d422b]');
+		expect(f.sentNote(3)).toBe('After-shift not sent, baseline 2026-12-10 [id:p-2 v:44bcc2]');
 		expect(f.props.emailsBaselineDone).toBe(TODAY);
 		expect(f.events.lastIndexOf('flush')).toBeGreaterThan(f.events.indexOf(`write Shifts 3,${SENT_COL}`));
 		expect(f.events.lastIndexOf('flush')).toBeLessThan(f.events.indexOf('property emailsBaselineDone'));
@@ -1518,7 +1526,7 @@ describe('Main.js', () => {
 			});
 			f.ctx.runWelcome();
 			expect(f.props.emailsBaselineDone).toBe(TODAY);
-			expect(f.sentNote(2)).toBe('Confirmation not sent, baseline 2026-12-10 09:00');
+			expect(f.sentNote(2)).toBe('Confirmation not sent, baseline 2026-12-10 09:00 [id:p-2 v:44bcc2]');
 			expect(f.gmail).toEqual([]);
 
 			f.tabs.Shifts.values.push(shiftRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS));
@@ -1733,7 +1741,7 @@ describe('one Apps Script project', () => {
 		vm.runInContext(MAIN, mine);
 		const clash = Object.keys(mine).filter((k) => welcome.has(k));
 		expect(clash).toEqual([]);
-		expect(Object.keys(mine).every((k) => /^(emails|EMAILS_|onEditEmails|runEmails|installEmailTriggers)/.test(k))).toBe(true);
+		expect(Object.keys(mine).every((k) => /^(emails|EMAILS_|onEditEmails|runEmails|installEmailTriggers|acceptPeopleAsIs|acceptShiftsAsIs|acceptSheetLogAsIs)/.test(k))).toBe(true);
 		const coreOnly = vm.createContext({});
 		vm.runInContext(WELCOME_CORE, coreOnly);
 		const coreKeys = new Set(Object.keys(coreOnly));

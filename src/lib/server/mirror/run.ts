@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -10,11 +10,15 @@ import {
 	applyRead,
 	GroupMovedError,
 	NewerReadError,
+	PeopleSortedError,
 	rowsMissingIds,
+	SheetLogSortedError,
+	ShiftsSortedError,
 	StoreError,
 	WorkbookChangedError,
 	type ReadOk
 } from './store';
+import { SORT_ERROR_KINDS } from './peopleSortGuard';
 import { inGroup } from '../app/history';
 import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
@@ -82,11 +86,13 @@ export async function runRead(
 				.set({ last_read_error: message })
 				.where(eq(schema.org.id, orgId));
 			const scoped = forOrg(t, orgId);
-			// Only failed runs: no import_row hangs off them, so nothing cascades.
+			// Only failed runs: no import_row hangs off them, so nothing cascades. Keep sort-hold
+			// runs until a successful read clears the hold, even if other errors intervene over >7 days.
 			await scoped.delete(
 				schema.import_run,
 				and(
 					eq(schema.import_run.ok, false),
+					or(isNull(schema.import_run.error_kind), notInArray(schema.import_run.error_kind, [...SORT_ERROR_KINDS])),
 					lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_FAILED_RUNS_MS))
 				)
 			);
@@ -134,6 +140,15 @@ export async function runRead(
 		if (error instanceof GroupMovedError) return { ok: false, kind: 'moved' };
 		if (error instanceof WorkbookChangedError || error instanceof NewerReadError) {
 			return { ok: false, kind: 'changed' };
+		}
+		if (error instanceof PeopleSortedError) {
+			return fail('people-sorted', `${error.changed} of ${error.anchored}`);
+		}
+		if (error instanceof ShiftsSortedError) {
+			return fail('shifts-sorted', `${error.changed} of ${error.anchored}`);
+		}
+		if (error instanceof SheetLogSortedError) {
+			return fail('sheet-log-sorted', `${error.changed} of ${error.anchored}`);
 		}
 		if (error instanceof StoreError) return fail('store-failed', error.code);
 		return fail('store-failed');
