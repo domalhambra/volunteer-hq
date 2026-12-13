@@ -282,13 +282,14 @@ describe('problems and home', () => {
 		await connected();
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 
-		// Rotate Name on rows 1..3 while keeping other columns tied to their IDs.
+		// Sort Name descending across rows 1..4 while keeping other columns tied to their IDs.
 		const rotatedWb = structuredClone(baseWb);
 		const p = rotatedWb.People;
-		const names = [p[1][0], p[2][0], p[3][0]];
-		p[1][0] = names[1];
+		const names = [p[1][0], p[2][0], p[3][0], p[4][0]];
+		p[1][0] = names[3];
 		p[2][0] = names[2];
-		p[3][0] = names[0];
+		p[3][0] = names[1];
+		p[4][0] = names[0];
 		held.fetchFn = fakeGoogle(rotatedWb);
 		await connectActions.check(event('organizer'));
 		expect((await getOrg()).last_read_error).toContain('people-sorted');
@@ -343,14 +344,12 @@ describe('problems and home', () => {
 		await connected();
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 
-		// Rotate Shifts Volunteer on rows 1..3 while ID and other columns stay in place.
+		// Sort Shifts Volunteer descending across rows 1..5 while ID and other columns stay in place.
 		const shiftsSortedWb = structuredClone(baseWb);
 		const s = shiftsSortedWb.Shifts;
 		const vCol = s[0].indexOf('Volunteer');
-		const vols = [s[1][vCol], s[2][vCol], s[3][vCol]];
-		s[1][vCol] = vols[1];
-		s[2][vCol] = vols[2];
-		s[3][vCol] = vols[0];
+		const vols = [s[1][vCol], s[2][vCol], s[3][vCol], s[4][vCol], s[5][vCol]].sort().reverse();
+		for (let i = 0; i < vols.length; i++) s[i + 1][vCol] = vols[i];
 		held.fetchFn = fakeGoogle(shiftsSortedWb);
 		await connectActions.check(event('organizer'));
 		expect((await getOrg()).last_read_error).toContain('shifts-sorted');
@@ -370,14 +369,12 @@ describe('problems and home', () => {
 		expect((await getOrg()).last_read_error).toBeNull();
 		expect((await getOrg()).shifts_sort_accepted_at).toBeNull();
 
-		// Rotate Sheet log Circulator across 3 distinct rows (rows 2, 4, 5: Avery, Casey, Blake) while IDs stay in place.
+		// Sort Sheet log Circulator descending across rows 1..4 while IDs stay in place.
 		const logSortedWb = structuredClone(shiftsSortedWb) as Record<string, (string | number | boolean | null)[][]>;
 		const sl = logSortedWb['Sheet log'];
 		const cCol = sl[0].indexOf('Circulator');
-		const circs = [sl[1][cCol], sl[3][cCol], sl[4][cCol]];
-		sl[1][cCol] = circs[1];
-		sl[3][cCol] = circs[2];
-		sl[4][cCol] = circs[0];
+		const circs = [sl[1][cCol], sl[2][cCol], sl[3][cCol], sl[4][cCol]].sort().reverse();
+		for (let i = 0; i < circs.length; i++) sl[i + 1][cCol] = circs[i];
 		held.fetchFn = fakeGoogle(logSortedWb);
 		await connectActions.check(event('organizer'));
 		expect((await getOrg()).last_read_error).toContain('sheet-log-sorted');
