@@ -777,7 +777,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 
 		// Also verify fixing by hand via clearing Emails sent (without Volunteer edit) drops only that ID.
 		h.tabs.Shifts.values[2][SENT_COL - 1] = '';
-		h.tabs.Shifts.notes[2][SENT_COL - 1] = '';
+		h.tabs.Shifts.notes![2][SENT_COL - 1] = '';
 		h.ctx.runEmails();
 		expect(h.gmail.map((m: any) => m.to)).toEqual(['devon@example.com']); // cleared row 3 now sends normally
 		expect(h.sentCell(4)).toBe('Confirmation');
@@ -807,7 +807,7 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		h.tabs.Shifts.values[1][VOLUNTEER_COL - 1] = 'Sam Rivera';
 		h.tabs.Shifts.values[2][VOLUNTEER_COL - 1] = 'Sam Rivera';
 		h.tabs.Shifts.values.splice(1, 0, shiftRow('2026-12-13', '8am', '10am', 'Made-up Market', '', '', '', 'sh-200'));
-		h.tabs.Shifts.notes.splice(1, 0, h.tabs.Shifts.notes[0].map(() => ''));
+		h.tabs.Shifts.notes!.splice(1, 0, h.tabs.Shifts.notes![0].map(() => ''));
 
 		h.ctx.runEmails();
 		expect(h.gmail).toEqual([]);
