@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { onSubmit, release } from '../src/lib/submitOnce';
+import { onSubmit, release, SAVING } from '../src/lib/submitOnce';
 
 const button = () => {
 	const attrs = new Map<string, string>();
@@ -18,8 +18,8 @@ const form = (method: string | null, buttons: ReturnType<typeof button>[]) => ({
 	elements: buttons,
 	getAttribute: (n: string) => (n === 'method' ? method : null)
 });
-const submit = (target: unknown) => {
-	const e = { defaultPrevented: false, target, submitter: null, preventDefault: () => (e.defaultPrevented = true) };
+const submit = (target: unknown, submitter: ReturnType<typeof button> | null = null) => {
+	const e = { defaultPrevented: false, target, submitter, preventDefault: () => (e.defaultPrevented = true) };
 	return e;
 };
 const now = (fn: () => void) => fn();
@@ -66,5 +66,53 @@ describe('one press per form (A7)', () => {
 		const again = submit(f);
 		onSubmit(again, now);
 		expect(again.defaultPrevented).toBe(false);
+	});
+
+	test('the pressed button says Saving and the page is told; the other buttons only go quiet (Dennis, 2026-12-12)', () => {
+		const yes = button();
+		const no = button();
+		const f = form('post', [yes, no]);
+		const calls: boolean[] = [];
+		onSubmit(submit(f, no), now, (on) => calls.push(on));
+		expect(no.getAttribute('data-saving')).toBe(SAVING);
+		expect(yes.getAttribute('data-saving')).toBeNull();
+		expect(yes.disabled).toBe(true);
+		expect(calls).toEqual([true]);
+	});
+
+	test('Enter on a one-button form marks that button', () => {
+		const b = button();
+		onSubmit(submit(form('post', [b])), now);
+		expect(b.getAttribute('data-saving')).toBe(SAVING);
+	});
+
+	test('Saving waits for the press to be read, like the disabling', () => {
+		const b = button();
+		const queued: (() => void)[] = [];
+		const calls: boolean[] = [];
+		onSubmit(submit(form('post', [b]), b), (fn) => queued.push(fn), (on) => calls.push(on));
+		expect(b.getAttribute('data-saving')).toBeNull();
+		expect(calls).toEqual([]);
+		queued.forEach((fn) => fn());
+		expect(b.getAttribute('data-saving')).toBe(SAVING);
+	});
+
+	test('a GET form shows no Saving', () => {
+		const b = button();
+		const calls: boolean[] = [];
+		onSubmit(submit(form('get', [b]), b), now, (on) => calls.push(on));
+		expect(b.getAttribute('data-saving')).toBeNull();
+		expect(calls).toEqual([]);
+	});
+
+	test('a page shown again clears Saving and tells the page', () => {
+		const b = button();
+		const f = form('POST', [b]);
+		onSubmit(submit(f, b), now);
+		const calls: boolean[] = [];
+		release({ querySelectorAll: () => [f] }, (on) => calls.push(on));
+		expect(b.getAttribute('data-saving')).toBeNull();
+		expect(b.getAttribute('aria-busy')).toBeNull();
+		expect(calls).toEqual([false]);
 	});
 });
