@@ -214,7 +214,7 @@ describe('C5: the footer and the call card', () => {
 	test('the footer names the email, text and call links, each a real link', () => {
 		const body = render(ContactFooter as never, { props: {} as never }).body;
 		const flat = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-		expect(flat).toBe('Questions? Email Dennis@JainForDC.com. Text or call 202-905-1153.');
+		expect(flat).toBe('Questions? Ask Dennis Jaffe, Volunteer Coordinator. Email Dennis@JainForDC.com. Text or call 202-905-1153.');
 		expect(body).toContain('href="mailto:Dennis@JainForDC.com"');
 		expect(body).toContain('href="sms:+12029051153"');
 		expect(body).toContain('href="tel:+12029051153"');

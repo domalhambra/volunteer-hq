@@ -5,6 +5,9 @@
  */
 export const CONTACT = {
 	name: 'Dennis',
+	/** Name and title in the footer (Dennis, 2026-12-13 call). */
+	fullName: 'Dennis Jaffe',
+	title: 'Volunteer Coordinator',
 	email: 'Dennis@JainForDC.com',
 	/** As a volunteer reads it. */
 	phone: '202-905-1153',

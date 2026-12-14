@@ -32,7 +32,8 @@ export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form lin
 type Email = { name: string; may: FillIn[]; must: FillIn[]; bcc: boolean; optional?: true };
 
 export const EMAILS: Record<TemplateKey, Email> = {
-	setup: { name: 'Onboarding form', may: ['first name', 'form link'], must: ['form link'], bcc: false },
+	// Removed from the workbook (Dennis, 2026-12-13 call: no longer part of the process); kept optional for app Messages.
+	setup: { name: 'Onboarding form', may: ['first name', 'form link'], must: ['form link'], bcc: false, optional: true },
 	sheets: { name: 'Sheets question', may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'], bcc: false, optional: true },
 	booked: { name: "You're booked (with sheets)", may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [], bcc: false },
 	/** Confirmation when sheets drop-off/pickup is scheduled but not yet in hand (2026-12-10). */
@@ -52,7 +53,9 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	report: { name: 'How did it go?', may: ['first name', 'place', 'date', 'when', 'report link'], must: ['report link'], bcc: false },
 	changed: {
 		name: 'Shift changed',
-		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false
+		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false,
+		// Removed from the workbook with setup (2026-12-13); kept optional for app Messages.
+		optional: true
 	},
 	// Repurposed in the workbook to Generic scheduling link (2026-12-10); kept optional for app Messages.
 	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false, optional: true },
