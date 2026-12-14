@@ -15,6 +15,7 @@ import { COUNT_MAX } from './counts';
  */
 export type Went = 'yes' | 'place' | 'no';
 export type Back = 'pickup' | 'bring';
+export type Checked = 'ok' | 'flag';
 export type PlaceAnswer = 'good' | 'time' | 'no';
 export type GetHow = 'pickup' | 'dropoff';
 
@@ -38,14 +39,22 @@ export const beforeReportsFrom = (shiftDate: string, today: string) => today >= 
  */
 export const ELSEWHERE_NOTE = 'Went instead to: ';
 
+/** The Report note prefix for a circulator checklist flag on Your sheets (2026-12-14). */
+export const FLAG_NOTE = 'Sheets flagged: ';
+
 /** Whether a saved report says the volunteer petitioned somewhere else: a Places name, or a typed place in the note. */
 export const wentElsewhere = (r: { went_instead_to: string | null; note: string | null }) =>
 	!!r.went_instead_to || (r.note ?? '').startsWith(ELSEWHERE_NOTE);
 
+/** Whether a saved report's note carries a Your sheets flag (`Sheets flagged: ...`). */
+export const hasFlaggedSheets = (r: { note: string | null }) =>
+	(r.note ?? '').split(' · ').some((part) => part.startsWith(FLAG_NOTE));
+
 /**
  * What Send saves (spec 6). Each answer is null when its question was not
  * asked. `instead` is a Places name picked from the list; `elsewhere` the place
- * typed when it is not on the list (B17).
+ * typed when it is not on the list (B17). `flag` is what the volunteer couldn't
+ * fix on Your sheets, or null when not flagged (2026-12-14).
  */
 export type FollowUp = {
 	went: Went;
@@ -54,6 +63,7 @@ export type FollowUp = {
 	signatures: number | null;
 	back: Back | null;
 	blank: 'enough' | { count: number; how: GetHow } | null;
+	flag?: string | null;
 	place: PlaceAnswer | null;
 	time: string | null;
 	note: string | null;
@@ -69,6 +79,8 @@ export type Draft = {
 	blank: 'enough' | 'more' | null;
 	n: number | null;
 	how: GetHow | null;
+	checked: Checked | null;
+	flag: string | null;
 	place: PlaceAnswer | null;
 	time: string | null;
 	note: string | null;
@@ -81,10 +93,11 @@ export type Draft = {
 export type Shape = { petitionOn: boolean; nextShift: boolean };
 
 /**
- * The steps (B17, mockup 6B): Your shift asks Did you go together with the
- * signed-sheets questions (petition on), then The place, then Check and send.
+ * The steps (B17, mockup 6B, 2026-12-14): Your shift asks Did you go together
+ * with the signed-sheets questions (petition on), then Your sheets (petition
+ * on, went yes/place, sig > 0), then The place, then Check and send.
  */
-export type FuStep = 'shift' | 'place' | 'check';
+export type FuStep = 'shift' | 'sheets' | 'place' | 'check';
 
 /** What a step says when a question is not answered: the mockup's words, shared with Send's own checks. */
 export const MISSING = {
@@ -95,6 +108,8 @@ export const MISSING = {
 	blank: 'Say whether you have blank sheets left.',
 	count: 'Type how many sheets you would like.',
 	how: 'Pick how you want to get them.',
+	checked: 'Say whether you checked every sheet.',
+	flag: "Say what you couldn't fix.",
 	place: 'Pick one answer about the place.'
 } as const;
 
@@ -105,8 +120,12 @@ const WENT = ['yes', 'place', 'no'] as const;
 const BACK = ['pickup', 'bring'] as const;
 const BLANK = ['enough', 'more'] as const;
 const HOW = ['pickup', 'dropoff'] as const;
+const CHECKED = ['ok', 'flag'] as const;
 const PLACE = ['good', 'time', 'no'] as const;
-const STEPS = ['shift', 'place', 'check'] as const;
+const STEPS = ['shift', 'sheets', 'place', 'check'] as const;
+
+const hasSheetsStep = (d: Pick<Draft, 'went' | 'sig'>, shape?: Shape) =>
+	!!shape?.petitionOn && (d.went === 'yes' || d.went === 'place') && d.sig !== null && d.sig > 0;
 
 const one = <T extends string>(list: readonly T[], v: string | null): T | null => list.find((x) => x === v) ?? null;
 const words = (v: string | null) => {
@@ -130,6 +149,8 @@ function tidy(d: Draft, shape: Shape): Draft {
 	const sheets = out.went !== null && out.went !== 'no' && shape.petitionOn;
 	if (!sheets) Object.assign(out, { sig: null, back: null, blank: null });
 	if (out.sig === null || out.sig === 0) out.back = null;
+	if (!hasSheetsStep(out, shape)) Object.assign(out, { checked: null, flag: null });
+	if (out.checked !== 'flag') out.flag = null;
 	if (!shape.nextShift) out.blank = null;
 	if (out.blank !== 'more') Object.assign(out, { n: null, how: null });
 	if (out.went === 'no') Object.assign(out, { place: null, time: null, note: null });
@@ -155,6 +176,8 @@ export function readDraft(q: URLSearchParams, shape: Shape, places?: readonly st
 			blank: one(BLANK, q.get('blank')),
 			n: whole(q.get('n'), 1, MAX_ASK),
 			how: one(HOW, q.get('how')),
+			checked: one(CHECKED, q.get('checked')),
+			flag: words(q.get('flag')),
 			place: one(PLACE, q.get('place')),
 			time: words(q.get('time')),
 			note: words(q.get('note'))
@@ -171,12 +194,13 @@ export function draftQuery(d: Draft): string {
 }
 
 /**
- * The steps this person walks: Your shift, The place and Check and send; Your
- * shift and Check and send after No. The petition only changes what Your shift
- * asks (`_shape` stays for callers that pass it).
+ * The steps this person walks: Your shift, Your sheets (when the petition is on,
+ * went is yes or place, and sig > 0), The place, and Check and send; Your shift
+ * and Check and send after No.
  */
-export function stepsOf(d: Draft, _shape?: Shape): FuStep[] {
-	return d.went === 'no' ? ['shift', 'check'] : ['shift', 'place', 'check'];
+export function stepsOf(d: Draft, shape?: Shape): FuStep[] {
+	if (d.went === 'no') return ['shift', 'check'];
+	return hasSheetsStep(d, shape) ? ['shift', 'sheets', 'place', 'check'] : ['shift', 'place', 'check'];
 }
 
 /** What is missing on a step, in the mockup's words, or null when it is answered. */
@@ -193,6 +217,12 @@ export function problemAt(step: FuStep, d: Draft, shape: Shape): string | null {
 			if (d.blank === 'more' && d.n === null) return MISSING.count;
 			if (d.blank === 'more' && !d.how) return MISSING.how;
 		}
+		return null;
+	}
+	if (step === 'sheets') {
+		if (!hasSheetsStep(d, shape)) return null;
+		if (!d.checked) return MISSING.checked;
+		if (d.checked === 'flag' && !d.flag) return MISSING.flag;
 		return null;
 	}
 	if (step === 'place') return d.place ? null : MISSING.place;
@@ -240,7 +270,7 @@ export function applySet(d: Draft, set: string | null): Draft {
 /** The answers Send takes, or null while any asked question is unanswered. */
 export function toFollowUp(d: Draft, shape: Shape): FollowUp | null {
 	if (!d.went || gapOf(d, shape) !== 'check') return null;
-	if (d.went === 'no') return { went: 'no', instead: null, elsewhere: null, signatures: null, back: null, blank: null, place: null, time: null, note: null };
+	if (d.went === 'no') return { went: 'no', instead: null, elsewhere: null, signatures: null, back: null, blank: null, flag: null, place: null, time: null, note: null };
 	return {
 		went: d.went,
 		instead: d.went === 'place' ? d.instead : null,
@@ -248,6 +278,7 @@ export function toFollowUp(d: Draft, shape: Shape): FollowUp | null {
 		signatures: d.sig,
 		back: d.back,
 		blank: d.blank === 'enough' ? 'enough' : d.blank === 'more' && d.n !== null && d.how ? { count: d.n, how: d.how } : null,
+		flag: d.checked === 'flag' ? d.flag : null,
 		place: d.place,
 		time: d.time,
 		note: d.note
