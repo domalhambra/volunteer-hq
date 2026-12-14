@@ -179,9 +179,9 @@ describe('the address check rules', () => {
 			geocode: [],
 			waiting: 1,
 			flags: [
-				{ row: 2, problem: 'Home address not found in Washington, DC' },
+				{ row: 2, problem: 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.' },
 				{ row: 3, problem: 'Home address is outside Washington, DC' },
-				{ row: 6, problem: 'Home address not found in Washington, DC' }
+				{ row: 6, problem: 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.' }
 			],
 			updates: { [`${P}a`]: `none|${TODAY}`, [`${P}b`]: `outside|${TODAY}`, [`${P}c`]: `ok|${TODAY}|street` },
 			stale: [`${P}gone`]
@@ -191,12 +191,12 @@ describe('the address check rules', () => {
 	test('the flagged rows carry only a row number and the sentence', () => {
 		const rows = core.emailsAddressSheetRows([
 			{ row: 7, problem: 'Home address is outside Washington, DC' },
-			{ row: 9, problem: 'Home address not found in Washington, DC' }
+			{ row: 9, problem: 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.' }
 		]);
 		expect(plain(rows)).toEqual([
 			['Row', 'Problem'],
 			[7, 'Home address is outside Washington, DC'],
-			[9, 'Home address not found in Washington, DC']
+			[9, 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.']
 		]);
 		for (const r of rows.slice(1)) {
 			expect(r).toHaveLength(2);
@@ -344,7 +344,7 @@ describe('the address check in Main.js', () => {
 			values: [
 				['Row', 'Problem'],
 				[3, 'Home address is outside Washington, DC'],
-				[5, 'Home address not found in Washington, DC']
+				[5, 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.']
 			]
 		});
 		expect(f.props[`emailsAddress:${hash('100 example st nw')}`]).toBe(`ok|${TODAY}|street`);
@@ -407,7 +407,7 @@ describe('the address check in Main.js', () => {
 		expect(f.tabs['Address check'].values).toEqual([
 			['Row', 'Problem'],
 			[3, 'Home address is outside Washington, DC'],
-			[5, 'Home address not found in Washington, DC']
+			[5, 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.']
 		]);
 		expect(f.props[gone]).toBeUndefined();
 		expect(f.props['emailsDone:2026-12-12']).toBe('b.x');

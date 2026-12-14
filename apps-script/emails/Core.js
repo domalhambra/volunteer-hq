@@ -1162,7 +1162,7 @@ var EMAILS_ADDRESS_BOUNDS = { south: 38.79, west: -77.12, north: 39.0, east: -76
 
 /** The sentence for each flagged verdict, written on Address check. */
 var EMAILS_ADDRESS_WORDS = {
-	none: 'Home address not found in Washington, DC',
+	none: 'Home address not found as a house address in Washington, DC. A public building or a street with no house number can show up here; if the address is right, leave it.',
 	outside: 'Home address is outside Washington, DC'
 };
 
