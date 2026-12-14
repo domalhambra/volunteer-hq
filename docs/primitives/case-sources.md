@@ -3,283 +3,383 @@
 ## 1. How to read this
 
 This page stays in this repository and ties every case in `docs/vhq-2/cases.md` back to the tests, rule files, and documents it came from.
-Written 2026-12-13. Section 2 maps each case by its primary source folder, and section 3 accounts for every test file under `tests/`.
+Written 2026-12-13 and expanded in C139.4. Section 2 maps each case by its primary source folder and tracks which cases split from earlier ones, section 3 accounts for every test file under `tests/`, and section 4 lists every test in the 141 files that produced cases.
 Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this page.
 
 ## 2. The trace
 
 ### App rules (`tests/app/` and `src/lib/server/app/`)
 
-| Case | Sources |
-|---|---|
-| Case 9 | `tests/app/people.test.ts`, `tests/routes/join.test.ts`, `src/lib/server/app/personEdit.ts`, `docs/decisions.md` L499-L502 |
-| Case 10 | `tests/app/people.test.ts`, `docs/decisions.md` L500, `docs/handbook.md` L159 |
-| Case 20 | `tests/app/firstSeen.test.ts`, `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/importList.ts`, `src/lib/server/app/volunteer.ts` |
-| Case 22 | `tests/app/book.test.ts`, `tests/app/book-synced.test.ts`, `src/lib/server/app/book.ts`, `docs/decisions.md` L96 |
-| Case 23 | `tests/app/book.test.ts`, `tests/schedule/spotFilter.test.ts`, `tests/routes/join.test.ts`, `tests/workbook/read.test.ts`, `src/lib/schedule/spotFilter.ts` |
-| Case 24 | `tests/app/book.test.ts`, `tests/app/book-synced.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/book.ts`, `docs/handbook.md` L148 |
-| Case 29 | `tests/app/book.test.ts`, `tests/schedule/picks.test.ts`, `tests/components/pickTray.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/book.ts` |
-| Case 34 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts`, `tests/routes/join.test.ts`, `src/lib/server/app/sheetPlan.ts`, `docs/decisions.md` L1041, L1440 |
-| Case 37 | `src/lib/server/app/needs.ts`, `src/lib/server/app/book.ts` |
-| Case 42 | `tests/app/refill.test.ts`, `tests/schedule/needs.test.ts`, `src/lib/server/app/refill.ts`, `src/lib/schedule/needs.ts`, `docs/handbook.md` L99 |
-| Case 45 | `tests/app/sheetPlan.test.ts`, `tests/app/moreSheets.test.ts`, `tests/sync/sheetLog.test.ts`, `src/lib/server/app/sheetPlan.ts`, `docs/decisions.md` L1266, L1457 |
-| Case 46 | `tests/app/sheetPlan.test.ts`, `src/lib/server/app/sheetPlan.ts` |
-| Case 47 | `tests/app/sheetPlan.test.ts`, `tests/schedule/sheets.test.ts`, `src/lib/server/app/sheetPlan.ts`, `src/lib/schedule/sheets.ts` |
-| Case 49 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts`, `tests/app/board.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/sheetsAnswer.ts` |
-| Case 50 | `tests/app/petition.test.ts`, `tests/schedule/sheets.test.ts`, `tests/schedule/bookingSheets.test.ts`, `src/lib/server/app/petition.ts`, `docs/decisions.md` L392 |
-| Case 51 | `tests/app/petition.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/petition.ts`, `docs/decisions.md` L460 |
-| Case 54 | `tests/app/planForm.test.ts`, `tests/app/petition.test.ts`, `tests/schedule/nearWords.test.ts`, `src/lib/server/app/planForm.ts`, `src/lib/schedule/planWords.ts` |
-| Case 55 | `tests/app/board.test.ts`, `src/lib/server/app/board.ts`, `docs/decisions.md` L571, L601, L632, `docs/handbook.md` L205 |
-| Case 57 | `tests/app/board.test.ts`, `tests/app/petition.test.ts`, `src/lib/server/app/tokens.ts`, `docs/decisions.md` L594 |
-| Case 58 | `tests/app/runner.test.ts`, `tests/app/board.test.ts`, `src/lib/server/app/runner.ts` |
-| Case 59 | `tests/app/board.test.ts`, `tests/schedule/boardCards.test.ts`, `src/lib/server/app/board.ts` |
-| Case 60 | `tests/app/runner.test.ts`, `tests/sync/sheetLog.test.ts`, `src/lib/server/app/runFlags.ts`, `docs/decisions.md` L322 |
-| Case 62 | `tests/app/runner.test.ts`, `tests/app/board.test.ts`, `tests/routes/personLinks.test.ts`, `src/lib/server/app/runFlags.ts`, `docs/decisions.md` L612-L614 |
-| Case 63 | `tests/app/runner.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/runFlags.ts`, `docs/decisions.md` L419, L1287 |
-| Case 64 | `tests/app/board.test.ts`, `tests/app/runner.test.ts`, `docs/decisions.md` L596-L598, L1286 |
-| Case 65 | `tests/app/runner.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/runFlags.ts` |
-| Case 66 | `tests/app/runner.test.ts`, `tests/app/planForm.test.ts`, `tests/routes/personLinks.test.ts`, `tests/components/shiftCalendar.test.ts`, `src/lib/server/app/runner.ts` |
-| Case 68 | `tests/app/book-synced.test.ts`, `tests/app/people.test.ts`, `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts`, `docs/handbook.md` L94, L97 |
-| Case 69 | `tests/app/book.test.ts`, `tests/app/wantsBuddy.test.ts`, `tests/audit/spotWrites.test.ts`, `tests/sync/cancelAndRebook.test.ts`, `tests/routes/personLinks.test.ts` |
-| Case 70 | `tests/app/book.test.ts`, `tests/routes/haveSheets.test.ts`, `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L301, L303 |
-| Case 72 | `tests/app/moreSheets.test.ts`, `tests/routes/moreSheets.test.ts`, `tests/app/board.test.ts`, `tests/sync/cancelAndRebook.test.ts`, `tests/schedule/moreWords.test.ts`, `src/lib/server/app/moreSheets.ts` |
-| Case 73 | `tests/app/book.test.ts`, `tests/components/dayRow.test.ts`, `tests/routes/app.test.ts`, `docs/decisions.md` L1444 |
-| Case 74 | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `tests/routes/personLinks.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L531, L1419 |
-| Case 75 | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L529-L532, L1415-L1418 |
-| Case 76 | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `src/lib/server/app/report.ts`, `docs/status-definitions.md` L33 |
-| Case 77 | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L1264, L1416-L1417 |
-| Case 78 | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `docs/decisions.md` L528, L901, `docs/handbook.md` L176 |
-| Case 79 | `tests/app/report.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts`, `tests/schedule/pipeline.test.ts`, `src/lib/server/app/report.ts` |
-| Case 80 | `tests/app/report.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts`, `tests/sync/sheetLog.test.ts`, `docs/decisions.md` L393, L405, L1356-L1360 |
-| Case 81 | `tests/app/report.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/schedule/sheets.test.ts`, `src/lib/server/app/needs.ts` |
-| Case 82 | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts`, `tests/routes/doubleSubmit.test.ts`, `docs/decisions.md` L536, L1376 |
-| Case 83 | `tests/app/report.test.ts`, `tests/schedule/custody.test.ts`, `tests/routes/personLinks.test.ts`, `src/lib/server/app/report.ts` |
-| Case 84 | `tests/app/report.test.ts`, `docs/decisions.md` L886, L1007, `docs/status-definitions.md` L37 |
-| Case 85 | `tests/app/after.test.ts`, `tests/app/report.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/after.ts`, `src/lib/server/app/reportEntry.ts`, `docs/decisions.md` L150, L340 |
-| Case 86 | `tests/app/board.test.ts`, `tests/app/updates.test.ts`, `tests/schedule/followUp.test.ts`, `tests/schedule/needs.test.ts`, `docs/decisions.md` L547, L599 |
-| Case 87 | `tests/app/homeNumbers.test.ts`, `tests/app/pipeline.test.ts`, `tests/schedule/custody.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L545, L1360 |
-| Case 88 | `tests/app/petition.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/schedule/custody.test.ts`, `src/lib/server/app/petition.ts`, `docs/handbook.md` L190 |
-| Case 89 | `tests/app/petition.test.ts`, `tests/app/runner.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts`, `src/lib/server/app/petition.ts`, `docs/decisions.md` L316, L418, L420 |
-| Case 91 | `tests/app/petition.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/routes/updates.test.ts`, `docs/decisions.md` L338, L346, L349 |
-| Case 92 | `tests/app/homeNumbers.test.ts`, `tests/app/petition.test.ts`, `src/lib/server/app/homeNumbers.ts`, `src/lib/server/app/petition.ts` |
-| Case 93 | `tests/app/after.test.ts`, `src/lib/server/app/after.ts`, `docs/decisions.md` L149 |
-| Case 94 | `tests/app/petition.test.ts`, `tests/app/reportStack.test.ts`, `tests/app/homeNumbers.test.ts`, `docs/status-definitions.md` L48-L49 |
-| Case 96 | `tests/app/runner.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/sheetCounts.ts`, `docs/decisions.md` L467 |
-| Case 99 | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `src/lib/server/app/petition.ts`, `docs/handbook.md` L119, L128 |
-| Case 100 | `tests/app/people.test.ts`, `src/lib/server/app/personEdit.ts`, `src/lib/server/app/people.ts`, `docs/decisions.md` L40, `docs/handbook.md` L96 |
-| Case 101 | `tests/app/people.test.ts`, `tests/app/refill.test.ts`, `tests/app/schedule.test.ts`, `tests/schedule/personWords.test.ts`, `src/lib/schedule/personWords.ts` |
-| Case 102 | `tests/app/callList.test.ts`, `tests/workbook/read.test.ts`, `docs/status-definitions.md` L7-L23, `docs/handbook.md` L244 |
-| Case 103 | `tests/app/usualDays.test.ts`, `tests/routes/ownLink.test.ts`, `tests/schedule/fit.test.ts`, `src/lib/schedule/usualDays.ts`, `docs/handbook.md` L151 |
-| Case 104 | `tests/app/wantsBuddy.test.ts`, `tests/components/dayRow.test.ts`, `src/lib/server/app/schedule.ts` |
-| Case 105 | `tests/app/refill.test.ts`, `tests/schedule/fit.test.ts`, `src/lib/schedule/fit.ts` |
-| Case 106 | `tests/app/places.test.ts`, `tests/routes/placesKind.test.ts`, `src/lib/server/app/places.ts`, `src/lib/server/app/settings.ts` |
-| Case 107 | `tests/app/places.test.ts`, `src/lib/server/app/places.ts` |
-| Case 108 | `tests/app/sendVolunteers.test.ts`, `tests/workbook/places.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L832, L836-L837 |
-| Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts`, `tests/schedule/calendarMonth.test.ts`, `tests/routes/app.test.ts`, `docs/decisions.md` L667, L833 |
-| Case 111 | `tests/app/sheetPlan.test.ts`, `tests/routes/app.test.ts`, `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settings.ts` |
-| Case 112 | `tests/app/places.test.ts`, `tests/app/sendVolunteers.test.ts`, `tests/workbook/places.test.ts`, `tests/workbook/read.test.ts`, `docs/handbook.md` L98 |
-| Case 114 | `tests/app/sendVolunteers.test.ts`, `tests/schedule/priorities.test.ts`, `src/lib/server/app/priorities.ts`, `docs/decisions.md` L766 |
-| Case 115 | `tests/app/week.test.ts`, `docs/decisions.md` L766 |
-| Case 117 | `tests/app/planCells.test.ts`, `src/lib/server/app/sheetPlan.ts`, `docs/decisions.md` L1173, `docs/status-definitions.md` L40 |
-| Case 119 | `tests/app/homeNumbers.test.ts`, `tests/db/scoping.test.ts`, `tests/workbook/tabs.test.ts`, `src/lib/server/app/stages.ts`, `docs/status-definitions.md` L43-L55 |
-| Case 120 | `tests/app/sheetPlan.test.ts`, `tests/sync/sheetLog.test.ts`, `docs/decisions.md` L386, L401, L1072-L1074, L1170 |
-| Case 123 | `tests/app/runner.test.ts`, `tests/app/petition.test.ts`, `tests/app/board.test.ts`, `tests/schedule/custody.test.ts`, `src/lib/schedule/handoffs.ts`, `docs/decisions.md` L408, L573 |
-| Case 124 | `tests/app/petition.test.ts`, `src/lib/schedule/handoffs.ts`, `docs/decisions.md` L302 |
-| Case 125 | `tests/app/runner.test.ts`, `tests/app/petition.test.ts`, `tests/sync/cancelAndRebook.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L1288, L1290 |
-| Case 127 | `tests/app/homeNumbers.test.ts`, `tests/app/today.test.ts`, `tests/components/petition.test.ts`, `src/lib/server/app/settings.ts` |
-| Case 137 | `tests/app/offers.test.ts`, `tests/appsScript/emails.test.ts`, `tests/schedule/due.test.ts`, `docs/handbook.md` L47-L50, L54 |
-| Case 147 | `src/lib/server/app/recipients.ts`, `tests/routes/messagesSteps.test.ts`, `docs/handbook.md` L32, L77 |
-| Case 148 | `tests/app/offers.test.ts`, `tests/routes/messagesSteps.test.ts`, `tests/schedule/messages.test.ts`, `tests/components/messageCard.test.ts` |
-| Case 150 | `tests/app/schedule.test.ts`, `tests/schedule/byPlace.test.ts`, `tests/components/dayRow.test.ts`, `tests/components/month.test.ts`, `tests/routes/app.test.ts` |
-| Case 152 | `tests/app/updates.test.ts`, `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts`, `docs/decisions.md` L143, L473, L546 |
-| Case 153 | `tests/app/updates.test.ts`, `tests/app/petition.test.ts`, `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts` |
-| Case 156 | `tests/app/board.test.ts`, `tests/schedule/boardCards.test.ts`, `tests/routes/pipeline.test.ts`, `docs/handbook.md` L259-L263 |
-| Case 157 | `tests/app/callList.test.ts`, `tests/app/refill.test.ts`, `tests/app/people.test.ts`, `tests/schedule/fit.test.ts`, `tests/routes/callPage.test.ts` |
-| Case 158 | `tests/app/callList.test.ts`, `tests/routes/openBoard.test.ts`, `docs/handbook.md` L22 |
-| Case 159 | `tests/app/people.test.ts`, `docs/handbook.md` L94, L96 |
-| Case 160 | `tests/app/week.test.ts`, `src/lib/server/app/week.ts`, `docs/handbook.md` L103 |
-| Case 161 | `tests/app/runners.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/components/petition.test.ts`, `tests/routes/petitionStages.test.ts`, `tests/schedule/sheetBadge.test.ts` |
-| Case 163 | `tests/app/petition.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/exportBook.ts`, `docs/decisions.md` L106, `docs/handbook.md` L88 |
-| Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts`, `tests/app/report.test.ts`, `docs/decisions.md` L1420, L1431, L1442 |
-| Case 204 | `tests/app/book.test.ts`, `src/lib/server/app/history.ts`, `docs/decisions.md` L96-L97, L387 |
-| Case 205 | `tests/app/report.test.ts`, `docs/decisions.md` L388, L538, L666 |
-| Case 206 | `tests/app/planForm.test.ts`, `tests/app/people.test.ts`, `tests/routes/pipeline.test.ts`, `src/lib/server/app/pipeline.ts`, `docs/decisions.md` L444, L468, L575 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 9 |  | `tests/app/people.test.ts`, `tests/routes/join.test.ts`, `src/lib/server/app/personEdit.ts`, `docs/decisions.md` L499-L502 |
+| Case 10 |  | `tests/app/people.test.ts`, `docs/decisions.md` L500, `docs/handbook.md` L159 |
+| Case 20 |  | `tests/app/firstSeen.test.ts`, `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/importList.ts`, `src/lib/server/app/volunteer.ts` |
+| Case 22 |  | `tests/app/book.test.ts`, `tests/app/book-synced.test.ts`, `src/lib/server/app/book.ts`, `docs/decisions.md` L96 |
+| Case 23 |  | `tests/app/book.test.ts`, `tests/schedule/spotFilter.test.ts`, `tests/routes/join.test.ts`, `tests/workbook/read.test.ts`, `src/lib/schedule/spotFilter.ts` |
+| Case 24 |  | `tests/app/book.test.ts`, `tests/app/book-synced.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/book.ts`, `docs/handbook.md` L148 |
+| Case 29 |  | `tests/app/book.test.ts`, `tests/schedule/picks.test.ts`, `tests/components/pickTray.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/book.ts` |
+| Case 34 |  | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts`, `tests/routes/join.test.ts`, `src/lib/server/app/sheetPlan.ts`, `docs/decisions.md` L1041, L1440 |
+| Case 37 |  | `src/lib/server/app/needs.ts`, `src/lib/server/app/book.ts` |
+| Case 42 |  | `tests/app/refill.test.ts`, `tests/schedule/needs.test.ts`, `src/lib/server/app/refill.ts`, `src/lib/schedule/needs.ts`, `docs/handbook.md` L99 |
+| Case 45 |  | `tests/app/sheetPlan.test.ts`, `tests/app/moreSheets.test.ts`, `tests/sync/sheetLog.test.ts`, `src/lib/server/app/sheetPlan.ts`, `docs/decisions.md` L1266, L1457 |
+| Case 46 |  | `tests/app/sheetPlan.test.ts`, `src/lib/server/app/sheetPlan.ts` |
+| Case 47 |  | `tests/app/sheetPlan.test.ts`, `tests/schedule/sheets.test.ts`, `src/lib/server/app/sheetPlan.ts`, `src/lib/schedule/sheets.ts` |
+| Case 49 |  | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts`, `tests/app/board.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/sheetsAnswer.ts` |
+| Case 50 |  | `tests/app/petition.test.ts`, `tests/schedule/sheets.test.ts`, `tests/schedule/bookingSheets.test.ts`, `src/lib/server/app/petition.ts`, `docs/decisions.md` L392 |
+| Case 51 |  | `tests/app/petition.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/petition.ts`, `docs/decisions.md` L460 |
+| Case 54 |  | `tests/app/planForm.test.ts`, `tests/app/petition.test.ts`, `tests/schedule/nearWords.test.ts`, `src/lib/server/app/planForm.ts`, `src/lib/schedule/planWords.ts` |
+| Case 55 |  | `tests/app/board.test.ts`, `src/lib/server/app/board.ts`, `docs/decisions.md` L571, L601, L632, `docs/handbook.md` L205 |
+| Case 57 |  | `tests/app/board.test.ts`, `tests/app/petition.test.ts`, `src/lib/server/app/tokens.ts`, `docs/decisions.md` L594 |
+| Case 58 |  | `tests/app/runner.test.ts`, `tests/app/board.test.ts`, `src/lib/server/app/runner.ts` |
+| Case 59 |  | `tests/app/board.test.ts`, `tests/schedule/boardCards.test.ts`, `src/lib/server/app/board.ts` |
+| Case 60 |  | `tests/app/runner.test.ts`, `tests/sync/sheetLog.test.ts`, `src/lib/server/app/runFlags.ts`, `docs/decisions.md` L322 |
+| Case 62 |  | `tests/app/runner.test.ts`, `tests/app/board.test.ts`, `tests/routes/personLinks.test.ts`, `src/lib/server/app/runFlags.ts`, `docs/decisions.md` L612-L614 |
+| Case 63 |  | `tests/app/runner.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/runFlags.ts`, `docs/decisions.md` L419, L1287 |
+| Case 64 |  | `tests/app/board.test.ts`, `tests/app/runner.test.ts`, `docs/decisions.md` L596-L598, L1286 |
+| Case 65 |  | `tests/app/runner.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/runFlags.ts` |
+| Case 66 |  | `tests/app/runner.test.ts`, `tests/app/planForm.test.ts`, `tests/routes/personLinks.test.ts`, `tests/components/shiftCalendar.test.ts`, `src/lib/server/app/runner.ts` |
+| Case 68 |  | `tests/app/book-synced.test.ts`, `tests/app/people.test.ts`, `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts`, `docs/handbook.md` L94, L97 |
+| Case 69 |  | `tests/app/book.test.ts`, `tests/app/wantsBuddy.test.ts`, `tests/audit/spotWrites.test.ts`, `tests/sync/cancelAndRebook.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 70 |  | `tests/app/book.test.ts`, `tests/routes/haveSheets.test.ts`, `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L301, L303 |
+| Case 72 |  | `tests/app/moreSheets.test.ts`, `tests/routes/moreSheets.test.ts`, `tests/app/board.test.ts`, `tests/sync/cancelAndRebook.test.ts`, `tests/schedule/moreWords.test.ts`, `src/lib/server/app/moreSheets.ts` |
+| Case 73 |  | `tests/app/book.test.ts`, `tests/components/dayRow.test.ts`, `tests/routes/app.test.ts`, `docs/decisions.md` L1444 |
+| Case 74 |  | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `tests/routes/personLinks.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L531, L1419 |
+| Case 75 |  | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L529-L532, L1415-L1418 |
+| Case 76 |  | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `src/lib/server/app/report.ts`, `docs/status-definitions.md` L33 |
+| Case 77 |  | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L1264, L1416-L1417 |
+| Case 78 |  | `tests/app/report.test.ts`, `tests/schedule/followUp.test.ts`, `docs/decisions.md` L528, L901, `docs/handbook.md` L176 |
+| Case 79 |  | `tests/app/report.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts`, `tests/schedule/pipeline.test.ts`, `src/lib/server/app/report.ts` |
+| Case 80 |  | `tests/app/report.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts`, `tests/sync/sheetLog.test.ts`, `docs/decisions.md` L393, L405, L1356-L1360 |
+| Case 81 |  | `tests/app/report.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/schedule/sheets.test.ts`, `src/lib/server/app/needs.ts` |
+| Case 82 |  | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts`, `tests/routes/doubleSubmit.test.ts`, `docs/decisions.md` L536, L1376 |
+| Case 83 |  | `tests/app/report.test.ts`, `tests/schedule/custody.test.ts`, `tests/routes/personLinks.test.ts`, `src/lib/server/app/report.ts` |
+| Case 84 |  | `tests/app/report.test.ts`, `docs/decisions.md` L886, L1007, `docs/status-definitions.md` L37 |
+| Case 85 |  | `tests/app/after.test.ts`, `tests/app/report.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/after.ts`, `src/lib/server/app/reportEntry.ts`, `docs/decisions.md` L150, L340 |
+| Case 86 |  | `tests/app/board.test.ts`, `tests/app/updates.test.ts`, `tests/schedule/followUp.test.ts`, `tests/schedule/needs.test.ts`, `docs/decisions.md` L547, L599 |
+| Case 87 |  | `tests/app/homeNumbers.test.ts`, `tests/app/pipeline.test.ts`, `tests/schedule/custody.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L545, L1360 |
+| Case 88 |  | `tests/app/petition.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/schedule/custody.test.ts`, `src/lib/server/app/petition.ts`, `docs/handbook.md` L190 |
+| Case 89 |  | `tests/app/petition.test.ts`, `tests/app/runner.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts`, `src/lib/server/app/petition.ts`, `docs/decisions.md` L316, L418, L420 |
+| Case 91 |  | `tests/app/petition.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/routes/updates.test.ts`, `docs/decisions.md` L338, L346, L349 |
+| Case 92 |  | `tests/app/homeNumbers.test.ts`, `tests/app/petition.test.ts`, `src/lib/server/app/homeNumbers.ts`, `src/lib/server/app/petition.ts` |
+| Case 93 |  | `tests/app/after.test.ts`, `src/lib/server/app/after.ts`, `docs/decisions.md` L149 |
+| Case 94 |  | `tests/app/petition.test.ts`, `tests/app/reportStack.test.ts`, `tests/app/homeNumbers.test.ts`, `docs/status-definitions.md` L48-L49 |
+| Case 96 |  | `tests/app/runner.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/sheetCounts.ts`, `docs/decisions.md` L467 |
+| Case 99 |  | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `src/lib/server/app/petition.ts`, `docs/handbook.md` L119, L128 |
+| Case 100 |  | `tests/app/people.test.ts`, `src/lib/server/app/personEdit.ts`, `src/lib/server/app/people.ts`, `docs/decisions.md` L40, `docs/handbook.md` L96 |
+| Case 101 |  | `tests/app/people.test.ts`, `tests/app/refill.test.ts`, `tests/app/schedule.test.ts`, `tests/schedule/personWords.test.ts`, `src/lib/schedule/personWords.ts` |
+| Case 102 |  | `tests/app/callList.test.ts`, `tests/workbook/read.test.ts`, `docs/status-definitions.md` L7-L23, `docs/handbook.md` L244 |
+| Case 103 |  | `tests/app/usualDays.test.ts`, `tests/routes/ownLink.test.ts`, `tests/schedule/fit.test.ts`, `src/lib/schedule/usualDays.ts`, `docs/handbook.md` L151 |
+| Case 104 |  | `tests/app/wantsBuddy.test.ts`, `tests/components/dayRow.test.ts`, `src/lib/server/app/schedule.ts` |
+| Case 105 |  | `tests/app/refill.test.ts`, `tests/schedule/fit.test.ts`, `src/lib/schedule/fit.ts` |
+| Case 106 |  | `tests/app/places.test.ts`, `tests/routes/placesKind.test.ts`, `src/lib/server/app/places.ts`, `src/lib/server/app/settings.ts` |
+| Case 107 |  | `tests/app/places.test.ts`, `src/lib/server/app/places.ts` |
+| Case 108 |  | `tests/app/sendVolunteers.test.ts`, `tests/workbook/places.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L832, L836-L837 |
+| Case 109 |  | `tests/app/places.test.ts`, `tests/app/schedule.test.ts`, `tests/schedule/calendarMonth.test.ts`, `tests/routes/app.test.ts`, `docs/decisions.md` L667, L833 |
+| Case 111 |  | `tests/app/sheetPlan.test.ts`, `tests/routes/app.test.ts`, `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settings.ts` |
+| Case 112 |  | `tests/app/places.test.ts`, `tests/app/sendVolunteers.test.ts`, `tests/workbook/places.test.ts`, `tests/workbook/read.test.ts`, `docs/handbook.md` L98 |
+| Case 114 |  | `tests/app/sendVolunteers.test.ts`, `tests/schedule/priorities.test.ts`, `src/lib/server/app/priorities.ts`, `docs/decisions.md` L766 |
+| Case 115 |  | `tests/app/week.test.ts`, `docs/decisions.md` L766 |
+| Case 117 |  | `tests/app/planCells.test.ts`, `src/lib/server/app/sheetPlan.ts`, `docs/decisions.md` L1173, `docs/status-definitions.md` L40 |
+| Case 119 |  | `tests/app/homeNumbers.test.ts`, `tests/db/scoping.test.ts`, `tests/workbook/tabs.test.ts`, `src/lib/server/app/stages.ts`, `docs/status-definitions.md` L43-L55 |
+| Case 120 |  | `tests/app/sheetPlan.test.ts`, `tests/sync/sheetLog.test.ts`, `docs/decisions.md` L386, L401, L1072-L1074, L1170 |
+| Case 123 |  | `tests/app/runner.test.ts`, `tests/app/petition.test.ts`, `tests/app/board.test.ts`, `tests/schedule/custody.test.ts`, `src/lib/schedule/handoffs.ts`, `docs/decisions.md` L408, L573 |
+| Case 124 |  | `tests/app/petition.test.ts`, `src/lib/schedule/handoffs.ts`, `docs/decisions.md` L302 |
+| Case 125 |  | `tests/app/runner.test.ts`, `tests/app/petition.test.ts`, `tests/sync/cancelAndRebook.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L1288, L1290 |
+| Case 127 |  | `tests/app/homeNumbers.test.ts`, `tests/app/today.test.ts`, `tests/components/petition.test.ts`, `src/lib/server/app/settings.ts` |
+| Case 137 |  | `tests/app/offers.test.ts`, `tests/appsScript/emails.test.ts`, `tests/schedule/due.test.ts`, `docs/handbook.md` L47-L50, L54 |
+| Case 147 |  | `src/lib/server/app/recipients.ts`, `tests/routes/messagesSteps.test.ts`, `docs/handbook.md` L32, L77 |
+| Case 148 |  | `tests/app/offers.test.ts`, `tests/routes/messagesSteps.test.ts`, `tests/schedule/messages.test.ts`, `tests/components/messageCard.test.ts` |
+| Case 150 |  | `tests/app/schedule.test.ts`, `tests/schedule/byPlace.test.ts`, `tests/components/dayRow.test.ts`, `tests/components/month.test.ts`, `tests/routes/app.test.ts` |
+| Case 152 |  | `tests/app/updates.test.ts`, `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts`, `docs/decisions.md` L143, L473, L546 |
+| Case 153 |  | `tests/app/updates.test.ts`, `tests/app/petition.test.ts`, `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts` |
+| Case 156 |  | `tests/app/board.test.ts`, `tests/schedule/boardCards.test.ts`, `tests/routes/pipeline.test.ts`, `docs/handbook.md` L259-L263 |
+| Case 157 |  | `tests/app/callList.test.ts`, `tests/app/refill.test.ts`, `tests/app/people.test.ts`, `tests/schedule/fit.test.ts`, `tests/routes/callPage.test.ts` |
+| Case 158 |  | `tests/app/callList.test.ts`, `tests/routes/openBoard.test.ts`, `docs/handbook.md` L22 |
+| Case 159 |  | `tests/app/people.test.ts`, `docs/handbook.md` L94, L96 |
+| Case 160 |  | `tests/app/week.test.ts`, `src/lib/server/app/week.ts`, `docs/handbook.md` L103 |
+| Case 161 |  | `tests/app/runners.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/components/petition.test.ts`, `tests/routes/petitionStages.test.ts`, `tests/schedule/sheetBadge.test.ts` |
+| Case 163 |  | `tests/app/petition.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/exportBook.ts`, `docs/decisions.md` L106, `docs/handbook.md` L88 |
+| Case 191 |  | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts`, `tests/app/report.test.ts`, `docs/decisions.md` L1420, L1431, L1442 |
+| Case 204 |  | `tests/app/book.test.ts`, `src/lib/server/app/history.ts`, `docs/decisions.md` L96-L97, L387 |
+| Case 205 |  | `tests/app/report.test.ts`, `docs/decisions.md` L388, L538, L666 |
+| Case 206 |  | `tests/app/planForm.test.ts`, `tests/app/people.test.ts`, `tests/routes/pipeline.test.ts`, `src/lib/server/app/pipeline.ts`, `docs/decisions.md` L444, L468, L575 |
+| Case 243 | Case 47 | `tests/app/sheetPlan.test.ts`, `tests/schedule/sheets.test.ts` |
+| Case 244 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts` |
+| Case 245 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/schedule/custody.test.ts` |
+| Case 260 | Case 60 | `tests/sync/sheetLog.test.ts`, `tests/app/runner.test.ts` |
+| Case 278 | Case 74 | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 281 | Case 76 | `tests/app/report.test.ts` |
+| Case 284 | Case 79 | `tests/app/report.test.ts` |
+| Case 285 | Case 79 | `tests/app/report.test.ts`, `tests/schedule/pipeline.test.ts` |
+| Case 293 | Case 86 | `tests/app/board.test.ts`, `tests/schedule/needs.test.ts` |
+| Case 297 | Case 89 | `tests/app/petition.test.ts` |
+| Case 316 | Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts` |
+| Case 327 |  | `tests/app/report.test.ts` |
+| Case 332 | Case 123 | `tests/app/runner.test.ts` |
+| Case 333 | Case 123 | `tests/app/runner.test.ts` |
+| Case 339 | Case 129 | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
+| Case 351 | Case 135 | `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts` |
+| Case 440 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
+| Case 441 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
+| Case 468 | Case 155 | `tests/app/pipeline.test.ts` |
+| Case 469 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 
 ### Automated messages and address checks (`tests/appsScript/`)
 
-| Case | Sources |
-|---|---|
-| Case 52 | `tests/appsScript/addressCheck.test.ts`, `docs/decisions.md` L1342, `docs/handbook.md` L226 |
-| Case 53 | `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1005, L1290, `docs/status-definitions.md` L30 |
-| Case 67 | `tests/appsScript/emails.test.ts`, `tests/app/offers.test.ts`, `src/lib/server/app/outbox.ts`, `docs/decisions.md` L1182, L1269, `docs/status-definitions.md` L29, L67 |
-| Case 130 | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/handbook.md` L54 |
-| Case 131 | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `docs/decisions.md` L948, L1090, L1338-L1339 |
-| Case 133 | `tests/appsScript/emails.test.ts`, `tests/appsScript/welcome.test.ts`, `tests/app/firstSeen.test.ts`, `docs/decisions.md` L686 |
-| Case 134 | `tests/appsScript/welcome.test.ts`, `docs/status-definitions.md` L14-L15, L22 |
-| Case 135 | `tests/appsScript/emails.test.ts`, `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts`, `docs/decisions.md` L687, L1181 |
-| Case 136 | `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1340 |
-| Case 138 | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/schedule/messages.test.ts`, `tests/schedule/dennisWords.test.ts`, `tests/app/outbox.test.ts` |
-| Case 143 | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/decisions.md` L1269 |
-| Case 144 | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/primitives/development-system.md` L19 |
-| Case 149 | `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1125-L1126 |
-| Case 177 | `tests/appsScript/emails.test.ts`, `tests/schedule/messages.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 52 |  | `tests/appsScript/addressCheck.test.ts`, `docs/decisions.md` L1342, `docs/handbook.md` L226 |
+| Case 53 |  | `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1005, L1290, `docs/status-definitions.md` L30 |
+| Case 67 |  | `tests/appsScript/emails.test.ts`, `tests/app/offers.test.ts`, `src/lib/server/app/outbox.ts`, `docs/decisions.md` L1182, L1269, `docs/status-definitions.md` L29, L67 |
+| Case 130 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/handbook.md` L54 |
+| Case 131 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `docs/decisions.md` L948, L1090, L1338-L1339 |
+| Case 133 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/welcome.test.ts`, `tests/app/firstSeen.test.ts`, `docs/decisions.md` L686 |
+| Case 134 |  | `tests/appsScript/welcome.test.ts`, `docs/status-definitions.md` L14-L15, L22 |
+| Case 135 |  | `tests/appsScript/emails.test.ts`, `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts`, `docs/decisions.md` L687, L1181 |
+| Case 136 |  | `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1340 |
+| Case 138 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/schedule/messages.test.ts`, `tests/schedule/dennisWords.test.ts`, `tests/app/outbox.test.ts` |
+| Case 143 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/decisions.md` L1269 |
+| Case 144 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/primitives/development-system.md` L19 |
+| Case 149 |  | `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1125-L1126 |
+| Case 177 |  | `tests/appsScript/emails.test.ts`, `tests/schedule/messages.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 353 | Case 137 | `tests/appsScript/emails.test.ts` |
 
 ### Audit checks (`tests/audit/`)
 
-| Case | Sources |
-|---|---|
-| Case 2 | `tests/audit/sharedPhone.test.ts`, `tests/routes/join.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263, L1319 |
-| Case 3 | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1319, L1324 |
-| Case 4 | `tests/audit/sharedPhone.test.ts`, `docs/decisions.md` L1263, `docs/handbook.md` L244 |
-| Case 5 | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263 |
-| Case 6 | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263, `docs/handbook.md` L244 |
-| Case 7 | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1319, L1324 |
-| Case 190 | `tests/audit/sharedPhone.test.ts`, `tests/workbook/read.test.ts`, `tests/schedule/dates.test.ts`, `docs/decisions.md` L602, L1319 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 2 |  | `tests/audit/sharedPhone.test.ts`, `tests/routes/join.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263, L1319 |
+| Case 3 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1319, L1324 |
+| Case 4 |  | `tests/audit/sharedPhone.test.ts`, `docs/decisions.md` L1263, `docs/handbook.md` L244 |
+| Case 5 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263 |
+| Case 6 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263, `docs/handbook.md` L244 |
+| Case 7 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1319, L1324 |
+| Case 190 |  | `tests/audit/sharedPhone.test.ts`, `tests/workbook/read.test.ts`, `tests/schedule/dates.test.ts`, `docs/decisions.md` L602, L1319 |
+| Case 286 | Case 80 | `tests/audit/pickupReachesWorkbook.test.ts` |
+| Case 437 | Case 190 | `tests/audit/sharedPhone.test.ts`, `tests/schedule/personWords.test.ts` |
 
 ### Sign-in and access (`tests/auth/`)
 
-| Case | Sources |
-|---|---|
-| Case 165 | `tests/auth/access.test.ts`, `tests/smoke.test.ts`, `tests/routes/app.test.ts`, `tests/routes/hiddenPages.test.ts`, `tests/routes/pipeline.test.ts` |
-| Case 166 | `tests/auth/access.test.ts`, `tests/routes/sign-in.test.ts`, `tests/routes/signInCallback.test.ts`, `docs/decisions.md` L60, L1320 |
-| Case 168 | `tests/auth/access.test.ts`, `docs/decisions.md` L37 |
-| Case 169 | `tests/auth/session.test.ts` |
-| Case 170 | `tests/auth/access.test.ts`, `docs/decisions.md` L38 |
-| Case 172 | `tests/auth/access.test.ts`, `tests/routes/app.test.ts`, `tests/components/dayRow.test.ts`, `tests/schedule/dates.test.ts`, `docs/handbook.md` L272-L273 |
-| Case 173 | `tests/auth/access.test.ts`, `docs/decisions.md` L1228, `docs/handbook.md` L273 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 165 |  | `tests/auth/access.test.ts`, `tests/smoke.test.ts`, `tests/routes/app.test.ts`, `tests/routes/hiddenPages.test.ts`, `tests/routes/pipeline.test.ts` |
+| Case 166 |  | `tests/auth/access.test.ts`, `tests/routes/sign-in.test.ts`, `tests/routes/signInCallback.test.ts`, `docs/decisions.md` L60, L1320 |
+| Case 168 |  | `tests/auth/access.test.ts`, `docs/decisions.md` L37 |
+| Case 169 |  | `tests/auth/session.test.ts` |
+| Case 170 |  | `tests/auth/access.test.ts`, `docs/decisions.md` L38 |
+| Case 172 |  | `tests/auth/access.test.ts`, `tests/routes/app.test.ts`, `tests/components/dayRow.test.ts`, `tests/schedule/dates.test.ts`, `docs/handbook.md` L272-L273 |
+| Case 173 |  | `tests/auth/access.test.ts`, `docs/decisions.md` L1228, `docs/handbook.md` L273 |
 
 ### Interface components (`tests/components/`)
 
-| Case | Sources |
-|---|---|
-| Case 25 | `tests/components/shiftCalendar.test.ts`, `tests/schedule/calendarMonth.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/handbook.md` L144 |
-| Case 27 | `tests/components/openSpotsNames.test.ts`, `tests/schedule/priorities.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/schedule/priorities.ts`, `docs/decisions.md` L1035, L1119 |
-| Case 28 | `tests/components/openSpotsNames.test.ts`, `tests/schedule/priorities.test.ts`, `tests/routes/ownLink.test.ts` |
-| Case 30 | `tests/components/pickTray.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/runner.ts`, `docs/decisions.md` L1372, `docs/handbook.md` L145 |
-| Case 39 | `tests/components/spotPicker.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/book.ts`, `docs/handbook.md` L92 |
-| Case 129 | `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts`, `tests/app/petition.test.ts`, `tests/routes/app.test.ts`, `docs/decisions.md` L145-L146 |
-| Case 142 | `tests/components/messageCard.test.ts`, `tests/components/noEmailCopy.test.ts`, `tests/routes/messagesSteps.test.ts`, `tests/schedule/templateDefaults.test.ts`, `tests/appsScript/emails.test.ts` |
-| Case 151 | `tests/components/todayBoard.test.ts`, `tests/app/today.test.ts`, `docs/handbook.md` L18 |
-| Case 197 | `tests/components/controls.test.ts`, `tests/routes/join.test.ts`, `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L9, L1441 |
-| Case 199 | `tests/components/petition.test.ts`, `docs/decisions.md` L152, L276 |
-| Case 203 | `tests/components/jobDialog.test.ts`, `tests/routes/jobLinks.test.ts` |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 25 |  | `tests/components/shiftCalendar.test.ts`, `tests/schedule/calendarMonth.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/handbook.md` L144 |
+| Case 27 |  | `tests/components/openSpotsNames.test.ts`, `tests/schedule/priorities.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/schedule/priorities.ts`, `docs/decisions.md` L1035, L1119 |
+| Case 28 |  | `tests/components/openSpotsNames.test.ts`, `tests/schedule/priorities.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 30 |  | `tests/components/pickTray.test.ts`, `tests/routes/ownLink.test.ts`, `src/lib/server/app/runner.ts`, `docs/decisions.md` L1372, `docs/handbook.md` L145 |
+| Case 39 |  | `tests/components/spotPicker.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/book.ts`, `docs/handbook.md` L92 |
+| Case 129 |  | `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts`, `tests/app/petition.test.ts`, `tests/routes/app.test.ts`, `docs/decisions.md` L145-L146 |
+| Case 142 |  | `tests/components/messageCard.test.ts`, `tests/components/noEmailCopy.test.ts`, `tests/routes/messagesSteps.test.ts`, `tests/schedule/templateDefaults.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 151 |  | `tests/components/todayBoard.test.ts`, `tests/app/today.test.ts`, `docs/handbook.md` L18 |
+| Case 197 |  | `tests/components/controls.test.ts`, `tests/routes/join.test.ts`, `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L9, L1441 |
+| Case 199 |  | `tests/components/petition.test.ts`, `docs/decisions.md` L152, L276 |
+| Case 203 |  | `tests/components/jobDialog.test.ts`, `tests/routes/jobLinks.test.ts` |
+| Case 220 | Case 25 | `tests/components/shiftCalendar.test.ts` |
+| Case 221 | Case 25 | `tests/components/openSpotsNames.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 340 | Case 129 | `tests/components/petition.test.ts`, `tests/app/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
+| Case 343 | Case 129 | `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
+| Case 381 | Case 150 | `tests/components/dayRow.test.ts`, `tests/app/schedule.test.ts` |
+| Case 422 | Case 172 | `tests/components/dayRow.test.ts` |
 
 ### Data isolation and constraints (`tests/db/`)
 
-| Case | Sources |
-|---|---|
-| Case 116 | `tests/db/scoping.test.ts`, `tests/app/book.test.ts`, `tests/app/schedule.test.ts`, `docs/status-definitions.md` L27-L36 |
-| Case 174 | `tests/db/scoping.test.ts`, `tests/app/schedule.test.ts`, `tests/app/sheetPlan.test.ts`, `tests/app/templates.test.ts`, `tests/app/updates.test.ts`, `tests/app/book.test.ts`, `tests/routes/app.test.ts` |
-| Case 184 | `tests/db/client.test.ts`, `tests/auth/access.test.ts`, `tests/routes/offersOnce.test.ts`, `tests/appsScript/emails.test.ts`, `tests/sync/sheetLog.test.ts` |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 116 |  | `tests/db/scoping.test.ts`, `tests/app/book.test.ts`, `tests/app/schedule.test.ts`, `docs/status-definitions.md` L27-L36 |
+| Case 174 |  | `tests/db/scoping.test.ts`, `tests/app/schedule.test.ts`, `tests/app/sheetPlan.test.ts`, `tests/app/templates.test.ts`, `tests/app/updates.test.ts`, `tests/app/book.test.ts`, `tests/routes/app.test.ts` |
+| Case 184 |  | `tests/db/client.test.ts`, `tests/auth/access.test.ts`, `tests/routes/offersOnce.test.ts`, `tests/appsScript/emails.test.ts`, `tests/sync/sheetLog.test.ts` |
 
 ### Root checks (`tests/`)
 
-| Case | Sources |
-|---|---|
-| Case 200 | `tests/submitOnce.test.ts`, `tests/routes/doubleSubmit.test.ts`, `docs/decisions.md` L1080-L1081, L1409, L1450 |
-| Case 201 | `tests/submitOnce.test.ts` |
-| Case 202 | `tests/scrollReset.test.ts`, `tests/components/pickTray.test.ts`, `tests/styles/materials.test.ts`, `tests/routes/ownLink.test.ts`, `docs/decisions.md` L668, L743 |
-| Case 207 | `tests/ownWording.test.ts`, `tests/components/restyle.test.ts`, `tests/routes/frame.test.ts`, `tests/routes/round2Pages.test.ts`, `tests/schedule/personWords.test.ts`, `src/lib/schedule/contact.ts`, `docs/handbook.md` L152 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 200 |  | `tests/submitOnce.test.ts`, `tests/routes/doubleSubmit.test.ts`, `docs/decisions.md` L1080-L1081, L1409, L1450 |
+| Case 201 |  | `tests/submitOnce.test.ts` |
+| Case 202 |  | `tests/scrollReset.test.ts`, `tests/components/pickTray.test.ts`, `tests/styles/materials.test.ts`, `tests/routes/ownLink.test.ts`, `docs/decisions.md` L668, L743 |
+| Case 207 |  | `tests/ownWording.test.ts`, `tests/components/restyle.test.ts`, `tests/routes/frame.test.ts`, `tests/routes/round2Pages.test.ts`, `tests/schedule/personWords.test.ts`, `src/lib/schedule/contact.ts`, `docs/handbook.md` L152 |
 
 ### Screens and forms (`tests/routes/`)
 
-| Case | Sources |
-|---|---|
-| Case 1 | `tests/routes/app.test.ts`, `tests/routes/join.test.ts`, `tests/app/firstSeen.test.ts`, `src/lib/server/app/volunteer.ts` |
-| Case 12 | `tests/routes/join.test.ts`, `tests/audit/links.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L508, L516 |
-| Case 13 | `tests/routes/join.test.ts`, `docs/decisions.md` L1236, `docs/handbook.md` L158 |
-| Case 14 | `tests/routes/join.test.ts`, `docs/decisions.md` L508, `docs/handbook.md` L158 |
-| Case 15 | `tests/routes/join.test.ts`, `docs/decisions.md` L511, `docs/handbook.md` L160 |
-| Case 16 | `tests/routes/join.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L859, `docs/handbook.md` L275 |
-| Case 17 | `tests/routes/join.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/signupNote.ts`, `docs/handbook.md` L276 |
-| Case 18 | `tests/routes/setupFormJob.test.ts`, `tests/schedule/setupFormJob.test.ts`, `tests/app/book-synced.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L790, L878 |
-| Case 19 | `tests/routes/app.test.ts`, `docs/decisions.md` L860, `docs/handbook.md` L275 |
-| Case 26 | `tests/routes/ownLink.test.ts`, `tests/schedule/spotFilter.test.ts`, `src/lib/schedule/spotFilter.ts`, `docs/decisions.md` L1368-L1369, L1393-L1395 |
-| Case 31 | `tests/routes/haveSheets.test.ts`, `tests/app/book.test.ts`, `tests/app/book-synced.test.ts`, `docs/decisions.md` L819, L1374, `docs/handbook.md` L146 |
-| Case 32 | `tests/routes/haveSheets.test.ts`, `tests/schedule/moreWords.test.ts`, `docs/handbook.md` L146-L147 |
-| Case 33 | `tests/routes/ownLink.test.ts`, `tests/routes/haveSheets.test.ts`, `docs/decisions.md` L867, L907, L1172, `docs/handbook.md` L146 |
-| Case 36 | `tests/routes/buddy.test.ts`, `tests/routes/haveSheets.test.ts`, `tests/app/wantsBuddy.test.ts`, `src/lib/server/app/book.ts`, `docs/decisions.md` L1373, L1429 |
-| Case 38 | `tests/routes/calendarFile.test.ts`, `tests/routes/ownLink.test.ts`, `tests/schedule/ics.test.ts`, `src/lib/schedule/ics.ts`, `docs/decisions.md` L489-L492, L799 |
-| Case 40 | `tests/routes/buddy.test.ts`, `tests/schedule/buddy.test.ts`, `src/lib/server/app/buddy.ts`, `docs/handbook.md` L112-L113 |
-| Case 43 | `tests/routes/call.test.ts`, `tests/routes/jobLinks.test.ts`, `tests/schedule/personWords.test.ts`, `docs/handbook.md` L95 |
-| Case 44 | `tests/routes/call.test.ts`, `docs/handbook.md` L95 |
-| Case 48 | `tests/routes/ownLink.test.ts`, `tests/app/sheetPlan.test.ts`, `docs/decisions.md` L1288, L1445, `docs/handbook.md` L150 |
-| Case 56 | `tests/routes/personLinks.test.ts`, `tests/app/runner.test.ts`, `tests/components/shiftCalendar.test.ts`, `src/lib/server/app/runner.ts`, `docs/decisions.md` L566-L581 |
-| Case 61 | `tests/routes/personLinks.test.ts`, `tests/app/runner.test.ts`, `src/lib/server/app/runner.ts` |
-| Case 71 | `tests/routes/round2Pages.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1438, `docs/handbook.md` L140 |
-| Case 110 | `tests/routes/placeWard.test.ts`, `tests/app/places.test.ts`, `src/lib/server/app/places.ts` |
-| Case 145 | `tests/routes/messagesSteps.test.ts`, `tests/app/offers.test.ts`, `tests/app/outbox.test.ts`, `tests/schedule/steps.test.ts`, `tests/schedule/due.test.ts`, `tests/appsScript/emails.test.ts` |
-| Case 146 | `tests/routes/app.test.ts`, `tests/routes/haveSheets.test.ts`, `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L102 |
-| Case 154 | `tests/routes/pipeline.test.ts`, `tests/routes/pipelineDropdowns.test.ts`, `tests/routes/stopMarker.test.ts`, `tests/app/pipeline.test.ts`, `tests/schedule/pipeline.test.ts`, `docs/decisions.md` L623-L646 |
-| Case 164 | `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settingsPreview.ts` |
-| Case 167 | `tests/routes/sign-in.test.ts`, `docs/decisions.md` L16 |
-| Case 171 | `tests/routes/app.test.ts`, `src/lib/server/app/settings.ts`, `docs/handbook.md` L105 |
-| Case 175 | `tests/routes/personLinks.test.ts`, `tests/routes/calendarFile.test.ts`, `tests/routes/moreSheets.test.ts`, `tests/sync/scheduledNeverWritten.test.ts` |
-| Case 176 | `tests/routes/app.test.ts`, `tests/routes/join.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L114 |
-| Case 178 | `tests/routes/personLinks.test.ts`, `tests/components/turnedOff.test.ts`, `tests/audit/links.test.ts`, `src/lib/server/app/tokens.ts`, `docs/handbook.md` L278 |
-| Case 179 | `tests/routes/join.test.ts`, `docs/decisions.md` L513-L514 |
-| Case 180 | `tests/routes/personLinks.test.ts`, `src/lib/server/app/tokens.ts`, `docs/handbook.md` L207 |
-| Case 181 | `tests/routes/dropOffNote.test.ts`, `tests/routes/join.test.ts`, `tests/schedule/picks.test.ts`, `src/lib/server/app/dropOffNote.ts`, `src/lib/server/app/signupNote.ts` |
-| Case 185 | `tests/routes/legal.test.ts`, `docs/decisions.md` L17, L254-L256 |
-| Case 186 | `tests/routes/hiddenPages.test.ts`, `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settings.ts` |
-| Case 208 | `tests/routes/offersOnce.test.ts`, `tests/routes/ownLink.test.ts`, `docs/decisions.md` L696, L891, `docs/handbook.md` L277 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 1 |  | `tests/routes/app.test.ts`, `tests/routes/join.test.ts`, `tests/app/firstSeen.test.ts`, `src/lib/server/app/volunteer.ts` |
+| Case 12 |  | `tests/routes/join.test.ts`, `tests/audit/links.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L508, L516 |
+| Case 13 |  | `tests/routes/join.test.ts`, `docs/decisions.md` L1236, `docs/handbook.md` L158 |
+| Case 14 |  | `tests/routes/join.test.ts`, `docs/decisions.md` L508, `docs/handbook.md` L158 |
+| Case 15 |  | `tests/routes/join.test.ts`, `docs/decisions.md` L511, `docs/handbook.md` L160 |
+| Case 16 |  | `tests/routes/join.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L859, `docs/handbook.md` L275 |
+| Case 17 |  | `tests/routes/join.test.ts`, `tests/routes/app.test.ts`, `src/lib/server/app/signupNote.ts`, `docs/handbook.md` L276 |
+| Case 18 |  | `tests/routes/setupFormJob.test.ts`, `tests/schedule/setupFormJob.test.ts`, `tests/app/book-synced.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L790, L878 |
+| Case 19 |  | `tests/routes/app.test.ts`, `docs/decisions.md` L860, `docs/handbook.md` L275 |
+| Case 26 |  | `tests/routes/ownLink.test.ts`, `tests/schedule/spotFilter.test.ts`, `src/lib/schedule/spotFilter.ts`, `docs/decisions.md` L1368-L1369, L1393-L1395 |
+| Case 31 |  | `tests/routes/haveSheets.test.ts`, `tests/app/book.test.ts`, `tests/app/book-synced.test.ts`, `docs/decisions.md` L819, L1374, `docs/handbook.md` L146 |
+| Case 32 |  | `tests/routes/haveSheets.test.ts`, `tests/schedule/moreWords.test.ts`, `docs/handbook.md` L146-L147 |
+| Case 33 |  | `tests/routes/ownLink.test.ts`, `tests/routes/haveSheets.test.ts`, `docs/decisions.md` L867, L907, L1172, `docs/handbook.md` L146 |
+| Case 36 |  | `tests/routes/buddy.test.ts`, `tests/routes/haveSheets.test.ts`, `tests/app/wantsBuddy.test.ts`, `src/lib/server/app/book.ts`, `docs/decisions.md` L1373, L1429 |
+| Case 38 |  | `tests/routes/calendarFile.test.ts`, `tests/routes/ownLink.test.ts`, `tests/schedule/ics.test.ts`, `src/lib/schedule/ics.ts`, `docs/decisions.md` L489-L492, L799 |
+| Case 40 |  | `tests/routes/buddy.test.ts`, `tests/schedule/buddy.test.ts`, `src/lib/server/app/buddy.ts`, `docs/handbook.md` L112-L113 |
+| Case 43 |  | `tests/routes/call.test.ts`, `tests/routes/jobLinks.test.ts`, `tests/schedule/personWords.test.ts`, `docs/handbook.md` L95 |
+| Case 44 |  | `tests/routes/call.test.ts`, `docs/handbook.md` L95 |
+| Case 48 |  | `tests/routes/ownLink.test.ts`, `tests/app/sheetPlan.test.ts`, `docs/decisions.md` L1288, L1445, `docs/handbook.md` L150 |
+| Case 56 |  | `tests/routes/personLinks.test.ts`, `tests/app/runner.test.ts`, `tests/components/shiftCalendar.test.ts`, `src/lib/server/app/runner.ts`, `docs/decisions.md` L566-L581 |
+| Case 61 |  | `tests/routes/personLinks.test.ts`, `tests/app/runner.test.ts`, `src/lib/server/app/runner.ts` |
+| Case 71 |  | `tests/routes/round2Pages.test.ts`, `tests/app/book.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1438, `docs/handbook.md` L140 |
+| Case 110 |  | `tests/routes/placeWard.test.ts`, `tests/app/places.test.ts`, `src/lib/server/app/places.ts` |
+| Case 145 |  | `tests/routes/messagesSteps.test.ts`, `tests/app/offers.test.ts`, `tests/app/outbox.test.ts`, `tests/schedule/steps.test.ts`, `tests/schedule/due.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 146 |  | `tests/routes/app.test.ts`, `tests/routes/haveSheets.test.ts`, `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L102 |
+| Case 154 |  | `tests/routes/pipeline.test.ts`, `tests/routes/pipelineDropdowns.test.ts`, `tests/routes/stopMarker.test.ts`, `tests/app/pipeline.test.ts`, `tests/schedule/pipeline.test.ts`, `docs/decisions.md` L623-L646 |
+| Case 164 |  | `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settingsPreview.ts` |
+| Case 167 |  | `tests/routes/sign-in.test.ts`, `docs/decisions.md` L16 |
+| Case 171 |  | `tests/routes/app.test.ts`, `src/lib/server/app/settings.ts`, `docs/handbook.md` L105 |
+| Case 175 |  | `tests/routes/personLinks.test.ts`, `tests/routes/calendarFile.test.ts`, `tests/routes/moreSheets.test.ts`, `tests/sync/scheduledNeverWritten.test.ts` |
+| Case 176 |  | `tests/routes/app.test.ts`, `tests/routes/join.test.ts`, `tests/routes/personLinks.test.ts`, `docs/decisions.md` L114 |
+| Case 178 |  | `tests/routes/personLinks.test.ts`, `tests/components/turnedOff.test.ts`, `tests/audit/links.test.ts`, `src/lib/server/app/tokens.ts`, `docs/handbook.md` L278 |
+| Case 179 |  | `tests/routes/join.test.ts`, `docs/decisions.md` L513-L514 |
+| Case 180 |  | `tests/routes/personLinks.test.ts`, `src/lib/server/app/tokens.ts`, `docs/handbook.md` L207 |
+| Case 181 |  | `tests/routes/dropOffNote.test.ts`, `tests/routes/join.test.ts`, `tests/schedule/picks.test.ts`, `src/lib/server/app/dropOffNote.ts`, `src/lib/server/app/signupNote.ts` |
+| Case 185 |  | `tests/routes/legal.test.ts`, `docs/decisions.md` L17, L254-L256 |
+| Case 186 |  | `tests/routes/hiddenPages.test.ts`, `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settings.ts` |
+| Case 208 |  | `tests/routes/offersOnce.test.ts`, `tests/routes/ownLink.test.ts`, `docs/decisions.md` L696, L891, `docs/handbook.md` L277 |
+| Case 214 | Case 18 | `tests/routes/setupFormJob.test.ts`, `tests/schedule/setupFormJob.test.ts` |
+| Case 225 | Case 30 | `tests/routes/personLinks.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 228 | Case 38 | `tests/routes/haveSheets.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 229 | Case 38 | `tests/routes/ownLink.test.ts`, `tests/routes/calendarFile.test.ts` |
+| Case 230 | Case 38 | `tests/routes/ownLink.test.ts`, `tests/routes/calendarFile.test.ts` |
+| Case 231 | Case 38 | `tests/routes/calendarFile.test.ts`, `tests/schedule/ics.test.ts` |
+| Case 234 | Case 40 | `tests/routes/buddy.test.ts`, `tests/schedule/buddy.test.ts` |
+| Case 235 | Case 40 | `tests/routes/buddy.test.ts`, `tests/schedule/buddy.test.ts` |
+| Case 261 | Case 61 | `tests/routes/personLinks.test.ts` |
+| Case 279 | Case 75 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
+| Case 280 | Case 75 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
+| Case 325 | Case 118 | `tests/routes/dropOffNote.test.ts` |
+| Case 408 | Case 158 | `tests/routes/openBoard.test.ts`, `tests/app/callList.test.ts` |
+| Case 449 | Case 197 | `tests/routes/join.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 466 | Case 207 | `tests/routes/app.test.ts` |
 
 ### Schedule and message rules (`tests/schedule/` and `src/lib/schedule/`)
 
-| Case | Sources |
-|---|---|
-| Case 21 | `tests/schedule/pipeline.test.ts`, `tests/schedule/setupFormJob.test.ts`, `src/lib/schedule/pipeline.ts` |
-| Case 35 | `tests/schedule/lastHour.test.ts`, `tests/routes/round2Pages.test.ts`, `tests/routes/join.test.ts`, `src/lib/schedule/lastHour.ts`, `docs/decisions.md` L1439 |
-| Case 41 | `tests/schedule/needs.test.ts`, `tests/app/book-synced.test.ts`, `src/lib/schedule/needs.ts`, `docs/decisions.md` L1006 |
-| Case 97 | `tests/schedule/signatureCount.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/routes/pipelineDropdowns.test.ts`, `src/lib/schedule/signatureCount.ts`, `docs/handbook.md` L235 |
-| Case 118 | `tests/schedule/sheetsTag.test.ts`, `tests/routes/ownLink.test.ts`, `tests/components/dayRow.test.ts`, `docs/decisions.md` L736-L737, L1443 |
-| Case 121 | `tests/schedule/bookingSheets.test.ts`, `tests/schedule/pipeline.test.ts`, `tests/app/moreSheets.test.ts`, `tests/app/petition.test.ts`, `src/lib/server/app/pickupLink.ts` |
-| Case 126 | `tests/schedule/boardCards.test.ts`, `tests/app/board.test.ts`, `src/lib/schedule/boardCards.ts` |
-| Case 139 | `tests/schedule/messages.test.ts`, `src/lib/schedule/messages.ts` |
-| Case 140 | `tests/schedule/templates.test.ts`, `tests/schedule/dennisWords.test.ts`, `tests/app/templates.test.ts`, `tests/components/messageCard.test.ts`, `tests/appsScript/emails.test.ts` |
-| Case 141 | `tests/schedule/templates.test.ts`, `tests/routes/welcomeEmail.test.ts`, `tests/words.test.ts`, `tests/appsScript/emails.test.ts` |
-| Case 155 | `tests/schedule/pipeline.test.ts`, `tests/app/pipeline.test.ts`, `src/lib/schedule/pipeline.ts` |
-| Case 182 | `tests/schedule/csv.test.ts`, `src/lib/schedule/csv.ts`, `src/lib/server/app/importList.ts` |
-| Case 187 | `tests/schedule/dates.test.ts`, `tests/app/outbox.test.ts`, `tests/app/people.test.ts`, `tests/app/planForm.test.ts`, `src/lib/schedule/dates.ts`, `docs/decisions.md` L1398, L1428 |
-| Case 189 | `tests/schedule/fit.test.ts`, `tests/schedule/dates.test.ts`, `tests/workbook/cells.test.ts`, `tests/workbook/tabs.test.ts`, `tests/routes/personLinks.test.ts` |
-| Case 192 | `tests/schedule/address.test.ts`, `tests/schedule/wards.test.ts`, `tests/components/spotPicker.test.ts`, `src/lib/schedule/wards.ts` |
-| Case 193 | `tests/schedule/fit.test.ts`, `tests/app/refill.test.ts`, `tests/app/usualDays.test.ts`, `src/lib/schedule/usualDays.ts` |
-| Case 194 | `tests/schedule/counts.test.ts`, `tests/schedule/followUp.test.ts`, `tests/app/after.test.ts`, `tests/app/moreSheets.test.ts`, `tests/app/runner.test.ts`, `tests/routes/haveSheets.test.ts`, `docs/decisions.md` L1427, L1440-L1441 |
-| Case 195 | `tests/schedule/csv.test.ts`, `tests/workbook/cells.test.ts`, `tests/workbook/read.test.ts` |
-| Case 196 | `tests/schedule/ics.test.ts`, `tests/schedule/maps.test.ts`, `src/lib/schedule/ics.ts`, `src/lib/schedule/maps.ts` |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 21 |  | `tests/schedule/pipeline.test.ts`, `tests/schedule/setupFormJob.test.ts`, `src/lib/schedule/pipeline.ts` |
+| Case 35 |  | `tests/schedule/lastHour.test.ts`, `tests/routes/round2Pages.test.ts`, `tests/routes/join.test.ts`, `src/lib/schedule/lastHour.ts`, `docs/decisions.md` L1439 |
+| Case 41 |  | `tests/schedule/needs.test.ts`, `tests/app/book-synced.test.ts`, `src/lib/schedule/needs.ts`, `docs/decisions.md` L1006 |
+| Case 97 |  | `tests/schedule/signatureCount.test.ts`, `tests/app/homeNumbers.test.ts`, `tests/routes/pipelineDropdowns.test.ts`, `src/lib/schedule/signatureCount.ts`, `docs/handbook.md` L235 |
+| Case 118 |  | `tests/schedule/sheetsTag.test.ts`, `tests/routes/ownLink.test.ts`, `tests/components/dayRow.test.ts`, `docs/decisions.md` L736-L737, L1443 |
+| Case 121 |  | `tests/schedule/bookingSheets.test.ts`, `tests/schedule/pipeline.test.ts`, `tests/app/moreSheets.test.ts`, `tests/app/petition.test.ts`, `src/lib/server/app/pickupLink.ts` |
+| Case 126 |  | `tests/schedule/boardCards.test.ts`, `tests/app/board.test.ts`, `src/lib/schedule/boardCards.ts` |
+| Case 139 |  | `tests/schedule/messages.test.ts`, `src/lib/schedule/messages.ts` |
+| Case 140 |  | `tests/schedule/templates.test.ts`, `tests/schedule/dennisWords.test.ts`, `tests/app/templates.test.ts`, `tests/components/messageCard.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 141 |  | `tests/schedule/templates.test.ts`, `tests/routes/welcomeEmail.test.ts`, `tests/words.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 155 |  | `tests/schedule/pipeline.test.ts`, `tests/app/pipeline.test.ts`, `src/lib/schedule/pipeline.ts` |
+| Case 182 |  | `tests/schedule/csv.test.ts`, `src/lib/schedule/csv.ts`, `src/lib/server/app/importList.ts` |
+| Case 187 |  | `tests/schedule/dates.test.ts`, `tests/app/outbox.test.ts`, `tests/app/people.test.ts`, `tests/app/planForm.test.ts`, `src/lib/schedule/dates.ts`, `docs/decisions.md` L1398, L1428 |
+| Case 189 |  | `tests/schedule/fit.test.ts`, `tests/schedule/dates.test.ts`, `tests/workbook/cells.test.ts`, `tests/workbook/tabs.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 192 |  | `tests/schedule/address.test.ts`, `tests/schedule/wards.test.ts`, `tests/components/spotPicker.test.ts`, `src/lib/schedule/wards.ts` |
+| Case 193 |  | `tests/schedule/fit.test.ts`, `tests/app/refill.test.ts`, `tests/app/usualDays.test.ts`, `src/lib/schedule/usualDays.ts` |
+| Case 194 |  | `tests/schedule/counts.test.ts`, `tests/schedule/followUp.test.ts`, `tests/app/after.test.ts`, `tests/app/moreSheets.test.ts`, `tests/app/runner.test.ts`, `tests/routes/haveSheets.test.ts`, `docs/decisions.md` L1427, L1440-L1441 |
+| Case 195 |  | `tests/schedule/csv.test.ts`, `tests/workbook/cells.test.ts`, `tests/workbook/read.test.ts` |
+| Case 196 |  | `tests/schedule/ics.test.ts`, `tests/schedule/maps.test.ts`, `src/lib/schedule/ics.ts`, `src/lib/schedule/maps.ts` |
+| Case 216 | Case 21 | `tests/schedule/pipeline.test.ts`, `tests/schedule/setupFormJob.test.ts` |
+| Case 222 | Case 26 | `tests/schedule/spotFilter.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 223 | Case 26 | `tests/schedule/spotFilter.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 226 | Case 35 | `tests/schedule/lastHour.test.ts`, `tests/routes/round2Pages.test.ts` |
+| Case 232 | Case 39 | `tests/schedule/spotFilter.test.ts` |
+| Case 256 |  | `tests/schedule/calendarMonth.test.ts` |
+| Case 268 | Case 68 | `tests/schedule/needs.test.ts`, `tests/app/people.test.ts` |
+| Case 288 | Case 83 | `tests/schedule/custody.test.ts`, `tests/app/report.test.ts` |
+| Case 290 |  | `tests/schedule/custody.test.ts` |
+| Case 295 | Case 87 | `tests/schedule/custody.test.ts` |
+| Case 303 | Case 97 | `tests/schedule/signatureCount.test.ts` |
+| Case 317 | Case 110 | `tests/schedule/byPlace.test.ts` |
+| Case 331 | Case 121 | `tests/schedule/bookingSheets.test.ts`, `tests/schedule/pipeline.test.ts` |
+| Case 352 | Case 137 | `tests/schedule/due.test.ts`, `tests/app/offers.test.ts` |
+| Case 354 | Case 138 | `tests/schedule/messages.test.ts`, `tests/schedule/dennisWords.test.ts` |
+| Case 355 |  | `tests/schedule/dennisWords.test.ts` |
+| Case 356 | Case 138 | `tests/schedule/messages.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 357 | Case 140 | `tests/schedule/templates.test.ts`, `tests/appsScript/welcome.test.ts` |
+| Case 358 | Case 140 | `tests/schedule/templates.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 359 | Case 140 | `tests/schedule/templates.test.ts` |
+| Case 360 | Case 140 | `tests/schedule/templates.test.ts`, `tests/components/messageCard.test.ts` |
+| Case 361 | Case 140 | `tests/schedule/templates.test.ts` |
+| Case 362 | Case 141 | `tests/schedule/templates.test.ts` |
+| Case 364 |  | `tests/schedule/templateDefaults.test.ts` |
+| Case 372 | Case 145 | `tests/schedule/due.test.ts` |
+| Case 377 | Case 150 | `tests/schedule/byPlace.test.ts`, `tests/components/dayRow.test.ts` |
+| Case 378 | Case 150 | `tests/schedule/personWords.test.ts` |
+| Case 385 | Case 152 | `tests/schedule/needs.test.ts`, `tests/routes/updates.test.ts`, `tests/app/updates.test.ts` |
+| Case 387 | Case 152 | `tests/schedule/needs.test.ts`, `tests/app/updates.test.ts` |
+| Case 388 | Case 152 | `tests/schedule/sheets.test.ts`, `tests/app/updates.test.ts` |
+| Case 390 | Case 154 | `tests/schedule/pipeline.test.ts`, `tests/routes/pipeline.test.ts`, `tests/app/pipeline.test.ts` |
+| Case 393 | Case 155 | `tests/schedule/pipeline.test.ts`, `tests/routes/pipelineDropdowns.test.ts`, `tests/app/pipeline.test.ts` |
+| Case 394 | Case 155 | `tests/schedule/pipeline.test.ts`, `tests/app/pipeline.test.ts` |
+| Case 395 |  | `tests/schedule/custody.test.ts`, `tests/schedule/sheets.test.ts`, `tests/schedule/pipeline.test.ts` |
+| Case 396 | Case 156 | `tests/schedule/boardCards.test.ts`, `tests/app/board.test.ts` |
+| Case 399 | Case 157 | `tests/schedule/fit.test.ts`, `tests/app/callList.test.ts` |
+| Case 400 | Case 157 | `tests/schedule/fit.test.ts`, `tests/app/refill.test.ts` |
+| Case 401 | Case 157 | `tests/schedule/fit.test.ts` |
+| Case 402 | Case 157 | `tests/schedule/fit.test.ts` |
+| Case 403 | Case 157 | `tests/schedule/fit.test.ts` |
+| Case 404 | Case 157 | `tests/schedule/fit.test.ts`, `tests/app/callList.test.ts` |
+| Case 413 | Case 161 | `tests/schedule/sheetBadge.test.ts`, `tests/components/petition.test.ts` |
+| Case 432 | Case 187 | `tests/schedule/dates.test.ts` |
+| Case 439 | Case 191 | `tests/schedule/address.test.ts`, `tests/app/addressOnFile.test.ts` |
+| Case 442 | Case 192 | `tests/schedule/wards.test.ts` |
+| Case 443 | Case 193 | `tests/schedule/fit.test.ts` |
+| Case 444 | Case 194 | `tests/schedule/followUp.test.ts`, `tests/schedule/buddy.test.ts` |
+| Case 446 | Case 194 | `tests/schedule/followUp.test.ts`, `tests/schedule/picks.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 448 | Case 196 | `tests/schedule/maps.test.ts`, `tests/schedule/ics.test.ts` |
+| Case 470 | Case 194 | `tests/schedule/counts.test.ts`, `tests/routes/ownLink.test.ts`, `tests/app/sheetPlan.test.ts` |
+| Case 471 | Case 194 | `tests/schedule/followUp.test.ts` |
 
 ### Server safety helpers (`tests/server/`)
 
-| Case | Sources |
-|---|---|
-| Case 183 | `tests/server/safeBack.test.ts`, `tests/components/reach.test.ts`, `tests/routes/jobLinks.test.ts`, `tests/routes/personLinks.test.ts`, `tests/app/board.test.ts` |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 183 |  | `tests/server/safeBack.test.ts`, `tests/components/reach.test.ts`, `tests/routes/jobLinks.test.ts`, `tests/routes/personLinks.test.ts`, `tests/app/board.test.ts` |
 
 ### Visual and contrast rules (`tests/styles/`)
 
-| Case | Sources |
-|---|---|
-| Case 198 | `tests/styles/materials.test.ts`, `tests/components/controls.test.ts`, `tests/components/restyle.test.ts`, `tests/components/openSpotsNames.test.ts`, `tests/components/pickTray.test.ts`, `docs/decisions.md` L132, L142, L294 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 198 |  | `tests/styles/materials.test.ts`, `tests/components/controls.test.ts`, `tests/components/restyle.test.ts`, `tests/components/openSpotsNames.test.ts`, `tests/components/pickTray.test.ts`, `docs/decisions.md` L132, L142, L294 |
 
 ### Input parsing (`tests/workbook/`)
 
-| Case | Sources |
-|---|---|
-| Case 113 | `tests/workbook/startOnly.test.ts`, `tests/appsScript/emails.test.ts`, `tests/schedule/ics.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L246 |
-| Case 188 | `tests/workbook/cells.test.ts`, `tests/workbook/startOnly.test.ts`, `tests/schedule/dates.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 113 |  | `tests/workbook/startOnly.test.ts`, `tests/appsScript/emails.test.ts`, `tests/schedule/ics.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L246 |
+| Case 188 |  | `tests/workbook/cells.test.ts`, `tests/workbook/startOnly.test.ts`, `tests/schedule/dates.test.ts`, `tests/appsScript/emails.test.ts` |
+| Case 218 | Case 23 | `tests/workbook/read.test.ts`, `tests/app/book.test.ts` |
+| Case 321 | Case 113 | `tests/workbook/startOnly.test.ts` |
+| Case 434 | Case 188 | `tests/workbook/cells.test.ts` |
+| Case 435 | Case 189 | `tests/workbook/tabs.test.ts` |
+| Case 447 | Case 195 | `tests/workbook/cells.test.ts`, `tests/schedule/csv.test.ts` |
 
 ### Decisions, status definitions, and handbook (`docs/`)
 
-| Case | Sources |
-|---|---|
-| Case 8 | `docs/decisions.md` L1202, `docs/status-definitions.md` L12 |
-| Case 11 | `docs/decisions.md` L502 |
-| Case 90 | `docs/decisions.md` L418, L420 |
-| Case 95 | `docs/decisions.md` L339 |
-| Case 98 | `docs/decisions.md` L1118, L1259, `docs/handbook.md` L235 |
-| Case 122 | `docs/decisions.md` L1172, `tests/schedule/sheetsTag.test.ts` |
-| Case 128 | `docs/decisions.md` L1259, `docs/handbook.md` L235 |
-| Case 132 | `docs/decisions.md` L1322, `docs/handbook.md` L54 |
-| Case 162 | `docs/decisions.md` L1226-L1228 |
+| Case | Split from | Sources |
+|---|---|---|
+| Case 8 |  | `docs/decisions.md` L1202, `docs/status-definitions.md` L12 |
+| Case 11 |  | `docs/decisions.md` L502 |
+| Case 90 |  | `docs/decisions.md` L418, L420 |
+| Case 95 |  | `docs/decisions.md` L339 |
+| Case 98 |  | `docs/decisions.md` L1118, L1259, `docs/handbook.md` L235 |
+| Case 122 |  | `docs/decisions.md` L1172, `tests/schedule/sheetsTag.test.ts` |
+| Case 128 |  | `docs/decisions.md` L1259, `docs/handbook.md` L235 |
+| Case 132 |  | `docs/decisions.md` L1322, `docs/handbook.md` L54 |
+| Case 162 |  | `docs/decisions.md` L1226-L1228 |
 
 ## 3. Coverage
 
@@ -407,41 +507,41 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/routes/stopMarker.test.ts` | 14 | 1 |  |
 | `tests/routes/updates.test.ts` | 25 | 4 |  |
 | `tests/routes/welcomeEmail.test.ts` | 8 | 1 |  |
-| `tests/schedule/address.test.ts` | 4 | 2 |  |
-| `tests/schedule/boardCards.test.ts` | 15 | 3 |  |
+| `tests/schedule/address.test.ts` | 4 | 3 |  |
+| `tests/schedule/boardCards.test.ts` | 15 | 7 |  |
 | `tests/schedule/bookingSheets.test.ts` | 7 | 2 |  |
-| `tests/schedule/buddy.test.ts` | 6 | 1 |  |
-| `tests/schedule/byPlace.test.ts` | 3 | 1 |  |
-| `tests/schedule/calendarMonth.test.ts` | 15 | 2 |  |
+| `tests/schedule/buddy.test.ts` | 6 | 4 |  |
+| `tests/schedule/byPlace.test.ts` | 3 | 2 |  |
+| `tests/schedule/calendarMonth.test.ts` | 15 | 6 |  |
 | `tests/schedule/counts.test.ts` | 2 | 1 |  |
 | `tests/schedule/csv.test.ts` | 2 | 2 |  |
-| `tests/schedule/custody.test.ts` | 16 | 4 |  |
-| `tests/schedule/dates.test.ts` | 9 | 5 |  |
-| `tests/schedule/dennisWords.test.ts` | 5 | 2 |  |
+| `tests/schedule/custody.test.ts` | 16 | 17 |  |
+| `tests/schedule/dates.test.ts` | 9 | 7 |  |
+| `tests/schedule/dennisWords.test.ts` | 5 | 3 |  |
 | `tests/schedule/due.test.ts` | 6 | 2 |  |
-| `tests/schedule/fit.test.ts` | 21 | 5 |  |
-| `tests/schedule/followUp.test.ts` | 11 | 7 |  |
-| `tests/schedule/ics.test.ts` | 12 | 3 |  |
-| `tests/schedule/lastHour.test.ts` | 6 | 1 |  |
-| `tests/schedule/maps.test.ts` | 2 | 1 |  |
-| `tests/schedule/messages.test.ts` | 22 | 5 |  |
-| `tests/schedule/moreWords.test.ts` | 2 | 2 |  |
+| `tests/schedule/fit.test.ts` | 21 | 13 |  |
+| `tests/schedule/followUp.test.ts` | 11 | 10 |  |
+| `tests/schedule/ics.test.ts` | 12 | 8 |  |
+| `tests/schedule/lastHour.test.ts` | 6 | 5 |  |
+| `tests/schedule/maps.test.ts` | 2 | 2 |  |
+| `tests/schedule/messages.test.ts` | 22 | 14 |  |
+| `tests/schedule/moreWords.test.ts` | 2 | 3 |  |
 | `tests/schedule/nearWords.test.ts` | 3 | 1 |  |
-| `tests/schedule/needs.test.ts` | 18 | 6 |  |
-| `tests/schedule/personWords.test.ts` | 12 | 3 |  |
-| `tests/schedule/petitionWords.test.ts` | 13 | 1 |  |
-| `tests/schedule/picks.test.ts` | 8 | 2 |  |
-| `tests/schedule/pipeline.test.ts` | 32 | 5 |  |
-| `tests/schedule/priorities.test.ts` | 7 | 3 |  |
-| `tests/schedule/setupFormJob.test.ts` | 3 | 2 |  |
-| `tests/schedule/sheetBadge.test.ts` | 8 | 1 |  |
-| `tests/schedule/sheets.test.ts` | 28 | 3 |  |
-| `tests/schedule/sheetsTag.test.ts` | 11 | 2 |  |
-| `tests/schedule/signatureCount.test.ts` | 8 | 1 |  |
-| `tests/schedule/spotFilter.test.ts` | 11 | 2 |  |
+| `tests/schedule/needs.test.ts` | 18 | 11 |  |
+| `tests/schedule/personWords.test.ts` | 12 | 7 |  |
+| `tests/schedule/petitionWords.test.ts` | 13 | 3 |  |
+| `tests/schedule/picks.test.ts` | 8 | 8 |  |
+| `tests/schedule/pipeline.test.ts` | 32 | 27 |  |
+| `tests/schedule/priorities.test.ts` | 7 | 5 |  |
+| `tests/schedule/setupFormJob.test.ts` | 3 | 4 |  |
+| `tests/schedule/sheetBadge.test.ts` | 8 | 4 |  |
+| `tests/schedule/sheets.test.ts` | 28 | 22 |  |
+| `tests/schedule/sheetsTag.test.ts` | 11 | 5 |  |
+| `tests/schedule/signatureCount.test.ts` | 8 | 2 |  |
+| `tests/schedule/spotFilter.test.ts` | 11 | 9 |  |
 | `tests/schedule/steps.test.ts` | 3 | 1 |  |
-| `tests/schedule/templateDefaults.test.ts` | 12 | 1 |  |
-| `tests/schedule/templates.test.ts` | 22 | 2 |  |
+| `tests/schedule/templateDefaults.test.ts` | 12 | 11 |  |
+| `tests/schedule/templates.test.ts` | 22 | 8 |  |
 | `tests/schedule/wards.test.ts` | 4 | 1 |  |
 | `tests/scripts/backfillPickupLinks.test.ts` | 1 | 0 | plumbing (one-time historical pickup-link backfill script) |
 | `tests/scripts/migrate.test.ts` | 5 | 0 | plumbing (deployment migration script gating) |
@@ -472,4 +572,380 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 2 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 2 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **208 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **308 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+
+## 4. Test by test
+
+One row per test for the folders audited so far (**369** rows across processed files: **353** crossing tests, **15** spreadsheet or sync, **1** plumbing).
+
+| File | Test | Case |
+|---|---|---|
+| `tests/schedule/address.test.ts` | a venue address with no ZIP ends cleanly | Case 191 |
+| `tests/schedule/address.test.ts` | a clean address is unchanged | Case 191 |
+| `tests/schedule/address.test.ts` | nothing left is null | Case 191 |
+| `tests/schedule/address.test.ts` | reads each way People writes a quadrant | Case 192, Case 439 |
+| `tests/schedule/boardCards.test.ts` | a drop-off with no runner is 2, with a runner 3 | Case 390, Case 396 |
+| `tests/schedule/boardCards.test.ts` | delivered, or blank sheets to fetch from a dropped shift, is 4 | Case 390, Case 396 |
+| `tests/schedule/boardCards.test.ts` | a report owed or signed sheets with no collector is 5 | Case 390, Case 396 |
+| `tests/schedule/boardCards.test.ts` | a pick-up with a runner is 6, picked up 7 | Case 390, Case 396 |
+| `tests/schedule/boardCards.test.ts` | blank sheets to collect wait at 2; "I\'ll bring them to you" is a planned return at 6 | Case 390, Case 396 |
+| `tests/schedule/boardCards.test.ts` | a runner with no when and where for 2 days needs someone; 1 day is in progress | Case 59, Case 156 |
+| `tests/schedule/boardCards.test.ts` | a bring card is in progress; done is done; a shift and a report need someone | Case 156 |
+| `tests/schedule/boardCards.test.ts` | a delivery the volunteer says never came needs someone, though done | Case 62, Case 156 |
+| `tests/schedule/boardCards.test.ts` | titles match the spec | Case 156, Case 396 |
+| `tests/schedule/boardCards.test.ts` | a done line names the runner and the day | Case 156, Case 396 |
+| `tests/schedule/boardCards.test.ts` | a run with no when and where for 2 days says how long | Case 59, Case 396 |
+| `tests/schedule/boardCards.test.ts` | the reason lines | Case 396 |
+| `tests/schedule/boardCards.test.ts` | only a Needs someone card has a reason line | Case 396 |
+| `tests/schedule/boardCards.test.ts` | no em dash, and "message", never "text" | Case 207 |
+| `tests/schedule/boardCards.test.ts` | the top line, the day and the load | Case 126, Case 396 |
+| `tests/schedule/bookingSheets.test.ts` | a workbook giver counts only where the group still reads the workbook (S14) | Not crossed (spreadsheet or sync) |
+| `tests/schedule/bookingSheets.test.ts` | the drop-off address is the plan’s when filled, else the address on People | Case 45 |
+| `tests/schedule/bookingSheets.test.ts` | any open run with a runner counts as planned, of either kind | Case 121 |
+| `tests/schedule/bookingSheets.test.ts` | B13: for a drop-off asked for, a pickup of an earlier shift and sheets still out do not assign it | Case 121 |
+| `tests/schedule/bookingSheets.test.ts` | a cancelled or replaced run neither plans nor delivers | Case 121 |
+| `tests/schedule/bookingSheets.test.ts` | delivered: sheets out, or a delivery done after this answer | Case 121 |
+| `tests/schedule/bookingSheets.test.ts` | a blank pick-up with a runner plans nothing for later shifts; a signed one does (F1 fix round 2) | Case 121 |
+| `tests/schedule/buddy.test.ts` | the whole name matches one person, ignoring case and spaces | Case 40 |
+| `tests/schedule/buddy.test.ts` | a first name, two people with the name, the asker, or an archived person is no match | Case 40 |
+| `tests/schedule/buddy.test.ts` | pairs, askers and the unmatched | Case 234, Case 235 |
+| `tests/schedule/buddy.test.ts` | typed text is trimmed, spaces folded, and cut | Case 40, Case 444 |
+| `tests/schedule/buddy.test.ts` | a workbook without the column reads, with no buddy and no problem | Not crossed (spreadsheet or sync) |
+| `tests/schedule/buddy.test.ts` | a workbook that still has the column reads it as no buddy, with no problem | Not crossed (spreadsheet or sync) |
+| `tests/schedule/byPlace.test.ts` | groups a day by place, in the order of each place first start, slots by start | Case 377 |
+| `tests/schedule/byPlace.test.ts` | counts filled against spots across the slots | Case 377 |
+| `tests/schedule/byPlace.test.ts` | an event has no area | Case 317, Case 377 |
+| `tests/schedule/calendarMonth.test.ts` | lists every day of the month, none before the 1st | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | marks a day with an open spot as open | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | keeps a day open when its only shift is one the person holds | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | marks a past day past, even with open spots | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | treats today as not past, and flags it | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | counts the open shifts of a day, not the ones held | Case 25, Case 221 |
+| `tests/schedule/calendarMonth.test.ts` | follows the picked dates | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | flags no today in another month | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | skips past days and days with nothing open | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | is null with no open day | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | shows the place and address for a set place | Case 25 |
+| `tests/schedule/calendarMonth.test.ts` | says the place is to be confirmed, with no address | Case 316 |
+| `tests/schedule/calendarMonth.test.ts` | opens a day with runs given to the runner, past or not, and a day ahead with runs asked of the runners | Case 256 |
+| `tests/schedule/calendarMonth.test.ts` | flags a day with an open spot at a ticked place, not a Priority data star alone | Case 28, Case 220 |
+| `tests/schedule/calendarMonth.test.ts` | a runner calendar day is never a priority day | Case 256 |
+| `tests/schedule/counts.test.ts` | a count is a whole number from 0 to 10,000 | Case 194 |
+| `tests/schedule/counts.test.ts` | typed text: blank is null, a count is a number, anything else undefined | Case 194 |
+| `tests/schedule/csv.test.ts` | quotes, commas inside quotes, doubled quotes and blank lines | Case 195 |
+| `tests/schedule/csv.test.ts` | a contributions or donations column is left out before anyone sees it | Case 182 |
+| `tests/schedule/custody.test.ts` | a workbook giver assigns the sheets in every mode that reads | Not crossed (spreadsheet or sync) |
+| `tests/schedule/custody.test.ts` | a run, a named giver with a date, or sheets out each assign | Case 119, Case 245 |
+| `tests/schedule/custody.test.ts` | a giver with no assigned_at, or a blank workbook giver, does not | Case 119 |
+| `tests/schedule/custody.test.ts` | runner stock is not sheets out (C3) | Case 123, Case 332 |
+| `tests/schedule/custody.test.ts` | a member at the shift puts sheets in hand only when the shift starts | Case 245 |
+| `tests/schedule/custody.test.ts` | sheets out or the volunteer own sheets are in hand; a drop spot giver is not until sheets are out | Case 122, Case 244, Case 245 |
+| `tests/schedule/custody.test.ts` | a return is planned only when a named collector will take the sheets | Case 295 |
+| `tests/schedule/custody.test.ts` | a handover to a member is planned; a typed name waits | Case 87, Case 284 |
+| `tests/schedule/custody.test.ts` | keep, unsure and null | Case 87 |
+| `tests/schedule/custody.test.ts` | synced: the workbook collector with a time is planned | Not crossed (spreadsheet or sync) |
+| `tests/schedule/custody.test.ts` | a report is in from any record that shows it | Case 290 |
+| `tests/schedule/custody.test.ts` | signatures are back on any receipt, never on a runner Done alone | Case 88, Case 89 |
+| `tests/schedule/custody.test.ts` | a report with nothing to bring back counts as back | Case 76, Case 81, Case 327 |
+| `tests/schedule/custody.test.ts` | the report locks once custody moved | Case 83 |
+| `tests/schedule/custody.test.ts` | the Petition figures read the report when the booking cell is blank | Not crossed (spreadsheet or sync) |
+| `tests/schedule/custody.test.ts` | LATE holds the spec numbers | Case 395 |
+| `tests/schedule/dates.test.ts` | today is the date in the zone, not in UTC | Case 187 |
+| `tests/schedule/dates.test.ts` | adding days crosses months and years | Case 187 |
+| `tests/schedule/dates.test.ts` | Monday is 1 and Sunday is 7; a week starts on Monday | Case 150, Case 432 |
+| `tests/schedule/dates.test.ts` | a local time becomes the right instant | Case 187 |
+| `tests/schedule/dates.test.ts` | a date and a short day | Case 432 |
+| `tests/schedule/dates.test.ts` | month and ordinal day handles st, nd, rd, and teens | Case 356, Case 432 |
+| `tests/schedule/dates.test.ts` | a time range drops the first am or pm when both halves match | Case 434 |
+| `tests/schedule/dates.test.ts` | a short name is the first name and an initial | Case 422, Case 437 |
+| `tests/schedule/dates.test.ts` | a bare ISO date reads as the app\'s date words; any other text stays as typed | Case 432 |
+| `tests/schedule/dennisWords.test.ts` | the default list is 7 lines, the last 3 held for their brackets | Case 355 |
+| `tests/schedule/dennisWords.test.ts` | a line without brackets is not held; one with brackets is | Case 360 |
+| `tests/schedule/dennisWords.test.ts` | blank lines, trailing spaces and Windows line endings are cleaned | Case 360 |
+| `tests/schedule/dennisWords.test.ts` | an empty contact gives null; one with no brackets is not held, one with brackets is | Case 354, Case 360 |
+| `tests/schedule/dennisWords.test.ts` | dennisWords takes no argument: the default list and no contact line | Case 354, Case 355 |
+| `tests/schedule/due.test.ts` | reminder for tomorrow is due before 8 pm today, soon | Case 372 |
+| `tests/schedule/due.test.ts` | reminder for the day after is due tomorrow, not soon | Case 372 |
+| `tests/schedule/due.test.ts` | reminder still unsent after 8 pm reads Send now, soon | Case 372 |
+| `tests/schedule/due.test.ts` | booked, changed, setup and sheets are due when offered | Case 372 |
+| `tests/schedule/due.test.ts` | report counts the days left to ask | Case 353, Case 372 |
+| `tests/schedule/due.test.ts` | sorts by time, then shift date and start | Case 372 |
+| `tests/schedule/fit.test.ts` | a weekday named in Usual days matches, in any case | Case 193 |
+| `tests/schedule/fit.test.ts` | "Every day" matches every day | Case 193 |
+| `tests/schedule/fit.test.ts` | a full day name matches too, and blank matches nothing | Case 193 |
+| `tests/schedule/fit.test.ts` | ten digits, or eleven starting with 1, is a good phone | Case 189 |
+| `tests/schedule/fit.test.ts` | a short or long phone is flagged to check, a blank one as missing | Case 404, Case 435 |
+| `tests/schedule/fit.test.ts` | a ticked day beats ★, ★ beats ◆, ◆ beats an earlier date, an earlier start breaks a tie | Case 157 |
+| `tests/schedule/fit.test.ts` | ticked, then priority on usual days, then usual days | Case 399 |
+| `tests/schedule/fit.test.ts` | no contact and no usual days drops below the usual-days group, not below ask | Case 399 |
+| `tests/schedule/fit.test.ts` | no fitting spot: ask which days, or ask about other days | Case 399 |
+| `tests/schedule/fit.test.ts` | booked and said no come last | Case 399 |
+| `tests/schedule/fit.test.ts` | before noon, noon to before 5 pm, 5 pm on | Case 443 |
+| `tests/schedule/fit.test.ts` | timesFit(%s, %s) is %s (Mornings/Afternoons/Evenings/Midday/blank/after work/Any time/Weekends) | Case 443 |
+| `tests/schedule/fit.test.ts` | free Saturday afternoons is not a strong fit for a Saturday 8 am spot, but could work | Case 400 |
+| `tests/schedule/fit.test.ts` | a usual day alone could work; a part of town or New alone is everyone else | Case 400 |
+| `tests/schedule/fit.test.ts` | Can't help now in the last 14 days moves a person to everyone else, last | Case 105 |
+| `tests/schedule/fit.test.ts` | ward match wins over a quadrant mismatch | Case 401 |
+| `tests/schedule/fit.test.ts` | ward miss is no match even when quadrants agree | Case 402 |
+| `tests/schedule/fit.test.ts` | a place with a blank Area falls back to quadrant | Case 403 |
+| `tests/schedule/fit.test.ts` | a person with only neighborhood text falls back to quadrant | Case 403 |
+| `tests/schedule/fit.test.ts` | "Ward 2; Ward 6" and "Ward 2, Ward 6" both work | Case 442 |
+| `tests/schedule/fit.test.ts` | a ward match ranks a person above one with no match, and below a usual day | Case 400 |
+| `tests/schedule/followUp.test.ts` | a full answer reads back the same, and writes the same address | Case 279, Case 280 |
+| `tests/schedule/followUp.test.ts` | an answer that does not fit the question before it is dropped | Case 77, Case 281, Case 446 |
+| `tests/schedule/followUp.test.ts` | a tampered address reads as unanswered, never as an error | Case 194, Case 444, Case 446, Case 470 |
+| `tests/schedule/followUp.test.ts` | the steps: Your shift (Did you go with the signed sheets), The place, Check and send; two after No (B17) | Case 280 |
+| `tests/schedule/followUp.test.ts` | a step asked for past the first unanswered question falls back to it | Case 446 |
+| `tests/schedule/followUp.test.ts` | Next and Back walk the steps | Case 280 |
+| `tests/schedule/followUp.test.ts` | each step's problem is the mockup's words | Case 77, Case 279, Case 449 |
+| `tests/schedule/followUp.test.ts` | a choice clears what hung off the old one | Case 446 |
+| `tests/schedule/followUp.test.ts` | complete answers make the FollowUp Send takes; anything missing makes none | Case 77, Case 280, Case 281 |
+| `tests/schedule/followUp.test.ts` | a shift dated before 11 December 2026 is past asking for, once that day has come | Case 278 |
+| `tests/schedule/followUp.test.ts` | wentElsewhere: a Places name, or a typed place in the note | Case 77 |
+| `tests/schedule/ics.test.ts` | starts with BEGIN:VCALENDAR, ends with END:VCALENDAR, and has one VEVENT per event | Case 196 |
+| `tests/schedule/ics.test.ts` | every line ends CRLF and none is over 75 octets | Case 196 |
+| `tests/schedule/ics.test.ts` | a folded line unfolds to the original text | Case 196 |
+| `tests/schedule/ics.test.ts` | commas, semicolons, backslashes and newlines are escaped | Case 196 |
+| `tests/schedule/ics.test.ts` | times are UTC with a Z, and the stamp is now | Case 196 |
+| `tests/schedule/ics.test.ts` | an event with no end has no DTEND | Case 196, Case 321 |
+| `tests/schedule/ics.test.ts` | the description points to the confirmation email for what to bring, instead of the Before your shift list | Case 228, Case 230 |
+| `tests/schedule/ics.test.ts` | builds the template URL with the same title, location, description and UTC times as the .ics | Case 229, Case 448 |
+| `tests/schedule/ics.test.ts` | encodes special characters in the place name and address without iCalendar backslash escaping | Case 448 |
+| `tests/schedule/ics.test.ts` | converts local times to UTC across a daylight-saving change | Case 187, Case 448 |
+| `tests/schedule/ics.test.ts` | with no end time uses the start time as end, matching the .ics rule | Case 196, Case 321 |
+| `tests/schedule/ics.test.ts` | a place to be confirmed uses the confirmed title and puts the part note in details | Case 316, Case 448 |
+| `tests/schedule/lastHour.test.ts` | counts whole minutes, rounded up | Case 35 |
+| `tests/schedule/lastHour.test.ts` | inside the hour gives the minutes left; the hour itself counts | Case 35 |
+| `tests/schedule/lastHour.test.ts` | more than an hour away, or started, is not the last hour | Case 35, Case 71, Case 226 |
+| `tests/schedule/lastHour.test.ts` | one minute is singular | Case 35 |
+| `tests/schedule/lastHour.test.ts` | the number and address Dennis gave | Case 35, Case 207, Case 466 |
+| `tests/schedule/lastHour.test.ts` | the refusals point to the phone, with no em dash | Case 35, Case 207, Case 466 |
+| `tests/schedule/maps.test.ts` | uses Google's documented search link with the address encoded | Case 221, Case 448 |
+| `tests/schedule/maps.test.ts` | encodes characters that would break the link | Case 448 |
+| `tests/schedule/messages.test.ts` | a reminder in mirror mode asks for a reply and carries no link | Not crossed (spreadsheet or sync) |
+| `tests/schedule/messages.test.ts` | after the move a reminder carries the person link, one wording for every held booking (2026-12-09) | Case 140, Case 354 |
+| `tests/schedule/messages.test.ts` | a merged reminder template may use the yes or no link or your link; both are the person link | Case 362 |
+| `tests/schedule/messages.test.ts` | a message to many puts the addresses in Bcc and carries no personal link | Case 148 |
+| `tests/schedule/messages.test.ts` | booked, changed and your link | Case 135, Case 142, Case 351 |
+| `tests/schedule/messages.test.ts` | the week lists days and lines, with the extra line first | Case 147 |
+| `tests/schedule/messages.test.ts` | says how sheets reach the volunteer | Case 138 |
+| `tests/schedule/messages.test.ts` | with no answer it asks, with the link only when there is one | Case 138 |
+| `tests/schedule/messages.test.ts` | the reminder puts the line after the shift block, and none when not given | Case 138 |
+| `tests/schedule/messages.test.ts` | the place reminder carries no sheets line | Case 148 |
+| `tests/schedule/messages.test.ts` | the report message carries the volunteer's report link and ordinal date | Case 356 |
+| `tests/schedule/messages.test.ts` | a report template using {when} says today only for today\'s shift; otherwise the shift\'s day (B16) | Case 356 |
+| `tests/schedule/messages.test.ts` | in mirror the report message asks for a reply and carries no link | Not crossed (spreadsheet or sync) |
+| `tests/schedule/messages.test.ts` | Ask about sheets links the sheets question for that booking | Case 352 |
+| `tests/schedule/messages.test.ts` | the Onboarding form message carries the group's Onboarding form link | Case 137 |
+| `tests/schedule/messages.test.ts` | the runner message carries the runner's scheduling link | Case 139 |
+| `tests/schedule/messages.test.ts` | B5: the address shows once when the run is at the volunteer\'s home | Case 139 |
+| `tests/schedule/messages.test.ts` | words without brackets are in the body, with no held lines; the contact line stays out of the booked email | Case 354 |
+| `tests/schedule/messages.test.ts` | default bracketed words are held out of the body | Case 360 |
+| `tests/schedule/messages.test.ts` | with only bracketed lines there is no heading and no double blank line | Case 360 |
+| `tests/schedule/messages.test.ts` | the contact line comes before Bringing a friend? | Case 354 |
+| `tests/schedule/messages.test.ts` | Open in Gmail carries none of the held text | Case 360 |
+| `tests/schedule/moreWords.test.ts` | the count, the way, and the shifts line by number | Case 32, Case 117 |
+| `tests/schedule/moreWords.test.ts` | future-day and same-day pickup and drop-off, singular and plural | Case 72 |
+| `tests/schedule/nearWords.test.ts` | names the part when the run words do not end in it | Case 54 |
+| `tests/schedule/nearWords.test.ts` | does not say the part twice when the address already ends in it | Case 54 |
+| `tests/schedule/nearWords.test.ts` | matches the part as a whole word only | Case 54 |
+| `tests/schedule/needs.test.ts` | five requests become one row with four names and "and 1 more" | Case 387 |
+| `tests/schedule/needs.test.ts` | held sheets and late runs fold the same way; a lone item stays as it is | Case 387 |
+| `tests/schedule/needs.test.ts` | the held row names the group setting, not a fixed 10 days | Case 127, Case 387 |
+| `tests/schedule/needs.test.ts` | a group that cannot plan points at who has sheets, and other kinds pass through | Case 385, Case 387 |
+| `tests/schedule/needs.test.ts` | a pencil-in under 24 hours away needs you; one further away does not | Case 41 |
+| `tests/schedule/needs.test.ts` | a pencil-in asked 24 hours ago needs you even when the shift is days away | Case 41 |
+| `tests/schedule/needs.test.ts` | a booked person needs you from 9 pm the day before | Case 268 |
+| `tests/schedule/needs.test.ts` | a cancellation that opened a spot in the next 7 days needs you | Case 42 |
+| `tests/schedule/needs.test.ts` | a swapped booking is no can\'t-make-it, and a real cancel beside it still is | Case 42, Case 70 |
+| `tests/schedule/needs.test.ts` | a shift that ended with no record needs you only after the move | Case 86 |
+| `tests/schedule/needs.test.ts` | a moved group gets answer buttons on a pencil item and Coming on an unanswered one | Case 41, Case 268 |
+| `tests/schedule/needs.test.ts` | a synced group gets the answers but no Coming | Not crossed (spreadsheet or sync) |
+| `tests/schedule/needs.test.ts` | a mirror group gets no buttons, and the words end with the workbook line | Not crossed (spreadsheet or sync) |
+| `tests/schedule/needs.test.ts` | each item is filed under the Updates group it belongs to | Case 385 |
+| `tests/schedule/needs.test.ts` | getting signatures back has its own kinds: reports to chase, signatures to collect, sheets coming | Case 387, Case 413 |
+| `tests/schedule/needs.test.ts` | sheets to distribute are never folded, and keep their red mark | Case 387, Case 413 |
+| `tests/schedule/needs.test.ts` | nearest shift first, and Not now hides an item | Case 153, Case 385 |
+| `tests/schedule/needs.test.ts` | Not now lasts until the next day starts in the group zone | Case 153, Case 187 |
+| `tests/schedule/personWords.test.ts` | a confirmed person is Confirmed | Case 381 |
+| `tests/schedule/personWords.test.ts` | a Tentative booking is Not confirmed yet, tomorrow or later (2026-12-09) | Case 325, Case 381 |
+| `tests/schedule/personWords.test.ts` | pencilled in says the weekday it was asked | Case 381 |
+| `tests/schedule/personWords.test.ts` | the weekday comes from the group zone, not UTC | Case 187 |
+| `tests/schedule/personWords.test.ts` | asked today, or more than a week ago, says so plainly | Case 378 |
+| `tests/schedule/personWords.test.ts` | pencilled in with no ask time is Tentative | Case 325, Case 381 |
+| `tests/schedule/personWords.test.ts` | a new person who picked the spot on the sign-up page | Case 1, Case 381 |
+| `tests/schedule/personWords.test.ts` | a sign-up from someone already known reads as any booking | Case 2, Case 381 |
+| `tests/schedule/personWords.test.ts` | confirmed outranks new | Case 381 |
+| `tests/schedule/personWords.test.ts` | the zone defaults to UTC | Case 187 |
+| `tests/schedule/personWords.test.ts` | is new only while flagged, never contacted and never booked | Case 101 |
+| `tests/schedule/personWords.test.ts` | statusWord: %s (Confirmed, Not confirmed yet, Tentative, New) | Case 325, Case 381 |
+| `tests/schedule/petitionWords.test.ts` | on pace: the mockup copy | Case 339 |
+| `tests/schedule/petitionWords.test.ts` | the held pace reaches the goal after the date: what keeps the effort on pace | Case 339 |
+| `tests/schedule/petitionWords.test.ts` | the mockup copy | Case 340 |
+| `tests/schedule/petitionWords.test.ts` | a single day, and several empty days | Case 340 |
+| `tests/schedule/petitionWords.test.ts` | a booked day never gets the no-one-booked clause; an empty day gives the open count only | Case 340 |
+| `tests/schedule/petitionWords.test.ts` | one person booked, and no one booked | Case 340 |
+| `tests/schedule/petitionWords.test.ts` | several empty days, no estimate | Case 340 |
+| `tests/schedule/petitionWords.test.ts` | everyone booked: no clause at all | Case 340 |
+| `tests/schedule/petitionWords.test.ts` | no output says behind, late or short, and none is empty or NaN | Case 339, Case 340, Case 343 |
+| `tests/schedule/petitionWords.test.ts` | over: the mockup line | Case 339 |
+| `tests/schedule/petitionWords.test.ts` | under: the number it lands on, with no word of falling short | Case 339 |
+| `tests/schedule/petitionWords.test.ts` | exactly on, and no line without a date or a goal | Case 339 |
+| `tests/schedule/petitionWords.test.ts` | past the date it says so, with what is in hand | Case 339 |
+| `tests/schedule/picks.test.ts` | readPicks round-trips picksQuery | Case 29, Case 32 |
+| `tests/schedule/picks.test.ts` | round-trips have, swap and day | Case 29, Case 31, Case 70 |
+| `tests/schedule/picks.test.ts` | drops a key not open, extra picks beyond one, and an empty key; keeps first open pick | Case 29 |
+| `tests/schedule/picks.test.ts` | step=check with no shifts is step pick | Case 29, Case 446 |
+| `tests/schedule/picks.test.ts` | count=0 or count=abc gives no sheets answer | Case 32, Case 446, Case 470 |
+| `tests/schedule/picks.test.ts` | removePick of the last shift returns step pick | Case 29, Case 225 |
+| `tests/schedule/picks.test.ts` | addPick replaces the current pick with the new one | Case 29 |
+| `tests/schedule/picks.test.ts` | empty values are left out of the query | Case 29, Case 181 |
+| `tests/schedule/pipeline.test.ts` | the seven stops carry their names and next steps | Case 390 |
+| `tests/schedule/pipeline.test.ts` | every next line starts in lowercase, as Dom wrote the threads (D1) | Case 207, Case 390 |
+| `tests/schedule/pipeline.test.ts` | each person is at exactly one stop | Case 390, Case 394 |
+| `tests/schedule/pipeline.test.ts` | signatures not back win over the next shift, with no day limit | Case 155, Case 468 |
+| `tests/schedule/pipeline.test.ts` | a report is in from a no-show, After done, With circulator or a receipt | Case 281, Case 290, Case 390 |
+| `tests/schedule/pipeline.test.ts` | any receipt ends the line; a runner's Done alone keeps 6 with Alex | Case 88, Case 297, Case 390 |
+| `tests/schedule/pipeline.test.ts` | an earlier shift's delivery run names no giver for a later shift | Case 121, Case 331 |
+| `tests/schedule/pipeline.test.ts` | a later shift's pickup run is not an earlier shift's way back | Case 121, Case 331 |
+| `tests/schedule/pipeline.test.ts` | mirror: no collector a day after With circulator is filled is late | Not crossed (spreadsheet or sync) |
+| `tests/schedule/pipeline.test.ts` | a pencilled booking is a shift ahead | Case 390 |
+| `tests/schedule/pipeline.test.ts` | a workbook giver puts the person at 3 in mirror and synced | Not crossed (spreadsheet or sync) |
+| `tests/schedule/pipeline.test.ts` | confirmed without a giver stays at 2; a giver named, not in hand, is 3; in hand and confirmed is 4 | Case 122, Case 390 |
+| `tests/schedule/pipeline.test.ts` | Has sheets with nothing on record stays at 2 until the organizer's key | Case 244, Case 390 |
+| `tests/schedule/pipeline.test.ts` | a member handing over at the shift goes from 3 to 5 | Case 245, Case 390 |
+| `tests/schedule/pipeline.test.ts` | B13: sheets still out from an earlier shift do not meet a drop-off asked for the next one | Case 121, Case 122 |
+| `tests/schedule/pipeline.test.ts` | Pickup ready shows at stop 4 for a sign-up plan with a collector | Case 47, Case 390 |
+| `tests/schedule/pipeline.test.ts` | a pickup with a time and no runner stays at 5, late after 1 day; a runner moves it to 6 | Case 87, Case 295, Case 390 |
+| `tests/schedule/pipeline.test.ts` | a drop at the office moves to 6 only when the office has a keeper | Case 91, Case 390 |
+| `tests/schedule/pipeline.test.ts` | kept for a later shift is not late before that report is due | Case 285, Case 286, Case 390 |
+| `tests/schedule/pipeline.test.ts` | got none or did not go goes from 5 straight to 7 | Case 81, Case 281, Case 390 |
+| `tests/schedule/pipeline.test.ts` | stop 7 holds people for 14 days, then they leave the line (B12, M6) | Case 394 |
+| `tests/schedule/pipeline.test.ts` | only cancelled bookings is stop 1 | Case 21, Case 216, Case 390 |
+| `tests/schedule/pipeline.test.ts` | mirror: 5 from a started shift, 6 with Who picks up, 7 with a Retriever or Picked up on | Not crossed (spreadsheet or sync) |
+| `tests/schedule/pipeline.test.ts` | the late rules use LATE | Case 21, Case 260, Case 293, Case 295, Case 395 |
+| `tests/schedule/pipeline.test.ts` | with the petition off the line has five stops | Case 390 |
+| `tests/schedule/pipeline.test.ts` | a booking typed into Shifts starts its time at stop 2 at the read that found it | Not crossed (spreadsheet or sync) |
+| `tests/schedule/pipeline.test.ts` | Blake's case: a pickup linked to Thursday is Thursday's, though dated after Saturday | Case 121, Case 331 |
+| `tests/schedule/pipeline.test.ts` | a linked pickup is never taken by the date rule for another shift | Case 121, Case 331 |
+| `tests/schedule/pipeline.test.ts` | an old row with no link keeps the date rule, as a read fallback only | Not crossed (spreadsheet or sync) |
+| `tests/schedule/pipeline.test.ts` | the shift start at 5, the way back at 6, the receipt at 7 | Case 390, Case 393 |
+| `tests/schedule/pipeline.test.ts` | each late row has a short reason; rows that differ only by a day or number share one | Case 393 |
+| `tests/schedule/pipeline.test.ts` | reasons are counted, the most first; on-time rows are left out | Case 393 |
+| `tests/schedule/priorities.test.ts` | stars count on their date only and stop counting once passed | Case 114 |
+| `tests/schedule/priorities.test.ts` | the star and the tick on one spot make it a priority twice (C4) | Case 114 |
+| `tests/schedule/priorities.test.ts` | a spot that is a priority twice ranks above one with the star or the tick, which ranks above none (C4) | Case 114, Case 158, Case 408 |
+| `tests/schedule/priorities.test.ts` | ranks ★ before ◆ before earliest date and exposes ★ / ◆ symbols | Case 114, Case 158, Case 408 |
+| `tests/schedule/priorities.test.ts` | isPriorityPlace reads the Places tick only, by normalized name | Case 27, Case 28 |
+| `tests/schedule/priorities.test.ts` | compareVolunteerSpots: priority first, then start, then place | Case 27 |
+| `tests/schedule/priorities.test.ts` | the legend and badge words | Case 27 |
+| `tests/schedule/setupFormJob.test.ts` | with a form link and a way to reach them: send the form | Case 214, Case 216 |
+| `tests/schedule/setupFormJob.test.ts` | no phone or email: still send, and say how | Case 142, Case 216 |
+| `tests/schedule/setupFormJob.test.ts` | no form link in Settings: add it first | Case 19, Case 216 |
+| `tests/schedule/sheetBadge.test.ts` | each answer says what the count is for, never that the person holds it | Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | one sheet reads singular; no count, or none, gives no badge | Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | no word says late, behind or short | Case 343, Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | the count and the day the handoff is set for | Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | own sheets: blank sheets on the record, with the green edge | Case 244, Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | no word says late, behind or short | Case 343, Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | blank sheets on the record, then each signed stack with whose and when | Case 413 |
+| `tests/schedule/sheetBadge.test.ts` | a stock the record cannot count shows no blank badge; zero shows 0 | Case 333, Case 413 |
+| `tests/schedule/sheets.test.ts` | sheetLine words every answer | Case 45, Case 46, Case 390 |
+| `tests/schedule/sheets.test.ts` | a drop-off line names the day wanted | Case 45, Case 325 |
+| `tests/schedule/sheets.test.ts` | a pickup line names the day the spot sets them aside, once assigned, and no time | Case 46, Case 325 |
+| `tests/schedule/sheets.test.ts` | a drop-off asked for, in the volunteer voice | Case 45, Case 325 |
+| `tests/schedule/sheets.test.ts` | a pickup asked for | Case 46, Case 325 |
+| `tests/schedule/sheets.test.ts` | once the Sheet log shows it scheduled: no date, just that it is scheduled | Case 261, Case 325 |
+| `tests/schedule/sheets.test.ts` | their own sheets, or sheets that reached them | Case 31, Case 325 |
+| `tests/schedule/sheets.test.ts` | no answer yet asks for one | Case 32, Case 325 |
+| `tests/schedule/sheets.test.ts` | a count left blank still reads | Case 32 |
+| `tests/schedule/sheets.test.ts` | returnLine words every way back | Case 47, Case 79 |
+| `tests/schedule/sheets.test.ts` | the return default follows how the sheets came | Case 47 |
+| `tests/schedule/sheets.test.ts` | a tag turns red three days before the shift with no giver | Case 395 |
+| `tests/schedule/sheets.test.ts` | the ready, set and ask tags | Case 390, Case 413 |
+| `tests/schedule/sheets.test.ts` | once someone is named to bring or hand over the sheets, the tag says Sheets assigned (B2) | Case 390, Case 413 |
+| `tests/schedule/sheets.test.ts` | Onboarding form not on file and No address are red | Case 50, Case 214, Case 390 |
+| `tests/schedule/sheets.test.ts` | Says they have sheets is limonite until assigned | Case 244, Case 390 |
+| `tests/schedule/sheets.test.ts` | the gaps name what Lea needs on record, in order | Case 50 |
+| `tests/schedule/sheets.test.ts` | the first screen asks if they went | Case 75 |
+| `tests/schedule/sheets.test.ts` | report steps: count and back are skipped with the petition off | Case 279, Case 280, Case 281 |
+| `tests/schedule/sheets.test.ts` | got none and holding sheets goes to the blank sheets question | Case 81 |
+| `tests/schedule/sheets.test.ts` | with the petition off, a skipped place step ends at thanks | Case 280 |
+| `tests/schedule/sheets.test.ts` | way back words name each way | Case 79 |
+| `tests/schedule/sheets.test.ts` | giving blank sheets back goes to the way-back rows | Case 81 |
+| `tests/schedule/sheets.test.ts` | what happens next is worded from the sign-up answer | Case 45, Case 46, Case 325 |
+| `tests/schedule/sheets.test.ts` | no word sheets.ts builds carries an em dash | Case 207 |
+| `tests/schedule/sheets.test.ts` | the spec line | Case 388 |
+| `tests/schedule/sheets.test.ts` | a way back dated as an ISO date reads as date words (B9) | Case 388, Case 432 |
+| `tests/schedule/sheets.test.ts` | other ways back, a blank report, and an older shift by its date | Case 388 |
+| `tests/schedule/sheetsTag.test.ts` | "I already have sheets" is in hand | Case 33, Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | a done delivery is in hand | Case 33, Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | their own "I got them" is in hand | Case 61, Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | any other booking is on the way | Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | an open ask for more turns in hand back to on the way | Case 33, Case 72, Case 122 |
+| `tests/schedule/sheetsTag.test.ts` | a delivery done after the ask turns the tag back to in hand | Case 33, Case 72, Case 122 |
+| `tests/schedule/sheetsTag.test.ts` | a delivery done before the ask does not | Case 33, Case 72 |
+| `tests/schedule/sheetsTag.test.ts` | petition off: no tag | Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | the on-the-way tag says we will contact them, never Tentative (B6, 2026-12-12) | Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | a scheduled drop-off or pickup reads Booked, unless an ask for more is open (B7) | Case 325 |
+| `tests/schedule/sheetsTag.test.ts` | in hand means have, print, or the tag read without an ask | Case 33, Case 122 |
+| `tests/schedule/signatureCount.test.ts` | verified only | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | counted only | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | reported only | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | all three: verified wins | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | none: no count | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | counted differing from reported: counted wins | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | a zero is a count, not a blank | Case 97 |
+| `tests/schedule/signatureCount.test.ts` | sumKnown: null when nothing is known | Case 303 |
+| `tests/schedule/spotFilter.test.ts` | time of day splits at noon and 5 pm | Case 26, Case 443 |
+| `tests/schedule/spotFilter.test.ts` | when=3d shows today and the next two days only | Case 232 |
+| `tests/schedule/spotFilter.test.ts` | the ward narrows, null means all, and a spot with no ward shows under All only | Case 222 |
+| `tests/schedule/spotFilter.test.ts` | the ward combines with when and time of day | Case 26, Case 222 |
+| `tests/schedule/spotFilter.test.ts` | an unknown when or tod falls back to the default | Case 26, Case 232, Case 446 |
+| `tests/schedule/spotFilter.test.ts` | reads 6 or "Ward 6"; anything else is All | Case 442 |
+| `tests/schedule/spotFilter.test.ts` | each filter narrows, they combine, and old days= params are ignored | Case 222, Case 223 |
+| `tests/schedule/spotFilter.test.ts` | unknown values and old days= are no filter, and the defaults stay out of the address | Case 222, Case 223 |
+| `tests/schedule/spotFilter.test.ts` | the Ward keys are the wards with an open spot, in Ward 1 to 8 order, plus the chosen one | Case 222 |
+| `tests/schedule/spotFilter.test.ts` | is true for a spot that starts before a held shift ends | Case 23 |
+| `tests/schedule/spotFilter.test.ts` | is false for a spot that starts when the held shift ends, or on another day | Case 218 |
+| `tests/schedule/steps.test.ts` | lists the four steps in order with their names | Case 145 |
+| `tests/schedule/steps.test.ts` | maps a message kind to its step | Case 145 |
+| `tests/schedule/steps.test.ts` | knows a step slug | Case 145 |
+| `tests/schedule/templateDefaults.test.ts` | one for every email, each one the check passes | Case 140, Case 141, Case 362 |
+| `tests/schedule/templateDefaults.test.ts` | the group's name is written in from the argument | Case 140 |
+| `tests/schedule/templateDefaults.test.ts` | every case, live and mirror, own words and template | Case 140, Case 207 |
+| `tests/schedule/templateDefaults.test.ts` | default template matches builder words (${key}, ${what}, ${mode}) | Case 140 |
+| `tests/schedule/templateDefaults.test.ts` | the Runner and the two other reminder templates are gone (2026-12-09) | Case 139, Case 140 |
+| `tests/schedule/templateDefaults.test.ts` | a changed template changes the email while SMS keeps built-in wording (per template key) | Case 364 |
+| `tests/schedule/templateDefaults.test.ts` | every email has a case, except workbook-only emails | Not crossed (plumbing) |
+| `tests/schedule/templateDefaults.test.ts` | A spot opened up and Lost link are gone | Case 140, Case 149 |
+| `tests/schedule/templateDefaults.test.ts` | a templated reminder keeps its text in today's words | Case 364 |
+| `tests/schedule/templateDefaults.test.ts` | {new shift} carries its lead-in, or is the called-off line | Case 351 |
+| `tests/schedule/templateDefaults.test.ts` | {when} uses the builder\'s today | Case 356 |
+| `tests/schedule/templateDefaults.test.ts` | the week puts the organizer's note above the template | Case 147, Case 359 |
+| `tests/schedule/templates.test.ts` | every email has a name and its rules: each must fill-in is one it may use, each a known fill-in | Case 140, Case 141 |
+| `tests/schedule/templates.test.ts` | is missing and red for no template | Case 141 |
+| `tests/schedule/templates.test.ts` | is blank for an empty subject or body | Case 141 |
+| `tests/schedule/templates.test.ts` | names an unknown fill-in | Case 141 |
+| `tests/schedule/templates.test.ts` | finds a fill-in that does not fit | Case 141 |
+| `tests/schedule/templates.test.ts` | refuses a many-line fill-in in a subject | Case 141 |
+| `tests/schedule/templates.test.ts` | needs the link | Case 141 |
+| `tests/schedule/templates.test.ts` | the merged reminder may use either link, and needs neither (2026-12-09) | Case 362 |
+| `tests/schedule/templates.test.ts` | holds bracketed lines, amber | Case 362 |
+| `tests/schedule/templates.test.ts` | is ok otherwise, green | Case 362 |
+| `tests/schedule/templates.test.ts` | follows the order of precedence | Case 141 |
+| `tests/schedule/templates.test.ts` | the Runner fill-ins and {long date}, which only A spot opened up used, are gone | Case 141 |
+| `tests/schedule/templates.test.ts` | the reminder's default keeps Plans changed? and has no yes or no line (2026-12-10) | Case 140 |
+| `tests/schedule/templates.test.ts` | ignores case and end spaces | Case 140 |
+| `tests/schedule/templates.test.ts` | puts values in once and never again | Case 358 |
+| `tests/schedule/templates.test.ts` | normalizes names | Case 357 |
+| `tests/schedule/templates.test.ts` | takes a line out when its value is null | Case 359 |
+| `tests/schedule/templates.test.ts` | keeps [bracket] lines in lines as held, out of the body | Case 360 |
+| `tests/schedule/templates.test.ts` | has no double blank lines or blank ends | Case 359 |
+| `tests/schedule/templates.test.ts` | trims a subject to one line | Case 359 |
+| `tests/schedule/templates.test.ts` | returns null when a used link has no value | Case 361 |
+| `tests/schedule/templates.test.ts` | reads only values it was given, never inherited ones | Case 358 |
+| `tests/schedule/wards.test.ts` | lists the eight wards | Case 442 |
+| `tests/schedule/wards.test.ts` | reads wards whatever the separator, once each | Case 442 |
+| `tests/schedule/wards.test.ts` | ignores neighborhood text and wards outside 1 to 8 | Case 442 |
+| `tests/schedule/wards.test.ts` | reads a place Area | Case 442 |
