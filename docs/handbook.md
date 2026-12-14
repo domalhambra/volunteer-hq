@@ -225,6 +225,12 @@ A volunteer opens their scheduling link and sees a calendar, not a list of tabs.
 
 - Once the address check is switched on, the workbook's volunteer email script looks up each People Home address and lists any it cannot find in Washington, DC, or finds outside DC, on the **Needs Attention** tab by People row number. Fix the address on People yourself if it needs it: the check only reads addresses and never changes one.
 
+### In a synced group: volunteer place suggestions
+
+- From their Volunteer Scheduling Page, a volunteer who sees no shift that fits can tap **Suggest a place and time** to propose a regular spot or a one-time event, the ward, days or event date, the day and times they could go, and a note.
+- Each suggestion lands as a new row on the workbook's **Places** tab with **Status** `Suggested`, **Send volunteers** unticked, **Priority** blank, and **Notes** starting with `Suggested by <first name> on <date> for <day>, <from>–<to>.` followed by their note (find the full person on **People** by first name if needed). If the typed name matched a place or event already on **Places**, ` (suggested)` is appended so the two never collide.
+- A `Suggested` row cannot be booked by volunteers. Once Dennis vets it, adds any Shifts rows for it, and sets **Status** to `Active` with **Send volunteers** ticked, it appears on the schedule as normal.
+
 ### In a synced group: the restructured columns (2026-12-08)
 
 - The app reads the new headers only: People **Phone**; Shifts **Signatures reported**, and **Emails sent** when it is there (the email script's chips; the app never decides on it, and clears it when it fills an open row with a person). A workbook still headed with an old name reads as a missing header until the header is renamed. Columns the restructure deleted are not read, and the Availability tab is gone: a workbook that still has any of them reads the same.
