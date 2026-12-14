@@ -1566,3 +1566,9 @@ The emails script clears a reassigned row's chips (audit row 30) only when the S
 | The volunteer page footer starts "Questions? Ask Dennis Jaffe, Volunteer Coordinator." before the email, text and call links. Name and title live in `CONTACT` (`src/lib/schedule/contact.ts`). | Dennis asked for his name and title on every page (2026-12-13 call); Dom agreed. | One line of words to change back. |
 | The Onboarding form (`setup`) and Shift changed (`changed`) emails are `optional` in `EMAILS` (`src/lib/schedule/templates.ts`), and their rows leave the Live Email templates tab and its Jump to list. The app keeps its own words for both in Messages. | Dennis: neither is part of the process now (the onboarding blast went out; Shift changed is extra). Dom: remove them (2026-12-14). Optional means the workbook reader lists no problem when the rows are gone. | If either comes back, re-add its rows; the app reads them again with no code change. |
 
+## 2026-12-14, orphan Shifts Stack ID (audit row 35)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `readWorkbook` (`src/lib/workbook/read.ts`) checks every placed `Shifts` row with a non-blank `Stack ID` against the set of non-blank `Sheet log` `ID` values and lists an `unknown-stack` problem (`src/lib/workbook/tabs/common.ts`, worded `"This Stack ID is not on the Sheet log tab."` in `src/lib/words.ts`) on `Shifts` column `Stack ID` without dropping the shift. Tests: `tests/workbook/read.test.ts`, `tests/words.test.ts`. | Audit row 35 (`SL-5`): deleting a linked `Sheet log` row left the `Shifts` row's `Stack ID` pointing at nothing; `Needs Attention` flagged it in the workbook, while `/home/problems` stayed silent. | Pre-stamped blank `Sheet log` rows (an `ID` with nothing else typed) do not count as active stacks, so a `Shifts` `Stack ID` pointing to a cleared or deleted `Sheet log` row stays flagged until cleared or relinked. |
+

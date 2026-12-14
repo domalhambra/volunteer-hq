@@ -392,7 +392,7 @@ describe('Shifts one-column sort guard (app)', () => {
 		const { db, orgId } = await linkedOrg('mirror');
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 
-		const withId = workbookWithShifts(makeShifts(4));
+		const withId = workbookWithShifts(makeShifts(4).map((s) => ({ ...s, stackId: '' })));
 		const withoutId = withoutColumns(withId, 'Shifts', ['ID']);
 
 		expect(await runRead(db, orgId, NOW, fakeGoogle(withoutId), options)).toEqual({ ok: true });

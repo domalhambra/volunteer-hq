@@ -19,6 +19,7 @@ const KINDS: Record<ProblemKind, string> = {
 	'no-date': 'This row has no date.',
 	'unknown-person': 'This name is not on the People tab.',
 	'unknown-place': 'This place is not on the Places tab.',
+	'unknown-stack': 'This Stack ID is not on the Sheet log tab.',
 	'same-name-twice': 'Two people on the People tab have this name.',
 	'same-id-twice': 'Another row has the same hidden ID, often from copying a whole row. Clear the ID on the copy; the app gives it a new one.',
 	'no-id': 'This row has no ID. The app used the row number for now, so add the ID back.',
