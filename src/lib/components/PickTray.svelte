@@ -36,7 +36,7 @@
 		</p>
 	</section>
 {:else if tray.length}
-	<section class="pick-tray" aria-label="Picked shifts">
+	<section class="pick-tray" id="pick-tray" tabindex="-1" aria-label="Picked shifts">
 		<div class="pick-head">
 			<h2>{tray.length} {tray.length === 1 ? 'shift' : 'shifts'} picked</h2>
 			<p class="pick-note">Not booked yet. Next, tell us if you need sheets.</p>
