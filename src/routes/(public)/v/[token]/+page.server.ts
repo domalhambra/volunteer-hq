@@ -298,7 +298,7 @@ export const load: PageServerLoad = async (event) => {
 			...r,
 			/** B2: an open shift that starts within the hour shows the two ways to book: here with sheets, or by phone. */
 			lastHour: r.kind === 'open' ? lastHourOf(r.key) : null,
-			pickHref: swap ? linkTo(token, { shifts: [r.key], step: 'check', sheets: null, swap, day: null }) : `${linkTo(token, addPick(at, r.key))}#pick-${encodeURIComponent(r.key)}`,
+			pickHref: swap ? linkTo(token, { shifts: [r.key], step: 'check', sheets: null, swap, day: null }) : `${linkTo(token, addPick(at, r.key))}#pick-tray`,
 			removeHref: linkTo(token, removePick(at, r.key))
 		})),
 		tray: picked.map((s) => trayItem(s, linkTo(token, removePick(base, s.key)))),

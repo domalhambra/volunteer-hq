@@ -93,7 +93,7 @@
 
 	{#snippet shiftRow(r: (typeof data.rows)[number], at: 'side' | 'sheet')}
 				{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
-				{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace('#pick-', '#sheet-pick-') : r.pickHref}
+				{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace(/#.*$/, `#sheet-pick-${encodeURIComponent(r.key)}`) : r.pickHref}
 				<li id={rowId} tabindex="-1" class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
 					{@render when(r.from, r.to ? `to ${r.to}` : '')}
 					<div class="what">

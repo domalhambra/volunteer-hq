@@ -118,7 +118,7 @@ describe('the own link: the calendar first', () => {
 		expect(primaries(body)).toBe(1);
 	});
 
-	test('P-3: Pick this shift links to the picked shift anchor, target row has id and tabindex=-1 when picked, and day panel does not block fragment scroll', async () => {
+	test('P-3: Pick this shift links to the picked-shifts box (the phone sheet to the row), target row has id and tabindex=-1 when picked, and day panel does not block fragment scroll', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const anchor = `pick-${encodeURIComponent(PLAZA_FRI)}`;
 		// SvelteKit decodes the #fragment before looking up the row, and browsers try it decoded too, so the id is the plain key.
@@ -126,18 +126,20 @@ describe('the own link: the calendar first', () => {
 		const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 		const before = await page(token, '?day=2025-12-05');
 		const openRow = (before.data.rows as unknown as { key: string; pickHref: string }[]).find((r) => r.key === PLAZA_FRI)!;
-		expect(openRow.pickHref).toMatch(new RegExp(`#${anchor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+		// 2026-12-14 (Dom): on a computer a pick lands on the picked-shifts box and its Continue booking key, not the row.
+		expect(openRow.pickHref).toMatch(/#pick-tray$/);
 		// Day panel section itself does not keep scroll, so picking lands on the anchor.
 		expect(before.body).not.toMatch(/<section class="paper panel day"[^>]*data-sveltekit-(noscroll|reset)/);
 		// Desktop and phone sheet carry distinct ids and anchors so ids never collide.
 		expect(decodeURIComponent(anchor)).toBe(rowId);
 		expect(before.body).toContain(`id="${rowId}"`);
 		expect(before.body).toContain(`id="sheet-${rowId}"`);
-		expect(before.body).toContain(`#${anchor}"`);
+		expect(before.body).toContain('#pick-tray"');
 		expect(before.body).toContain(`#sheet-${anchor}"`);
 		const after = await page(token, `?${q(PLAZA_FRI)}&day=2025-12-05`);
 		expect(after.body).toMatch(new RegExp(`<li[^>]*id="${esc(rowId)}"[^>]*tabindex="-1"`));
 		expect(after.body).toMatch(new RegExp(`<li[^>]*id="sheet-${esc(rowId)}"[^>]*tabindex="-1"`));
+		expect(after.body).toMatch(/<section class="pick-tray[^"]*" id="pick-tray" tabindex="-1"/);
 	});
 
 	test('P-5: when a shift is picked, Continue booking is the single primary even when a report and I got them are due', async () => {
