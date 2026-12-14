@@ -104,39 +104,66 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 204 |  | `tests/app/book.test.ts`, `src/lib/server/app/history.ts`, `docs/decisions.md` L96-L97, L387 |
 | Case 205 |  | `tests/app/report.test.ts`, `docs/decisions.md` L388, L538, L666 |
 | Case 206 |  | `tests/app/planForm.test.ts`, `tests/app/people.test.ts`, `tests/routes/pipeline.test.ts`, `src/lib/server/app/pipeline.ts`, `docs/decisions.md` L444, L468, L575 |
+| Case 209 |  | `tests/app/firstSeen.test.ts`, `src/lib/server/app/personEdit.ts` |
+| Case 210 |  | `tests/app/people.test.ts`, `src/lib/server/app/personEdit.ts` |
 | Case 219 | Case 24 | `tests/app/book.test.ts`, `tests/routes/ownLink.test.ts` |
 | Case 224 | Case 29 | `tests/app/book.test.ts`, `tests/components/pickTray.test.ts` |
+| Case 236 | Case 42 | `tests/app/refill.test.ts` |
 | Case 239 | Case 45 | `tests/app/sheetPlan.test.ts` |
+| Case 240 |  | `tests/app/sheetPlan.test.ts` |
 | Case 241 | Case 46 | `tests/app/sheetPlan.test.ts` |
+| Case 242 |  | `tests/app/sheetPlan.test.ts` |
 | Case 243 | Case 47 | `tests/app/sheetPlan.test.ts`, `tests/schedule/sheets.test.ts` |
 | Case 244 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts` |
 | Case 245 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/schedule/custody.test.ts` |
 | Case 246 | Case 54 | `tests/app/planForm.test.ts` |
+| Case 247 | Case 54 | `tests/app/planForm.test.ts` |
+| Case 249 |  | `tests/app/runner.test.ts` |
+| Case 252 | Case 56 | `tests/app/runner.test.ts` |
 | Case 253 | Case 56 | `tests/app/runner.test.ts`, `tests/routes/personLinks.test.ts` |
 | Case 254 | Case 56 | `tests/app/runner.test.ts`, `tests/app/runners.test.ts` |
 | Case 255 | Case 56 | `tests/app/runner.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 258 | Case 57 | `tests/app/board.test.ts`, `tests/app/petition.test.ts` |
+| Case 259 | Case 58 | `tests/app/runner.test.ts`, `tests/app/board.test.ts` |
 | Case 260 | Case 60 | `tests/sync/sheetLog.test.ts`, `tests/app/runner.test.ts` |
+| Case 262 | Case 63 | `tests/app/runner.test.ts` |
+| Case 263 | Case 64 | `tests/app/board.test.ts` |
 | Case 264 | Case 66 | `tests/app/runner.test.ts` |
 | Case 265 | Case 66 | `tests/app/runner.test.ts`, `tests/app/planForm.test.ts` |
+| Case 267 |  | `tests/app/offers.test.ts` |
+| Case 269 |  | `tests/app/people.test.ts` |
+| Case 270 |  | `tests/app/people.test.ts` |
 | Case 271 | Case 69 | `tests/app/book.test.ts`, `tests/audit/spotWrites.test.ts` |
 | Case 272 | Case 70 | `tests/app/book.test.ts`, `tests/routes/ownLink.test.ts` |
 | Case 273 | Case 72 | `tests/sync/sheetLog.test.ts`, `tests/app/moreSheets.test.ts` |
+| Case 274 |  | `tests/app/moreSheets.test.ts` |
+| Case 276 | Case 72 | `tests/app/moreSheets.test.ts` |
 | Case 277 | Case 72 | `tests/sync/cancelAndRebook.test.ts`, `tests/app/board.test.ts` |
 | Case 278 | Case 74 | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts` |
 | Case 281 | Case 76 | `tests/app/report.test.ts` |
+| Case 282 | Case 78 | `tests/app/report.test.ts` |
+| Case 283 | Case 79 | `tests/app/report.test.ts` |
 | Case 284 | Case 79 | `tests/app/report.test.ts` |
 | Case 285 | Case 79 | `tests/app/report.test.ts`, `tests/schedule/pipeline.test.ts` |
+| Case 291 | Case 85 | `tests/app/after.test.ts` |
 | Case 293 | Case 86 | `tests/app/board.test.ts`, `tests/schedule/needs.test.ts` |
 | Case 294 | Case 87 | `tests/app/report.test.ts` |
+| Case 296 |  | `tests/app/petition.test.ts` |
 | Case 297 | Case 89 | `tests/app/petition.test.ts` |
 | Case 298 | Case 89 | `tests/app/petition.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts` |
+| Case 300 | Case 93 | `tests/app/after.test.ts` |
+| Case 301 | Case 94 | `tests/app/petition.test.ts` |
 | Case 302 | Case 96 | `tests/app/runner.test.ts` |
+| Case 304 | Case 99 | `tests/app/petition.test.ts` |
 | Case 305 | Case 100 | `tests/app/people.test.ts`, `src/lib/server/app/personEdit.ts` |
 | Case 306 | Case 100 | `tests/app/people.test.ts`, `tests/routes/app.test.ts` |
 | Case 307 | Case 100 | `tests/app/people.test.ts`, `tests/routes/app.test.ts` |
 | Case 308 | Case 100 | `tests/app/people.test.ts` |
+| Case 310 | Case 102 | `tests/app/callList.test.ts` |
 | Case 311 | Case 103 | `tests/app/usualDays.test.ts` |
+| Case 313 | Case 106 | `tests/app/places.test.ts` |
 | Case 316 | Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts` |
+| Case 318 | Case 110 | `tests/app/places.test.ts`, `tests/app/report.test.ts` |
 | Case 320 | Case 112 | `tests/app/places.test.ts`, `tests/workbook/places.test.ts` |
 | Case 327 |  | `tests/app/report.test.ts` |
 | Case 328 | Case 120 | `tests/sync/sheetLog.test.ts`, `tests/app/sheetAsks.test.ts` |
@@ -144,15 +171,29 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 330 | Case 120 | `tests/sync/sheetLog.test.ts` |
 | Case 332 | Case 123 | `tests/app/runner.test.ts` |
 | Case 333 | Case 123 | `tests/app/runner.test.ts` |
+| Case 334 |  | `tests/app/petition.test.ts` |
+| Case 335 | Case 124 | `tests/app/petition.test.ts` |
 | Case 336 | Case 125 | `tests/app/runner.test.ts`, `tests/app/petition.test.ts` |
 | Case 337 | Case 127 | `tests/app/homeNumbers.test.ts`, `tests/components/petition.test.ts` |
 | Case 339 | Case 129 | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
+| Case 348 | Case 133 | `tests/app/firstSeen.test.ts`, `tests/app/people.test.ts` |
+| Case 349 |  | `tests/app/firstSeen.test.ts` |
 | Case 351 | Case 135 | `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts` |
 | Case 370 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
 | Case 371 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
+| Case 389 | Case 153 | `tests/app/refill.test.ts`, `tests/app/updates.test.ts` |
+| Case 397 |  | `tests/app/board.test.ts` |
+| Case 398 |  | `tests/app/petition.test.ts` |
 | Case 405 | Case 157 | `tests/app/people.test.ts`, `tests/routes/callPage.test.ts` |
+| Case 406 | Case 157 | `tests/app/refill.test.ts` |
+| Case 407 | Case 157 | `tests/app/people.test.ts`, `tests/app/callList.test.ts` |
+| Case 409 | Case 159 | `tests/app/people.test.ts` |
+| Case 410 | Case 159 | `tests/app/people.test.ts` |
+| Case 411 | Case 160 | `tests/app/week.test.ts` |
+| Case 412 | Case 161 | `tests/app/runners.test.ts` |
 | Case 424 | Case 175 | `tests/sync/scheduledNeverWritten.test.ts` |
 | Case 429 | Case 184 | `tests/app/people.test.ts`, `tests/routes/app.test.ts` |
+| Case 438 |  | `tests/app/petition.test.ts` |
 | Case 440 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 441 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 445 | Case 194 | `tests/app/after.test.ts`, `tests/routes/updates.test.ts` |
@@ -510,44 +551,44 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 
 | Test file | Tests | Cases produced | Why none (when 0) |
 |---|---:|---:|---|
-| `tests/app/addressOnFile.test.ts` | 9 | 1 |  |
-| `tests/app/after.test.ts` | 25 | 3 |  |
-| `tests/app/board.test.ts` | 29 | 13 |  |
-| `tests/app/book-synced.test.ts` | 56 | 6 |  |
-| `tests/app/book.test.ts` | 31 | 15 |  |
+| `tests/app/addressOnFile.test.ts` | 9 | 6 |  |
+| `tests/app/after.test.ts` | 25 | 10 |  |
+| `tests/app/board.test.ts` | 29 | 26 |  |
+| `tests/app/book-synced.test.ts` | 56 | 8 |  |
+| `tests/app/book.test.ts` | 31 | 20 |  |
 | `tests/app/buddy-synced.test.ts` | 3 | 0 | spreadsheet or sync (workbook Buddy column ignores) |
-| `tests/app/callList.test.ts` | 13 | 3 |  |
-| `tests/app/firstSeen.test.ts` | 7 | 3 |  |
-| `tests/app/homeNumbers.test.ts` | 23 | 10 |  |
+| `tests/app/callList.test.ts` | 13 | 12 |  |
+| `tests/app/firstSeen.test.ts` | 7 | 9 |  |
+| `tests/app/homeNumbers.test.ts` | 23 | 14 |  |
 | `tests/app/mode.test.ts` | 24 | 0 | spreadsheet or sync (mirror, synced, and moved mode rules) |
-| `tests/app/moreSheets.test.ts` | 20 | 4 |  |
-| `tests/app/offers.test.ts` | 28 | 5 |  |
-| `tests/app/outbox.test.ts` | 13 | 3 |  |
-| `tests/app/people.test.ts` | 57 | 9 |  |
+| `tests/app/moreSheets.test.ts` | 20 | 9 |  |
+| `tests/app/offers.test.ts` | 28 | 18 |  |
+| `tests/app/outbox.test.ts` | 13 | 8 |  |
+| `tests/app/people.test.ts` | 57 | 30 |  |
 | `tests/app/personLinks.test.ts` | 9 | 0 | spreadsheet or sync (People Web app link column sync and email re-keying) |
-| `tests/app/petition.test.ts` | 83 | 19 |  |
-| `tests/app/pipeline.test.ts` | 28 | 3 |  |
-| `tests/app/places.test.ts` | 19 | 5 |  |
+| `tests/app/petition.test.ts` | 83 | 59 |  |
+| `tests/app/pipeline.test.ts` | 28 | 21 |  |
+| `tests/app/places.test.ts` | 19 | 10 |  |
 | `tests/app/planCells.test.ts` | 6 | 1 |  |
-| `tests/app/planForm.test.ts` | 14 | 4 |  |
-| `tests/app/refill.test.ts` | 24 | 5 |  |
-| `tests/app/report.test.ts` | 79 | 14 |  |
+| `tests/app/planForm.test.ts` | 14 | 7 |  |
+| `tests/app/refill.test.ts` | 24 | 17 |  |
+| `tests/app/report.test.ts` | 79 | 51 |  |
 | `tests/app/reportCells.test.ts` | 19 | 0 | spreadsheet or sync (Shifts cell writes and pre-ID buffering, place ratings covered by `tests/app/report.test.ts`) |
-| `tests/app/reportStack.test.ts` | 18 | 1 |  |
-| `tests/app/runner.test.ts` | 68 | 14 |  |
-| `tests/app/runners.test.ts` | 9 | 1 |  |
-| `tests/app/schedule.test.ts` | 13 | 5 |  |
+| `tests/app/reportStack.test.ts` | 18 | 2 |  |
+| `tests/app/runner.test.ts` | 68 | 39 |  |
+| `tests/app/runners.test.ts` | 9 | 4 |  |
+| `tests/app/schedule.test.ts` | 13 | 13 |  |
 | `tests/app/scheduledOnSheetLog.test.ts` | 2 | 0 | spreadsheet or sync (reading Sheet log scheduled and delivered dates) |
-| `tests/app/sendVolunteers.test.ts` | 8 | 3 |  |
+| `tests/app/sendVolunteers.test.ts` | 8 | 6 |  |
 | `tests/app/sheetAsks.test.ts` | 3 | 0 | spreadsheet or sync (Sheet log row reuse across rebooks, plan rules covered by `tests/app/sheetPlan.test.ts`) |
-| `tests/app/sheetPlan.test.ts` | 42 | 9 |  |
+| `tests/app/sheetPlan.test.ts` | 42 | 20 |  |
 | `tests/app/stackRebook.test.ts` | 6 | 0 | spreadsheet or sync (Sheet log Stack ID preservation across cancel and rebook, plan rules covered by `tests/app/sheetPlan.test.ts`) |
-| `tests/app/templates.test.ts` | 4 | 2 |  |
-| `tests/app/today.test.ts` | 8 | 2 |  |
-| `tests/app/updates.test.ts` | 27 | 4 |  |
-| `tests/app/usualDays.test.ts` | 11 | 2 |  |
-| `tests/app/wantsBuddy.test.ts` | 16 | 3 |  |
-| `tests/app/week.test.ts` | 10 | 2 |  |
+| `tests/app/templates.test.ts` | 4 | 4 |  |
+| `tests/app/today.test.ts` | 8 | 9 |  |
+| `tests/app/updates.test.ts` | 27 | 12 |  |
+| `tests/app/usualDays.test.ts` | 11 | 4 |  |
+| `tests/app/wantsBuddy.test.ts` | 16 | 5 |  |
+| `tests/app/week.test.ts` | 10 | 5 |  |
 | `tests/appsScript/addressCheck.test.ts` | 21 | 2 |  |
 | `tests/appsScript/auditBuilder.test.ts` | 25 | 0 | spreadsheet or sync (audit workbook copy builder and sanitizer) |
 | `tests/appsScript/auditBuilderMain.test.ts` | 14 | 0 | spreadsheet or sync (audit workbook and form copy runner) |
@@ -689,14 +730,812 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 4 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 3 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **425 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **466 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**1698** rows across processed files: **1258** crossing tests, **399** spreadsheet or sync, **41** plumbing).
+One row per test for the folders audited so far (**2496** rows across processed files: **1900** crossing tests, **551** spreadsheet or sync, **45** plumbing).
 
 | File | Test | Case |
 |---|---|---|
+| `tests/app/addressOnFile.test.ts` | street, Washington, DC with a bare unit reads street, Unit, city and ZIP | Case 440, Case 441 |
+| `tests/app/addressOnFile.test.ts` | no comma and D.C. spellings read the same | Case 441 |
+| `tests/app/addressOnFile.test.ts` | a unit that already says what it is keeps its words | Case 440 |
+| `tests/app/addressOnFile.test.ts` | no ZIP still ends at DC, without doubling the city | Case 441 |
+| `tests/app/addressOnFile.test.ts` | another shape keeps its words, adding the unit and a ZIP it lacks | Case 440, Case 441 |
+| `tests/app/addressOnFile.test.ts` | the quadrant follows the street | Case 439, Case 192 |
+| `tests/app/addressOnFile.test.ts` | a street that already ends with its quadrant does not get it twice | Case 439 |
+| `tests/app/addressOnFile.test.ts` | a blank or unknown quadrant, unit or ZIP leaves no stray comma, space or dot | Case 191 |
+| `tests/app/addressOnFile.test.ts` | no street is no address, whatever the ZIP | Case 469 |
+| `tests/app/after.test.ts` | handed to you writes a Picked up handoff to the organizer, with the sheets they held | Case 93, Case 85 |
+| `tests/app/after.test.ts` | left at a drop spot writes that handoff with where | Case 93, Case 85 |
+| `tests/app/after.test.ts` | still with them, or no answer, writes no handoff | Case 93 |
+| `tests/app/after.test.ts` | saving again changes the one handoff, and does not add a second | Case 300 |
+| `tests/app/after.test.ts` | saving again with the sheets still with them, or no answer, takes the earlier handoff off, in the history | Case 300, Case 204 |
+| `tests/app/after.test.ts` | a sheets question never asked (undefined) leaves an earlier handoff as it is | Case 300 |
+| `tests/app/after.test.ts` | the save action with the petition off posts no sheets field and keeps the earlier handoff; turning it on again changes nothing | Case 186, Case 300 |
+| `tests/app/after.test.ts` | signatures from a hand-built post: Infinity, a negative and text are not counts | Case 445 |
+| `tests/app/after.test.ts` | a null note leaves the saved note as it is | Case 85 |
+| `tests/app/after.test.ts` | the shift note goes on the shift, and an empty note clears it | Case 85 |
+| `tests/app/after.test.ts` | after_note survives a second read | Not crossed (spreadsheet or sync) |
+| `tests/app/after.test.ts` | Shift N of M for the shifts that ended without an after-record | Case 291 |
+| `tests/app/after.test.ts` | a shift with its after-record saved is not counted | Case 291 |
+| `tests/app/after.test.ts` | the page: the place in the queue, the one primary, the running total and the sheets question | Case 291, Case 451 |
+| `tests/app/after.test.ts` | the form preloads the saved sheets answer and drop spot | Case 85, Case 93 |
+| `tests/app/after.test.ts` | the last shift in the queue saves with plain Save | Case 291, Case 451 |
+| `tests/app/after.test.ts` | a shift on another day names that day in the running total | Case 291 |
+| `tests/app/after.test.ts` | Save and go to the next writes the sheets and the note, then opens the next shift | Case 291, Case 93 |
+| `tests/app/after.test.ts` | with no shift left, Save goes back to the schedule | Case 291 |
+| `tests/app/after.test.ts` | /after is prefilled from the volunteer's report, and Handed to you is a receipt | Case 85, Case 89, Case 93, Case 300 |
+| `tests/app/after.test.ts` | a receipt made elsewhere: no second handoff, the card says who has them, and Still with them keeps it | Case 300 |
+| `tests/app/after.test.ts` | a Retriever typed before the move is never taken back | Not crossed (spreadsheet or sync) |
+| `tests/app/after.test.ts` | Handed to you calls off a pickup nobody has taken | Case 297, Case 93 |
+| `tests/app/after.test.ts` | Left at a drop spot is a receipt too | Case 93 |
+| `tests/app/after.test.ts` | a report that says they did not go prefills No-show | Case 85 |
+| `tests/app/board.test.ts` | a run whose person has no shift says the run\'s own day, not a shift (F2 fix round, I2) | Case 126 |
+| `tests/app/board.test.ts` | a run given back needs a runner, and the runner who gave it back is not offered | Case 58, Case 259, Case 55, Case 204 |
+| `tests/app/board.test.ts` | a runner with no when and where for 2 days needs someone, with a red reason, worked out from now | Case 59 |
+| `tests/app/board.test.ts` | I set it up myself gives the run to the organizer's People record with when and where, in one batch | Case 55, Case 204, Case 461 |
+| `tests/app/board.test.ts` | a run done this week is one line in Done, and Mark done puts it there | Case 156 |
+| `tests/app/board.test.ts` | a synced group shows runs with no run actions; a mirror group none that write | Not crossed (spreadsheet or sync) |
+| `tests/app/board.test.ts` | a pick-up ask is Blank sheets to collect; once answered it never shows, though the ask stays open | Case 156, Case 46, Case 396 |
+| `tests/app/board.test.ts` | a drop-off ask in a moved group is its run, with the ask as its reason | Case 156, Case 276, Case 396 |
+| `tests/app/board.test.ts` | "I\'ll bring them to you" is In progress with Got them | Case 156, Case 89, Case 396 |
+| `tests/app/board.test.ts` | a pick-up with nobody to collect needs a runner at stop 5 | Case 156, Case 87, Case 396 |
+| `tests/app/board.test.ts` | a dropped shift with blank sheets: Call, Get the blank sheets back, keeps them | Case 64, Case 156, Case 204, Case 396 |
+| `tests/app/board.test.ts` | blank sheets back, given and done, leave the volunteer and join the runner\'s stock, never signed custody | Case 123, Case 332 |
+| `tests/app/board.test.ts` | "<name> keeps them" writes a note and the card goes | Case 263 |
+| `tests/app/board.test.ts` | a report not in by the next evening is a card, from 6 pm the day after | Case 86, Case 156, Case 396 |
+| `tests/app/board.test.ts` | the newest logged contact is the last call, in words that say message | Case 396, Case 307 |
+| `tests/app/board.test.ts` | petition off: no cards | Case 186, Case 156 |
+| `tests/app/board.test.ts` | only organizer routes and server modules import the board (M2) | Not crossed (plumbing) |
+| `tests/app/board.test.ts` | stillOut and the board keep Sam\'s signed sheets apart from a blank pick-up, open and done | Case 121, Case 123 |
+| `tests/app/board.test.ts` | the runner pool labels a blank pick-up as blank sheets | Case 66, Case 123 |
+| `tests/app/board.test.ts` | Got them on Sam\'s signed sheets leaves the blank pick-up alone, and the bring card goes | Case 89, Case 121 |
+| `tests/app/board.test.ts` | a delivery the volunteer says never came: "<first> has them" settles it in a moved group, never in a synced one | Case 62 |
+| `tests/app/board.test.ts` | synced: a lot given to a runner counts in their load until it is delivered (eight-volunteer run) | Not crossed (spreadsheet or sync) |
+| `tests/app/board.test.ts` | blank sheets to collect at booking go to a drop spot or At the shift through markAssigned | Case 245, Case 156, Case 204 |
+| `tests/app/board.test.ts` | synced: a drop-off ask is given on the ask itself, never on the booking\'s plan (final review C1); with no stack of its own it is read only | Not crossed (spreadsheet or sync) |
+| `tests/app/board.test.ts` | a handoff dated the ask\'s own day never hides it: it may be the morning\'s drop; one dated after its day does (fix round 2, N3) | Case 397 |
+| `tests/app/board.test.ts` | synced: an ask follows the person off a cancelled shift, and with no shift left offers no At the shift (walkthrough 2026-12-07) | Case 277, Case 245 |
+| `tests/app/board.test.ts` | synced: with no runners marked, a drop-off still has Give it to, and the organizer can bring them (walkthrough 2026-12-07) | Case 245, Case 55 |
+| `tests/app/board.test.ts` | synced: a drop-off plan from booking is a card a runner can be named on | Not crossed (spreadsheet or sync) |
+| `tests/app/board.test.ts` | I\'ll do it myself on signed sheets keeps the count, and is refused once someone collects them | Case 55, Case 87 |
+| `tests/app/book-synced.test.ts` | the reader reads the Onboarding form: Casey has it on file, Devon does not | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | "Setup form on file" reads Yes or Staff, in any case; a workbook without the column has no one on file | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | the column renamed "Onboarding form on file" reads the same, and wins when both are there | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | locate finds the renamed column as an optional People header | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | "Staff, not needed", the workbook\'s own staff answer, counts as on file | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | "Not needed" (long-time campaign volunteers) counts as on file | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | booking an open row fills it: Volunteer and Status Tentative, same ID | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | booking a shift whose first open row is taken fills its next open row, in sheet order | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a shift with no open row left is full: nothing is added to Shifts and nothing is booked | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | two bookings for the last spot: one ok, one told it is full | Case 22 |
+| `tests/app/book-synced.test.ts` | open spots offer only shifts with a free row on Shifts, and never more spots than free rows | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a self-scheduler booking with sheets in hand writes Confirmed with sheets; one that needs sheets writes Tentative (2026-12-09) | Case 31, Case 53 |
+| `tests/app/book-synced.test.ts` | booking clears Emails sent on the row it fills, and writes no such cell when the column is not there (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | book-first: a person on People with Onboarding form on file blank books Tentative | Case 18 |
+| `tests/app/book-synced.test.ts` | an archived person is still not booked | Case 24, Case 219 |
+| `tests/app/book-synced.test.ts` | a moved group still books without the Onboarding form, and writes nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a write that fails stays queued, and the booking stands | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | the ask link yes writes Tentative on the row | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | the ask link no clears Volunteer and Status, so the spot reads open | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | can't make it writes Cancelled and adds one open row for the same shift, offered at once | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | put me back fills the reopened row as a new booking; the cancelled row stays Cancelled | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | put me back when someone took the reopened row: the spot is taken, nothing is written | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | put me back moves the plan and its stack to the new booking, never a copy | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a no on an ask clears its row and adds none: the cleared row is the open spot | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | "I will be there" does not mark a confirmed Status: that comes from the sheets | Case 68, Case 53 |
+| `tests/app/book-synced.test.ts` | Pencil in writes Tentative on the open row (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a pencil-in never lapses: the scheduled upkeep changes no booking and clears no row in a synced group (2026-12-09) | Case 41 |
+| `tests/app/book-synced.test.ts` | each change carries the row as last read: Location, Start and Volunteer | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a change before the next read checks the cells the app wrote | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a cancel lands Cancelled and adds one open row below the last shift, which the next read offers | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | cleared cancel: keeps X out of free rows, queues Cancelled with blank expect, restores Cancelled on drain, and queues no second write | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | cleared cancel with replacement deleted: nothing is queued and X is offered as an open row | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | cleared cancel reused with another volunteer: nothing is queued | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | cleared cancel in a non-synced group is unaffected | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | cleared cancel stays out of open_sheet_ids when another row on the same shift is stamped with an ID | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a change to a row the app just filled, before any read, lands | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a sort of part of the columns moved the IDs: the change is held and nothing is written | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a sort moved the ID onto an open row: a clear that would "already hold" there is held, not marked written | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a copied row carries the ID twice: the change is held and neither row is written | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a Volunteer retyped in the workbook since the last read is not cleared | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a held booking keeps a trace after the next read: Problems, Updates, and the volunteer notice fire with no cell values | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a booking given up after 5 tries names the person and the shift too, and notifies after a read drops it | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | after a no clears the row, the next booking fills that same row | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a refilled row's old booking takes its plan with it | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a cancelled row keeps its name, so the next booking fills the next open row | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | dates, starts and ends the app writes read back as the same shift | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | filled rows read back the same: no row is added, no formula is written, and parity finds nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | two drains at once never run together: the rows land on different rows | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a sheets answer with two picks saves both plans and fills open rows, adding none | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | the new volunteer never takes over the last one\'s sheets plan, and booking two shifts plans both | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | a new open Shifts row with no ID is stamped and offered on openSpots in a single read, and can be booked right away | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | if open1 was taken in the sheet, booking checks open3 and uses it cleanly | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | booking uses checkRow with known ID column and writeRow with one batchGet each (5 Sheets requests total) | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | when the only open row is filled or shifted in the sheet, placePerson and takeSpots return JUST_TAKEN and book nothing for it | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | when the sheet is unreachable during pre-check, booking still confirms and queues | Not crossed (spreadsheet or sync) |
+| `tests/app/book-synced.test.ts` | cancelling before read or finding the same volunteer already on the shift leaves no false taken notice | Not crossed (spreadsheet or sync) |
+| `tests/app/book.test.ts` | a free person is booked, with a history line, and the group is marked as changed | Case 39, Case 204 |
+| `tests/app/book.test.ts` | two people for the last spot at once: one wins; a full shift refuses, and a pencil-in holds a spot | Case 22 |
+| `tests/app/book.test.ts` | an overlapping shift is refused and named; a pencil-in counts | Case 23, Case 218 |
+| `tests/app/book.test.ts` | a person already on the shift, a started shift, and an unknown person are refused | Case 24, Case 71 |
+| `tests/app/book.test.ts` | pencilled in, said yes, coming, cannot make it, put back | Case 69, Case 271, Case 116 |
+| `tests/app/book.test.ts` | put back in a moved group keeps the one plan on the same booking | Case 271 |
+| `tests/app/book.test.ts` | said no frees the spot; put back after the spot was taken is refused | Case 271 |
+| `tests/app/book.test.ts` | a plus one takes no spot | Case 73 |
+| `tests/app/book.test.ts` | moving makes the old booking Moved and a new one Booked | Case 116, Case 323 |
+| `tests/app/book.test.ts` | undo a booking removes it; undo again is refused | Case 204 |
+| `tests/app/book.test.ts` | undo is refused once the record changed again | Case 204 |
+| `tests/app/book.test.ts` | undo puts a state back | Case 204 |
+| `tests/app/book.test.ts` | another group cannot undo this group change | Case 174, Case 204 |
+| `tests/app/book.test.ts` | a sheet plan saved with insertTracked is undone by its history line | Case 204 |
+| `tests/app/book.test.ts` | Undo of one line of a batch reverses every line of it, newest first | Case 461 |
+| `tests/app/book.test.ts` | an Undo line of a batch cannot itself be undone | Case 204 |
+| `tests/app/book.test.ts` | two lines on one record in one batch (insert, then update) are undone newest first | Case 461 |
+| `tests/app/book.test.ts` | a batch with one record changed since is not undone at all | Case 461 |
+| `tests/app/book.test.ts` | putting a swapped booking back clears the swapped reason | Case 271 |
+| `tests/app/book.test.ts` | a swap of a booking whose shift is already past is refused: the old booking stays | Case 272, Case 71 |
+| `tests/app/book.test.ts` | a swap of a booking still ahead releases it when something new is booked | Case 70 |
+| `tests/app/book.test.ts` | a cancelled shift flags its run and deletes nothing | Case 63, Case 204 |
+| `tests/app/book.test.ts` | a cancel in a synced group flags nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/book.test.ts` | a moved shift flags its run and a delivery now on or after the shift day | Case 65 |
+| `tests/app/book.test.ts` | a swap for another spot flags the old spot's delivery with the new day | Case 65 |
+| `tests/app/book.test.ts` | takes every pick and saves one sheets answer on each new booking | Case 224, Case 461 |
+| `tests/app/book.test.ts` | "have" saves has=have with no count | Case 31 |
+| `tests/app/book.test.ts` | a pick filled by someone else is counted in full and the rest still book | Case 224 |
+| `tests/app/book.test.ts` | booking the same picks twice books nothing new and names them in already | Case 24, Case 224 |
+| `tests/app/book.test.ts` | a refused sheets answer keeps the bookings and says why in planError | Case 224 |
+| `tests/app/book.test.ts` | sheets null saves no sheet_plan | Case 224 |
+| `tests/app/callList.test.ts` | staff (Volunteer prospect N) are not on it | Case 310 |
+| `tests/app/callList.test.ts` | someone with a shift coming up is grouped as booked, with the shift | Case 399 |
+| `tests/app/callList.test.ts` | ticked free on Availability for a priority spot: first group, that spot first | Case 157, Case 399 |
+| `tests/app/callList.test.ts` | free that day at another time of day is not ticked, but still fits | Case 400, Case 443 |
+| `tests/app/callList.test.ts` | usual days only: the usual group, and never a spot at a time already held | Case 399, Case 407, Case 443 |
+| `tests/app/callList.test.ts` | no days known: ask which days; no phone and no email are flagged | Case 399, Case 404 |
+| `tests/app/callList.test.ts` | a short phone is flagged to check | Case 404, Case 435 |
+| `tests/app/callList.test.ts` | the groups come in order, and within a group a reachable person comes first | Case 399 |
+| `tests/app/callList.test.ts` | said no comes last and is left off the board | Case 399, Case 407 |
+| `tests/app/callList.test.ts` | priority places first, each open shift counted by who is free | Case 158, Case 408 |
+| `tests/app/callList.test.ts` | a shift nobody can take counts toward "nobody free" | Case 408 |
+| `tests/app/callList.test.ts` | ranks ★ spots before ◆ Places before unstarred dates, and ignores passed ★ dates | Case 158, Case 408, Case 114, Case 108 |
+| `tests/app/callList.test.ts` | a place that is a priority twice (★ and the Places tick) comes before one with either (C4) | Case 158, Case 408, Case 114 |
+| `tests/app/firstSeen.test.ts` | booking a person stamps the booking | Case 135, Case 133 |
+| `tests/app/firstSeen.test.ts` | a pencil-in is not stamped, and answering yes stamps it | Case 349, Case 135 |
+| `tests/app/firstSeen.test.ts` | confirming a booking first read before ship leaves its stamp null | Case 133 |
+| `tests/app/firstSeen.test.ts` | a stamped booking keeps its stamp when confirmed, and Undo of a cancel puts it back | Case 135, Case 204 |
+| `tests/app/firstSeen.test.ts` | adding a person by hand stamps first seen | Case 209, Case 100 |
+| `tests/app/firstSeen.test.ts` | a person added by their own sign-up is stamped first seen | Case 1 |
+| `tests/app/firstSeen.test.ts` | a person added by a list import is not stamped | Case 209, Case 20, Case 348 |
+| `tests/app/homeNumbers.test.ts` | with no Home data, the app keeps its own rule | Case 127, Case 326 |
+| `tests/app/homeNumbers.test.ts` | while the workbook is read, Home's Settings win | Not crossed (spreadsheet or sync) |
+| `tests/app/homeNumbers.test.ts` | after the move, the app Settings win | Not crossed (spreadsheet or sync) |
+| `tests/app/homeNumbers.test.ts` | at the move, Home's Settings become the app's own | Not crossed (spreadsheet or sync) |
+| `tests/app/homeNumbers.test.ts` | a read without the tab clears what an earlier read stored | Not crossed (spreadsheet or sync) |
+| `tests/app/homeNumbers.test.ts` | total is the three stages, the new rule (2026-12-08), plus every typed count | Case 97, Case 337 |
+| `tests/app/homeNumbers.test.ts` | one stack in each state: with the circulator, counted, verified | Case 97 |
+| `tests/app/homeNumbers.test.ts` | a stack verified with no count typed counts once, at its verified count (L-18) | Case 97 |
+| `tests/app/homeNumbers.test.ts` | this week: shifts dated this week plus changes logged this week; a starting point counts in no week | Case 337, Case 339 |
+| `tests/app/homeNumbers.test.ts` | a past shift with signatures with the circulator and no retriever; late past the setting | Case 161, Case 127 |
+| `tests/app/homeNumbers.test.ts` | the collect list groups volunteers whose sheets went to one person | Case 92, Case 161 |
+| `tests/app/homeNumbers.test.ts` | signed sheets with a runner stay on the collect list as with Alex | Case 88, Case 91, Case 161 |
+| `tests/app/homeNumbers.test.ts` | Drop-offs to expect and Blank sheets to collect list their rows | Case 81, Case 299, Case 161 |
+| `tests/app/homeNumbers.test.ts` | the workbook's Status words (2026-12-09), furthest first | Case 119 |
+| `tests/app/homeNumbers.test.ts` | the Collected on date alone moves a stack to Collected; a count is the Counted step | Case 119, Case 301 |
+| `tests/app/homeNumbers.test.ts` | the due day: Collection scheduled, else the day after the last held shift, else Delivered on plus the overdue days | Case 326 |
+| `tests/app/homeNumbers.test.ts` | every stack is a card; a next step with nobody set to go is Not assigned | Case 161, Case 119 |
+| `tests/app/homeNumbers.test.ts` | a read group's cards take the typed dates from the read, and the last held shift on the stack | Case 326, Case 97 |
+| `tests/app/homeNumbers.test.ts` | a card shows the most validated count: verified, else counted, else reported (L-18) | Case 97 |
+| `tests/app/homeNumbers.test.ts` | a verified stack shows its verified count; a collected stack with no count shows what was reported | Case 97 |
+| `tests/app/homeNumbers.test.ts` | a Cancelled, Rescheduled or No-show shift is not held: the due day falls back to the last held one | Case 326 |
+| `tests/app/homeNumbers.test.ts` | stackCards marks rows whose shifts are all off as Cancelled or Shift cancelled, sheets out (via Stack ID or For shift), and Sheets = 0 as Cancelled | Case 119, Case 125, Case 161 |
+| `tests/app/homeNumbers.test.ts` | since the changeover cleanup (D9-36), a Sheet log under its old header names does not read | Not crossed (spreadsheet or sync) |
+| `tests/app/moreSheets.test.ts` | an ask stores one row tied to the chosen shift | Case 72 |
+| `tests/app/moreSheets.test.ts` | a pickup opens no run | Case 46, Case 72 |
+| `tests/app/moreSheets.test.ts` | a drop-off opens an unassigned delivery run for the chosen shift date and stores its id | Case 276 |
+| `tests/app/moreSheets.test.ts` | a second ask the same day for the same shift changes the open row instead of adding one (Review Focus 4) | Case 273 |
+| `tests/app/moreSheets.test.ts` | an ask for a different shift the same day is a new row | Case 273 |
+| `tests/app/moreSheets.test.ts` | a drop-off served the same day is answered: the next ask is a new row with its own run (I1) | Case 273 |
+| `tests/app/moreSheets.test.ts` | a drop-off with a runner already named is answered: the next ask gets its own run (I1) | Case 273 |
+| `tests/app/moreSheets.test.ts` | a pickup answered by a delivery after it is not merged into (I1) | Case 273 |
+| `tests/app/moreSheets.test.ts` | a handoff dated the day of the ask answers it for the tag; a revised ask that day still changes the ungiven ask (final review I3, N6) | Case 273 |
+| `tests/app/moreSheets.test.ts` | a drop logged that morning does not split a revised same-day drop-off: one waiting run, the new count (N6) | Case 273 |
+| `tests/app/moreSheets.test.ts` | a pickup with nothing come since is merged into | Case 273 |
+| `tests/app/moreSheets.test.ts` | a pickup the same day after a drop-off takes the unassigned run off the plan | Case 276 |
+| `tests/app/moreSheets.test.ts` | an ask on another day is a new row | Case 273 |
+| `tests/app/moreSheets.test.ts` | an ask with no valid booked shift is refused | Case 72 |
+| `tests/app/moreSheets.test.ts` | one Undo takes back the ask and its run | Case 72, Case 461 |
+| `tests/app/moreSheets.test.ts` | openAsks lists the open asks, newest first | Case 274 |
+| `tests/app/moreSheets.test.ts` | mirror and petition off refuse | Case 186, Case 72 |
+| `tests/app/moreSheets.test.ts` | a count that is not a whole number from 1 to 500 is refused | Case 72, Case 470 |
+| `tests/app/moreSheets.test.ts` | N7: drop-off instructions fill People when blank and never overwrite existing ones | Case 239, Case 72 |
+| `tests/app/moreSheets.test.ts` | opens no run, starts a new lot of paper with For shift and Top-up Notes, keeps booking Stack ID untouched | Not crossed (spreadsheet or sync) |
+| `tests/app/offers.test.ts` | a Tentative row added by a second read is offered, typed on Shifts, with a link | Case 135, Case 138 |
+| `tests/app/offers.test.ts` | a row present at the first read is not offered | Case 133 |
+| `tests/app/offers.test.ts` | the same booking cancelled is no longer offered | Case 135 |
+| `tests/app/offers.test.ts` | a mirror group's You're booked has no link and asks for a reply | Not crossed (spreadsheet or sync) |
+| `tests/app/offers.test.ts` | the moved-to booking of a move is not offered: Shift changed covers it | Case 351 |
+| `tests/app/offers.test.ts` | a sent one is not offered again | Case 135, Case 145 |
+| `tests/app/offers.test.ts` | an archived person with a live booking gets no You're booked | Case 24, Case 135 |
+| `tests/app/offers.test.ts` | an archived person is not asked about sheets | Case 24, Case 352 |
+| `tests/app/offers.test.ts` | handled bookings make no token and add no statement | Not crossed (plumbing) |
+| `tests/app/offers.test.ts` | reminders / How did it go | Not crossed (plumbing) |
+| `tests/app/offers.test.ts` | a booking first seen after 5 pm two days before gets You\'re booked and no reminder | Case 267, Case 135 |
+| `tests/app/offers.test.ts` | a booking seen earlier gets its reminder with no contact line | Case 267, Case 354 |
+| `tests/app/offers.test.ts` | each reminder carries the place email to everyone on the shift | Case 148 |
+| `tests/app/offers.test.ts` | marking the place email sent leaves out each own reminder for that shift; undoing it brings them back | Case 148, Case 371 |
+| `tests/app/offers.test.ts` | dismissing the place email leaves every person's own reminder offered | Case 148, Case 370 |
+| `tests/app/offers.test.ts` | the place email leaves out a person who gets You\'re booked instead | Case 148, Case 267 |
+| `tests/app/offers.test.ts` | a confirmed person is noted Confirmed | Case 267 |
+| `tests/app/offers.test.ts` | one reminder for every held booking: Tentative and confirmed both use the reminder template (2026-12-09) | Case 267, Case 140 |
+| `tests/app/offers.test.ts` | a person added on a second read is offered the Onboarding form that day | Case 137, Case 145 |
+| `tests/app/offers.test.ts` | a later day names the day it was added | Case 137 |
+| `tests/app/offers.test.ts` | not 8 days later | Case 137 |
+| `tests/app/offers.test.ts` | not when the group has no Onboarding form link | Case 137 |
+| `tests/app/offers.test.ts` | not once the Onboarding form is on file | Case 137 |
+| `tests/app/offers.test.ts` | a booking 3 days out with no sheets plan is offered, and not once a plan exists | Case 352 |
+| `tests/app/offers.test.ts` | not 4 days out, and not with the petition off | Case 352, Case 186 |
+| `tests/app/offers.test.ts` | offered all of day 5, not day 6 | Case 353, Case 372 |
+| `tests/app/offers.test.ts` | never for a shift dated before 11 December 2026, once that day has come (B16) | Case 278, Case 353 |
+| `tests/app/offers.test.ts` | is sorted, with the reminder due tonight before a report | Case 372 |
+| `tests/app/outbox.test.ts` | a message marked sent at 9 pm in New York shows that day, not the next | Case 187, Case 371 |
+| `tests/app/outbox.test.ts` | hides the message from reminders, writes no contact line, and says so | Case 370 |
+| `tests/app/outbox.test.ts` | Undo brings it back, and dismissing again hides it again | Case 370, Case 204 |
+| `tests/app/outbox.test.ts` | none with the petition off | Case 186, Case 138 |
+| `tests/app/outbox.test.ts` | with the petition on, a mirror group is asked to reply and a moved group gets the link | Case 138 |
+| `tests/app/outbox.test.ts` | a booking with an answer carries that answer's line | Case 138 |
+| `tests/app/outbox.test.ts` | a dismissed "You\'re booked" is not offered again | Case 370, Case 135 |
+| `tests/app/outbox.test.ts` | Dismiss is offered only where it is asked for, so other screens never show a false "marked sent" | Case 370, Case 373 |
+| `tests/app/outbox.test.ts` | sentToday lists marks since midnight in the zone, newest first, with who sent them | Case 371, Case 187 |
+| `tests/app/outbox.test.ts` | a dismissed reminder is listed in notSending, returns to offers after bringBack, and bringBack is logged | Case 370, Case 204 |
+| `tests/app/outbox.test.ts` | a dismissal 8 days old is not listed | Case 370 |
+| `tests/app/outbox.test.ts` | undoSent removes the mark and the contact line, and the email returns | Case 371 |
+| `tests/app/outbox.test.ts` | another organizer's mark cannot be undone, and neither can a dismissal | Case 371 |
+| `tests/app/people.test.ts` | a call logged at 9 pm in New York is that day, not the next | Case 187, Case 307 |
+| `tests/app/people.test.ts` | a note written at 9 pm in New York is that day | Case 187, Case 307 |
+| `tests/app/people.test.ts` | booked tomorrow and not answered is first in To contact today; confirmed is not | Case 159 |
+| `tests/app/people.test.ts` | a reminder marked sent does not take the person off tomorrow | Case 269 |
+| `tests/app/people.test.ts` | tomorrow is the next calendar day in the group\'s time zone | Case 187, Case 159 |
+| `tests/app/people.test.ts` | a cancellation yesterday for a shift in 3 days is listed after the unanswered, and an old or far one is not | Case 159 |
+| `tests/app/people.test.ts` | a swapped booking is not a cancel, and a real cancel beside it is | Case 70, Case 159 |
+| `tests/app/people.test.ts` | ?group= filters, and the switch bank lists only groups with people | Case 409 |
+| `tests/app/people.test.ts` | the forms carry show, group and search, and the redirect rebuilds the view without ?/contact | Case 463 |
+| `tests/app/people.test.ts` | each contact form on a row posts the view it came from | Case 463 |
+| `tests/app/people.test.ts` | an email read from the workbook is encoded in the Email link | Case 428 |
+| `tests/app/people.test.ts` | in mirror mode the rows show neither button and the book routes answer 403 with nothing written | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | synced shows Can\'t make it and After a call but no Coming | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | the unanswered row offers both buttons and the answered row only Can\'t make it | Case 270 |
+| `tests/app/people.test.ts` | the buttons post the booking to /book with a way back to this view | Case 463 |
+| `tests/app/people.test.ts` | Coming confirms through /book and goes back to /people | Case 270, Case 463 |
+| `tests/app/people.test.ts` | Can\'t make it cancels and the person is then listed as just cancelled | Case 270, Case 69, Case 159 |
+| `tests/app/people.test.ts` | a person with two shifts tomorrow has two entries and two sets of answers | Case 270, Case 159 |
+| `tests/app/people.test.ts` | tomorrowGroups lists only unanswered entries, in start order, one group per shift | Case 159, Case 270 |
+| `tests/app/people.test.ts` | the tag reads "Tomorrow: not confirmed", never "No answer" | Case 118, Case 207 |
+| `tests/app/people.test.ts` | the not-confirmed group has a sub-heading for the shift | Case 159 |
+| `tests/app/people.test.ts` | the row button reads "Place <first>" and opens the booking screen | Case 39, Case 159 |
+| `tests/app/people.test.ts` | call outcomes sit in one After a call menu | Case 307, Case 105 |
+| `tests/app/people.test.ts` | the New group explains when New ends | Case 101 |
+| `tests/app/people.test.ts` | no ask-who-is-free tool since the pipeline restructure (2026-12-08) | Case 100 |
+| `tests/app/people.test.ts` | a person with no contact reads "No contact yet", with a phone and last contact on one quiet line | Case 307, Case 159 |
+| `tests/app/people.test.ts` | at the first logged contact | Case 101 |
+| `tests/app/people.test.ts` | at the first booked shift | Case 101 |
+| `tests/app/people.test.ts` | at a shift that has ended | Case 101 |
+| `tests/app/people.test.ts` | a cancelled booking on an ended shift leaves the person New | Case 101 |
+| `tests/app/people.test.ts` | a pencilled or asked booking does not clear New | Case 101 |
+| `tests/app/people.test.ts` | memberName falls back to the email before the @ | Case 429 |
+| `tests/app/people.test.ts` | the Runner tick stays moved only (403 in synced, no runner box outside moved) | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | each shift has its answers, posting back to the person page | Case 39, Case 41, Case 69, Case 73 |
+| `tests/app/people.test.ts` | synced shows Can\'t make it, Said yes and Said no but no Coming | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | mirror shows no answers and says where to change it | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | Can\'t make it, Said yes and Said no work from the person page and the People row | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | a synced Coming is not written as confirmed | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | mirror refuses every answer with 403 | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | +1 stays moved only | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | a pencilled shift reads Tentative | Case 118, Case 207 |
+| `tests/app/people.test.ts` | history names who logged each line | Case 307, Case 410 |
+| `tests/app/people.test.ts` | the workbook last contact shows once, as from the workbook, and not when a logged line has that date | Not crossed (spreadsheet or sync) |
+| `tests/app/people.test.ts` | a call logged at 9 pm local shows that day, not the next UTC day | Case 187, Case 307 |
+| `tests/app/people.test.ts` | with 15 logged lines and a workbook line, History shows the 12 newest and still the workbook line | Case 410 |
+| `tests/app/people.test.ts` | spots that fit list up to 5 open spots, best fit first | Case 405 |
+| `tests/app/people.test.ts` | a shift that has already started today is left out | Case 407, Case 187 |
+| `tests/app/people.test.ts` | a full spot, or one the person holds, is left out | Case 407 |
+| `tests/app/people.test.ts` | no fitting spot says so on the person page | Case 405 |
+| `tests/app/people.test.ts` | the person page lists the spot, Put Avery here, and the link to every open spot | Case 405, Case 39 |
+| `tests/app/people.test.ts` | the booking screen with a person orders shifts by fit | Case 400, Case 39 |
+| `tests/app/people.test.ts` | at least 16 priority spots show before any cap, ranked star then place ahead of ordinary spots | Case 405, Case 114 |
+| `tests/app/people.test.ts` | a person an organizer adds is not held | Case 10 |
+| `tests/app/people.test.ts` | someone from the Onboarding form or the sign-up page is held; one from People is not | Case 9, Case 10 |
+| `tests/app/people.test.ts` | Mark reviewed lets them through, records who, and Undo holds them again | Case 9, Case 204 |
+| `tests/app/people.test.ts` | a second mark writes nothing and keeps the first reviewer | Case 210 |
+| `tests/app/people.test.ts` | the person page offers Mark reviewed as its one primary action while held, and not after | Case 11, Case 451 |
+| `tests/app/petition.test.ts` | in hand is validated plus turned in and not yet checked; estimates stay apart | Case 97, Case 304 |
+| `tests/app/petition.test.ts` | who holds sheets: drop-offs less pick-ups | Case 123, Case 161 |
+| `tests/app/petition.test.ts` | a holder ZIP comes from People, since the Sheet log holds none | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | a request with no delivery planned needs you, until a delivery is planned | Case 156, Case 161 |
+| `tests/app/petition.test.ts` | held sheets past the overdue days: a blank pick-up never quiets the nudge, a signed pickup does (F1 fix round 2) | Case 296, Case 121 |
+| `tests/app/petition.test.ts` | a delivery with no runner reads "No runner yet", and still needs you | Case 241, Case 156 |
+| `tests/app/petition.test.ts` | a report's count is read when the booking's own cell is blank (R7) | Case 94, Case 97 |
+| `tests/app/petition.test.ts` | a pickup marked done logs the sheets with the runner, and turns nothing in yet (C1) | Case 88 |
+| `tests/app/petition.test.ts` | a delivery marked done logs the workbook words for sheets out, with the runner | Case 45, Case 204 |
+| `tests/app/petition.test.ts` | after the due date the days left are zero or negative, not one, and the headline in hand skips future rows | Case 339 |
+| `tests/app/petition.test.ts` | inHandOn is zero before any row, and counts only rows on or before the date | Case 339 |
+| `tests/app/petition.test.ts` | with no goal, no checks, no handoffs: nulls, an empty history, and no NaN | Case 339, Case 344 |
+| `tests/app/petition.test.ts` | pace, history, next 7 days and valid rate from a goal and a check | Case 99, Case 339, Case 340 |
+| `tests/app/petition.test.ts` | pace numbers from a fixture with known figures | Case 339 |
+| `tests/app/petition.test.ts` | with no counted bookings, next7 still counts the people booked | Case 340 |
+| `tests/app/petition.test.ts` | a request waits to go out; an out stack is held; an overdue stack needs a pickup; a stack back counts as turned in | Case 326, Case 127, Case 161 |
+| `tests/app/petition.test.ts` | a stack back counts once, at its most validated count: verified, else counted, else reported (L-18) | Case 97 |
+| `tests/app/petition.test.ts` | a row with no ID still shows on the screens, and is on the Problems list | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | the reader writes only handoff words the app knows | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | the kinds and their words | Case 119, Case 123 |
+| `tests/app/petition.test.ts` | Dropped off puts sheets out and counts no signatures | Case 123 |
+| `tests/app/petition.test.ts` | %s brings sheets back and turns signatures in | Case 88, Case 89, Case 94, Case 123 |
+| `tests/app/petition.test.ts` | other words count as neither, even ones the old matching took | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | Blank sheets delivered, from the workbook, puts sheets out and counts no signatures | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | %s, from the workbook, brings sheets back and turns signatures in | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | Turned in to campaign, from the workbook, is a record only: no count changes | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | the old app words still count as before | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | a holder from the workbook words shows with the sheets still out and the day they went out | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | the table ignores case and spaces at the ends, as a typed cell may have them | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | inHandOn uses the same table | Case 339 |
+| `tests/app/petition.test.ts` | logHandoff writes each kind with its words | Case 119, Case 123 |
+| `tests/app/petition.test.ts` | a link with the key: the name as text, what they hold, and Change person | Case 161, Case 184 |
+| `tests/app/petition.test.ts` | someone who holds no sheets, and someone with no estimate | Case 161 |
+| `tests/app/petition.test.ts` | one picker, by name: no option value or visible field holds a key | Case 184 |
+| `tests/app/petition.test.ts` | the handoff form opens with the kind chosen | Case 95 |
+| `tests/app/petition.test.ts` | an unknown kind is ignored | Case 446 |
+| `tests/app/petition.test.ts` | passed-on moves sheets from one holder to another and keeps sheets out the same | Case 124 |
+| `tests/app/petition.test.ts` | a kind that is an inherited property name is refused and nothing is written | Case 446 |
+| `tests/app/petition.test.ts` | a pass larger than the giver holds is refused and nothing is written; the whole stack is fine | Case 335 |
+| `tests/app/petition.test.ts` | a pass with signatures entered stores them on the giver row | Case 335 |
+| `tests/app/petition.test.ts` | the exported Sheet log gives each person the same sheets out after a pass, and notes who it came from | Case 124, Case 163 |
+| `tests/app/petition.test.ts` | passed-on needs a holder to pass to, from the list, and a count | Case 335 |
+| `tests/app/petition.test.ts` | every kind is offered but the runner\'s own, none chosen for you | Case 334 |
+| `tests/app/petition.test.ts` | Check gives the summary before Save, with the name as text; Save writes it | Case 184, Case 451, Case 455 |
+| `tests/app/petition.test.ts` | a duplicate name is told apart, and resolves to the person meant | Case 438 |
+| `tests/app/petition.test.ts` | an unknown name: the error, and every other field kept | Case 449 |
+| `tests/app/petition.test.ts` | what happened, missing or unknown: Pick what happened. | Case 449, Case 446 |
+| `tests/app/petition.test.ts` | in every state the first submit button is the primary, so Enter runs Check or Save | Case 450, Case 451 |
+| `tests/app/petition.test.ts` | Change person keeps the other fields and brings the picker back | Case 449 |
+| `tests/app/petition.test.ts` | a delivery shows the request and prefills its sheets | Case 46, Case 54 |
+| `tests/app/petition.test.ts` | with no request: no line, nothing prefilled | Case 54 |
+| `tests/app/petition.test.ts` | moved: planning the drop-off fills the open run | Case 241, Case 53 |
+| `tests/app/petition.test.ts` | one Undo empties the run and clears the giver | Case 461, Case 241 |
+| `tests/app/petition.test.ts` | a run that is not the person\'s open run is refused | Case 241, Case 57, Case 258 |
+| `tests/app/petition.test.ts` | sheets to distribute lists the next 7 days, pencilled included, soonest first, red within 3 | Case 161, Case 395 |
+| `tests/app/petition.test.ts` | planning a delivery with no address is refused and says what is missing | Case 50 |
+| `tests/app/petition.test.ts` | the plan form shows the refusal | Case 50, Case 449 |
+| `tests/app/petition.test.ts` | logging a handoff with no address is saved and flagged on the person page | Case 51 |
+| `tests/app/petition.test.ts` | a missing return plan does not block a delivery | Case 50 |
+| `tests/app/petition.test.ts` | sheets-none replaces petition-deliver for a person with a booking | Case 398, Case 49 |
+| `tests/app/petition.test.ts` | synced: a waiting Sheet log request with Who delivers filled is planned | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | a Has sheets claim with none on record is an Updates item, never a handoff | Case 243, Case 244 |
+| `tests/app/petition.test.ts` | G20: a moved drop-off with an open run is one item, sheets-none, not petition-runner too | Case 156, Case 241 |
+| `tests/app/petition.test.ts` | 5.4: Yes, Robin prints their own is offered with no count, once, and saves | Case 34, Case 49 |
+| `tests/app/petition.test.ts` | 5.4: a Has sheets answer still needs a count | Case 244 |
+| `tests/app/petition.test.ts` | the schedule tag and Sheets to distribute agree for the same booking | Case 45, Case 161, Case 381 |
+| `tests/app/petition.test.ts` | no return plan reads this booking\'s plan, not the person\'s others | Case 50, Case 121 |
+| `tests/app/petition.test.ts` | synced: the giver page offers no runner for a pickup, and refuses one | Not crossed (spreadsheet or sync) |
+| `tests/app/petition.test.ts` | a %s run cannot be marked done or cancelled, and is not listed | Case 121, Case 336 |
+| `tests/app/petition.test.ts` | Got them moves the count to In field hands and keeps the total | Case 89, Case 297, Case 94, Case 75 |
+| `tests/app/petition.test.ts` | a runner's Done on a pickup is custody to the runner, not a receipt | Case 88 |
+| `tests/app/petition.test.ts` | Got them from Alex sets the Retriever and moves every grouped count | Case 89, Case 91, Case 92 |
+| `tests/app/petition.test.ts` | Got them from Alex takes the count on the runner\'s Done when With circulator is blank | Case 91, Case 301 |
+| `tests/app/petition.test.ts` | a receipt calls off a pickup, taken or not (red team 4) | Case 297, Case 90 |
+| `tests/app/petition.test.ts` | Got them from someone who holds nothing of that person is refused | Case 91 |
+| `tests/app/petition.test.ts` | Got them and Got them from Alex give equal totals | Case 88, Case 89, Case 91 |
+| `tests/app/petition.test.ts` | the collect list's Got them is the organizer's receipt, and comes back with its Undo | Case 89, Case 298, Case 183, Case 204 |
+| `tests/app/petition.test.ts` | Got them from Alex, on the collect list and on the keeper's Updates, is the keeper's receipt with the runner's key | Case 91 |
+| `tests/app/petition.test.ts` | Signed sheets with runner moves nothing on the ledgers | Case 88, Case 123 |
+| `tests/app/petition.test.ts` | the two ledgers: a runner's delivery and own shift count for the volunteer, and a receipt brings them back (PF11) | Case 123, Case 332 |
+| `tests/app/petition.test.ts` | a receipt closes the stack; the next booking starts a new one | Case 89, Case 330 |
+| `tests/app/petition.test.ts` | Undo of Got them from Alex reverses every booking it moved | Case 461, Case 92 |
+| `tests/app/petition.test.ts` | only an organizer, a runner or a keeper writes a handoff or a Retriever | Case 243, Case 424 |
+| `tests/app/pipeline.test.ts` | the stops carry their counts, late counts and own paper | Case 390, Case 393 |
+| `tests/app/pipeline.test.ts` | a stop names the records missing what its next step needs | Case 390, Case 393 |
+| `tests/app/pipeline.test.ts` | priority-place shifts come first (★ then ◆), then the soonest | Case 114, Case 390 |
+| `tests/app/pipeline.test.ts` | the fold lists later shifts needing sheets and its red rows count late at stop 2 | Case 468 |
+| `tests/app/pipeline.test.ts` | the giver chip is a person, a place, or No runner yet | Case 54, Case 390 |
+| `tests/app/pipeline.test.ts` | a recommended runner shows on the row | Case 265, Case 390 |
+| `tests/app/pipeline.test.ts` | the recommendation note clears once a runner is named on the run (B2) | Case 265, Case 390 |
+| `tests/app/pipeline.test.ts` | mirror rows carry no keys; synced rows carry the keys that write the Sheet log | Not crossed (spreadsheet or sync) |
+| `tests/app/pipeline.test.ts` | job keys carry from=/pipeline?stop=n and are marked as jobs; Open stop and names are not | Case 459, Case 463 |
+| `tests/app/pipeline.test.ts` | stop 4: a volunteer who chose a pickup with nobody named gets Choose who picks up (c69b68e2) | Case 87, Case 390 |
+| `tests/app/pipeline.test.ts` | petition off: five stops, keyed by what each stop is | Case 390 |
+| `tests/app/pipeline.test.ts` | an earlier shift's done delivery never names the giver for a later shift | Case 121, Case 390 |
+| `tests/app/pipeline.test.ts` | stop 3: the check-in works in synced; in moved "has them" is one press | Case 45, Case 390 |
+| `tests/app/pipeline.test.ts` | where the answer was given, what they can do, and stop 7 counts no planned sheets as back | Case 390, Case 394 |
+| `tests/app/pipeline.test.ts` | an old sign-up nobody called counts on the line | Case 21, Case 395 |
+| `tests/app/pipeline.test.ts` | a member who hands sheets over at the shift: "Handed over" | Case 245, Case 390 |
+| `tests/app/pipeline.test.ts` | own sheets: the green tag, the badge with the green edge, the check-in day, nobody needs to bring them, no chip (M8) | Case 33, Case 390 |
+| `tests/app/pipeline.test.ts` | stop 5: Not asked yet with Write the report ask; Ask sent <day> with Enter the report | Case 86, Case 390 |
+| `tests/app/pipeline.test.ts` | stop 5: Add the time opens the time form; synced says Name who picks up | Case 87, Case 390 |
+| `tests/app/pipeline.test.ts` | stop 3: late handoffs first, then the soonest shift, even before a priority place (M9) | Case 60, Case 390 |
+| `tests/app/pipeline.test.ts` | stop 1 sorts the longest wait first, and the notes say how each stop sorts (M9, M10) | Case 390 |
+| `tests/app/pipeline.test.ts` | stop 3, sheets already in hand with no giver on record: a neutral in-hand chip, never the red "?" | Case 122, Case 390 |
+| `tests/app/pipeline.test.ts` | a row with a shift names its day and time (M11) | Case 390 |
+| `tests/app/pipeline.test.ts` | keyFrom moves a key to another way back, and leaves a plain link alone | Not crossed (plumbing) |
+| `tests/app/pipeline.test.ts` | counts calendar days in the group zone, so a wait reads the same all day | Case 187, Case 390 |
+| `tests/app/pipeline.test.ts` | the new booking shows at 2, needing a runner, beside the old one at 5 | Case 121, Case 468 |
+| `tests/app/pipeline.test.ts` | the person page tag reads Needs a drop-off, not Sheets delivered, until the new drop-off is done | Case 118, Case 121 |
+| `tests/app/pipeline.test.ts` | names the address and, when it is before the shift, the day asked for | Case 45, Case 390 |
+| `tests/app/places.test.ts` | a new regular place has its shifts for the next 4 weeks | Case 106 |
+| `tests/app/places.test.ts` | an event's page opens and lists its shifts | Case 313 |
+| `tests/app/places.test.ts` | a one-time event can be cut into shifts | Case 313, Case 109 |
+| `tests/app/places.test.ts` | changing days moves empty shifts and keeps a shift with someone on it | Case 107 |
+| `tests/app/places.test.ts` | removing a place keeps only the shifts with people on them | Case 107 |
+| `tests/app/places.test.ts` | the same slot under another key is not made twice | Case 106 |
+| `tests/app/places.test.ts` | rule words | Case 106, Case 434 |
+| `tests/app/places.test.ts` | ruleLines gives one line per time, sorted by start | Case 106, Case 434 |
+| `tests/app/places.test.ts` | spots never go below the booked count | Case 320 |
+| `tests/app/places.test.ts` | hours read one line per time, the days after it | Case 106 |
+| `tests/app/places.test.ts` | a place with no shifts coming up links to Add days and times when moved | Case 106, Case 203 |
+| `tests/app/places.test.ts` | a synced or mirror place with no shifts says to add them in the workbook | Not crossed (spreadsheet or sync) |
+| `tests/app/places.test.ts` | the tomorrow line links to the schedule at that place | Case 150 |
+| `tests/app/places.test.ts` | the stepper is two forms posting spots one lower and one higher | Case 320, Case 197 |
+| `tests/app/places.test.ts` | the minus is disabled at the booked count and the hint says why | Case 320 |
+| `tests/app/places.test.ts` | with room above the booked count the minus works and there is no hint | Case 320 |
+| `tests/app/places.test.ts` | a synced group sees no stepper | Not crossed (spreadsheet or sync) |
+| `tests/app/places.test.ts` | a place page lists the last five reports about it | Case 318 |
+| `tests/app/places.test.ts` | a place with nothing said shows no such section | Case 318 |
+| `tests/app/planCells.test.ts` | a linked stack writes its row ID to Stack ID | Not crossed (spreadsheet or sync) |
+| `tests/app/planCells.test.ts` | an ID typed by hand in Stack ID is never written over; the app\'s own value is | Not crossed (spreadsheet or sync) |
+| `tests/app/planCells.test.ts` | "I already have sheets" claims no row until the report has a count; then the row takes Notes "Own sheets" and the shift its Stack ID | Not crossed (spreadsheet or sync) |
+| `tests/app/planCells.test.ts` | switching sheets answer updates Shifts Status between Confirmed with sheets and Tentative (V4/V5) | Case 117 |
+| `tests/app/planCells.test.ts` | is not read, and the app writes nothing there | Not crossed (spreadsheet or sync) |
+| `tests/app/planCells.test.ts` | reads, and a linked stack queues no Stack ID cell | Not crossed (spreadsheet or sync) |
+| `tests/app/planForm.test.ts` | runners only, nearest first, each with part of town, sheets in hand and runs this week | Case 54, Case 246 |
+| `tests/app/planForm.test.ts` | the plan form draws the map and a row per runner, nearest first | Case 54, Case 246 |
+| `tests/app/planForm.test.ts` | a runner short for the run says how many more (G12) | Case 246 |
+| `tests/app/planForm.test.ts` | a note with the shift, and each day says how it sits against the shift | Case 247 |
+| `tests/app/planForm.test.ts` | the day asked for, and a later day, are named | Case 247 |
+| `tests/app/planForm.test.ts` | with no shift ahead, the days are plain and no note shows | Case 247 |
+| `tests/app/planForm.test.ts` | Choose a runner lists the recommended runner first, "recommended by Alex" | Case 54, Case 265 |
+| `tests/app/planForm.test.ts` | Choose who picks up lists the recommended runner first, "recommended by Alex" | Case 54, Case 265 |
+| `tests/app/planForm.test.ts` | runners only, each once, nearest first, with part of town, sheets in hand, runs this week and the map | Case 54, Case 246 |
+| `tests/app/planForm.test.ts` | the pickup line names the day in date words, never an ISO date (B9) | Case 432 |
+| `tests/app/planForm.test.ts` | the saved choice still names a runner | Case 294, Case 54 |
+| `tests/app/planForm.test.ts` | the item is dated when it was sent, so it shows above older rows with its three keys | Case 265 |
+| `tests/app/planForm.test.ts` | the words page carries the stop before the save, and I sent it shows the move line | Case 206 |
+| `tests/app/planForm.test.ts` | I sent it from anywhere else says only that it was marked sent | Case 206 |
+| `tests/app/refill.test.ts` | a pencilled shift dated today does not clear New at 9 pm in New York | Case 101, Case 187 |
+| `tests/app/refill.test.ts` | opened: the latest cancelled booking on the shift | Case 236 |
+| `tests/app/refill.test.ts` | a swap is an open spot with no name, and a real cancel still names its person | Case 236, Case 70 |
+| `tests/app/refill.test.ts` | an empty note is no reason | Case 236 |
+| `tests/app/refill.test.ts` | no cancelled booking: opened is null | Case 236 |
+| `tests/app/refill.test.ts` | the page leads with the sentence | Case 236 |
+| `tests/app/refill.test.ts` | with no reason the sentence ends at the time | Case 236 |
+| `tests/app/refill.test.ts` | "Every day" on People fits a Friday spot, as on the Home tab | Case 193, Case 400 |
+| `tests/app/refill.test.ts` | timesFit(%s, %s) is %s | Case 443 |
+| `tests/app/refill.test.ts` | strong fit: free that day at a fitting time | Case 400, Case 443 |
+| `tests/app/refill.test.ts` | reasons read as one line: Free Sat mornings · Usually does Sat · SE | Case 400, Case 403 |
+| `tests/app/refill.test.ts` | free that day at another time, or a usual day, could work | Case 400 |
+| `tests/app/refill.test.ts` | only the part of town or only New is everyone else | Case 400 |
+| `tests/app/refill.test.ts` | can't help now in the last 14 days goes last in everyone else; 15 days ago it is back in its tier | Case 105, Case 400 |
+| `tests/app/refill.test.ts` | a pencilled person is first in their group | Case 406 |
+| `tests/app/refill.test.ts` | the New tag clears with a logged contact, as on People | Case 101, Case 400 |
+| `tests/app/refill.test.ts` | the heading names the place and the spots | Case 42, Case 400 |
+| `tests/app/refill.test.ts` | could work shows 4 and a Show more fold | Case 406 |
+| `tests/app/refill.test.ts` | a pencilled person on the shift reads tentative, never pencilled in | Case 118, Case 207 |
+| `tests/app/refill.test.ts` | Refill shows each person's sheet tag on this shift | Case 118, Case 381 |
+| `tests/app/refill.test.ts` | New is the New tag, not a pill | Case 400, Case 452 |
+| `tests/app/refill.test.ts` | the button reads Book, with no Ask (A spot opened up went 2026-12-10), and Leave this spot open is in a fold | Case 42, Case 39, Case 389 |
+| `tests/app/refill.test.ts` | a synced group shows Book but no Coming; mirror shows neither | Not crossed (spreadsheet or sync) |
+| `tests/app/refill.test.ts` | Book is refused in mirror and books in a synced group | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | the first answer makes the report and the attendance | Case 76, Case 84 |
+| `tests/app/report.test.ts` | a count reaches the tally at once in a moved group | Case 279, Case 84, Case 97, Case 127 |
+| `tests/app/report.test.ts` | the sheet count is saved beside the signatures | Case 279 |
+| `tests/app/report.test.ts` | a count must be a whole number; the sheet count may be skipped | Case 280, Case 194 |
+| `tests/app/report.test.ts` | "I got none" saves 0 | Case 279 |
+| `tests/app/report.test.ts` | a finished report writes one history line | Case 78, Case 204 |
+| `tests/app/report.test.ts` | Undo of a finished report removes the report and keeps the booking's counts | Case 205, Case 204 |
+| `tests/app/report.test.ts` | Skip this on the place step moves on, and a resumed report does not ask it again | Case 282 |
+| `tests/app/report.test.ts` | a finished report with nothing to bring back closes the stack | Case 76, Case 327 |
+| `tests/app/report.test.ts` | a got-none report closes the stack | Case 327 |
+| `tests/app/report.test.ts` | a volunteer answers only for their own bookings that hold a spot | Case 175, Case 84, Case 85 |
+| `tests/app/report.test.ts` | a stack stays open while the volunteer holds sheets | Case 81 |
+| `tests/app/report.test.ts` | holdsSheets ignores a cancelled booking even when its stack is still open | Case 327 |
+| `tests/app/report.test.ts` | reaching the end marks the after-record done | Case 82, Case 204 |
+| `tests/app/report.test.ts` | the report locks once custody moved | Case 83 |
+| `tests/app/report.test.ts` | a runner's stock coming back is not a receipt that locks their own report (C3, PF11) | Case 288 |
+| `tests/app/report.test.ts` | a volunteer cannot report before the shift ends; an organizer may | Case 74, Case 85 |
+| `tests/app/report.test.ts` | changing Yes, 30 to No clears the counts the report put on the booking | Case 281 |
+| `tests/app/report.test.ts` | a No leaves counts the report did not set | Case 281 |
+| `tests/app/report.test.ts` | an entered report refused part way saves nothing | Case 85 |
+| `tests/app/report.test.ts` | mirror refuses every step | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | no volunteer step writes a handoff, a Retriever or In field hands | Case 88, Case 424 |
+| `tests/app/report.test.ts` | reportDue offers ended shifts for 14 days, oldest first | Case 278, Case 83 |
+| `tests/app/report.test.ts` | reportDue and Send with no end time wait 3 hours after start on the same day | Case 74, Case 278, Case 322 |
+| `tests/app/report.test.ts` | starts from the address on file in the app's format, with no stray comma for a blank part | Case 85, Case 191, Case 440, Case 441, Case 469 |
+| `tests/app/report.test.ts` | reportDue offers no shift dated before 11 December 2026, once that day has come | Case 278 |
+| `tests/app/report.test.ts` | synced: the count is queued for Signatures reported and kept on the report | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: after a read the Petition figures still count Casey's 34 | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: Dennis's typed count wins and Signatures reported is skipped too | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: a count with no row ID to write skips Signatures reported too | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: no Status is written for a no-show, and the stack closes | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | a pickup way back needs an address | Case 79, Case 191, Case 440, Case 441 |
+| `tests/app/report.test.ts` | a member chosen from the list is a collector at once; a typed name is not | Case 284, Case 87, Case 184 |
+| `tests/app/report.test.ts` | keep for a later shift needs a later booking | Case 285 |
+| `tests/app/report.test.ts` | moved: a pickup way back makes one open pickup run | Case 79 |
+| `tests/app/report.test.ts` | changing the way back from pickup leaves no live open run | Case 80 |
+| `tests/app/report.test.ts` | the last step of a report finishes it, whichever step that is | Case 280, Case 81, Case 204 |
+| `tests/app/report.test.ts` | got none and giving the blank sheets back makes a blank return | Case 81, Case 243 |
+| `tests/app/report.test.ts` | says none while the record shows 40 out raises the mismatch | Case 81 |
+| `tests/app/report.test.ts` | the blank sheets question is for a report with no signatures | Case 81 |
+| `tests/app/report.test.ts` | the way back is refused before the first answer, for another volunteer and once custody moved | Case 280, Case 83, Case 175 |
+| `tests/app/report.test.ts` | synced: a drop spot with a keeper writes the collector cells with no press | Case 283 |
+| `tests/app/report.test.ts` | synced: a drop spot is one of the group's | Case 283, Case 111 |
+| `tests/app/report.test.ts` | synced: Name who picks up moves the person to stop 6 and writes Who picks up, Pick up at and Due back | Case 294, Case 88 |
+| `tests/app/report.test.ts` | synced: Add the time sets the way back's time with no Due back | Case 294, Case 204 |
+| `tests/app/report.test.ts` | naming the collector sets it on every plan of the stack | Case 294, Case 461 |
+| `tests/app/report.test.ts` | synced: no press writes Delivered on, Picked up on or Keeper received on | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: Dennis's different count is a count-differs item | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: a count with no row ID is the words to type in With circulator | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | moved: Choose who picks up fills the open pickup run | Case 294, Case 88 |
+| `tests/app/report.test.ts` | moved: a saved collector is a planned return, so the person moves from stop 5 to 6 (S10) | Case 294, Case 390, Case 206 |
+| `tests/app/report.test.ts` | Blake's case: Thursday's pickup, dated after Saturday, is Thursday's planned return | Case 79, Case 331, Case 206 |
+| `tests/app/report.test.ts` | the plan form with no open pickup names the shift whose report asked for one | Case 79, Case 331 |
+| `tests/app/report.test.ts` | a pickup after a drop-off names that drop-off | Case 79, Case 331 |
+| `tests/app/report.test.ts` | No, I couldn't go saves only went, and finishes the report | Case 76, Case 281 |
+| `tests/app/report.test.ts` | a full answer saves one shift_report, the count on the booking, and the way back | Case 279, Case 79, Case 84 |
+| `tests/app/report.test.ts` | the place answers map to go back: good is yes, a different time is yes with the time in the note, not worth it is no | Case 78 |
+| `tests/app/report.test.ts` | I petitioned somewhere else: a Places name saves went_instead_to, a typed place goes in the note (B17) | Case 77 |
+| `tests/app/report.test.ts` | the dropped "at a different time" answer is refused, and a typed place is ignored for a plain Yes | Case 75, Case 77, Case 446 |
+| `tests/app/report.test.ts` | I'll bring them to you is today's handover way back, with nobody named | Case 284 |
+| `tests/app/report.test.ts` | pick them up with no address on People still saves: the organizer messages to set where | Case 79, Case 87 |
+| `tests/app/report.test.ts` | no signatures: no way back is saved | Case 279, Case 81 |
+| `tests/app/report.test.ts` | No, I need more asks for more sheets in the same Send: the ask, its run, and every coming booking on the way | Case 287, Case 72 |
+| `tests/app/report.test.ts` | Yes, I have enough asks for nothing | Case 287 |
+| `tests/app/report.test.ts` | one Send is one batch: one Undo takes back the report and the ask together | Case 461, Case 205, Case 287 |
+| `tests/app/report.test.ts` | Send pressed twice saves once: the second changes nothing and still lands on thanks | Case 455 |
+| `tests/app/report.test.ts` | a report saved part way by the old steps is finished by Send | Case 280 |
+| `tests/app/report.test.ts` | refused: before the shift ends, on another person, a bad count, after custody moved, in mirror; nothing is written | Case 74, Case 279, Case 83, Case 175, Case 194, Case 470 |
+| `tests/app/report.test.ts` | the petition off: the count and the sheets answers are not saved | Case 279 |
+| `tests/app/report.test.ts` | synced: Send queues the count for Signatures reported and Status Went, on one write | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: the organizer's after-shift record queues Status Went or No-show on each row | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | synced: a row reading Cancelled is left as typed by hand | Not crossed (spreadsheet or sync) |
+| `tests/app/report.test.ts` | I'll bring them to you reads as bringing them to an organizer, waiting to hear when | Case 284, Case 87 |
+| `tests/app/report.test.ts` | the pickup run Send makes is in its batch, so Undo takes it back | Case 461, Case 205 |
+| `tests/app/report.test.ts` | No, or no signatures, calls off a pickup an old part-way report opened; Undo puts it back | Case 80, Case 204 |
+| `tests/app/report.test.ts` | synced: No, I need more opens a stack, queues its Sheet log write, all in one batch | Case 287, Case 461 |
+| `tests/app/report.test.ts` | one line per Send, in the mockup words, the ask and the pickup folded into it | Case 388 |
+| `tests/app/report.test.ts` | bring, a different time, and No read as the mockup has them | Case 388 |
+| `tests/app/report.test.ts` | <name> hasn't said how <day> went: from the next evening, once, and gone when the report is sent | Case 86 |
+| `tests/app/reportStack.test.ts` | one open stack: the count queues that stack's ID into the booking's Stack ID with the count, and the app keeps the link | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | the linked report's way back rewrites the stack's Sheet log row | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | Home counts the signatures once after the organizer counts the stack | Case 94, Case 97 |
+| `tests/app/reportStack.test.ts` | two open stacks with a Sheet log row: nothing is linked | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a second stack with no Sheet log row, or a closed or unlinked one, does not count | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | no open stack: nothing is linked | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | the open stack closed: nothing is linked | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | "No, I couldn't go" links nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a count of none links nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a Stack ID typed in the workbook and read is never written over | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a Stack ID typed after the read: the write is held, not written over | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a booking that already has a stack behaves as today | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a moved group writes nothing and links nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a mirror group writes nothing and links nothing | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | the report-linked booking's Stack ID follows the stack to its new row | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a report-linked booking alone keeps the stack wanted | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | a Stack ID typed over the app's is never written over | Not crossed (spreadsheet or sync) |
+| `tests/app/reportStack.test.ts` | the next read gives the ID, then queues the count and the Stack ID once | Not crossed (spreadsheet or sync) |
+| `tests/app/runner.test.ts` | runner stock is its own ledger and never a holder | Case 123 |
+| `tests/app/runner.test.ts` | a runner's delivery puts the sheets in the volunteer's hands and takes them off the stock | Case 123, Case 255 |
+| `tests/app/runner.test.ts` | a runner's stock is no one's Sheet log row | Case 163, Case 123 |
+| `tests/app/runner.test.ts` | a runner's own shift takes sheets from stock | Case 332, Case 204 |
+| `tests/app/runner.test.ts` | the open list shows the street and part of town, never a name or a house number | Case 66 |
+| `tests/app/runner.test.ts` | a past-day delivery stays on offer once it lost its runner, and not otherwise | Case 66 |
+| `tests/app/runner.test.ts` | a unit with no comma is cut, and the part of town comes from the run's own address (M3) | Case 66, Case 192 |
+| `tests/app/runner.test.ts` | a taken, done or called-off run is not on the list, nor the runner's own | Case 66 |
+| `tests/app/runner.test.ts` | I'll take it sets the runner once; a second taker is told someone took it first | Case 264, Case 204 |
+| `tests/app/runner.test.ts` | a person not marked Can deliver and pick up cannot take a run | Case 264 |
+| `tests/app/runner.test.ts` | Got it, I'll go sets runner_knows | Case 254 |
+| `tests/app/runner.test.ts` | What you're carrying shows blank and signed sheets, the signed with the keeper line | Case 254, Case 88, Case 123 |
+| `tests/app/runner.test.ts` | each run shows the stock before it and asks for more from the keeper | Case 251, Case 252 |
+| `tests/app/runner.test.ts` | a stock never logged is not counted: no number, never a negative one | Case 333, Case 252 |
+| `tests/app/runner.test.ts` | Done from a runner's link is refused for a run given to someone else | Case 255, Case 175 |
+| `tests/app/runner.test.ts` | I got them logs the handoff and closes the run | Case 61, Case 455 |
+| `tests/app/runner.test.ts` | the runner's Done after They haven't come keeps both on Updates until the organizer settles it (G14) | Case 62, Case 204 |
+| `tests/app/runner.test.ts` | I got them after They haven't come settles it: no dispute | Case 62 |
+| `tests/app/runner.test.ts` | I got them is Rowan's alone | Case 61, Case 175 |
+| `tests/app/runner.test.ts` | They haven't come moves no sheets and is red on Updates at once | Case 62, Case 250 |
+| `tests/app/runner.test.ts` | with no press, run-not-come comes the day after the run's date and petition-late does not | Case 60 |
+| `tests/app/runner.test.ts` | choosing a new giver closes the flagged run as replaced | Case 62, Case 57 |
+| `tests/app/runner.test.ts` | choosing a drop spot as the giver closes the flagged run as replaced too | Case 62, Case 57 |
+| `tests/app/runner.test.ts` | an organizer's cancelRun flags the run and deletes nothing; Undo puts it back | Case 63, Case 204 |
+| `tests/app/runner.test.ts` | They came after all clears the flag | Case 62 |
+| `tests/app/runner.test.ts` | I can't do it puts an asked run back in the open list | Case 58, Case 66 |
+| `tests/app/runner.test.ts` | a cancelled shift flags its run; the runner keeps the sheets for another run | Case 63, Case 336 |
+| `tests/app/runner.test.ts` | Keep them for another run settles the cancelled run: still flagged, never deleted, with Undo (S11) | Case 64, Case 336, Case 204 |
+| `tests/app/runner.test.ts` | a cancel whose drop-off has no run yet says a drop-off is still waiting | Case 262 |
+| `tests/app/runner.test.ts` | Done on a pickup is prefilled with the volunteer's sheet count and stores the runner's | Case 96 |
+| `tests/app/runner.test.ts` | a different sheet count raises sheet-counts-differ and totals use the lower | Case 302 |
+| `tests/app/runner.test.ts` | the same count on both sides raises nothing | Case 302 |
+| `tests/app/runner.test.ts` | choosing a count clears the item and drives sheets back; Undo restores | Case 302, Case 204 |
+| `tests/app/runner.test.ts` | A different number saves that count from other | Case 302 |
+| `tests/app/runner.test.ts` | choosing after the keeper's receipt changes the sheets back; Undo restores | Case 302, Case 204 |
+| `tests/app/runner.test.ts` | a later choice moves that booking's own receipt, never a later unrelated one (red team 6) | Case 302 |
+| `tests/app/runner.test.ts` | with no tracked receipt, the choice falls back to the receipt on or after Done, else refuses with words (re-check 3) | Case 302 |
+| `tests/app/runner.test.ts` | an organizer's Got them takes the lower count, and a later choice moves it | Case 302 |
+| `tests/app/runner.test.ts` | a receipt for two bookings: the one with no two counts falls back to the sheets out (red team 3) | Case 302 |
+| `tests/app/runner.test.ts` | the keeper's receipt for two bookings falls back the same way | Case 302 |
+| `tests/app/runner.test.ts` | the signature count stays as the volunteer reported it | Case 302 |
+| `tests/app/runner.test.ts` | a recommendation reaches Updates and asks nobody | Case 265 |
+| `tests/app/runner.test.ts` | the recommendation leads its Updates group, so a busy group does not hide it behind Show n more | Case 265, Case 385 |
+| `tests/app/runner.test.ts` | Make Morgan the runner fills the run and closes the suggestion | Case 265, Case 461 |
+| `tests/app/runner.test.ts` | Make Morgan the runner and Not now cannot both win; one is refused (I3) | Case 265, Case 455 |
+| `tests/app/runner.test.ts` | Make Morgan the runner is refused once Morgan no longer runs sheets; nobody recommends themselves | Case 265 |
+| `tests/app/runner.test.ts` | a write-in is not a person until the organizer adds them | Case 265 |
+| `tests/app/runner.test.ts` | Not now closes a recommendation and changes nothing else | Case 265 |
+| `tests/app/runner.test.ts` | a pickup never touches the plan's giver: taking it, or saying I can't do it | Case 58, Case 66, Case 331 |
+| `tests/app/runner.test.ts` | I can't do it keeps an earlier moved or not_come flag; taking the run clears only dropped | Case 58, Case 62, Case 65, Case 66 |
+| `tests/app/runner.test.ts` | Got them first: Alex's pickup is called off on Alex's link, and Done records nothing | Case 297, Case 298, Case 90, Case 336 |
+| `tests/app/runner.test.ts` | Done on a pickup whose sheets are already in records no second receipt and leaves nothing carried | Case 298, Case 336 |
+| `tests/app/runner.test.ts` | Done first, then Got them: one receipt, nothing carried | Case 88, Case 89 |
+| `tests/app/runner.test.ts` | a group that is not moved cannot finish a run | Not crossed (spreadsheet or sync) |
+| `tests/app/runner.test.ts` | the Petition Keeper by name when there is one, else your organizer | Case 111, Case 336 |
+| `tests/app/runner.test.ts` | an organizer's cancel says who took it off; only a receipt says the campaign has the sheets | Case 336, Case 297 |
+| `tests/app/runner.test.ts` | taking or filling a given-back not_come run clears not_come: a new delivery, and Rowan reads right | Case 62, Case 264 |
+| `tests/app/runner.test.ts` | a receipt call-off keeps its line after Finley books a new shift | Case 297, Case 336 |
+| `tests/app/runner.test.ts` | a run given back, past its day, with its drop-off waiting, shows only run-dropped | Case 58, Case 385 |
+| `tests/app/runner.test.ts` | with the pool off no run shows to the runners, and none can be taken | Case 66, Case 264 |
+| `tests/app/runner.test.ts` | with the pool on only the runs asked of the runners show, and only those can be taken | Case 66, Case 264 |
+| `tests/app/runner.test.ts` | a run an organizer gives records who gave it, and is no longer asked | Case 58, Case 66 |
+| `tests/app/runner.test.ts` | When and where saves the text, who and when; the runner or an organizer, nobody else | Case 253, Case 175, Case 204 |
+| `tests/app/runner.test.ts` | Undo works on a run once When and where is set: a second When and where, and I can't do it (final review I1) | Case 204, Case 253, Case 58 |
+| `tests/app/runner.test.ts` | setCarrying makes the ledger total equal the typed counts, one handoff each way | Case 254, Case 123, Case 461 |
+| `tests/app/runner.test.ts` | a stock never logged counts from zero, so the typed count stands | Case 333, Case 254 |
+| `tests/app/runner.test.ts` | I can't do it names the organizer who gave the run, and hands it back | Case 58 |
+| `tests/app/runner.test.ts` | an organizer is matched to People by email: their name, and their runs on their own link | Case 249, Case 58 |
+| `tests/app/runners.test.ts` | lists every runner who is not archived, with initials and part of town | Case 412 |
+| `tests/app/runners.test.ts` | a signed hand-in past the keeper date is red and asks the runner to hand them in | Case 412 |
+| `tests/app/runners.test.ts` | a runner's own correction on Sheet runs shows on the tab (spec 7, signedTotal) | Case 412, Case 254 |
+| `tests/app/runners.test.ts` | a late run is red and names the volunteer; this week counts open and done | Case 412 |
+| `tests/app/runners.test.ts` | a drop the volunteer says never came asks the runner about it, after anything late | Case 412, Case 62 |
+| `tests/app/runners.test.ts` | an idle runner out of blank sheets gets Plan a run; one with sheets, or a run done this week, gets no key | Case 412 |
+| `tests/app/runners.test.ts` | a runner who is also the volunteer reads their own | Case 412 |
+| `tests/app/runners.test.ts` | late rows sort first, then the never-came, then by name | Case 412 |
+| `tests/app/runners.test.ts` | a cancelled run is not counted | Case 412, Case 336 |
+| `tests/app/schedule.test.ts` | a person with a logged contact no longer reads New | Case 101 |
+| `tests/app/schedule.test.ts` | a group in New York keeps New until its shift day is over there | Case 101, Case 187 |
+| `tests/app/schedule.test.ts` | a caller in another zone gets that zone's today, not New York's | Case 101, Case 187 |
+| `tests/app/schedule.test.ts` | Thursday has its two shifts, with people in state order and open spots counted | Case 377, Case 381 |
+| `tests/app/schedule.test.ts` | a moved or cancelled person holds no spot and is listed as gone | Case 150, Case 116 |
+| `tests/app/schedule.test.ts` | a private event is hidden unless the person may see it | Case 109, Case 423 |
+| `tests/app/schedule.test.ts` | another group sees none of these shifts | Case 174 |
+| `tests/app/schedule.test.ts` | the day and the range say the state in words | Case 150, Case 380 |
+| `tests/app/schedule.test.ts` | the day shows the sheet tag after the status word | Case 381 |
+| `tests/app/schedule.test.ts` | a shift within 3 days with no answer reads Shift soon, no sheets | Case 381, Case 395 |
+| `tests/app/schedule.test.ts` | no tag shows with the petition off | Case 381, Case 186 |
+| `tests/app/schedule.test.ts` | a drop-off reads Sheets assigned once a runner is named, as stop 3 does (B2) | Case 381 |
+| `tests/app/schedule.test.ts` | a viewer is shown no sheet tag | Case 421 |
+| `tests/app/sendVolunteers.test.ts` | a read keeps whether Send volunteers is ticked, per place | Not crossed (spreadsheet or sync) |
+| `tests/app/sendVolunteers.test.ts` | an unticked location's shifts are not offered to volunteers | Case 108 |
+| `tests/app/sendVolunteers.test.ts` | an unticked location's open spots are not on the organizer's open spots board | Case 108, Case 158 |
+| `tests/app/sendVolunteers.test.ts` | a shift already booked at an unticked place still shows to the person booked and to organizers | Case 108 |
+| `tests/app/sendVolunteers.test.ts` | a place's spots come from its shifts, else 2, never from People wanted per shift | Case 112 |
+| `tests/app/sendVolunteers.test.ts` | a spot at a ticked place has placePriority; others do not | Case 27 |
+| `tests/app/sendVolunteers.test.ts` | a Priority data star alone is not a volunteer priority | Case 28 |
+| `tests/app/sendVolunteers.test.ts` | a ticked place starred on Priority data is a priority twice on the staff side (C4) | Case 114 |
+| `tests/app/sheetPlan.test.ts` | one answer saves a plan on each booking taken together, on one stack | Case 45, Case 120 |
+| `tests/app/sheetPlan.test.ts` | a new booking for someone with an open stack joins it | Case 120 |
+| `tests/app/sheetPlan.test.ts` | a closed stack is not joined | Case 330 |
+| `tests/app/sheetPlan.test.ts` | a second answer replaces the first, with Undo | Case 46, Case 241, Case 461 |
+| `tests/app/sheetPlan.test.ts` | a drop-off needs an address | Case 45 |
+| `tests/app/sheetPlan.test.ts` | printing your own is refused unless the group allows it | Case 34 |
+| `tests/app/sheetPlan.test.ts` | a booking that holds no spot, or is another group's, is refused | Case 174 |
+| `tests/app/sheetPlan.test.ts` | the return default is filled in from how the sheets come | Case 47 |
+| `tests/app/sheetPlan.test.ts` | the day wanted defaults to the shift day | Case 45 |
+| `tests/app/sheetPlan.test.ts` | moved: a drop-off joins the waiting list once and makes one open delivery run | Case 241 |
+| `tests/app/sheetPlan.test.ts` | moved: a re-answer updates the waiting-list request and the open run | Case 241 |
+| `tests/app/sheetPlan.test.ts` | moved: a drop-off that becomes "have" takes the open run and the request off, with Undo | Case 242, Case 461 |
+| `tests/app/sheetPlan.test.ts` | moved: another booking answered "have" keeps the drop-off for the first | Case 242 |
+| `tests/app/sheetPlan.test.ts` | moved: a run with a runner and a request from the workbook are left alone | Case 241 |
+| `tests/app/sheetPlan.test.ts` | a re-answer on the same bookings sets the stack's count; another booking joining keeps it | Case 120, Case 461 |
+| `tests/app/sheetPlan.test.ts` | an identical re-save saves, and its Undo leaves the answer | Case 204 |
+| `tests/app/sheetPlan.test.ts` | moved: a pickup on one booking keeps the drop-off address another booking still needs (ledger Task 5) | Case 46, Case 241 |
+| `tests/app/sheetPlan.test.ts` | moved: a cancelled booking's old drop-off does not hold the request against a new pickup | Case 46 |
+| `tests/app/sheetPlan.test.ts` | moved: a pickup joins the waiting list as "Volunteer picks up", with no run | Case 46 |
+| `tests/app/sheetPlan.test.ts` | moved: an undelivered request from before the move is reused | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | a matched person's drop-off with the address to come saves with no address | Case 240 |
+| `tests/app/sheetPlan.test.ts` | Undo of an answer on two bookings removes both plans and the new stack | Case 461 |
+| `tests/app/sheetPlan.test.ts` | no handoff is written by a plan | Case 243 |
+| `tests/app/sheetPlan.test.ts` | a pickup needs an address, from the answer or People | Case 49, Case 191 |
+| `tests/app/sheetPlan.test.ts` | addressLater keeps a pickup with no address, never the one on People | Case 49 |
+| `tests/app/sheetPlan.test.ts` | one Undo reverses the way back on every booking | Case 461, Case 49 |
+| `tests/app/sheetPlan.test.ts` | mirror refuses | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | synced: the answer alone writes the request to the Sheet log, with no Who delivers (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | a plan, a report, and an open ask follow their booking; a closed ask stays put | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | every key to stop 3 names a giver | Case 245 |
+| `tests/app/sheetPlan.test.ts` | moved: a runner is named through a planned run, not here | Case 245, Case 54 |
+| `tests/app/sheetPlan.test.ts` | a sheets answer over the shared ceiling is refused (re-check 4) | Case 470 |
+| `tests/app/sheetPlan.test.ts` | confirming their own sheets needs a count of 1 or more | Case 244 |
+| `tests/app/sheetPlan.test.ts` | mirror refuses | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | synced: naming a drop spot starts the stack on the Sheet log | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | synced: a runner's person key is a giver with no run | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | synced: Sheets are ready for Jules writes Volunteer picks up and the place | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | synced: Yes, Quinn prints their own sets the giver own and writes nothing | Case 34 |
+| `tests/app/sheetPlan.test.ts` | moved: Yes, Avery has 20 writes one Blank sheets delivered handoff, with Undo | Case 244, Case 204 |
+| `tests/app/sheetPlan.test.ts` | synced: once the stack is linked, Undo of the giver and then of the answer both go through | Not crossed (spreadsheet or sync) |
+| `tests/app/sheetPlan.test.ts` | Undo of naming the giver clears it | Case 245, Case 461 |
+| `tests/app/sheetPlan.test.ts` | two drop spots with one name, in any case, are refused by name | Case 111 |
+| `tests/app/templates.test.ts` | with no rows, You're booked is the app's own words | Case 140 |
+| `tests/app/templates.test.ts` | You're booked on Messages uses the group's changed template | Case 140, Case 364 |
+| `tests/app/templates.test.ts` | a red row is never used | Case 362 |
+| `tests/app/templates.test.ts` | another group's rows are not read | Case 174 |
+| `tests/app/today.test.ts` | one tile per job in pipeline order, each a link; zero is quiet | Case 151, Case 383 |
+| `tests/app/today.test.ts` | unfilled priority spots (★ and ◆) are counted, without a to-check-in tile | Case 151, Case 114, Case 158 |
+| `tests/app/today.test.ts` | with the petition on, the sheet tiles join, after the schedule ones | Case 151, Case 21 |
+| `tests/app/today.test.ts` | with the petition off there is no line | Case 384, Case 186 |
+| `tests/app/today.test.ts` | with Home's counts, the line is Home's total against Home's goal, as the Petition page reads it (5.1) | Case 384, Case 127, Case 337 |
+| `tests/app/today.test.ts` | with no Home counts, the line is the handoff count, the same as the Petition page | Case 384, Case 127 |
+| `tests/app/today.test.ts` | Home's total wins whenever Home has a count (5.1) | Case 127 |
+| `tests/app/today.test.ts` | with no Home counts, the handoffs, and a goal of no signatures is no goal | Case 127 |
+| `tests/app/updates.test.ts` | a first visit looks back two days | Case 152 |
+| `tests/app/updates.test.ts` | a visit 10 minutes later keeps the same start | Case 152 |
+| `tests/app/updates.test.ts` | a visit 2 hours later starts at the first visit | Case 152 |
+| `tests/app/updates.test.ts` | a member who is not stored still gets the two-day window | Case 152 |
+| `tests/app/updates.test.ts` | a change after the start appears; one before does not | Case 385 |
+| `tests/app/updates.test.ts` | a sign-up on or after the start date is a signup line that links to the person | Case 385, Case 1, Case 437 |
+| `tests/app/updates.test.ts` | every needs-you item comes back, not only the first | Case 385 |
+| `tests/app/updates.test.ts` | the Sheet log items are a kind of their own, and only a synced group has them | Not crossed (spreadsheet or sync) |
+| `tests/app/updates.test.ts` | lines group by date in the group zone, newest day first | Case 385, Case 187 |
+| `tests/app/updates.test.ts` | a set-aside item comes back with Bring back | Case 153 |
+| `tests/app/updates.test.ts` | it comes back on its own once the snooze ends | Case 153 |
+| `tests/app/updates.test.ts` | Leave it open is not listed as set aside | Case 153, Case 389 |
+| `tests/app/updates.test.ts` | a spot left open until a shift at 00:00 is not listed as set aside | Case 153, Case 389 |
+| `tests/app/updates.test.ts` | Set aside for today on an opened spot is listed as set aside | Case 153 |
+| `tests/app/updates.test.ts` | bringing back touches only its own group | Case 174, Case 153 |
+| `tests/app/updates.test.ts` | items set aside one by one all come back with the folded row | Case 153 |
+| `tests/app/updates.test.ts` | the same through Set aside for today, and a single item brings back only itself | Case 153 |
+| `tests/app/updates.test.ts` | a posted % or _ clears nothing but its own prefix | Case 153 |
+| `tests/app/updates.test.ts` | many requests with no delivery are one row with four names | Case 387, Case 153 |
+| `tests/app/updates.test.ts` | a suggested place is a feed line, not an item | Case 82, Case 385 |
+| `tests/app/updates.test.ts` | since the last visit: the existing line gains the way back and a link, and keeps Undo and who answered | Case 388, Case 204 |
+| `tests/app/updates.test.ts` | a report finished before the last visit makes no line | Case 388 |
+| `tests/app/updates.test.ts` | an unfinished report adds nothing to a line | Case 388 |
+| `tests/app/updates.test.ts` | a did-not-go report reads as before, with the link and no way back | Case 388 |
+| `tests/app/updates.test.ts` | the way back is in the person page words, the handover named as the person page names it | Case 388 |
+| `tests/app/updates.test.ts` | an undone report, gone from the record, keeps its plain line | Case 388, Case 204 |
+| `tests/app/updates.test.ts` | a suggested place stays its own line | Case 388 |
+| `tests/app/usualDays.test.ts` | the dropdown tokens are exactly the change list's | Case 103 |
+| `tests/app/usualDays.test.ts` | a cell is the picked tokens in dropdown order, comma and space separated; unknown words drop | Case 103 |
+| `tests/app/usualDays.test.ts` | reading a cell back: chip words, and old typed days by their first three letters | Case 103, Case 193, Case 443 |
+| `tests/app/usualDays.test.ts` | a start fits the slots picked; text with no slot falls back to the old rule | Case 443 |
+| `tests/app/usualDays.test.ts` | a save sets the person and queues People "Usual days" = "Mon, Sat" on the row's ID, expecting the value last read | Not crossed (spreadsheet or sync) |
+| `tests/app/usualDays.test.ts` | saving the same chips again changes nothing and queues nothing | Case 311 |
+| `tests/app/usualDays.test.ts` | the drain writes both cells, and the next read reads them back | Not crossed (spreadsheet or sync) |
+| `tests/app/usualDays.test.ts` | a read before the drain keeps the volunteer's choice | Not crossed (spreadsheet or sync) |
+| `tests/app/usualDays.test.ts` | never over a value someone typed in the workbook after the read: the write is held | Not crossed (spreadsheet or sync) |
+| `tests/app/usualDays.test.ts` | a moved group saves the chips and writes nothing | Case 103 |
+| `tests/app/usualDays.test.ts` | saving writes Morning, Afternoon and Evening in dropdown order | Case 103, Case 311 |
+| `tests/app/wantsBuddy.test.ts` | Wants Buddy and No Buddy Wanted read, case and spaces ignored; blank as not asked; the old Wants a buddy is not read | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | since the changeover cleanup (D9-36), an old Yes, No, "Wants one" or a name is an unknown Buddy word: listed, read as not asked, and the shift still placed | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | a Shifts tab without Buddy reads as before, with no problem | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | Yes is saved on the booking and written to its own Shifts row, as its own write | Case 36 |
+| `tests/app/wantsBuddy.test.ts` | No writes No Buddy Wanted; no answer writes nothing over a blank cell (Dom, 2026-12-09) | Case 36, Case 227 |
+| `tests/app/wantsBuddy.test.ts` | without the column the booking still books, nothing is written for it, and a read keeps the answer | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | a workbook with only the old Wants a buddy gets no buddy cell written | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | a formula in the cell holds only that write: the booking lands | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | a word typed in the workbook is read in, and organizers see it on the shift | Case 312 |
+| `tests/app/wantsBuddy.test.ts` | Put me back carries the answer to the new row | Case 271, Case 104 |
+| `tests/app/wantsBuddy.test.ts` | a typed buddy name, matched or not, writes Yes and never the name; the name stays in the app | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | a name already in Buddy is left alone, reads as not asked and is listed as an unknown Buddy word | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | since the changeover cleanup (D9-36), an old word in Buddy (Yes, "Wants one", No) is no longer the app's: a new answer leaves it alone | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | a Yes already in Buddy is never written over, and an answer of No clears only a Yes the app wrote | Not crossed (spreadsheet or sync) |
+| `tests/app/wantsBuddy.test.ts` | booking writes People Buddy (not Shifts Buddy) and persists across shifts and reads | Case 104, Case 36, Case 312 |
+| `tests/app/wantsBuddy.test.ts` | works with Shifts Buddy deleted, reads organizer edits on People, and flags unknown words | Not crossed (spreadsheet or sync) |
+| `tests/app/week.test.ts` | days and times in words, and the three counts | Case 160 |
+| `tests/app/week.test.ts` | days that share a time are named together | Case 160 |
+| `tests/app/week.test.ts` | asked who is free this week, with no answer since | Case 411 |
+| `tests/app/week.test.ts` | someone who answered is not in the list | Case 411 |
+| `tests/app/week.test.ts` | a free person shows the area alone, with no "Will go to" | Case 160 |
+| `tests/app/week.test.ts` | nobody asked at all: nobody is waiting on an answer | Case 411 |
+| `tests/app/week.test.ts` | asked, and everyone answered: says so | Case 411 |
+| `tests/app/week.test.ts` | shows the days, the counts, dates in words and who has not answered | Case 160, Case 411, Case 432 |
+| `tests/app/week.test.ts` | ranks ★ spots before ◆ Places and ignores the weekly Priorities tab | Case 114, Case 115, Case 160 |
+| `tests/app/week.test.ts` | the week page shows the row with places in it, not the blank one | Case 115 |
 | `tests/appsScript/addressCheck.test.ts` | the Home address column is found by header, and blank addresses are skipped | Not crossed (spreadsheet or sync) |
 | `tests/appsScript/addressCheck.test.ts` | an address is normalized before it is hashed | Not crossed (plumbing) |
 | `tests/appsScript/addressCheck.test.ts` | digest bytes become lowercase hex | Not crossed (plumbing) |
