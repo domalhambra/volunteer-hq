@@ -30,7 +30,7 @@ The folder `docs/vhq-2/` is the brief. Only that folder crosses to the new repos
 
 ## 3. What is decided
 
-These are the owner's decisions, all made on 2026-12-13. The exact words are in `docs/primitives/model.md` section 2 and `docs/primitives/development-system.md` section 9.
+These are the owner's decisions made on 2026-12-13. The exact words are in `docs/primitives/model.md` section 2 and `docs/primitives/development-system.md` section 9.
 
 1. The campaign sets its steps. Plateworks fits panels into each step at set-up, and then it is finalized.
 2. Organizers doing the fitting themselves is possible in a later version. It is not designed for now.
@@ -45,27 +45,27 @@ These are the owner's decisions, all made on 2026-12-13. The exact words are in 
 11. The Release, Change and Task labels are in use now, for this work only.
 12. Stay in code and documents, with no screenshots or visual design, until each primitive's role is defined.
 
+On 2026-12-14 the owner answered the 19 open decisions gathered from the principles, the model's assumed items, the cases marked Ask or Drop?, and the ledger's Part E. Most took the recommendation. Three changed it: how strict receipt is and whether the public finder sends a code are now set-up Switches, chosen by a campaign's care and size; the app is the onboarding form, and a spreadsheet appears only as an export; staff sign-in will use a stronger method than Google-only sign-in. The answers are in `docs/primitives/model.md` section 2, and its section 4 now holds the rules every panel obeys.
+
 ## 4. What is open
 
-For the owner to decide:
+For the owner to decide, in `docs/primitives/model.md` section 9:
 
-1. Thirteen gaps between the principles and the model: `docs/vhq-2/principles.md` section 7. The five that shape the contracts most are separate custody for blank stock and for signed sheets; separate words for volunteers and for staff; every summary number tracing to its source in one step; a short set of rules for the volunteer's experience; and access and privacy rules, which the model does not state.
-2. Nine assumed items: `docs/primitives/model.md` section 9.
-3. Eighteen cases marked "Ask" and eleven marked "Drop?" in `docs/vhq-2/cases.md`.
-4. Seven things proposed to drop on purpose: `docs/primitives/nuance-ledger.md` Part E.
+1. The staff sign-in method, before the Workspace contract.
+2. The rest of the set-up versus day-to-day split in section 8, and whether a campaign switcher is needed before a second campaign.
 
 Known faults in the documents, not yet fixed:
 
 1. About 68 cases still hold more than one behaviour. The longest lists nine time limits in one sentence.
 2. About 15 cases describe the old app's screens, such as a board with seven stops. They need rewording to a behaviour, or dropping.
 3. Thirteen of the 16 principles are rated strong. That is generous. Several hold three ideas in one sentence and could be split.
-4. `docs/primitives/model.md` section 5 lists eight things. The ledger found that a soft commitment, kinds of hand-off and outside signature counts need small changes to them. Those are among the nine assumed items.
+4. The Carry? column in `docs/vhq-2/cases.md` still shows Ask and Drop? on 29 cases. The answers are in `docs/primitives/model.md`; update each case while writing the contract it belongs to.
 
 ## 5. What comes next
 
 In this order:
 
-1. Bring the owner the open decisions in section 4 as one list, most important first, each with one recommendation. Update `docs/primitives/model.md` with the answers.
+1. Done 2026-12-14: the open decisions went to the owner as one list, and `docs/primitives/model.md` holds the answers.
 2. Write contracts for the five most-used panel kinds: the form, the list, the message, the single record and the calendar. A contract is one page: the panel's one job, the things it can show, the data it needs, its states, its actions, where it may be placed, how an organizer does it for a volunteer, and what it never does. Contracts go in `docs/vhq-2/` and name no old code. Clean up the cases for each panel while writing its contract.
 3. Prove the contracts on one step: fit it on paper, then check it against the ledger's and the cases page's entries for that step.
 4. Write contracts for the other ten panel kinds.
