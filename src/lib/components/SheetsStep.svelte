@@ -12,8 +12,8 @@
 	import Button from './Button.svelte';
 	import CallDennis from './CallDennis.svelte';
 	import { SHEETS_INTRO } from '../schedule/moreWords';
-	import { CONTACT } from '../schedule/contact';
-	import { LATE_SHEETS } from '../schedule/lastHour';
+	import { CONTACT, reachAction, type Contact } from '../schedule/contact';
+	import { lateSheets } from '../schedule/lastHour';
 	import BuddyQuestion from './BuddyQuestion.svelte';
 	import SheetsQuestions from './SheetsQuestions.svelte';
 	import { MORE_SHEETS_BUTTON } from '../schedule/moreWords';
@@ -30,7 +30,8 @@
 		addressOnFile = null,
 		error = null,
 		countError = null,
-		lastHour = null
+		lastHour = null,
+		contact = CONTACT
 	}: {
 		/** The scheduling link's address: the form goes back to it with the answer in the query (by way of `?/sheets` once the questions are open). */
 		action: string;
@@ -50,6 +51,7 @@
 		countError?: string | null;
 		/** B2: the picked shift starts within the hour; `refused` when a sheets request was just turned away. */
 		lastHour?: { minutes: number; start: string; where: string; refused: boolean } | null;
+		contact?: Contact;
 	} = $props();
 	const n = $derived(shifts.length);
 </script>
@@ -73,11 +75,11 @@
 	<h2 id="sheets-have">Do you have petition sheets?</h2>
 	{#if lastHour}
 		<p class="soon"><b>Your shift at {lastHour.where} starts at {lastHour.start}, in {lastHour.minutes} {lastHour.minutes === 1 ? 'minute' : 'minutes'}.</b></p>
-		{#if lastHour.refused}<p class="attention" role="alert">{LATE_SHEETS}</p>{/if}
+		{#if lastHour.refused}<p class="attention" role="alert">{lateSheets(contact)}</p>{/if}
 		<div class="call-card">
 			<h3>I need sheets</h3>
-			<p>It starts too soon for us to get sheets to you online. Call or text {CONTACT.name} to book this shift.</p>
-			<CallDennis />
+			<p>It starts too soon for us to get sheets to you online. {reachAction(contact)} to book this shift.</p>
+			<CallDennis {contact} />
 		</div>
 		<div class="choose" role="group" aria-labelledby="sheets-have">
 			<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate>I already have sheets</button>

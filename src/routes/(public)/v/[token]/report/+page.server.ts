@@ -12,6 +12,7 @@ import { sheetsInHandSet } from '../../../../../lib/server/app/moreSheets';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
+import { groupContact } from '../../../../../lib/schedule/contact';
 import { dayMonthWords, monthDayOrdinal, shortDayWords, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
 import {
 	applySet,
@@ -147,6 +148,7 @@ export const load: PageServerLoad = async (event) => {
 	const base = {
 		token,
 		group: group.name,
+		contact: groupContact(group),
 		petitionOn: group.petition_on,
 		bookingKey: booking.source_key,
 		where,

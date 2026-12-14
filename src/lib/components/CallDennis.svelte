@@ -2,14 +2,23 @@
 	// B2 and C1 (Dennis, 2026-12-12): the big Call key with the number on it, then
 	// Text. Plain links (`tel:` and `sms:`), so they work without script. Used where
 	// a shift starts within the hour and sheets cannot reach anyone online.
-	import { CONTACT } from '../schedule/contact';
+	import { CONTACT, type Contact } from '../schedule/contact';
+
+	let { contact = CONTACT }: { contact?: Contact } = $props();
 </script>
 
-<a class="key key-action call" href={`tel:${CONTACT.dial}`}>
-	<span class="who">Call {CONTACT.name}</span>
-	<span class="num">{CONTACT.phone}</span>
-</a>
-<a class="key key-action text" href={`sms:${CONTACT.dial}`}>Text {CONTACT.name}</a>
+{#if contact.phone && contact.dial}
+	<a class="key key-action call" href={`tel:${contact.dial}`}>
+		<span class="who">Call {contact.name}</span>
+		<span class="num">{contact.phone}</span>
+	</a>
+	<a class="key key-action text" href={`sms:${contact.dial}`}>Text {contact.name}</a>
+{:else if contact.email}
+	<a class="key key-action call" href={`mailto:${contact.email}`}>
+		<span class="who">Email {contact.name}</span>
+		<span class="num">{contact.email}</span>
+	</a>
+{/if}
 
 <style>
 	.call,
