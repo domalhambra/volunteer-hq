@@ -67,6 +67,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 221 | Each open shift on the volunteer calendar shows plain open-of-total counts, a map link, and an accessible checkbox label naming place, day, time, and open count. | Book | View | Yes | M8, R57 |
 | Case 222 | A volunteer can filter open shifts by campaign district (1 through 8 in order, showing only districts with open spots plus any active selection), with spots lacking a district shown only under all districts. | Book | View | Yes | M17 |
 | Case 223 | A volunteer can toggle a priority-only filter above the day list that swaps the priority legend, combines with time and district filters, persists across navigation, ignores unknown filter values, and omits default filters from the web address. | Book | View | Yes | R19 |
+| Case 224 | When multi-pick booking is enabled, a volunteer can select multiple shifts in the booking tray and the app books every still-open non-overlapping pick in start order, keeping newly booked Commitments saved if a sheet plan fails validation. | Book | Switch | Yes | M23 |
 | Case 225 | When multiple volunteer actions are due on the Volunteer Scheduling Page, the single primary button goes in order: 1) Continue booking a picked shift, 2) a due after-shift report, 3) a due sheet delivery confirmation, and 4) open spots, while the runner sheet runs view has no primary button. | Book | Rule | Yes | M77 |
 | Case 226 | When a shift starts within 60 minutes on a campaign with tracked materials, volunteers who already hold sheets can still book online. | Book | Switch | Petition | M20 |
 | Case 228 | The post-booking confirmation screen omits inline packing lists. | Book | Content | Yes | R22 |
@@ -74,6 +75,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 230 | When a booking finishes, the confirmation screen offers a downloadable Apple or Outlook calendar invite file with a day-before alarm (never downloading without a new booking) and promotes Book your next shift to the primary button once downloaded. | Book | Step | Yes | R22 |
 | Case 231 | Opening the volunteer's downloadable calendar feed serves all upcoming active bookings in coordinated universal time when no Commitment is named, reuses one steady event identifier per Commitment, and returns not found for cancelled or another Person's bookings. | Book | Step | Yes | R22 |
 | Case 232 | When organizers browse open spots in the staff spot picker, date-window choices cover today plus 2 days (default), 1 week (today plus 6 days), or 2 weeks (today plus 13 days). | Book | View | Yes | M1 |
+| Case 233 | On the organizer spot picker, the campaign district filter lists active districts in numeric order (placing unassigned Places under All only) and hides the filter when only one district has open spots. | Book | View | Yes | M1, M17 |
 | Case 234 | When a requested buddy name on a Person has no exact unique active match, an organizer exception alerts staff. | Book | Exception | Ask | R3 |
 | Case 235 | When a matched buddy books or holds a shift, the app offers organizers quick-move or quick-book actions without telling volunteers. | Book | Override | Ask | R3 |
 
@@ -94,7 +96,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 53 | When a tentative Commitment for an upcoming shift has a scheduled non-zero sheet Hand-off date, the Commitment moves automatically to confirmed with sheets scheduled, while a zero-sheet request never confirms a shift. | First call and hand-off | Switch | Petition | M29, M45 |
 | Case 54 | When an organizer plans a delivery or pickup, the planner excludes the volunteer themselves, non-runners, and duplicate viewer entries, sorting active runners nearest the volunteer's part of town first and pre-selecting the nearest runner. | First call and hand-off | View | Petition | M40, M42, M51 |
 | Case 55 | An organizer who is also marked as a runner can claim an open delivery or pickup run themselves with an agreed time and place in one undoable step, while non-runner organizers cannot. | First call and hand-off | Override | Petition |  |
-| Case 56 | When a runner opens their Volunteer Scheduling Page, a top switch opens their sheet runs calendar showing overdue runs, full addresses, contact buttons, projected blank stock, editable time-and-place notes, count-only completion, and hand-back actions. | First call and hand-off | Switch | Petition | M40, M51, R26 |
+| Case 56 | When a runner opens their Volunteer Scheduling Page, a top switch opens their sheet runs calendar showing assigned and open-pool counts while non-runners never see the switch or other people's addresses. | First call and hand-off | Switch | Petition | M40, M51, R26 |
 | Case 57 | When an organizer reassigns a run to a different runner, the app clears the previous runner's time-and-place note, revokes their access to that run, and updates the volunteer's open sheet plans in one undoable step. | First call and hand-off | Override | Petition |  |
 | Case 58 | When a runner hands a run back, the run returns to unassigned naming the assigning organizer, refuses reassigning to that same runner, and raises an organizer exception. | First call and hand-off | Exception | Petition | R26 |
 | Case 59 | When an assigned run has no agreed time and place after 2 days, it escalates back to organizers with contact and reassignment actions until set. | First call and hand-off | Exception | Petition | R26 |
@@ -104,7 +106,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 63 | When a volunteer who has asked for sheets cancels, the planned delivery run is flagged cancelled for an organizer and runner without being deleted. | First call and hand-off | Exception | Petition | M48 |
 | Case 64 | When a volunteer cancels a shift after blank sheets were delivered, a sheets-out exception stays open until an organizer schedules a blank-sheet pickup or notes that the volunteer keeps them. | First call and hand-off | Exception | Petition | M48 |
 | Case 65 | When an organizer moves or swaps a Commitment to a new date, any live delivery run serving it or dated on or after the new shift day is flagged with the new date. | First call and hand-off | Exception | Petition | M19 |
-| Case 66 | When an optional open runner pool is enabled, unassigned runs show only neighborhood and street until atomically claimed and let runners nominate replacements for organizer approval. | First call and hand-off | Switch | Drop? (small teams assign runners directly) | R36 |
+| Case 66 | When an optional open runner pool is enabled, unassigned offered runs and past-day deliveries that lost their runner show only the street without unit numbers and part of town. | First call and hand-off | Switch | Drop? (small teams assign runners directly) | R36 |
 | Case 243 | Saving a blank-sheet plan never logs a completed Hand-off before physical transfer occurs. | First call and hand-off | Rule | Petition | M38 |
 | Case 244 | An organizer can confirm self-reported own sheets by recording a positive whole-number count, logging one delivered-sheets Hand-off with undo. | First call and hand-off | Override | Petition | M38 |
 | Case 245 | An organizer can assign a sheet request to a drop spot or team member at the shift (refusing blank assignments), putting sheets in hand only once that shift starts and that team member attends. | First call and hand-off | Override | Petition | M38 |
@@ -194,8 +196,9 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 101 | A Person stays marked new until they have at least one logged contact, an active booked or confirmed Commitment, or a past worked Commitment measured in the campaign time zone (never cleared by a cancelled ended shift). | Person | Rule | Yes | M14, R7 |
 | Case 102 | A Person record holds readiness status, help interests, optional circulator eligibility (including registered non-residents), assigned caller, and a non-prospect flag that keeps staff or out-of-town contacts off call lists. | Person | Field | Yes | M3, M4, M9, M13, M71, R6 |
 | Case 103 | A volunteer can save and clear their usual days (Monday through Sunday) and usual times (morning, afternoon, evening) stored in canonical order, with identical re-saves treated as a no-op. | Person | Field | Yes | M16 |
-| Case 104 | A Person's buddy preference (wants buddy, no buddy wanted, or blank) lives on their Person record, persists across shifts, and displays to organizers on each shift. | Person | Field | Yes | M12, M27 |
+| Case 104 | A Person's buddy preference (wants buddy, no buddy wanted, or blank) lives on their Person record and persists across shifts. | Person | Field | Yes | M12, M27 |
 | Case 105 | When an organizer logs that a volunteer cannot help right now, that Person drops to the bottom of fit rankings for 14 days and returns on day 15. | Person | Rule | Yes | R4 |
+| Case 312 | On the organizer schedule, a volunteer's buddy preference displays on each shift, showing wants a buddy until paired and the matched partner name once paired. | Person | View | Yes | M27 |
 
 ### Place
 
@@ -224,9 +227,10 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
-| Case 116 | A Commitment moves through tentative, confirmed with sheets, confirmed with sheets scheduled, went, no-show, rescheduled (preserving history on the prior record), and cancelled, holding at most one sheet plan and one after-shift report. | Commitment | Rule | Yes | M25, M28, M29 |
+| Case 116 | A Commitment moves through tentative, confirmed with sheets, confirmed with sheets scheduled, went, no-show, rescheduled, and cancelled. | Commitment | Rule | Yes | M25, M28, M29 |
 | Case 117 | When a volunteer switches a confirmed-with-sheets Commitment to needing sheets, it downgrades to tentative unless a hand-off is scheduled. | Commitment | Switch | Petition | M29, M43 |
 | Case 118 | When volunteer or organizer screens show a Commitment, they use plain status words (such as Not confirmed yet and Tentative, never internal terms like pencilled) and hide a cancelled copy once that shift is booked again. | Commitment | Content | Petition | M30 |
+| Case 323 | Rescheduling a Commitment preserves history on the prior record, and each Commitment holds at most one sheet plan and one after-shift report. | Commitment | Rule | Yes | M25, M28 |
 | Case 325 | After a volunteer submits an extra-sheets request while holding sheets, the booking confirmation screen hides any earlier drop-off notice so it never shows outdated delivery wording. | Commitment | Content | Petition | M43 |
 
 ### Hand-off
@@ -253,9 +257,13 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 127 | A campaign's Goal holds a signature target (zero meaning no goal set), optional deadline, optional weekly target, and overdue-days threshold. | Goal | Content | Petition | M52, M57, M58 |
 | Case 128 | When crediting signatures to Places, a stack used at one Place credits that Place, a stack shared across Places credits only the campaign headline, and shifts worked elsewhere never credit the booked Place. | Goal | Rule | Petition | M26, M54 |
 | Case 129 | When displaying Goal progress, a four-part gauge shows validated, turned-in unchecked, estimated unreturned, and remaining signatures scaled to the goal with an on-pace marker, clamping cleanly past the goal or at zero. | Goal | View | Petition | M33, M58, M59, R40, R41 |
+| Case 337 | Goal totals combine shift totals with dated outside signature sources, where a campaign's starting-point signature count adds to the overall total without counting toward any individual week. | Goal | Rule | Petition | M57 |
 | Case 339 | Goal progress computes 14-day daily pace, projected completion date, weekly signatures needed (adjusted to the nearest 10), and historical pace charts from dated records (excluding future-dated hand-offs, handling single points, zero goals, and past deadlines cleanly). | Goal | View | Petition | M58, R41 |
 | Case 340 | The next-7-days forecast charts daily booked and open-spot estimates against the daily needed line, reporting booked volunteer counts when expected signatures per shift is zero. | Goal | View | Petition | M59 |
+| Case 341 | On Goal progress, the single primary button links to the schedule for the first upcoming day whose booked estimate sits below the daily needed pace, and is omitted when no day sits below the line. | Goal | View | Yes | M58 |
+| Case 342 | Goal Place comparisons display bars for the top 6 Places (scaled to the widest bar) with an expandable table of all Places. | Goal | View | Yes | M33 |
 | Case 343 | Goal summaries, gauges, and pace sentences never use judgmental words like behind, late, or short. | Goal | Content | Yes | R40 |
+| Case 344 | When no Goal is set, charts are omitted cleanly and organizers see a prompt to set a goal in settings while viewers see only that no goal is set yet. | Goal | View | Yes | M58, R51 |
 
 ## 4. Cases about messages
 
@@ -294,14 +302,16 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 361 | When a message template uses a link fill-in whose link value is missing, rendering falls back safely to built-in wording without links. | Step | Rule | Yes | R43 |
 | Case 362 | A template failing validation turns red, alerts organizers, and falls back safely to built-in wording, whereas a template with only bracketed draft lines turns amber and stays usable (and day-before reminders may use either link fill-in without requiring either). | Step | Exception | Yes | R43 |
 | Case 364 | Custom edited email templates update outgoing emails while plain-text messaging links always keep the app's built-in wording. | Step | Rule | Yes | R43 |
+| Case 370 | An organizer can dismiss a due manual message for 7 days (recoverable from the not-sending list without logging a contact) and bring it back (writing history while ignoring repeat bring-backs). | Step | Override | Yes | R45 |
 | Case 372 | On the manual message queue, day-before reminders turn urgent before 8 pm the evening before (reading Send now after 8 pm), after-shift prompts open at 9 am the next day counting down 5 days, and messages sort by due time, then shift date, then shift start. | Step | View | Yes | M65 |
+| Case 373 | A manual message card displays line 1 above a closed full-message fold, places email-compose and mark-sent actions on the recipient line, offers message, subject, and address copy buttons (hiding address copy when blank), and collapses sent messages. | Step | View | Yes | R44, R45 |
 
 ## 5. Cases about the organizer's standing views
 
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
 | Case 150 | The organizer schedule opens on tomorrow by default with 1-day, 7-day, and Monday-start 28-day views. | Workspace | View | Yes | M75, R18, R24 |
-| Case 151 | The Today board sits above the schedule in three urgency bands (needs you today, ready to fill, worth a call), hiding empty bands and turned-off sections, folding zero counts into one nothing-waiting line, and linking every count to its rows. | Workspace | View | Yes | M70, M72, M77, R56 |
+| Case 151 | The Today board sits above the schedule in three urgency bands (needs you today, ready to fill, worth a call), hiding empty bands and turned-off sections and linking every count to its rows. | Workspace | View | Yes | M70, M72, M77, R56 |
 | Case 152 | The updates view remembers each team member's last visit (starting 2 days back on first visit) and freezes that window for 1 hour so refreshes keep the list steady. | Workspace | View | Yes | M72, R53 |
 | Case 153 | An organizer can set any exception aside until local midnight into a recoverable bottom fold, restoring individually snoozed items inside a folded group when brought back. | Workspace | Override | Yes | R18, R54 |
 | Case 154 | The organizer workflow view opens on plain Highlights by default with one sentence per waiting item and one-card-at-a-time triage with skip. | Workspace | View | Yes | M70, M72, M77, R24 |
@@ -315,9 +325,14 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 162 | A leadership overview combines the verified signature tally, next-7-days schedule, district and date coverage, and unfilled priority spots on one customizable summary view. | Goal | View | Yes | M68 |
 | Case 163 | An organizer can export a full data backup containing people, contact history, shifts, place feedback, worked-elsewhere places, places, priorities, sheet custody (keeping runner stock separate), and change history. | Workspace | Override | Yes | M40, R32, R58 |
 | Case 164 | When an organizer previews settings changes, the preview uses the campaign's own live shift, private event, volunteer first name, and signature total without inventing sample rows or leaking contact details. | Workspace | View | Yes | R51 |
+| Case 376 | Organizer 1-day schedule views use Previous day and Next day steppers while 7-day and 28-day views use Earlier and Later steppers. | Workspace | View | Yes | M75 |
 | Case 377 | On organizer daily schedule views, Places sort by each Place's earliest opening start time that day (with openings sorted by start time), showing area, filled-of-total counts, and Put someone here links on open slots. | Workspace | View | Yes | M75, R18 |
 | Case 378 | On organizer schedule views, a tentative hold's asked-on label shows Asked today on the same day, Asked plus weekday within 7 days, and Asked plus short month and day when older than 7 days. | Workspace | View | Yes | M75 |
+| Case 379 | On the 28-day organizer schedule grid, each day cell caps at 5 Place rows with an N more link to that day, shows unclipped Place names, marks today and past without color alone, and shows a plain-word legend. | Workspace | View | Yes | M75, R57 |
 | Case 381 | On the organizer day schedule, each volunteer displays flat plain-word status labels (Not confirmed yet, Tentative, or New) and per-volunteer sheet tags (hidden for viewers). | Commitment | View | Yes | M30, R24 |
+| Case 382 | On the organizer day schedule, each volunteer's Change menu offers confirming coming, unable to make it, recording yes or no on a tentative hold, moving to another shift, and toggling a plus-one guest. | Commitment | Override | Yes | M19, R16, R20 |
+| Case 383 | On the Today board, zero-count items fold into a single Nothing waiting line with one link per task, omitted when no items are at zero. | Workspace | View | Yes | M77 |
+| Case 384 | At the foot of the Today board, a Goal summary line sits above a workflow line counting overdue people or confirming everyone is on time. | Workspace | View | Yes | M70 |
 | Case 385 | The updates view groups exceptions by kind (nearest shift first, showing up to 4 rows with a Show more link) and groups history, sign-up, and suggested-place lines by date newest first. | Workspace | View | Yes | M72 |
 | Case 387 | The updates view folds 2 or more delivery requests, overdue held-sheet alerts (using overdue-days threshold, defaulting to 10 days on alerts), or late runs (and 5 or more unscheduled sheet requests) into one summary row naming 4 people plus the remainder. | Hand-off | View | Petition | M72 |
 | Case 388 | The updates view summarizes each finished after-shift report inside the visit window in one line showing date, Place, attendance, signatures, Place rating, return plan, and extra-sheets ask. | Report and return | View | Yes | M72, M78 |
@@ -341,11 +356,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
 | Case 165 | When a signed-out visitor opens any team screen or submits a team action, the app redirects them to the public sign-in screen. | Workspace | Rule | Yes |  |
-| Case 166 | When a team member signs in, the app requires a verified email matched case-insensitively against invited members or operators, clears any prior session on refusal, and redirects alias hosts to one primary host. | Workspace | Rule | Yes |  |
+| Case 166 | When a team member signs in with Google, the app checks sign-in state and requires a verified email matched case-insensitively against invited members or operators. | Workspace | Rule | Yes |  |
 | Case 167 | A team member signs in with a Google account only, with no email sign-in link option. | Workspace | Rule | Ask |  |
 | Case 168 | When a team member belongs to more than one campaign, sign-in opens their most recently added campaign with no switcher to move between campaigns. | Workspace | Rule | Ask |  |
-| Case 169 | A staff sign-in session lasts 30 days, stores only one-way scrambled tokens (codes that cannot be reversed back to the original key), keeps operator sessions separate, and clears only that browser's sessions on sign-out or new sign-in. | Workspace | Rule | Yes |  |
-| Case 170 | When a non-operator opens platform administration or submits its actions, the app responds as not found, and removing an address from the operator list revokes active operator sessions immediately. | Workspace | Rule | Yes |  |
+| Case 169 | A team member session and an operator session each stay valid for 30 days unless expired or ended. | Workspace | Rule | Yes |  |
+| Case 170 | When a non-operator opens platform administration or submits its actions, the app responds as not found. | Workspace | Rule | Yes |  |
 | Case 171 | An organizer can add and remove team members (ending removed members' sessions immediately and updating display names), and the app refuses to remove the sole remaining organizer even under simultaneous requests. | Workspace | Rule | Yes | R52 |
 | Case 172 | When a viewer opens an organizer-only screen or submits an organizer action, the app refuses access as forbidden. | Workspace | View | Yes | M31, R51 |
 | Case 173 | A viewer can never see volunteer phone numbers or email addresses, even in a leadership role such as a field director. | Workspace | View | Ask | M68, R51 |
@@ -353,16 +368,24 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 175 | A volunteer can view and act only on their own shifts and reports (any link to another person's shift returns not found) and can never set or overwrite organizer-only scheduled dates or counted and verified signature totals. | Workspace | Rule | Yes | M46, M50, M54 |
 | Case 176 | When viewing open spots, volunteers never see who holds other spots on any shift. | Workspace | Rule | Yes | R11 |
 | Case 177 | When a day-before reminder goes out for a held Commitment, it names other volunteers on that shift by first name only, whereas volunteer pages hide all other volunteer names. | Workspace | Rule | Ask | R11 |
-| Case 178 | An organizer can revoke and reissue a volunteer's personal link, immediately turning off old personal and runner links and showing campaign contacts on the turned-off page while unknown links reveal nothing. | Workspace | Override | Yes | M67, R2 |
+| Case 178 | An organizer can create, revoke, and reissue a volunteer's personal link from their Person screen (which viewers cannot do), immediately turning off old personal and legacy runner links. | Workspace | Override | Yes | M67, R2 |
 | Case 179 | When a volunteer enters their phone number or email on the public finder after their old link was revoked, the finder opens their new Volunteer Scheduling Page directly with no rate limit or verification code. | Workspace | Rule | Ask | R2 |
 | Case 180 | When someone opens a legacy per-run link after the run is reassigned, finished, or revoked, the link stops working and never creates a new personal link. | Hand-off | Rule | Drop? (personal scheduling link replaces them) |  |
 | Case 181 | When a volunteer enters lookup details, sign-up names, delivery instructions (such as gate codes), or buddy names, those values never appear in web addresses and any delivery instructions in an old web address are ignored. | Workspace | Rule | Yes | R34 |
 | Case 182 | When importing people from a comma-separated file, any column mentioning donations, contributions, amounts, or currency defaults to leave out and is dropped completely. | Workspace | Rule | Yes | R1 |
-| Case 183 | When a screen accepts a return path after an action, it allows only relative paths on the same site (falling back safely on external links, script links, backslashes, or control characters), and email links encode addresses against header injection. | Workspace | Rule | Yes |  |
-| Case 184 | Operational logs, error alerts, and failure summaries record only counts, identifiers, missing setting names, and error kinds, never volunteer personal details, personal links, message bodies, or secrets, and staff references use display names rather than email addresses. | Workspace | Rule | Yes |  |
+| Case 183 | When a screen accepts a return path after an action, it allows only relative paths on the same site, falling back safely on external links, script links, backslashes, or control characters. | Workspace | Rule | Yes |  |
+| Case 184 | Operational logs, error alerts, failure summaries, and validation problem reports record only counts, identifiers, missing setting names, and error kinds, never volunteer personal details, personal links, message bodies, or secrets. | Workspace | Rule | Yes |  |
 | Case 185 | Public privacy and terms pages reachable from the sign-in screen name the operator, data processors, 30-day data deletion contact, and governing law, while real volunteer data never enters Local, Sandbox, or tests. | Workspace | Content | Yes |  |
 | Case 186 | An organizer can hide optional top-level sections (keeping Schedule and Settings locked on, and pausing tracked materials without erasing saved data), redirecting hidden screens for the whole team and showing plain names instead of links to hidden people. | Workspace | Switch | Yes | R56 |
+| Case 416 | Active member and operator sessions store only one-way scrambled session codes, never the raw browser session code. | Workspace | Rule | Yes |  |
+| Case 417 | Operator sessions are stored and validated separately from campaign team-member sessions. | Workspace | Rule | Yes |  |
+| Case 418 | Signing out or starting a new sign-in clears only that browser's member and operator sessions without ending anyone else's active session. | Workspace | Rule | Yes |  |
+| Case 419 | Removing an address from the operator list revokes active operator sessions immediately. | Workspace | Rule | Yes |  |
+| Case 421 | A viewer sees only read-only schedule and summary views with no person links, waiting-message counts, action menus, sheet tags, exports, or edits. | Workspace | View | Yes | R51 |
 | Case 422 | On viewer screens, volunteers appear by first name and last initial only. | Workspace | View | Yes | R51 |
+| Case 425 | When a volunteer opens a turned-off personal link, the page shows campaign contact options (Call primary when phone exists, else Email, else public finder) and hides the finder panel if no sign-up link exists. | Workspace | View | Yes | M67, R2 |
+| Case 426 | Opening an unknown personal link returns not found with zero volunteer, shift, or campaign contact details revealed. | Workspace | Rule | Yes | R2 |
+| Case 428 | Email links encode addresses safely against header injection. | Workspace | Rule | Yes |  |
 
 ## 7. Cases about dates, times, names, phone numbers and other input
 
@@ -400,18 +423,28 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
 | Case 197 | Every screen renders on the server and every form, filter, calendar, menu, and booking action works with browser scripting turned off. | Workspace | Rule | Yes | R57 |
-| Case 198 | Every screen keeps body text at least 18 pixels tall, controls at least 36 pixels tall, width capped at 1200 pixels, at most one primary button, raised styling on interactive controls versus flat styling on read-only labels, high-contrast borders, underlined heading links, and non-color-only labels. | Workspace | Rule | Yes | M77, R57 |
+| Case 198 | Every screen keeps body text at least 18 pixels tall, interactive controls at least 36 pixels tall (40 pixels standard), and page content width capped at 1200 pixels. | Workspace | Rule | Yes | M77, R57 |
 | Case 199 | Every horizontally scrollable chart or table wrapper is keyboard-focusable and announced to screen readers (software that reads the page aloud) as a distinct named region. | Workspace | Rule | Yes | R57 |
-| Case 200 | When a person submits an action form, the pressed button shows a saving label, sibling buttons disable quietly, a top status bar appears after a brief delay (about 120 milliseconds), and repeat presses are safely ignored on browser and server. | Workspace | Rule | Yes | M74, R55 |
-| Case 201 | When a person submits a read-only filter form, buttons stay enabled for repeated adjustments, and returning to any submitted page via the browser back button re-enables all buttons and clears saving indicators. | Workspace | Rule | Yes | R55 |
-| Case 202 | On phone screens, tapping a calendar day opens a half-screen bottom sheet while keeping the calendar visible above it, moves keyboard focus to close, hides background duplicate trays from screen readers, pins the compact booking tray to the bottom, and preserves scroll position across filter, day, and remove actions. | Workspace | Rule | Yes | M75, R57 |
-| Case 203 | When an organizer opens a focused workflow task, it opens in an accessible dialog keeping validation errors and multi-step screens inside (falling back to a full page if inline loading fails), restores the page title on close, and returns keyboard focus to the originating row or confirmation notice. | Workspace | View | Yes | R57 |
+| Case 200 | When a person submits an action form (by click or Enter on a single-button form), the browser blocks repeat submits and disables buttons only after reading the submission so the chosen button's value still submits. | Workspace | Rule | Yes | M74, R55 |
+| Case 201 | When a person submits a read-only filter form, buttons stay enabled for repeated adjustments. | Workspace | Rule | Yes | R55 |
+| Case 202 | On phone screens, selecting a calendar day opens a non-modal bottom sheet keeping the calendar visible above it, moves keyboard focus to close, and hides background duplicate trays from screen readers. | Workspace | Rule | Yes | M75, R57 |
+| Case 203 | When an organizer selects a marked same-site task link (excluding phone, messaging, email, or new-tab links), the task opens in an accessible labelled dialog, falling back to a full page if inline loading fails. | Workspace | View | Yes | R57 |
 | Case 204 | Every save writes an append-only history record reversed all-or-nothing by undo while affected records still match, while bulk imports and settings edits cannot be undone. | Workspace | Rule | Yes | R53 |
 | Case 205 | When an organizer undoes a submitted after-shift report, the app removes the report, extra-sheets ask, and open pickup run while leaving recorded attendance and signature count on the Commitment. | Workspace | Rule | Ask | R53 |
 | Case 206 | When an organizer saves a workflow action, the confirmation banner states whether the volunteer moved stops (or names another shift holding them), keeps active filters, and on a runner calendar stays on the day after saving a note while returning to the month view after finishing or handing back a run. | Workspace | View | Yes | M70, M77 |
 | Case 207 | Every screen uses plain words, accessible verbs (select rather than click, messaged rather than texted), zero em dashes, zero gendered pronouns, and calls the volunteer screen the Volunteer Scheduling Page with its scheduling link. | Workspace | Content | Yes | M67, M76 |
 | Case 208 | When computing an optional navigation count badge fails, the page loads cleanly without the badge rather than crashing, and retired web addresses redirect cleanly to the Volunteer Scheduling Page or public finder. | Workspace | Rule | Yes |  |
 | Case 449 | Forms preserve typed values and show inline server validation errors below invalid fields. | Workspace | Rule | Yes | R57 |
+| Case 451 | Every rendered screen state has at most one primary button. | Workspace | Rule | Yes | M77 |
+| Case 452 | Interactive buttons, menu summaries, summary strip links, and linked state chips use raised styling that depresses on press, while read-only status words stay flat. | Workspace | Rule | Yes | R57 |
+| Case 453 | Under high-contrast mode, raised shadows flatten, open menu keys show a solid outline, heading links stay underlined, summary strips wrap on phones, and status or calendar indicators never rely on color alone. | Workspace | Rule | Yes | R57 |
+| Case 454 | On action form submission, the pressed button shows a saving label, sibling buttons disable quietly, and a top status bar appears after about 120 milliseconds. | Workspace | Rule | Yes | M74 |
+| Case 456 | Returning to any submitted page via the browser back button re-enables all buttons and clears saving indicators. | Workspace | Rule | Yes | R55 |
+| Case 457 | On phone screens, the Volunteer Scheduling Page pins a compact booking tray below the day list and preserves scroll position across filter and remove actions. | Workspace | Rule | Yes | M75, R57 |
+| Case 458 | On the Volunteer Scheduling Page, selecting a shift jumps focus to that shift row's focusable anchor using distinct desktop and phone-sheet row identifiers rather than keeping calendar scroll. | Workspace | Rule | Yes | M75, R57 |
+| Case 459 | Inside an open task dialog, validation errors, filters, and multi-step task links stay inside the dialog until the flow returns to the originating screen. | Workspace | View | Yes | R57 |
+| Case 460 | When a task dialog closes, the app restores the prior page title and returns keyboard focus to the originating row, saved confirmation notice, or main page heading. | Workspace | View | Yes | R57 |
+| Case 465 | Team screens put the campaign name before the product name with sign-out in the footer, exposing long campaign names in a hover title. | Workspace | Content | Yes | M67 |
 | Case 466 | Volunteer screens put editable tappable campaign contact links in the footer, and settings refuses campaign contact email addresses without a single at-sign. | Workspace | Content | Yes | M67 |
 
 ## 9. What did not cross
@@ -434,71 +467,71 @@ The old app had tests that existed only because of the Google Sheets workbook, t
 
 ## 10. Counts
 
-Total cases: **308**.
+Total cases: **341**.
 
 ### Cases by section
 
 | Section | Cases |
 |---|---:|
-| 2. Cases by step of the workflow | 135 |
-| 3. Cases about the things | 41 |
-| 4. Cases about messages | 34 |
-| 5. Cases about the organizer's standing views | 35 |
-| 6. Cases about who may see and do what | 23 |
+| 2. Cases by step of the workflow | 137 |
+| 3. Cases about the things | 47 |
+| 4. Cases about messages | 36 |
+| 5. Cases about the organizer's standing views | 40 |
+| 6. Cases about who may see and do what | 31 |
 | 7. Cases about dates, times, names, phone numbers and other input | 26 |
-| 8. Cases about the interface for everyone | 14 |
-| **Total** | **308** |
+| 8. Cases about the interface for everyone | 24 |
+| **Total** | **341** |
 
 ### Cases by where it lives
 
 | Where it lives | Cases |
 |---|---:|
 | Step | 35 |
-| Switch | 30 |
+| Switch | 31 |
 | Exception | 28 |
-| Override | 21 |
+| Override | 23 |
 | Field | 11 |
-| View | 54 |
-| Content | 25 |
-| Rule | 104 |
-| **Total** | **308** |
+| View | 68 |
+| Content | 26 |
+| Rule | 119 |
+| **Total** | **341** |
 
 ### Cases by Carry?
 
 | Carry? | Cases |
 |---|---:|
-| Yes | 198 |
-| Petition | 84 |
+| Yes | 230 |
+| Petition | 85 |
 | Drop? | 8 |
 | Ask | 18 |
-| **Total** | **308** |
+| **Total** | **341** |
 
 ### Cases by step or thing
 
 | Step or thing | Cases |
 |---|---:|
-| Workspace | 63 |
-| Book | 35 |
-| Step | 32 |
+| Workspace | 85 |
+| Book | 37 |
+| Step | 34 |
 | First call and hand-off | 30 |
 | Report and return | 26 |
 | Sign up and screen | 23 |
-| Person | 20 |
+| Person | 21 |
 | Hand-off | 18 |
 | Place | 15 |
 | Opening | 12 |
+| Goal | 11 |
 | Receive and count | 10 |
-| Goal | 7 |
-| Commitment | 5 |
+| Commitment | 7 |
 | Reminder | 5 |
 | Verify | 4 |
 | Shift | 3 |
-| **Total** | **308** |
+| **Total** | **341** |
 
 ### Cases compared with the nuance ledger
 
 | Match with nuance ledger | Cases |
 |---|---:|
-| Points to one or more ledger cases | 270 |
-| Not in the nuance ledger (blank Same as) | 38 |
-| **Total** | **308** |
+| Points to one or more ledger cases | 298 |
+| Not in the nuance ledger (blank Same as) | 43 |
+| **Total** | **341** |

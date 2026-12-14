@@ -104,6 +104,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 204 |  | `tests/app/book.test.ts`, `src/lib/server/app/history.ts`, `docs/decisions.md` L96-L97, L387 |
 | Case 205 |  | `tests/app/report.test.ts`, `docs/decisions.md` L388, L538, L666 |
 | Case 206 |  | `tests/app/planForm.test.ts`, `tests/app/people.test.ts`, `tests/routes/pipeline.test.ts`, `src/lib/server/app/pipeline.ts`, `docs/decisions.md` L444, L468, L575 |
+| Case 224 | Case 29 | `tests/app/book.test.ts`, `tests/components/pickTray.test.ts` |
 | Case 243 | Case 47 | `tests/app/sheetPlan.test.ts`, `tests/schedule/sheets.test.ts` |
 | Case 244 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts` |
 | Case 245 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/schedule/custody.test.ts` |
@@ -118,8 +119,10 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 327 |  | `tests/app/report.test.ts` |
 | Case 332 | Case 123 | `tests/app/runner.test.ts` |
 | Case 333 | Case 123 | `tests/app/runner.test.ts` |
+| Case 337 | Case 127 | `tests/app/homeNumbers.test.ts`, `tests/components/petition.test.ts` |
 | Case 339 | Case 129 | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
 | Case 351 | Case 135 | `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts` |
+| Case 370 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
 | Case 440 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 441 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 468 | Case 155 | `tests/app/pipeline.test.ts` |
@@ -170,6 +173,12 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 170 |  | `tests/auth/access.test.ts`, `docs/decisions.md` L38 |
 | Case 172 |  | `tests/auth/access.test.ts`, `tests/routes/app.test.ts`, `tests/components/dayRow.test.ts`, `tests/schedule/dates.test.ts`, `docs/handbook.md` L272-L273 |
 | Case 173 |  | `tests/auth/access.test.ts`, `docs/decisions.md` L1228, `docs/handbook.md` L273 |
+| Case 416 | Case 169 | `tests/auth/session.test.ts` |
+| Case 417 | Case 169 | `tests/auth/session.test.ts` |
+| Case 418 | Case 169 | `tests/auth/session.test.ts` |
+| Case 419 | Case 170 | `tests/auth/access.test.ts` |
+| Case 421 | Case 172 | `tests/auth/access.test.ts`, `tests/app/schedule.test.ts`, `tests/components/dayRow.test.ts` |
+| Case 465 | Case 207 | `tests/auth/access.test.ts`, `tests/routes/frame.test.ts` |
 
 ### Interface components (`tests/components/`)
 
@@ -188,10 +197,24 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 203 |  | `tests/components/jobDialog.test.ts`, `tests/routes/jobLinks.test.ts` |
 | Case 220 | Case 25 | `tests/components/shiftCalendar.test.ts` |
 | Case 221 | Case 25 | `tests/components/openSpotsNames.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 233 | Case 39 | `tests/components/spotPicker.test.ts` |
+| Case 312 | Case 104 | `tests/components/dayRow.test.ts`, `tests/app/wantsBuddy.test.ts` |
 | Case 340 | Case 129 | `tests/components/petition.test.ts`, `tests/app/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
+| Case 341 | Case 129 | `tests/components/petition.test.ts` |
+| Case 342 | Case 129 | `tests/components/petition.test.ts`, `tests/routes/app.test.ts` |
 | Case 343 | Case 129 | `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
+| Case 344 | Case 129 | `tests/components/petition.test.ts` |
+| Case 373 | Case 145 | `tests/components/messageCard.test.ts` |
+| Case 379 | Case 150 | `tests/components/month.test.ts` |
 | Case 381 | Case 150 | `tests/components/dayRow.test.ts`, `tests/app/schedule.test.ts` |
+| Case 382 |  | `tests/components/dayRow.test.ts` |
+| Case 383 | Case 151 | `tests/components/todayBoard.test.ts` |
+| Case 384 | Case 151 | `tests/components/todayBoard.test.ts` |
 | Case 422 | Case 172 | `tests/components/dayRow.test.ts` |
+| Case 425 | Case 178 | `tests/components/turnedOff.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 451 | Case 198 | `tests/components/restyle.test.ts`, `tests/components/petition.test.ts`, `tests/components/pickTray.test.ts`, `tests/components/turnedOff.test.ts` |
+| Case 459 | Case 203 | `tests/components/jobDialog.test.ts` |
+| Case 460 | Case 203 | `tests/components/jobDialog.test.ts` |
 
 ### Data isolation and constraints (`tests/db/`)
 
@@ -200,6 +223,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 116 |  | `tests/db/scoping.test.ts`, `tests/app/book.test.ts`, `tests/app/schedule.test.ts`, `docs/status-definitions.md` L27-L36 |
 | Case 174 |  | `tests/db/scoping.test.ts`, `tests/app/schedule.test.ts`, `tests/app/sheetPlan.test.ts`, `tests/app/templates.test.ts`, `tests/app/updates.test.ts`, `tests/app/book.test.ts`, `tests/routes/app.test.ts` |
 | Case 184 |  | `tests/db/client.test.ts`, `tests/auth/access.test.ts`, `tests/routes/offersOnce.test.ts`, `tests/appsScript/emails.test.ts`, `tests/sync/sheetLog.test.ts` |
+| Case 323 | Case 116 | `tests/db/scoping.test.ts`, `tests/app/book.test.ts` |
 
 ### Root checks (`tests/`)
 
@@ -209,6 +233,8 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 201 |  | `tests/submitOnce.test.ts` |
 | Case 202 |  | `tests/scrollReset.test.ts`, `tests/components/pickTray.test.ts`, `tests/styles/materials.test.ts`, `tests/routes/ownLink.test.ts`, `docs/decisions.md` L668, L743 |
 | Case 207 |  | `tests/ownWording.test.ts`, `tests/components/restyle.test.ts`, `tests/routes/frame.test.ts`, `tests/routes/round2Pages.test.ts`, `tests/schedule/personWords.test.ts`, `src/lib/schedule/contact.ts`, `docs/handbook.md` L152 |
+| Case 454 | Case 200 | `tests/submitOnce.test.ts` |
+| Case 456 | Case 201 | `tests/submitOnce.test.ts` |
 
 ### Screens and forms (`tests/routes/`)
 
@@ -264,8 +290,12 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 279 | Case 75 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
 | Case 280 | Case 75 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
 | Case 325 | Case 118 | `tests/routes/dropOffNote.test.ts` |
+| Case 376 | Case 150 | `tests/routes/app.test.ts` |
 | Case 408 | Case 158 | `tests/routes/openBoard.test.ts`, `tests/app/callList.test.ts` |
+| Case 426 | Case 178 | `tests/routes/personLinks.test.ts`, `tests/components/turnedOff.test.ts` |
 | Case 449 | Case 197 | `tests/routes/join.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 457 | Case 202 | `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 458 | Case 202 | `tests/routes/ownLink.test.ts`, `tests/scrollReset.test.ts` |
 | Case 466 | Case 207 | `tests/routes/app.test.ts` |
 
 ### Schedule and message rules (`tests/schedule/` and `src/lib/schedule/`)
@@ -348,12 +378,15 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case | Split from | Sources |
 |---|---|---|
 | Case 183 |  | `tests/server/safeBack.test.ts`, `tests/components/reach.test.ts`, `tests/routes/jobLinks.test.ts`, `tests/routes/personLinks.test.ts`, `tests/app/board.test.ts` |
+| Case 428 | Case 183 | `tests/server/safeBack.test.ts`, `tests/components/reach.test.ts` |
 
 ### Visual and contrast rules (`tests/styles/`)
 
 | Case | Split from | Sources |
 |---|---|---|
 | Case 198 |  | `tests/styles/materials.test.ts`, `tests/components/controls.test.ts`, `tests/components/restyle.test.ts`, `tests/components/openSpotsNames.test.ts`, `tests/components/pickTray.test.ts`, `docs/decisions.md` L132, L142, L294 |
+| Case 452 | Case 198 | `tests/styles/materials.test.ts` |
+| Case 453 | Case 198 | `tests/styles/materials.test.ts`, `tests/components/month.test.ts` |
 
 ### Input parsing (`tests/workbook/`)
 
@@ -445,23 +478,23 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/audit/sharingRecovery.test.ts` | 8 | 0 | spreadsheet or sync (Drive sharing 403 and 404 polling recovery) |
 | `tests/audit/spotWrites.test.ts` | 14 | 1 |  |
 | `tests/audit/undoSynced.test.ts` | 6 | 0 | spreadsheet or sync (refusing undo in synced mode, undo rules covered by `tests/app/book.test.ts`) |
-| `tests/auth/access.test.ts` | 15 | 7 |  |
-| `tests/auth/session.test.ts` | 9 | 1 |  |
-| `tests/components/controls.test.ts` | 8 | 2 |  |
-| `tests/components/dayRow.test.ts` | 11 | 5 |  |
-| `tests/components/jobDialog.test.ts` | 17 | 1 |  |
-| `tests/components/messageCard.test.ts` | 8 | 3 |  |
-| `tests/components/month.test.ts` | 10 | 1 |  |
-| `tests/components/noEmailCopy.test.ts` | 2 | 1 |  |
-| `tests/components/openSpotsNames.test.ts` | 8 | 3 |  |
-| `tests/components/petition.test.ts` | 27 | 5 |  |
-| `tests/components/pickTray.test.ts` | 5 | 4 |  |
+| `tests/auth/access.test.ts` | 15 | 10 |  |
+| `tests/auth/session.test.ts` | 9 | 4 |  |
+| `tests/components/controls.test.ts` | 8 | 4 |  |
+| `tests/components/dayRow.test.ts` | 11 | 9 |  |
+| `tests/components/jobDialog.test.ts` | 17 | 4 |  |
+| `tests/components/messageCard.test.ts` | 8 | 5 |  |
+| `tests/components/month.test.ts` | 10 | 3 |  |
+| `tests/components/noEmailCopy.test.ts` | 2 | 2 |  |
+| `tests/components/openSpotsNames.test.ts` | 8 | 4 |  |
+| `tests/components/petition.test.ts` | 27 | 16 |  |
+| `tests/components/pickTray.test.ts` | 5 | 8 |  |
 | `tests/components/reach.test.ts` | 2 | 1 |  |
-| `tests/components/restyle.test.ts` | 11 | 2 |  |
-| `tests/components/shiftCalendar.test.ts` | 8 | 3 |  |
-| `tests/components/spotPicker.test.ts` | 6 | 2 |  |
-| `tests/components/todayBoard.test.ts` | 8 | 1 |  |
-| `tests/components/turnedOff.test.ts` | 6 | 1 |  |
+| `tests/components/restyle.test.ts` | 11 | 3 |  |
+| `tests/components/shiftCalendar.test.ts` | 8 | 6 |  |
+| `tests/components/spotPicker.test.ts` | 6 | 5 |  |
+| `tests/components/todayBoard.test.ts` | 8 | 4 |  |
+| `tests/components/turnedOff.test.ts` | 6 | 4 |  |
 | `tests/db/client.test.ts` | 3 | 1 |  |
 | `tests/db/dropAskLapsedDeliverer.test.ts` | 3 | 0 | plumbing (one-time historical database migration) |
 | `tests/db/messagesBackfill.test.ts` | 1 | 0 | plumbing (one-time historical message backfill migration) |
@@ -545,12 +578,12 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/schedule/wards.test.ts` | 4 | 1 |  |
 | `tests/scripts/backfillPickupLinks.test.ts` | 1 | 0 | plumbing (one-time historical pickup-link backfill script) |
 | `tests/scripts/migrate.test.ts` | 5 | 0 | plumbing (deployment migration script gating) |
-| `tests/scrollReset.test.ts` | 3 | 1 |  |
+| `tests/scrollReset.test.ts` | 3 | 2 |  |
 | `tests/server/safeBack.test.ts` | 3 | 1 |  |
 | `tests/setup/suiteLock.test.ts` | 8 | 0 | plumbing (local test-runner concurrency lock) |
-| `tests/smoke.test.ts` | 1 | 1 |  |
+| `tests/smoke.test.ts` | 1 | 2 |  |
 | `tests/styles/materials.test.ts` | 9 | 2 |  |
-| `tests/submitOnce.test.ts` | 9 | 2 |  |
+| `tests/submitOnce.test.ts` | 9 | 4 |  |
 | `tests/sync/cancelAndRebook.test.ts` | 9 | 3 |  |
 | `tests/sync/outbox.test.ts` | 46 | 0 | spreadsheet or sync (Sheets write outbox, leases, backoff, and write guards) |
 | `tests/sync/read-workbooks.test.ts` | 1 | 0 | plumbing (scheduled function fallback when blob store is absent) |
@@ -572,14 +605,191 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 2 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 2 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **308 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **341 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**369** rows across processed files: **353** crossing tests, **15** spreadsheet or sync, **1** plumbing).
+One row per test for the folders audited so far (**582** rows across processed files: **535** crossing tests, **29** spreadsheet or sync, **18** plumbing).
 
 | File | Test | Case |
 |---|---|---|
+| `tests/auth/access.test.ts` | signed out is redirected to / | Case 165 |
+| `tests/auth/access.test.ts` | a viewer gets 403 on an organizer page | Case 172 |
+| `tests/auth/access.test.ts` | an organizer passes, and a viewer passes a plain page | Case 172, Case 421 |
+| `tests/auth/access.test.ts` | /home redirects when signed out | Case 165 |
+| `tests/auth/access.test.ts` | /home returns the group name for a member | Case 421, Case 465, Case 173 |
+| `tests/auth/access.test.ts` | /admin is 404 for a non-operator, even a signed-in organizer | Case 170 |
+| `tests/auth/access.test.ts` | createGroup and addPerson actions are 404 for a non-operator, signed in or not | Case 170 |
+| `tests/auth/access.test.ts` | a missing GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or ORIGIN throws an error naming it and holding no value | Case 184 |
+| `tests/auth/access.test.ts` | with every setting it builds, and Google sends the person back to ORIGIN | Not crossed (plumbing) |
+| `tests/auth/access.test.ts` | compares lowercased against a comma separated list | Case 166, Case 170 |
+| `tests/auth/access.test.ts` | an unverified Google email gets no member | Case 166 |
+| `tests/auth/access.test.ts` | a verified email matches case-insensitively | Case 166 |
+| `tests/auth/access.test.ts` | an unknown email gets no member | Case 166 |
+| `tests/auth/access.test.ts` | an address in two groups gets the most recently added membership | Case 168 |
+| `tests/auth/access.test.ts` | a session whose email is no longer listed is not an operator | Case 419 |
+| `tests/auth/session.test.ts` | a created session reads back with its member and group | Case 169 |
+| `tests/auth/session.test.ts` | a wrong token reads null | Case 169, Case 416 |
+| `tests/auth/session.test.ts` | an expired session reads null | Case 169 |
+| `tests/auth/session.test.ts` | the stored value is the hash, not the token | Case 416 |
+| `tests/auth/session.test.ts` | deleting a session ends it | Case 169 |
+| `tests/auth/session.test.ts` | a created operator session reads back the email, and only the hash is stored | Case 416, Case 417 |
+| `tests/auth/session.test.ts` | a wrong, expired or deleted operator session reads null | Case 169, Case 417 |
+| `tests/auth/session.test.ts` | deletes both rows and both cookies before a new sign-in | Case 418 |
+| `tests/auth/session.test.ts` | works when no cookies are present, and deletes no one else's sign-in | Case 418 |
+| `tests/components/controls.test.ts` | renders a link when it has an href | Case 197 |
+| `tests/components/controls.test.ts` | renders a submit button without an href | Case 197 |
+| `tests/components/controls.test.ts` | passes name, value and formaction to the button | Case 197 |
+| `tests/components/controls.test.ts` | is a details element with a one-line summary | Case 197 |
+| `tests/components/controls.test.ts` | marks exactly one key current and prints its count | Case 453 |
+| `tests/components/controls.test.ts` | has an Earlier and a Later link | Case 197, Case 376 |
+| `tests/components/controls.test.ts` | tokens holds --fs-body: 18px, --control-min: 36px, --control-h: 40px, --page-max: 1200px | Case 198 |
+| `tests/components/controls.test.ts` | no rgba outside tokens.css restates a palette color: only black and white alpha shadows | Not crossed (plumbing) |
+| `tests/components/dayRow.test.ts` | is a safe id: lowercase, other characters as hyphens | Not crossed (plumbing) |
+| `tests/components/dayRow.test.ts` | one card per place, with its id, area and "7 of 12 filled" | Case 377 |
+| `tests/components/dayRow.test.ts` | each slot shows its open count and Put someone here, or Full | Case 377, Case 39 |
+| `tests/components/dayRow.test.ts` | Wants a buddy shows as "wants a buddy" unless a buddy is matched (2026-12-07 call) | Case 312 |
+| `tests/components/dayRow.test.ts` | a person's actions sit in one Change menu, named for the person | Case 382, Case 452 |
+| `tests/components/dayRow.test.ts` | moved: the menu holds the answers, Move and +1; a booked person also has Coming | Case 73, Case 382 |
+| `tests/components/dayRow.test.ts` | synced: Can't make it, Said yes, Said no and Put someone here show; Coming, Move and +1 do not | Not crossed (spreadsheet or sync) |
+| `tests/components/dayRow.test.ts` | mirror shows no Change menu, no answers and no Put someone here | Not crossed (spreadsheet or sync) |
+| `tests/components/dayRow.test.ts` | a Tentative booking reads Not confirmed yet as a word, with no No reply · Call key (2026-12-09) | Case 381, Case 452 |
+| `tests/components/dayRow.test.ts` | the other status words are words, not keys | Case 381, Case 452 |
+| `tests/components/dayRow.test.ts` | a viewer sees short names, no links, no keys | Case 421, Case 422 |
+| `tests/components/jobDialog.test.ts` | isJobLink is true only for same-origin data-job links, never tel:, sms: or mailto: | Case 203 |
+| `tests/components/jobDialog.test.ts` | a job path finds its page file, groups dropped and params matched | Not crossed (plumbing) |
+| `tests/components/jobDialog.test.ts` | the dialog markup holds a dialog element, the job title, a Close key and the job form | Case 203 |
+| `tests/components/jobDialog.test.ts` | closed, it draws an empty dialog and no job | Case 203 |
+| `tests/components/jobDialog.test.ts` | a review, a refusal or a file read shows in place, as the page form | Case 459 |
+| `tests/components/jobDialog.test.ts` | the plan's second step loads in the dialog; a return to from leaves it | Case 459 |
+| `tests/components/jobDialog.test.ts` | a page's own enhance runs first; GET loads in the dialog; POST saves | Case 459 |
+| `tests/components/jobDialog.test.ts` | after a save, focus goes to the row it opened from, else the page heading | Case 460 |
+| `tests/components/jobDialog.test.ts` | only a job page on this site loads in the dialog; anything else is a normal page | Case 203 |
+| `tests/components/jobDialog.test.ts` | a job page that does not load goes there as a normal page | Case 203 |
+| `tests/components/jobDialog.test.ts` | a job link click opens the job before the router navigates (D7) | Not crossed (plumbing) |
+| `tests/components/jobDialog.test.ts` | the report ask and the check-in message open as jobs (G15, G23) | Case 203, Case 145 |
+| `tests/components/jobDialog.test.ts` | a link to a job page inside the open job loads in the dialog, marked or not | Case 459 |
+| `tests/components/jobDialog.test.ts` | inside the job, any other link is a normal page; a new tab is left alone | Case 203, Case 459 |
+| `tests/components/jobDialog.test.ts` | outside a job, only a marked job link opens one | Case 203 |
+| `tests/components/jobDialog.test.ts` | the title held when the job opened comes back when it closes | Case 460 |
+| `tests/components/jobDialog.test.ts` | the count stays with its link, so ", 1 person there." never wraps alone | Not crossed (plumbing) |
+| `tests/components/messageCard.test.ts` | shows the first line and folds the rest | Case 373 |
+| `tests/components/messageCard.test.ts` | Open in Gmail and I sent it share the To line | Case 373 |
+| `tests/components/messageCard.test.ts` | a quiet line names the address and subject, and three copy keys follow | Case 373 |
+| `tests/components/messageCard.test.ts` | a Bcc card folds the same way and says to use Bcc | Case 148 |
+| `tests/components/messageCard.test.ts` | with no address there is no address copy key | Case 142, Case 373 |
+| `tests/components/messageCard.test.ts` | a sent message is a quiet line only | Case 373 |
+| `tests/components/messageCard.test.ts` | held lines show gold in the full message with a tag, and only there | Case 360 |
+| `tests/components/messageCard.test.ts` | dismiss stays when dismissable | Case 370 |
+| `tests/components/month.test.ts` | is four weeks of seven days from the Monday | Case 150 |
+| `tests/components/month.test.ts` | marks today and the days before it | Case 379 |
+| `tests/components/month.test.ts` | gives each shift a row with its marks and how many spots are filled | Case 379 |
+| `tests/components/month.test.ts` | renders 28 day cells in 4 rows of 7, starting on Monday | Case 150 |
+| `tests/components/month.test.ts` | shows 5 rows of a day with 11 places, then "6 more" linking to that day | Case 379 |
+| `tests/components/month.test.ts` | ends each day with its open spots in words, or Full | Case 379 |
+| `tests/components/month.test.ts` | has a legend that says each mark in words | Case 379 |
+| `tests/components/month.test.ts` | marks today and the past in words or shape, not color alone | Case 379, Case 453 |
+| `tests/components/month.test.ts` | renders a 70-character place name whole, with a title | Case 379 |
+| `tests/components/month.test.ts` | every day heading opens that day | Case 379 |
+| `tests/components/noEmailCopy.test.ts` | the card copies the app's own words, and the template when there is an address | Case 142, Case 364 |
+| `tests/components/noEmailCopy.test.ts` | the Show all row copies the app's own words, and the template when there is an address | Case 142, Case 364 |
+| `tests/components/openSpotsNames.test.ts` | each checkbox names its place, day and time, not just its value | Case 221 |
+| `tests/components/openSpotsNames.test.ts` | lists ticked places first, then by start and place | Case 27 |
+| `tests/components/openSpotsNames.test.ts` | renders the solid Priority shift badge before <strong> on each ticked-place row with is-priority | Case 27 |
+| `tests/components/openSpotsNames.test.ts` | a Priority data star alone does not lift a spot or draw a badge or is-priority | Case 28 |
+| `tests/components/openSpotsNames.test.ts` | a clashing priority spot gets both clash and is-priority and retains priority-badge | Case 27, Case 23 |
+| `tests/components/openSpotsNames.test.ts` | spots past day 4 inside <details class="later"> also render is-priority and priority-badge identically | Case 27 |
+| `tests/components/openSpotsNames.test.ts` | shows the legend once, above the list | Case 27 |
+| `tests/components/openSpotsNames.test.ts` | no ticked spot: no legend and no badge | Case 27 |
+| `tests/components/petition.test.ts` | its four parts fill the goal's width, each as wide as its share of the goal | Case 129 |
+| `tests/components/petition.test.ts` | still fills the width, and no more, when the counts run past the goal | Case 129 |
+| `tests/components/petition.test.ts` | names the four counts and the on-pace notch | Case 129, Case 453 |
+| `tests/components/petition.test.ts` | draws no notch and no NaN with no pace and a goal of 0 | Case 129, Case 339 |
+| `tests/components/petition.test.ts` | sits each pale part right on its booked part, at the same width | Case 340 |
+| `tests/components/petition.test.ts` | draws the needed line and puts the numbers in its label | Case 340, Case 453 |
+| `tests/components/petition.test.ts` | draws no line and no NaN when nothing is booked and there is no goal | Case 340, Case 339 |
+| `tests/components/petition.test.ts` | draws the top 6 of 11 places and offers all 11 as a table | Case 342 |
+| `tests/components/petition.test.ts` | draws no NaN when every place averages 0 | Case 342 |
+| `tests/components/petition.test.ts` | carries its numbers in its label and labels both ends | Case 339, Case 453 |
+| `tests/components/petition.test.ts` | draws one point of history without NaN | Case 339 |
+| `tests/components/petition.test.ts` | sets each fact as a term and its value, the number in bold | Case 129 |
+| `tests/components/petition.test.ts` | reads in the mockup order, every svg chart an image with its numbers | Case 129, Case 453 |
+| `tests/components/petition.test.ts` | says where you stand in the mockup words | Case 339, Case 99 |
+| `tests/components/petition.test.ts` | never says behind, late or short | Case 343 |
+| `tests/components/petition.test.ts` | the sentence and the bars count the same days | Case 340 |
+| `tests/components/petition.test.ts` | has one primary: fill the first day under the line, on that day | Case 341, Case 451 |
+| `tests/components/petition.test.ts` | offers no fill when no day is under the line, and none in the mirror | Case 341 |
+| `tests/components/petition.test.ts` | with no goal: asks for one, and draws no goal chart and no NaN | Case 344, Case 421 |
+| `tests/components/petition.test.ts` | the tab rail: this one current, with the count that needs you, the stages and the open spots board | Case 129, Case 161 |
+| `tests/components/petition.test.ts` | draws one mark per sheet out and each row its next step | Case 413 |
+| `tests/components/petition.test.ts` | each row keeps its next step and adds a More menu | Case 413, Case 451 |
+| `tests/components/petition.test.ts` | in the mirror: no primary, no row buttons, no menu; each row says where to record | Not crossed (spreadsheet or sync) |
+| `tests/components/petition.test.ts` | never says behind, late or short | Case 343 |
+| `tests/components/petition.test.ts` | gauge, pace, and week can be scrolled with the keyboard and is named | Case 199 |
+| `tests/components/petition.test.ts` | gives the week's chart and its table different names | Case 199 |
+| `tests/components/petition.test.ts` | leads with the total so far, then this week against the weekly goal, by source, with a weekly chart | Case 127, Case 337 |
+| `tests/components/pickTray.test.ts` | builds separate date tile, fullDate, time, place and words fields without string parsing | Case 29, Case 316, Case 113 |
+| `tests/components/pickTray.test.ts` | renders nothing when the tray is empty | Case 29 |
+| `tests/components/pickTray.test.ts` | renders the heading, next-step line, calendar-matched date tile with full-date aria-label, separate time and place, and remove link with data-sveltekit-reset="false" | Case 29, Case 30, Case 457 |
+| `tests/components/pickTray.test.ts` | pluralizes the heading for multiple shifts and uses action variant when primary is false | Case 224, Case 225, Case 451 |
+| `tests/components/pickTray.test.ts` | pinned: the count, the picked shift, Not booked yet, and Continue booking, never Next: sheets | Case 457, Case 30 |
+| `tests/components/reach.test.ts` | encodes the email in the mailto link, so an address read from the workbook cannot add headers | Case 428 |
+| `tests/components/reach.test.ts` | still links an ordinary address | Case 428 |
+| `tests/components/restyle.test.ts` | finds the pages | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | no page uses the old class ghost, dark, amberline, grid, button, wide, link, small, primary, or secondary | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | no list row wears the old "who" class (it is only the inline name and marks now) | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | the layouts keep none of the old globals, and the app layout none that materials.css defines | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | no file under src/ but tokens.css holds a hex color | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | no page style block holds a fixed font, padding, margin or gap size | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | no page style block redefines a shared class from materials.css | Not crossed (plumbing) |
+| `tests/components/restyle.test.ts` | a page has at most one primary button | Case 451 |
+| `tests/components/restyle.test.ts` | every page body sits in the page frame | Case 198 |
+| `tests/components/restyle.test.ts` | no interface text holds an em dash | Case 207 |
+| `tests/components/restyle.test.ts` | no inline style sets a fixed rem size | Not crossed (plumbing) |
+| `tests/components/shiftCalendar.test.ts` | links open days with the day in the address, | Case 25 |
+| `tests/components/shiftCalendar.test.ts` | pads the 1st by weekday, Sunday first | Case 25 |
+| `tests/components/shiftCalendar.test.ts` | marks booked and picked days | Case 25, Case 29 |
+| `tests/components/shiftCalendar.test.ts` | labels with the count, and past or empty days carry no marks | Case 25 |
+| `tests/components/shiftCalendar.test.ts` | offers this month and the next | Case 25 |
+| `tests/components/shiftCalendar.test.ts` | says so when nothing is open | Case 25, Case 207 |
+| `tests/components/shiftCalendar.test.ts` | a runner's Sheet runs: amber, labels in runs, an asked day marked Asked, its own empty words | Case 56, Case 66 |
+| `tests/components/shiftCalendar.test.ts` | a priority day gets a star and Priority in its label | Case 220 |
+| `tests/components/spotPicker.test.ts` | the day strip has a chip only for days with open spots, in date order, the first chosen | Case 39 |
+| `tests/components/spotPicker.test.ts` | both views show every spot, each with its own control, and the list starts chosen | Case 39, Case 197 |
+| `tests/components/spotPicker.test.ts` | the ward filter lists the wards present, in Ward 1 to 8 order; a spot with no ward shows under All only | Case 233, Case 442 |
+| `tests/components/spotPicker.test.ts` | one ward only: no filter | Case 233 |
+| `tests/components/spotPicker.test.ts` | no spots: one plain line, no switches | Case 39 |
+| `tests/components/spotPicker.test.ts` | a place's Quadrant becomes the part-of-town word however it is typed | Case 192 |
+| `tests/components/todayBoard.test.ts` | a title plate with the line, then bands in the order Needs you today, Ready to fill, Worth a call | Case 151 |
+| `tests/components/todayBoard.test.ts` | each tile is a link inside its band, keeping its tile order within the band | Case 151 |
+| `tests/components/todayBoard.test.ts` | zero tiles fold into one Nothing waiting line, one link per job | Case 383 |
+| `tests/components/todayBoard.test.ts` | a band with no tiles is not drawn, and with nothing at zero there is no line | Case 151, Case 383 |
+| `tests/components/todayBoard.test.ts` | the foot line counts the late people, or says everyone is on time | Case 384 |
+| `tests/components/todayBoard.test.ts` | the total against the goal, linking to the Petition page | Case 384 |
+| `tests/components/todayBoard.test.ts` | with no goal it says so; with no line it is not drawn | Case 384 |
+| `tests/components/todayBoard.test.ts` | no word says behind, late or short | Case 343 |
+| `tests/components/turnedOff.test.ts` | with only an email, Email is the one primary key and the line does not mention Message | Case 425, Case 451 |
+| `tests/components/turnedOff.test.ts` | with only a phone, Call is primary and Message is offered (never Text) | Case 425, Case 207 |
+| `tests/components/turnedOff.test.ts` | with both, Call is primary and the line names Message and Email | Case 425 |
+| `tests/components/turnedOff.test.ts` | the sign-up link button opens the finder and says so (spec 5) | Case 425, Case 179, Case 207 |
+| `tests/components/turnedOff.test.ts` | with no contact, Find your page is the one primary key, and nothing offers When are you free (2026-12-08) | Case 425, Case 451 |
+| `tests/components/turnedOff.test.ts` | with no sign-up link, there is no second panel | Case 425 |
+| `tests/db/client.test.ts` | an error on an idle connection is logged by kind and does not throw | Case 184 |
+| `tests/db/client.test.ts` | idle connections are closed after a short time | Not crossed (plumbing) |
+| `tests/db/client.test.ts` | the kind is the code, else the name, never the message | Case 184 |
+| `tests/db/scoping.test.ts` | one group cannot read, change or delete another group's rows | Case 174 |
+| `tests/db/scoping.test.ts` | update and delete with a filter stay inside the group | Case 174 |
+| `tests/db/scoping.test.ts` | updateReturning changes and answers only the group's own rows | Case 174 |
+| `tests/db/scoping.test.ts` | the same source_key twice in one group is refused | Case 174 |
+| `tests/db/scoping.test.ts` | the same source_key in two groups is allowed | Case 174 |
+| `tests/db/scoping.test.ts` | a table with no org_id column is refused | Case 174 |
+| `tests/db/scoping.test.ts` | an update that carries org_id or id is refused and the row stays put | Case 174 |
+| `tests/db/scoping.test.ts` | sheet_plan, shift_report, sheet_stack, sheet_log_open and run_suggestion carry org_id | Case 174 |
+| `tests/db/scoping.test.ts` | one sheet_plan and one shift_report per booking in a group | Case 323, Case 174 |
+| `tests/db/scoping.test.ts` | two stacks in a group cannot hold one Sheet log ID; null is fine twice | Not crossed (spreadsheet or sync) |
+| `tests/db/scoping.test.ts` | a run with no runner, and a handoff that names one, both store and read back | Case 119 |
+| `tests/ownWording.test.ts` | no file in src/ says someone's own page or own link | Case 207 |
+| `tests/ownWording.test.ts` | the handbook says Volunteer Scheduling Page and scheduling link | Not crossed (plumbing) |
 | `tests/schedule/address.test.ts` | a venue address with no ZIP ends cleanly | Case 191 |
 | `tests/schedule/address.test.ts` | a clean address is unchanged | Case 191 |
 | `tests/schedule/address.test.ts` | nothing left is null | Case 191 |
@@ -949,3 +1159,39 @@ One row per test for the folders audited so far (**369** rows across processed f
 | `tests/schedule/wards.test.ts` | reads wards whatever the separator, once each | Case 442 |
 | `tests/schedule/wards.test.ts` | ignores neighborhood text and wards outside 1 to 8 | Case 442 |
 | `tests/schedule/wards.test.ts` | reads a place Area | Case 442 |
+| `tests/scrollReset.test.ts` | src/ uses no data-sveltekit-noscroll | Not crossed (plumbing) |
+| `tests/scrollReset.test.ts` | the volunteer page keeps scroll on the calendar, the filters and the day sheet | Case 457 |
+| `tests/scrollReset.test.ts` | no Pick this shift link sits inside a scroll-keeping container | Case 458 |
+| `tests/server/safeBack.test.ts` | unsafe return paths (protocol-relative, backslashes, external origins, javascript links, whitespace, control tabs, empty, null, or non-string) fall back | Case 183 |
+| `tests/server/safeBack.test.ts` | an encoded backslash stays a path on this origin | Case 183 |
+| `tests/server/safeBack.test.ts` | safe relative paths (/updates, /people?group=3&q=a b, /schedule?zoom=1&day=2026-12-04) pass through unchanged | Case 183 |
+| `tests/smoke.test.ts` | names the app and links to Google sign-in | Case 165, Case 167 |
+| `tests/styles/materials.test.ts` | .key-row and .key-quiet are raised metal and sink when pressed | Case 452 |
+| `tests/styles/materials.test.ts` | a details summary that is not a key has an edge and a chevron | Case 452 |
+| `tests/styles/materials.test.ts` | a link chip or cell with a state class is raised and sinks when pressed | Case 452 |
+| `tests/styles/materials.test.ts` | the summary strip links are raised and sink when pressed | Case 452 |
+| `tests/styles/materials.test.ts` | status words stay flat: only links with a state class are raised | Case 452 |
+| `tests/styles/materials.test.ts` | a summary that is a key sinks while its menu is open (it is raised through .key-row) | Case 452 |
+| `tests/styles/materials.test.ts` | the summary strip wraps on a phone | Case 453 |
+| `tests/styles/materials.test.ts` | every raised rule of change 38 has its flat fallback (canon rule 7) | Case 453 |
+| `tests/styles/materials.test.ts` | a link in a heading is underlined | Case 453 |
+| `tests/submitOnce.test.ts` | the first press goes through and disables the buttons; a second is stopped | Case 200 |
+| `tests/submitOnce.test.ts` | buttons are disabled after the press is read, not before | Case 200 |
+| `tests/submitOnce.test.ts` | a GET form (a filter) is left alone | Case 201 |
+| `tests/submitOnce.test.ts` | a page shown again makes its forms live again | Case 456 |
+| `tests/submitOnce.test.ts` | the pressed button says Saving and the page is told; the other buttons only go quiet (Dennis, 2026-12-12) | Case 454 |
+| `tests/submitOnce.test.ts` | Enter on a one-button form marks that button | Case 200 |
+| `tests/submitOnce.test.ts` | Saving waits for the press to be read, like the disabling | Case 454 |
+| `tests/submitOnce.test.ts` | a GET form shows no Saving | Case 201 |
+| `tests/submitOnce.test.ts` | a page shown again clears Saving and tells the page | Case 456 |
+| `tests/words.test.ts` | every problem kind in KINDS (6 template error kinds and 19 workbook problem kinds) has its plain-word message | Case 141 |
+| `tests/words.test.ts` | a made-up kind still gets words | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | every fetch failure kind | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | a missing service account key has its own words, with no promise to try again | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | a missing tab and a missing header name what is missing | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | anything else gets the fallback | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | a missing tab with no name still gets words | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | splits the stored text into a kind and a detail | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | says when, in the group time zone | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | before any good read | Not crossed (spreadsheet or sync) |
+| `tests/words.test.ts` | a bad time zone does not crash | Not crossed (spreadsheet or sync) |
