@@ -826,7 +826,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		};
 		const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
 		const reportRow = async (key: string) => (await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key)))[0];
-		const FULL = 'went=yes&sig=34&back=pickup&place=good';
+		const FULL = 'went=yes&sig=34&back=pickup&checked=ok&place=good';
 
 		test('the own link opens with the band once the shift ends on its own day, until a report is sent', async () => {
 			await setup();
@@ -905,7 +905,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect((await loadAt(token, rbase(token, other))).thrown).toMatchObject({ status: 404 });
 		});
 
-		test('Your shift (Did you go with the signed sheets), The place, Check and send, then Thanks, in the mockup words (B17)', async () => {
+		test('Your shift (Did you go with the signed sheets), Your sheets, The place, Check and send, then Thanks, in the mockup words (B17)', async () => {
 			await setup();
 			const { token, key } = await devon();
 			dayAfter();
@@ -956,22 +956,32 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(text(p.body)).toContain('Type how many signatures you got. A guess is fine.');
 			expect(p.body).toMatch(/value="yes"[^>]*checked|checked[^>]*value="yes"/);
 			p = await go(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&step=shift&go=next`);
+			expect(p.data.step).toBe('sheets');
+			expect(p.data.steps).toEqual([
+				{ key: 'shift', words: 'Your shift' },
+				{ key: 'sheets', words: 'Your sheets' },
+				{ key: 'place', words: 'The place' },
+				{ key: 'check', words: 'Check and send' }
+			]);
+			p = await go(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&checked=ok&step=sheets&go=next`);
 			expect(p.data.step).toBe('place');
 			t = text(p.body);
 			for (const w of ['What was the place like?', 'This tells us whether to schedule it again, and when.', 'Busy. Worth going back.', 'Worth going back, at a different time', 'Not worth going back', 'Anything else about the place? (you can skip this)']) expect(t).toContain(w);
-			// The place step carries the first page's answers as hidden fields.
+			// The place step carries the earlier answers as hidden fields.
 			expect(p.body).toContain('type="hidden" name="went" value="yes"');
 			expect(p.body).toContain('type="hidden" name="sig" value="34"');
-			p = await go(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&step=place&set=place:time`);
+			expect(p.body).toContain('type="hidden" name="checked" value="ok"');
+			p = await go(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&checked=ok&step=place&set=place:time`);
 			expect(text(p.body)).toContain('What time would be better? (you can skip this)');
 			p = await go(token, `${p.at.replace('&step=place', '')}&time=Evenings&note=Shady&step=place&go=next`);
 			expect(p.data.step).toBe('check');
 			t = text(p.body);
-			for (const w of ['Check and send', 'Nothing is sent until you press the blue button.', 'Yes, I went', "34 signatures. I'll bring them to you.", 'Worth going back, at a different time (Evenings). Shady', 'Change', 'Send']) expect(t).toContain(w);
+			for (const w of ['Check and send', 'Nothing is sent until you press the blue button.', 'Yes, I went', "34 signatures. I'll bring them to you.", 'Checked. All good.', 'Worth going back, at a different time (Evenings). Shady', 'Change', 'Send']) expect(t).toContain(w);
 			expect(primaries(p.body)).toBe(1);
-			// Did you go and the count both change on Your shift.
+			// Did you go and the count both change on Your shift; Your sheets changes on Your sheets.
 			const changes = [...p.body.matchAll(/href="([^"]*)"[^>]*>Change</g)].map((m) => m[1].replace(/&amp;/g, '&'));
 			expect(changes.filter((h) => h.includes('step=shift'))).toHaveLength(2);
+			expect(changes.filter((h) => h.includes('step=sheets'))).toHaveLength(1);
 			// Send, then Thanks.
 			const sent = await sendAt(token, p.at);
 			expect(sent.thrown).toMatchObject({ status: 303, location: rbase(token, key) });
@@ -990,9 +1000,64 @@ describe('the volunteer sheets screens after sign-up', () => {
 				'Know a good place to petition? (you can skip this)'
 			])
 				expect(t).toContain(w);
+			expect(t).not.toContain('You flagged something on your sheets');
 			expect(t).not.toContain('I need more sheets');
 			expect(primaries(p.body)).toBe(1);
 			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, return_how: 'handover', go_back: 'yes', note: 'Better time: Evenings · Shady' });
+		});
+
+		test('Your sheets step: checklist copy, no-JS reveal, validation, Check and send, and Dennis contact on Thanks after a flag', async () => {
+			await setup('synced');
+			const { token, key } = await devon();
+			dayAfter();
+			const base = `${rbase(token, key)}&went=yes&sig=12&back=pickup`;
+			let p = await go(token, `${base}&step=sheets`);
+			expect(p.data.step).toBe('sheets');
+			let t = text(p.body);
+			for (const w of [
+				'Your sheets',
+				'Before you hand in your signed sheets, check each one:',
+				"Your name and full address, with unit number and zip code, are clearly printed in the circulator affidavit. Best done before anyone signs. If they're missing and the sheet leaves your hands, no one else can fill them in.",
+				"Every signer's row has a month and day. If one is missing or wrong, flag it below.",
+				'You signed the affidavit clearly.',
+				'You dated it with 26 or 2026, on or after the latest date a signer wrote on that sheet. You may correct your own date if you initial it.',
+				'Did you check every sheet?',
+				'Yes, all good',
+				"Yes, and there's something I couldn't fix",
+				"What couldn't you fix?"
+			])
+				expect(t).toContain(w);
+			expect(p.body.match(/type="radio" name="checked"/g)).toHaveLength(2);
+			expect(p.body).toContain('name="flag"');
+			expect(p.body).not.toMatch(/<(input|select|textarea)[^>]*\brequired\b/);
+
+			// Next with no answer shows the prompt message.
+			p = await go(token, `${base}&step=sheets&go=next`);
+			expect(p.data.step).toBe('sheets');
+			expect(text(p.body)).toContain('Say whether you checked every sheet.');
+
+			// Next with flag selected but empty explanation shows the flag message.
+			p = await go(token, `${base}&checked=flag&step=sheets&go=next`);
+			expect(p.data.step).toBe('sheets');
+			expect(text(p.body)).toContain("Say what you couldn't fix.");
+
+			// Check and send shows Your sheets row with Change link to step=sheets.
+			p = await go(token, `${base}&checked=flag&flag=Missing+date+on+row+3&place=good&step=check`);
+			expect(p.data.step).toBe('check');
+			expect(text(p.body)).toContain('Checked. Flagged: Missing date on row 3');
+			const sheetChange = [...p.body.matchAll(/href="([^"]*)"[^>]*>Change</g)].map((m) => m[1].replace(/&amp;/g, '&')).find((h) => h.includes('step=sheets'));
+			expect(sheetChange).toBeTruthy();
+
+			// Send saves "Sheets flagged: ..." in shift_report.note and Thanks asks to contact Dennis.
+			expect((await sendAt(token, p.at)).thrown).toMatchObject({ status: 303, location: rbase(token, key) });
+			expect(await reportRow(key)).toMatchObject({ note: 'Sheets flagged: Missing date on row 3' });
+			p = await go(token, rbase(token, key));
+			expect(p.data.step).toBe('thanks');
+			t = text(p.body);
+			expect(t).toContain('You flagged something on your sheets. Please let Dennis know: email Dennis@JainForDC.com or call or text 202-905-1153');
+			expect(p.body).toContain('href="mailto:Dennis@JainForDC.com"');
+			expect(p.body).toContain('href="tel:+12029051153"');
+			expect(p.body).toContain('>202-905-1153</a>.');
 		});
 
 		test('the place fields are in the page for every answer, labelled, so the reveal needs no JavaScript (B17)', async () => {
@@ -1034,12 +1099,12 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(text(p.body)).toContain('Pick where you went, or type the place.');
 
 			// A listed place carries to Check and send.
-			p = await go(token, `${rbase(token, key)}&went=place&instead=Example+Market&sig=12&back=pickup&place=good&step=check`);
+			p = await go(token, `${rbase(token, key)}&went=place&instead=Example+Market&sig=12&back=pickup&checked=ok&place=good&step=check`);
 			expect(p.data.step).toBe('check');
 			expect(text(p.body)).toContain('I petitioned somewhere else: Example Market');
 
 			// A typed place alone shows on Check and send; Send keeps Status Went, writes the place to Report note, and leaves Went instead to blank.
-			p = await go(token, `${rbase(token, key)}&went=place&insteadOther=Columbia+Heights+Metro&sig=12&back=pickup&place=good&step=check`);
+			p = await go(token, `${rbase(token, key)}&went=place&insteadOther=Columbia+Heights+Metro&sig=12&back=pickup&checked=ok&place=good&step=check`);
 			expect(p.data.step).toBe('check');
 			expect(text(p.body)).toContain('I petitioned somewhere else: Columbia Heights Metro');
 			expect((await sendAt(token, p.at)).thrown).toMatchObject({ status: 303 });
@@ -1060,7 +1125,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await setup();
 			const { token, key } = await devon();
 			dayAfter();
-			const p = await go(token, `${rbase(token, key)}&went=place&instead=Example+Market&insteadOther=North+gate&sig=12&back=pickup&place=good&step=check`);
+			const p = await go(token, `${rbase(token, key)}&went=place&instead=Example+Market&insteadOther=North+gate&sig=12&back=pickup&checked=ok&place=good&step=check`);
 			expect(text(p.body)).toContain('I petitioned somewhere else: Example Market (North gate)');
 			await sendAt(token, p.at);
 			expect(await reportRow(key)).toMatchObject({ went: 'yes', went_instead_to: 'Example Market', note: 'Went instead to: North gate' });
@@ -1085,11 +1150,11 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 			dayAfter();
 			const before = await counts();
-			for (const q of ['', '&went=yes&step=shift&go=next', '&went=yes&sig=4&back=pickup&step=shift&set=blank:more', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&step=shift&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=no&step=place&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=no&step=check']) {
+			for (const q of ['', '&went=yes&step=shift&go=next', '&went=yes&sig=4&back=pickup&step=shift&set=blank:more', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&step=shift&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&checked=ok&step=sheets&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&checked=ok&place=no&step=place&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&checked=ok&place=no&step=check']) {
 				await go(token, `${rbase(token, key)}${q}`);
 			}
 			expect(await counts()).toEqual(before);
-			await sendAt(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=no&step=check`);
+			await sendAt(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&checked=ok&place=no&step=check`);
 			expect((await counts()).reports).toBe(before.reports + 1);
 		});
 
@@ -1123,7 +1188,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(t).toContain('Signed sheets are precious. How should they get back to us?');
 			for (const w of ['Do you have blank sheets left', 'Yes, I have enough', 'No, I need more', 'How many sheets would you like?']) expect(t).not.toContain(w);
 			// Old answers in the address are dropped: Send asks for no sheets.
-			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=good&step=check`;
+			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&checked=ok&place=good&step=check`;
 			const check = text((await go(token, at)).body);
 			expect(check).not.toContain('Blank sheets');
 			// A note after "Busy. Worth going back." gets one full stop, never two (eight-volunteer run, 2026-12-07).
@@ -1165,7 +1230,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			const { token, key } = await devon();
 			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 			dayAfter();
-			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=pickup&place=good&step=check`;
+			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=pickup&checked=ok&place=good&step=check`;
 			expect((await sendAt(token, at)).thrown).toMatchObject({ status: 303 });
 			const after = await counts();
 			expect((await sendAt(token, at)).thrown).toMatchObject({ status: 303, location: rbase(token, key) });
@@ -1254,7 +1319,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await setup('synced');
 			const { token, key } = await devon();
 			dayAfter();
-			expect((await sendAt(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&place=good&step=check`)).thrown).toMatchObject({ status: 303 });
+			expect((await sendAt(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&checked=ok&place=good&step=check`)).thrown).toMatchObject({ status: 303 });
 			expect(await reportRow(key)).toMatchObject({ signatures: 34, return_how: 'handover' });
 			const writes = await db.select().from(schema.sheet_write);
 			expect(writes.some((w) => w.cells['Signatures reported'] === '34' && w.cells.Status === 'Went')).toBe(true);
@@ -1294,7 +1359,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await setup();
 			const { token, key } = await devon();
 			dayAfter();
-			for (const q of ['', `&${FULL}&step=shift`, `&${FULL}&step=place`, `&${FULL}&step=check`]) {
+			for (const q of ['', `&${FULL}&step=shift`, `&${FULL}&step=sheets`, `&${FULL}&step=place`, `&${FULL}&step=check`]) {
 				const { body, data } = await go(token, `${rbase(token, key)}${q}`);
 				for (const other of ['Avery', 'Blake', 'Casey']) expect(body).not.toContain(other);
 				expect(JSON.stringify(data)).not.toMatch(/Avery|Blake|Casey/);
