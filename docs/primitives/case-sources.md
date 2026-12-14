@@ -146,7 +146,16 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 144 |  | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts`, `tests/appsScript/welcome.test.ts`, `docs/primitives/development-system.md` L19 |
 | Case 149 |  | `tests/appsScript/emails.test.ts`, `docs/decisions.md` L1125-L1126 |
 | Case 177 |  | `tests/appsScript/emails.test.ts`, `tests/schedule/messages.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 266 | Case 67 | `tests/appsScript/emails.test.ts` |
+| Case 345 | Case 130 | `tests/appsScript/emails.test.ts` |
+| Case 346 | Case 131 | `tests/appsScript/welcome.test.ts` |
+| Case 347 | Case 131 | `tests/appsScript/emailsConfig.test.ts` |
+| Case 350 | Case 134 | `tests/appsScript/welcome.test.ts` |
 | Case 353 | Case 137 | `tests/appsScript/emails.test.ts` |
+| Case 363 | Case 142 | `tests/appsScript/emails.test.ts`, `tests/appsScript/welcome.test.ts` |
+| Case 366 | Case 143 | `tests/appsScript/emails.test.ts`, `tests/appsScript/emailsConfig.test.ts` |
+| Case 367 | Case 143 | `tests/appsScript/emails.test.ts`, `tests/appsScript/welcome.test.ts` |
+| Case 368 | Case 143 | `tests/appsScript/welcome.test.ts` |
 
 ### Audit checks (`tests/audit/`)
 
@@ -396,6 +405,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 188 |  | `tests/workbook/cells.test.ts`, `tests/workbook/startOnly.test.ts`, `tests/schedule/dates.test.ts`, `tests/appsScript/emails.test.ts` |
 | Case 218 | Case 23 | `tests/workbook/read.test.ts`, `tests/app/book.test.ts` |
 | Case 321 | Case 113 | `tests/workbook/startOnly.test.ts` |
+| Case 322 | Case 113 | `tests/workbook/startOnly.test.ts`, `src/lib/server/app/report.ts` |
 | Case 434 | Case 188 | `tests/workbook/cells.test.ts` |
 | Case 435 | Case 189 | `tests/workbook/tabs.test.ts` |
 | Case 447 | Case 195 | `tests/workbook/cells.test.ts`, `tests/schedule/csv.test.ts` |
@@ -464,13 +474,13 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/app/usualDays.test.ts` | 11 | 2 |  |
 | `tests/app/wantsBuddy.test.ts` | 16 | 3 |  |
 | `tests/app/week.test.ts` | 10 | 2 |  |
-| `tests/appsScript/addressCheck.test.ts` | 21 | 1 |  |
+| `tests/appsScript/addressCheck.test.ts` | 21 | 2 |  |
 | `tests/appsScript/auditBuilder.test.ts` | 25 | 0 | spreadsheet or sync (audit workbook copy builder and sanitizer) |
 | `tests/appsScript/auditBuilderMain.test.ts` | 14 | 0 | spreadsheet or sync (audit workbook and form copy runner) |
 | `tests/appsScript/auditDrift.test.ts` | 7 | 0 | spreadsheet or sync (live versus audit workbook drift checker) |
-| `tests/appsScript/emails.test.ts` | 87 | 20 |  |
-| `tests/appsScript/emailsConfig.test.ts` | 17 | 6 |  |
-| `tests/appsScript/welcome.test.ts` | 70 | 5 |  |
+| `tests/appsScript/emails.test.ts` | 87 | 28 |  |
+| `tests/appsScript/emailsConfig.test.ts` | 17 | 14 |  |
+| `tests/appsScript/welcome.test.ts` | 70 | 19 |  |
 | `tests/audit/links.test.ts` | 6 | 2 |  |
 | `tests/audit/outboxFailures.test.ts` | 9 | 0 | spreadsheet or sync (outbox failures and dropped-write notices) |
 | `tests/audit/pickupReachesWorkbook.test.ts` | 24 | 3 |  |
@@ -605,14 +615,209 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 2 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 2 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **341 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **351 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**582** rows across processed files: **535** crossing tests, **29** spreadsheet or sync, **18** plumbing).
+One row per test for the folders audited so far (**777** rows across processed files: **646** crossing tests, **98** spreadsheet or sync, **33** plumbing).
 
 | File | Test | Case |
 |---|---|---|
+| `tests/appsScript/addressCheck.test.ts` | the Home address column is found by header, and blank addresses are skipped | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | an address is normalized before it is hashed | Not crossed (plumbing) |
+| `tests/appsScript/addressCheck.test.ts` | digest bytes become lowercase hex | Not crossed (plumbing) |
+| `tests/appsScript/addressCheck.test.ts` | the verdict: DC is ok, outside DC and nothing found are flagged, no answer waits | Case 52 |
+| `tests/appsScript/addressCheck.test.ts` | a match only to the city, a street, or a guessed spot is not found (backlog row 18) | Case 52 |
+| `tests/appsScript/addressCheck.test.ts` | an ok cached before the street-level rule is checked again; none and outside stay cached | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | a cached address is not geocoded again, and its verdict is flagged from the cache | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | the cap is respected: the rest wait, and one address on two rows is geocoded once | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | step two: new verdicts are flagged and cached with the date; no answer waits; gone addresses are stale | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | the flagged rows carry only a row number and the sentence | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | switched on, it geocodes each address once, held to DC, flags by row on a new hidden tab, and caches by hash | Case 52 |
+| `tests/appsScript/addressCheck.test.ts` | nothing in the address check writes to People | Case 52 |
+| `tests/appsScript/addressCheck.test.ts` | it logs counts only, never an address or a name | Case 184 |
+| `tests/appsScript/addressCheck.test.ts` | switched off (no addressCheckOn yes), it does nothing at all | Case 52 |
+| `tests/appsScript/addressCheck.test.ts` | the cap holds: the rest wait and are not flagged until checked | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | an old list is cleared, and cache keys for addresses gone from People are dropped | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | a geocoder failure is caught, logged by its kind only, and caches nothing | Case 52, Case 184 |
+| `tests/appsScript/addressCheck.test.ts` | a failed email run does not stop the address check, and an address check failure does not fail the run | Not crossed (plumbing) |
+| `tests/appsScript/addressCheck.test.ts` | People with no Home address column: skipped, said in the log | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/addressCheck.test.ts` | emailsAddressWrite_ flushes after rewriting the Address check tab | Not crossed (plumbing) |
+| `tests/appsScript/addressCheck.test.ts` | onEditEmails does not invoke Maps.newGeocoder even when addressCheckOn is yes | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | words match the app: dateWords, shortDateWords, and weekdayWords match the app | Case 356, Case 432 |
+| `tests/appsScript/emails.test.ts` | words match the app: ordinal month and day matches the app (1st, 2nd, 3rd, 4th, 10th-13th, 21st-23rd, 31st) | Case 356, Case 432 |
+| `tests/appsScript/emails.test.ts` | words match the app: timeWords matches the app (ranges, start-only, midnight) | Case 434 |
+| `tests/appsScript/emails.test.ts` | emailsClock parses 12-hour, 24-hour, noon, and bare daytime numbers and rejects invalid times | Case 188 |
+| `tests/appsScript/emails.test.ts` | emailsTimeRange parses 12-hour and compact ranges and start-only times and rejects non-times | Case 188 |
+| `tests/appsScript/emails.test.ts` | each email has its own mode row, booked-scheduled inherits booked mode, and a missing or unknown mode is Off | Case 130, Case 143, Case 345 |
+| `tests/appsScript/emails.test.ts` | the reminder time is 5 pm when blank, read when typed, and flagged when not a time | Case 67, Case 366 |
+| `tests/appsScript/emails.test.ts` | the report time is 9 am when blank, read when typed, and flagged when not a time | Case 353, Case 366 |
+| `tests/appsScript/emails.test.ts` | checkTemplate matches the app across valid, unfit, unknown, stray-brace, and blank templates | Case 141, Case 362 |
+| `tests/appsScript/emails.test.ts` | a missing row is a problem | Case 141 |
+| `tests/appsScript/emails.test.ts` | rendering matches the app, [bracketed] lines left out, a line with no value dropped | Case 358, Case 359, Case 360 |
+| `tests/appsScript/emails.test.ts` | a link fill-in with no value holds the email back, as the app does | Case 363 |
+| `tests/appsScript/emails.test.ts` | held: a name plus Tentative or either confirmed value; plain Confirmed is not held (D9-36) | Case 116 |
+| `tests/appsScript/emails.test.ts` | confirmed: held and one of the two confirmed values (D9-36) | Case 116 |
+| `tests/appsScript/emails.test.ts` | a status cell is read trimmed, case ignored, inner spaces made one | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | You're booked: a confirmed spot whose shift has not started; Tentative gets none | Case 135 |
+| `tests/appsScript/emails.test.ts` | the reminder: confirmed spots only (Tentative gets none, 2026-12-10), the day before, from the reminder time to midnight | Case 67 |
+| `tests/appsScript/emails.test.ts` | How did it go?: when the shift ends (or start + 3h), then from report time on days 2 to 5, while not Went or No-show | Case 322, Case 353 |
+| `tests/appsScript/emails.test.ts` | How did it go?: never for a shift dated before 11 December 2026, once that day has come (B16) | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | reminder-confirmed is gone from the kinds and the run; booked-scheduled runs with booked | Case 67, Case 135 |
+| `tests/appsScript/emails.test.ts` | it allows the union of the two old fill-in lists, and yes or no link is not required | Case 141, Case 362 |
+| `tests/appsScript/emails.test.ts` | {your link} and {yes or no link} both fill with the Web app link | Case 140 |
+| `tests/appsScript/emails.test.ts` | each Shifts email has its chip | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | the Emails sent cell is read as chips; no column reads as null | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | an email whose chip is in the row's cell is not due; the others still are | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | a cleared chip makes the email due again while it is still in its window | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | the chip follows the row: another volunteer typed over chips is blocked until they are cleared | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | without an Emails sent column every Shifts email is held and a problem is listed, even when Off | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | the Script Properties record is gone | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | moves Tentative rows not yet started whose Stack ID names a Sheet log row with a scheduled date | Case 53 |
+| `tests/appsScript/emails.test.ts` | is idempotent: a moved row does not move again | Case 53 |
+| `tests/appsScript/emails.test.ts` | a Sheet log row with Sheets 0 never moves its shift, even with a date and a deliverer still filled | Case 53 |
+| `tests/appsScript/emails.test.ts` | the old header Plan to deliver no longer reads (changeover over, D9-36) | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | mode Off sends nothing: every due email is marked "not sent, Off" | Case 130, Case 131 |
+| `tests/appsScript/emails.test.ts` | the baseline marks everything due "not sent, baseline", whatever the modes, and emails nobody | Case 133 |
+| `tests/appsScript/emails.test.ts` | in Draft, each due email is planned with its words; Tentative gets no reminder (2026-12-10) | Case 67, Case 130, Case 356, Case 359 |
+| `tests/appsScript/emails.test.ts` | Confirmed, sheets scheduled sends booked-scheduled with sheets line, and Confirmation chip stops re-sending on Confirmed with sheets | Case 135, Case 138 |
+| `tests/appsScript/emails.test.ts` | You're booked leaves out [bracketed] lines | Case 360 |
+| `tests/appsScript/emails.test.ts` | a Tentative booking gets no You're booked | Case 135 |
+| `tests/appsScript/emails.test.ts` | a confirmed booking that arrives inside the reminder window (>24h out) gets You're booked, and its reminder is only marked | Case 67, Case 135, Case 266 |
+| `tests/appsScript/emails.test.ts` | a booking made less than 24 hours before the shift start gets no day-before reminder, recorded as booked late | Case 67 |
+| `tests/appsScript/emails.test.ts` | the Confirmation note line keeps the time; other lines keep the date only | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | a missing link, a missing email, an unknown or doubled name hold the email back | Case 363 |
+| `tests/appsScript/emails.test.ts` | a template the app would not use holds that email and is reported; the others go on | Case 184, Case 362 |
+| `tests/appsScript/emails.test.ts` | the wrong account holds every email whose mode is on | Case 366 |
+| `tests/appsScript/emails.test.ts` | a bad reminder time holds reminders and is reported | Case 366 |
+| `tests/appsScript/emails.test.ts` | a bad report time holds How did it go? and is reported | Case 366 |
+| `tests/appsScript/emails.test.ts` | the sheets line comes from the Sheet log row the Stack ID names, under the new headers, and clears once delivered | Case 138 |
+| `tests/appsScript/emails.test.ts` | a Sheet log row with Sheets 0 gives no sheets line, though Who delivers is kept for telling the giver | Case 138 |
+| `tests/appsScript/emails.test.ts` | A spot opened up, Your scheduling link, and Lost link are gone | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | a tab without lost-link rows reads without error | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | Draft drafts once, adds the Confirmation chip and note on Shifts, writes nothing to People, and logs no cell value | Case 130, Case 135, Case 184, Case 360 |
+| `tests/appsScript/emails.test.ts` | the Shifts chip keeps other chips and the note keeps earlier lines; People Email Status keeps Welcome only (2026-12-10) | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | People needs no Email Status column: the shift emails never read or write it (2026-12-10) | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | a cleared chip sends again on the next run; a chip added by hand blocks | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | mode Off sends and drafts nothing, writes no People chip, and records the Shifts chip "not sent, Off" | Case 130, Case 131 |
+| `tests/appsScript/emails.test.ts` | a missing link holds the email back: no email, no chip, and it goes once the link is there | Case 363 |
+| `tests/appsScript/emails.test.ts` | without an Emails sent column nothing is sent or recorded, and it is reported | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | an Emails sent cell holding a formula holds the email | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | the wrong account emails nothing and reports once a day | Case 366 |
+| `tests/appsScript/emails.test.ts` | from address: blank passes no options; valid alias passes {from}; invalid alias sends nothing and reports without leaking the address | Case 143, Case 184, Case 366 |
+| `tests/appsScript/emails.test.ts` | a refused address is not recorded, goes on, and is reported by row | Case 184, Case 367 |
+| `tests/appsScript/emails.test.ts` | a reminder is only marked "not sent, booked" when You\'re booked went in the same run (>24h out) | Case 266 |
+| `tests/appsScript/emails.test.ts` | Main.js reads the Confirmation note time: a late booking is marked booked late; a date-only line still gets its reminder | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | the edit trigger acts on Shifts and the Sheet log only | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | runEmails moves the row first, so its confirmation goes in the same run; a row with no Stack ID stays | Case 53, Case 135, Case 184 |
+| `tests/appsScript/emails.test.ts` | onEditEmails on the Sheet log moves the row and sends the confirmation | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | with every mode Off it still moves, and records the confirmation "not sent, Off" | Case 53, Case 131 |
+| `tests/appsScript/emails.test.ts` | no scheduled date, no move; a Status holding a formula is not written | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | installEmailTriggers: the baseline records every due email "not sent, baseline" before any trigger, emails nobody, then sets only its own triggers | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | installEmailTriggers stops before any trigger when Shifts has no Emails sent column | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | emailsRunLocked_(false) auto-baselines on the first tick, flushes before committing, and skips emailsRun_(false) and address check | Case 133 |
+| `tests/appsScript/emails.test.ts` | failed baseline leaves emailsBaselineDone unset, reports safely, skips emailsRun_(false), and retries cleanly | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | onEditEmails passes fromEdit=true and skips the address check even when addressCheckOn is yes | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | runWelcome runs Welcome then shift emails under one non-reentrant ScriptLock | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | runWelcome with welcome mode Off still auto-baselines and runs shift emails | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | a failure in Welcome notifies welcomeFail_ and still runs shift emails | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | a failure in Emails notifies emailsFail_ (never welcomeFail_) and does not abort runWelcome | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | onEditWelcome dispatches strictly by tab: People -> Welcome only, Shifts/Sheet log -> Emails without address check, others -> no lock | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | on a copy, recipient not listed holds You\'re booked without Gmail call or chip and logs the row | Case 144, Case 184 |
+| `tests/appsScript/emails.test.ts` | on a copy, listed recipient is sent and chipped | Case 144 |
+| `tests/appsScript/emails.test.ts` | on live, sends without an Audit settings tab | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emails.test.ts` | fails closed when EmailsMain is loaded without WelcomeMain | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | emailsFail_ on a copy whose running account is not listed mails nothing and leaves emailsFailureMailedOn unset | Case 144 |
+| `tests/appsScript/emails.test.ts` | emailsDeliver_ refuses to send when recipient is not allowed by the gate | Case 144 |
+| `tests/appsScript/emails.test.ts` | the email sender redefines no name the Welcome script defines | Not crossed (plumbing) |
+| `tests/appsScript/emails.test.ts` | the manifest keeps Eastern time and has no menu or broad spreadsheet scope | Not crossed (plumbing) |
+| `tests/appsScript/emailsConfig.test.ts` | missing booked mode row (deleted or renamed key) holds booked kinds, writes no chip, reports problem, and lets other kinds run | Case 184, Case 347 |
+| `tests/appsScript/emailsConfig.test.ts` | missing reminder mode row holds due reminders (including late bookings) without stamping a chip | Case 347 |
+| `tests/appsScript/emailsConfig.test.ts` | missing report mode row holds due reports without stamping a chip | Case 347 |
+| `tests/appsScript/emailsConfig.test.ts` | explicit booked-scheduled mode still works when booked mode is missing | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/emailsConfig.test.ts` | missing booked mode row holds the same-run reminder (booked-failed) instead of stamping booked late | Case 136 |
+| `tests/appsScript/emailsConfig.test.ts` | any held confirmation (here bad send-as) holds the same-run reminder too | Case 136 |
+| `tests/appsScript/emailsConfig.test.ts` | baseline still marks not sent, baseline without missing-mode problems | Case 133 |
+| `tests/appsScript/emailsConfig.test.ts` | Main.js: missing mode row writes no chip, lets other kinds run, and alerts via emailsFail_ at most once a day | Case 184, Case 347 |
+| `tests/appsScript/emailsConfig.test.ts` | Main.js: recipient guard still blocks emailsFail_ on a copy when a mode row is missing | Case 144 |
+| `tests/appsScript/emailsConfig.test.ts` | emailsPlan stamps not sent, Off and booked late marks even when sendAsOk is false; only drafts and sends are held | Case 67, Case 131, Case 366 |
+| `tests/appsScript/emailsConfig.test.ts` | emailsPlan stamps not sent, Off even when fromAddressOk is false; only drafts and sends are held | Case 131, Case 366 |
+| `tests/appsScript/emailsConfig.test.ts` | Main.js: bad send-as while any mode is on still writes Off chips, holds the send, and alerts once | Case 131, Case 366 |
+| `tests/appsScript/emailsConfig.test.ts` | Main.js: bad from address while any mode is on still writes Off chips, holds the draft, and alerts once without leaking the address | Case 131, Case 184, Case 366 |
+| `tests/appsScript/emailsConfig.test.ts` | blank booked-scheduled mode row falls back to booked mode (Draft, Send, Off, and missing) | Case 345 |
+| `tests/appsScript/emailsConfig.test.ts` | Main.js: blank booked-scheduled mode drafts/sends Confirmed, sheets scheduled using booked mode | Case 138, Case 345 |
+| `tests/appsScript/emailsConfig.test.ts` | report email {date} includes the weekday while booked and booked-scheduled {date} stay month and ordinal day | Case 356 |
+| `tests/appsScript/emailsConfig.test.ts` | all four modes Send, no booked-scheduled mode row, blank from address, good send-as: each due email sends once with its usual chip | Case 130, Case 135, Case 138, Case 143, Case 345, Case 356 |
+| `tests/appsScript/welcome.test.ts` | welcomeMode parses Draft, Send, and Off (case- and space-insensitive) and defaults blank or unknown values to off | Case 130 |
+| `tests/appsScript/welcome.test.ts` | finds rows by column A, reads column C, ignores the rest | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | missing rows read as blank and off | Case 130 |
+| `tests/appsScript/welcome.test.ts` | reads from address trimmed and checks alias or running account | Case 143 |
+| `tests/appsScript/welcome.test.ts` | first name and your link are fine | Case 140 |
+| `tests/appsScript/welcome.test.ts` | an unknown fill-in is reported | Case 141 |
+| `tests/appsScript/welcome.test.ts` | a fill-in the app knows but the Welcome email cannot use is unknown here | Case 141 |
+| `tests/appsScript/welcome.test.ts` | missing your link is reported | Case 141 |
+| `tests/appsScript/welcome.test.ts` | your link in the subject counts | Case 141 |
+| `tests/appsScript/welcome.test.ts` | a stray curly bracket is reported | Case 141 |
+| `tests/appsScript/welcome.test.ts` | a blank subject or body is reported | Case 141 |
+| `tests/appsScript/welcome.test.ts` | fills first name and your link | Case 140 |
+| `tests/appsScript/welcome.test.ts` | holds out [bracketed] lines and closes the gap they leave | Case 359, Case 360 |
+| `tests/appsScript/welcome.test.ts` | a blank name is "there" | Case 357 |
+| `tests/appsScript/welcome.test.ts` | matches the app for the same words | Case 358, Case 359 |
+| `tests/appsScript/welcome.test.ts` | finds columns by header text, trimmed and case ignored | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | accepts the old Welcome email sent header as well | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | prefers Email Status if both headers are present | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | reports what is missing | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | reports Status missing when it is absent | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | adds a chip to a blank cell | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | keeps existing chips and their order when adding a new chip | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | adds a chip at most once (case-insensitive) and keeps existing order | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | keeps non-chip text already typed in the cell | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | ignores a blank chip argument | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | starts a note when blank and appends new dated entries in order | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | preserves existing human notes, normalizes CRLF, and avoids duplicates | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | dueRows returns send, skip, or no-email from readiness status, existing Email Status chips, Web app link, and Email | Case 134, Case 350, Case 363 |
+| `tests/appsScript/welcome.test.ts` | a formula in Email Status is skipped | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | marks Onboarding call done rows open for Welcome, link and email or not | Case 133 |
+| `tests/appsScript/welcome.test.ts` | does not mark Welcome, Already onboarded, skip, old stamps, free text, a formula or another Status | Case 133 |
+| `tests/appsScript/welcome.test.ts` | the baseline stamp | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | the three results | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | migrates Sent YYYY-MM-DD to Welcome chip + Welcome sent note | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | migrates Drafted YYYY-MM-DD to Welcome chip + Welcome drafted note, keeping existing notes | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | carries over Not sent: no email, Already onboarded, and skip | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | leaves blank, already-chips, formula, and other values unchanged | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | plans migration across all kinds and reports counts and other row numbers | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | draft mode drafts, writes Welcome chip and dated note, and logs no cell value | Case 130, Case 134, Case 184, Case 350, Case 360 |
+| `tests/appsScript/welcome.test.ts` | keeps existing non-Welcome chips and existing cell notes when writing Welcome | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | send mode sends, and a second run sends nothing more | Case 130, Case 134 |
+| `tests/appsScript/welcome.test.ts` | send mode stops at a quota of zero | Case 368 |
+| `tests/appsScript/welcome.test.ts` | mode off does nothing | Case 130, Case 346 |
+| `tests/appsScript/welcome.test.ts` | the wrong account does nothing but report, once a day | Case 366 |
+| `tests/appsScript/welcome.test.ts` | a blank send as does nothing | Case 366 |
+| `tests/appsScript/welcome.test.ts` | from address: blank passes no options; valid alias passes {from}; invalid alias sends nothing and reports without leaking the address | Case 143, Case 184, Case 366 |
+| `tests/appsScript/welcome.test.ts` | a bad template stops every row and is reported without a cell value | Case 184, Case 362 |
+| `tests/appsScript/welcome.test.ts` | a missing Email Status column stops the run | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | different time zones stop the run | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | a refused address leaves that row unstamped, goes on, and logs no address | Case 184, Case 367 |
+| `tests/appsScript/welcome.test.ts` | the edit trigger acts only on People | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | standalone WelcomeMain.js without EmailsMain.js succeeds on runWelcome and ignores Shifts, Sheet log, Places, and missing e without acquiring ScriptLock | Not crossed (plumbing) |
+| `tests/appsScript/welcome.test.ts` | migrateEmailStatusDryRun writes nothing and logs only counts and unrecognized row numbers | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | migrateEmailStatus renames header, converts stamps to chips + notes, sets validation, and is idempotent | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | on live, sends the email and writes the Welcome chip | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | on a copy with the address on Audit settings, sends the email | Case 144 |
+| `tests/appsScript/welcome.test.ts` | on a copy without the address, holds mail, skips Email Status write, and logs row without address | Case 144, Case 184 |
+| `tests/appsScript/welcome.test.ts` | on a copy with no Audit settings tab, holds mail and logs that the tab is missing | Case 144 |
+| `tests/appsScript/welcome.test.ts` | in Draft mode on a copy without the address, creates no draft | Case 144 |
+| `tests/appsScript/welcome.test.ts` | welcomeFail_ on a copy whose running account is not listed mails nothing and leaves welcomeFailureMailedOn unset | Case 144 |
+| `tests/appsScript/welcome.test.ts` | welcomeFail_ on a copy when the running account is listed mails once | Case 144 |
+| `tests/appsScript/welcome.test.ts` | removes only its own triggers, then adds the edit and five-minute triggers | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | first marks rows already at Onboarding call done, before any trigger, preserving other chips and emailing nobody | Case 133 |
+| `tests/appsScript/welcome.test.ts` | skips the baseline once welcomeBaselineDone is set | Case 133 |
+| `tests/appsScript/welcome.test.ts` | allows any address on the live workbook when liveId matches spreadsheetId | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | on a copy, allows only listed addresses (trimmed, lowercased) and rejects empty or mixed lists | Case 144 |
+| `tests/appsScript/welcome.test.ts` | on a copy with no Audit settings tab or blank liveId, every address is refused | Case 144 |
+| `tests/appsScript/welcome.test.ts` | readAllowedRecipients reads column A from row 2 down and keeps only email-shaped values | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | exposes the Audit settings tab name and liveSpreadsheetId property key | Not crossed (spreadsheet or sync) |
+| `tests/appsScript/welcome.test.ts` | Eastern time and only the scopes the script needs | Not crossed (plumbing) |
 | `tests/auth/access.test.ts` | signed out is redirected to / | Case 165 |
 | `tests/auth/access.test.ts` | a viewer gets 403 on an organizer page | Case 172 |
 | `tests/auth/access.test.ts` | an organizer passes, and a viewer passes a plain page | Case 172, Case 421 |

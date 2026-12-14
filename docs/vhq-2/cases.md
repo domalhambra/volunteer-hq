@@ -92,7 +92,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 49 | An organizer can save or update a blank-sheet plan and return plan on behalf of a volunteer. | First call and hand-off | Override | Petition | M38, M44 |
 | Case 50 | When an organizer plans a new blank-sheet delivery, the app blocks in fixed order on missing sheet count, missing delivery address, missing phone or email, or missing required onboarding form (never blocking pickups or missing return plans). | First call and hand-off | Rule | Petition | M10, M38, M49, R33 |
 | Case 51 | When an organizer logs an already-completed blank-sheet delivery, saving never blocks and instead flags any missing address or contact details in red on the Person's record until fixed. | First call and hand-off | Exception | Petition | R33 |
-| Case 52 | When a campaign switches on home-address verification, each non-blank volunteer home address is checked at street or building level inside the campaign area without overwriting saved addresses or flagging temporary lookup outages. | First call and hand-off | Switch | Petition | R9 |
+| Case 52 | When a campaign switches on home-address verification, each non-blank volunteer home address is checked at street or building level inside the campaign area using only the first lookup result without overwriting saved addresses. | First call and hand-off | Switch | Petition | R9 |
 | Case 53 | When a tentative Commitment for an upcoming shift has a scheduled non-zero sheet Hand-off date, the Commitment moves automatically to confirmed with sheets scheduled, while a zero-sheet request never confirms a shift. | First call and hand-off | Switch | Petition | M29, M45 |
 | Case 54 | When an organizer plans a delivery or pickup, the planner excludes the volunteer themselves, non-runners, and duplicate viewer entries, sorting active runners nearest the volunteer's part of town first and pre-selecting the nearest runner. | First call and hand-off | View | Petition | M40, M42, M51 |
 | Case 55 | An organizer who is also marked as a runner can claim an open delivery or pickup run themselves with an agreed time and place in one undoable step, while non-runner organizers cannot. | First call and hand-off | Override | Petition |  |
@@ -118,10 +118,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
-| Case 67 | When the evening before a shift reaches the campaign reminder hour, a day-before reminder goes out for confirmed Commitments only, skipping tentative holds and bookings made inside the late-booking window (24 hours by default). | Reminder | Switch | Yes | M62, R48 |
+| Case 67 | When the evening before a shift reaches the campaign reminder hour (5 pm by default), an automated day-before reminder goes out for confirmed Commitments only, skipping tentative holds and bookings made inside the late-booking window (24 hours by default). | Reminder | Switch | Yes | M62, R48 |
 | Case 68 | When a campaign uses volunteer check-in confirmation instead of sheet-driven confirmation, volunteers can confirm within 48 hours of shift start. | Reminder | Switch | Yes | M29, R17 |
 | Case 69 | A volunteer can cancel an upcoming shift with an optional reason and undo the cancellation if a spot stays open and non-overlapping, restoring their buddy preference, sheet plan, open extra-sheets request, and sheets-in-hand confirmation. | Reminder | Step | Yes | M24, M29, M43 |
 | Case 70 | A volunteer can swap an upcoming shift for another open shift (including one overlapping the old shift) in one combined step that keeps the old spot until the new one books and triggers no cancellation refill alert. | Reminder | Step | Yes | R15, M28 |
+| Case 266 | When a booking confirmation is sent or drafted during the evening reminder window for a shift more than 24 hours away, the day-before reminder is marked covered instead of sending two messages (unless confirmation is off, fails, or has no send time). | Reminder | Rule | Yes | M62 |
 | Case 268 | When a campaign uses volunteer check-in confirmation, unanswered bookings past 9 pm the night before raise an organizer exception. | Reminder | Exception | Yes | R17 |
 
 ### Shift
@@ -222,6 +223,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 114 | An Opening can hold a single-date priority star (expiring after its date) that outranks standing priority Places on staff views, with both flags together ranking highest. | Opening | Content | Yes | M35, R19 |
 | Case 115 | A legacy four-slot weekly priorities table exists alongside Place and Opening priority flags. | Opening | Content | Drop? (replaced by Place priority flags) | R21 |
 | Case 321 | An Opening with a start time and no end time counts as 1 hour after start (capped at 23:59) when checking shift overlaps and whether the shift has ended. | Opening | Rule | Yes | R13 |
+| Case 322 | An Opening with a start time and no end time opens the after-shift report 3 hours after its start time. | Opening | Rule | Yes | R13 |
 
 ### Commitment
 
@@ -269,11 +271,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
-| Case 130 | An organizer can set each message type (welcome, booking confirmation, day-before reminder, after-shift prompt) to off, manual copy, draft, or auto send, defaulting to off when blank. | Step | Switch | Yes | M61 |
-| Case 131 | When a shift message type is off, due items are marked skipped so turning sending on later never floods old shifts, whereas welcome off pauses without skipping, and a missing mode setting halts with a once-daily organizer alert. | Step | Rule | Yes | M61, M63 |
+| Case 130 | An organizer can set each message type (welcome, booking confirmation, day-before reminder, after-shift prompt) to off, manual copy, draft, or auto send, defaulting to off when blank or unrecognized. | Step | Switch | Yes | M61 |
+| Case 131 | When a shift message type is set to off, due items are marked skipped so turning sending on later never floods old shifts. | Step | Rule | Yes | M61, M63 |
 | Case 132 | When an automated message sends on its own, that same message still appears in the manual message queue unless marked handled. | Step | Switch | Ask | M61 |
-| Case 133 | When automated messaging starts on an active campaign, a one-time baseline marks currently due messages handled without emailing anyone, and bulk list imports never trigger automatic welcome or booking messages. | Step | Override | Yes | M63 |
-| Case 134 | When a Person's onboarding call is marked done, the welcome email sends once if they have an email and scheduling link and are not already welcomed, onboarded, or marked skip, recording no-email when email is blank. | Step | Step | Yes | M11, R6, R44 |
+| Case 133 | When automated messaging starts on an active campaign, a one-time baseline marks currently due messages handled without emailing anyone. | Step | Override | Yes | M63 |
+| Case 134 | When a Person's onboarding call is marked done and they have both an email and personal link, the welcome email sends once unless already welcomed, onboarded, or marked skip. | Step | Step | Yes | M11, R6, R44 |
 | Case 135 | When a booking is confirmed before shift start, booking confirmation sends once, sharing one send-once mark across with-sheets and sheets-scheduled variants. | Step | Step | Yes | M29, M45, R46 |
 | Case 136 | When a booking confirmation is held back by a configuration or delivery error, the day-before reminder for that Commitment waits rather than marking itself booked late. | Step | Rule | Yes | M62 |
 | Case 137 | When an onboarding form link is set, an onboarding-form offer waits for 7 days after arrival. | Step | Switch | Yes | M10, M63, R24, R48 |
@@ -282,13 +284,17 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 140 | An organizer can edit message templates live with fill-in names matched without regard to letter case or end spaces. | Step | Content | Yes | M60, R43 |
 | Case 141 | When validating an edited message template, the app checks in strict order: 1) missing template, 2) blank subject or body, 3) unknown fill-ins or stray braces, 4) disallowed fill-ins for that message kind, 5) multi-line fill-ins in the subject, and 6) missing required link fill-ins. | Step | Exception | Yes | R43 |
 | Case 142 | When a volunteer lacks an email address, manual messages switch to shorter plain-text wording for texting or copying. | Step | Rule | Yes | R43, R44 |
-| Case 143 | A campaign uses one verified shared sender address and reply-to group, halting active sends with a once-daily alert if sender or send hour is invalid, skipping only a refused recipient, and pausing cleanly when daily sending quota runs out. | Workspace | Exception | Yes | M64, R48 |
-| Case 144 | When running in Local or Sandbox, all outgoing sends, drafts, and alerts are restricted to an explicit allow-list (a list of approved test email addresses), failing closed when empty and rejecting multi-address strings. | Workspace | Rule | Yes | R50 |
+| Case 143 | A campaign sends automated messages through one verified shared sender account and optional verified send-from alias. | Workspace | Exception | Yes | M64, R48 |
+| Case 144 | When running in Local or Sandbox, all outgoing sends, drafts, and alerts are restricted to an explicit allow-list of approved test email addresses, failing closed when empty and rejecting multi-address strings. | Workspace | Rule | Yes | R50 |
 | Case 145 | An organizer works through manual messages across four ordered steps sorted by urgency, viewing one card at a time or expanding the full list. | Step | Override | Yes | M65, M77, R45 |
 | Case 146 | When any link from an email is opened, the page never changes any booking, plan, notice, or report on page load so automated mail scanners cannot trigger actions. | Step | Rule | Yes | R42 |
 | Case 147 | An organizer can keep a saved deduplicated recipient list for weekly leadership schedule emails. | Step | View | Yes | M69, R49 |
 | Case 148 | When multiple volunteers with email share a shift, a combined blind-carbon-copy reminder omits personal links and individual sheet lines, omits anyone receiving a booking confirmation (dropping entirely if fewer than two remain), and marks every recipient sent at once. | Step | Switch | Drop? (individual reminders carry personal links) | R47 |
 | Case 149 | A separate lost-link email template sends volunteers their personal link by email. | Step | Content | Drop? (public campaign finder replaces it) | M66 |
+| Case 345 | When the scheduled-sheets booking confirmation mode is left blank, it inherits the booking confirmation mode. | Step | Switch | Yes | M61 |
+| Case 346 | When the welcome message type is set to off, sending pauses without marking ready volunteers as skipped. | Step | Rule | Yes | M61 |
+| Case 347 | When a message type's mode setting is missing, the app halts only that message type with a once-daily organizer alert while letting other message types run. | Step | Exception | Yes | M61 |
+| Case 350 | When a volunteer ready for a welcome message has a personal link but no email address, the app records no-email, whereas lacking both personal link and email waits silently for the personal link. | Step | Rule | Yes | R44 |
 | Case 351 | When an organizer moves or cancels a Commitment before shift start, the app offers a shift-changed notice instead of a booking confirmation. | Step | Step | Yes | R46 |
 | Case 352 | When an onboarding form link is set, a sheets-question offer waits inside 3 days before a shift with no plan. | Step | Switch | Yes | M63 |
 | Case 353 | An automated after-shift prompt becomes due at shift end (or 3 hours after start) on shift day and from the after-shift send time (9 am by default) on days 1 through 5 after the shift, sending once unless already marked went, no-show, or cancelled. | Step | Switch | Yes | R24, R48 |
@@ -301,7 +307,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 360 | Any line enclosed in square brackets in a message template or before-shift checklist is hidden from sent messages, email links, and copied text, appearing highlighted with a waiting count only inside the expanded manual card view. | Step | Rule | Yes | R43 |
 | Case 361 | When a message template uses a link fill-in whose link value is missing, rendering falls back safely to built-in wording without links. | Step | Rule | Yes | R43 |
 | Case 362 | A template failing validation turns red, alerts organizers, and falls back safely to built-in wording, whereas a template with only bracketed draft lines turns amber and stays usable (and day-before reminders may use either link fill-in without requiring either). | Step | Exception | Yes | R43 |
+| Case 363 | When a volunteer lacks an email address, a needed personal link, or a unique name match, automated drafts and sends hold back until resolved. | Step | Rule | Yes | R44 |
 | Case 364 | Custom edited email templates update outgoing emails while plain-text messaging links always keep the app's built-in wording. | Step | Rule | Yes | R43 |
+| Case 366 | When the sender account, send-from alias, or a message type's send time is missing or invalid, active sends and drafts for the affected type halt with a once-daily organizer alert while off and late-booking skips still record. | Workspace | Exception | Yes | M64, R48 |
+| Case 367 | When mail delivery refuses a recipient address, the app leaves that item unrecorded, alerts organizers without leaking the address, and continues the rest of the send. | Workspace | Exception | Yes | R48 |
+| Case 368 | When daily sending quota runs out, automated sending pauses cleanly without marking unsent messages handled. | Workspace | Rule | Yes | R48 |
 | Case 370 | An organizer can dismiss a due manual message for 7 days (recoverable from the not-sending list without logging a contact) and bring it back (writing history while ignoring repeat bring-backs). | Step | Override | Yes | R45 |
 | Case 372 | On the manual message queue, day-before reminders turn urgent before 8 pm the evening before (reading Send now after 8 pm), after-shift prompts open at 9 am the next day counting down 5 days, and messages sort by due time, then shift date, then shift start. | Step | View | Yes | M65 |
 | Case 373 | A manual message card displays line 1 above a closed full-message fold, places email-compose and mark-sent actions on the recipient line, offers message, subject, and address copy buttons (hiding address copy when blank), and collapses sent messages. | Step | View | Yes | R44, R45 |
@@ -467,71 +477,71 @@ The old app had tests that existed only because of the Google Sheets workbook, t
 
 ## 10. Counts
 
-Total cases: **341**.
+Total cases: **351**.
 
 ### Cases by section
 
 | Section | Cases |
 |---|---:|
-| 2. Cases by step of the workflow | 137 |
-| 3. Cases about the things | 47 |
-| 4. Cases about messages | 36 |
+| 2. Cases by step of the workflow | 138 |
+| 3. Cases about the things | 48 |
+| 4. Cases about messages | 44 |
 | 5. Cases about the organizer's standing views | 40 |
 | 6. Cases about who may see and do what | 31 |
 | 7. Cases about dates, times, names, phone numbers and other input | 26 |
 | 8. Cases about the interface for everyone | 24 |
-| **Total** | **341** |
+| **Total** | **351** |
 
 ### Cases by where it lives
 
 | Where it lives | Cases |
 |---|---:|
 | Step | 35 |
-| Switch | 31 |
-| Exception | 28 |
+| Switch | 32 |
+| Exception | 31 |
 | Override | 23 |
 | Field | 11 |
 | View | 68 |
 | Content | 26 |
-| Rule | 119 |
-| **Total** | **341** |
+| Rule | 125 |
+| **Total** | **351** |
 
 ### Cases by Carry?
 
 | Carry? | Cases |
 |---|---:|
-| Yes | 230 |
+| Yes | 240 |
 | Petition | 85 |
 | Drop? | 8 |
 | Ask | 18 |
-| **Total** | **341** |
+| **Total** | **351** |
 
 ### Cases by step or thing
 
 | Step or thing | Cases |
 |---|---:|
-| Workspace | 85 |
+| Workspace | 88 |
+| Step | 39 |
 | Book | 37 |
-| Step | 34 |
 | First call and hand-off | 30 |
 | Report and return | 26 |
 | Sign up and screen | 23 |
 | Person | 21 |
 | Hand-off | 18 |
 | Place | 15 |
-| Opening | 12 |
+| Opening | 13 |
 | Goal | 11 |
 | Receive and count | 10 |
 | Commitment | 7 |
-| Reminder | 5 |
+| Reminder | 6 |
 | Verify | 4 |
 | Shift | 3 |
-| **Total** | **341** |
+| **Total** | **351** |
 
 ### Cases compared with the nuance ledger
 
 | Match with nuance ledger | Cases |
 |---|---:|
-| Points to one or more ledger cases | 298 |
+| Points to one or more ledger cases | 308 |
 | Not in the nuance ledger (blank Same as) | 43 |
-| **Total** | **341** |
+| **Total** | **351** |
