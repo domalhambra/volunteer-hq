@@ -29,7 +29,7 @@ describe('inLastHour', () => {
 
 describe('who to call (C5)', () => {
 	test('the number and address Dennis gave', () => {
-		expect(CONTACT).toEqual({ name: 'Dennis', email: 'Dennis@JainForDC.com', phone: '202-905-1153', dial: '+12029051153' });
+		expect(CONTACT).toEqual({ name: 'Dennis', fullName: 'Dennis Jaffe', title: 'Volunteer Coordinator', email: 'Dennis@JainForDC.com', phone: '202-905-1153', dial: '+12029051153' });
 		expect(CALL_OR_TEXT).toBe('Call or text Dennis at 202-905-1153');
 	});
 	test('the refusals point to the phone, with no em dash', () => {

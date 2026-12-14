@@ -1,12 +1,13 @@
 <script lang="ts">
 	// C5, mockup 7 (Dennis, 2026-12-12): who to ask, at the foot of every volunteer
 	// page. Email, text or call: plain links, body size in the muted colour, each
-	// link 36px tall to tap.
+	// link 36px tall to tap. Name and title added at Dennis's ask (2026-12-13 call).
 	import { CONTACT } from '../schedule/contact';
 </script>
 
 <footer class="contact">
-	<span>Questions? Email <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>.</span>
+	<span>Questions? Ask {CONTACT.fullName}, {CONTACT.title}.</span>
+	<span>Email <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>.</span>
 	<span><a href={`sms:${CONTACT.dial}`}>Text</a> or <a href={`tel:${CONTACT.dial}`}>call {CONTACT.phone}</a>.</span>
 </footer>
 

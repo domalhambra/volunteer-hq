@@ -1558,3 +1558,11 @@ The emails script clears a reassigned row's chips (audit row 30) only when the S
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The day panel on `/v/[token]` splits a day's shifts into two headed groups: `★ Priority shifts: please consider these first` (amber), then `Other shifts this day`, each with its count; a day with no priority shift has one group, `Shifts this day` (`src/lib/schedule/dayGroups.ts`). The unchecked priority line above the day's heading is dropped; the checked one (`Only priority shifts are displayed below.`) stays. The sign-up page's list (`OpenSpots`) does the same per date, with headings only on a date that has a priority shift (Dom, 2026-12-13), and drops its legend line, so `PRIORITY_LEGEND` is gone. Both of Dennis's priority kinds (weekend markets, his events) use the one Places Priority tick and the one ★. | Dennis, 2026-12-12 and 2026-12-13: priority shifts first, then "a zillion others"; volunteers need to see where the priority list ends. Dom approved mockup panel 2, 2026-12-13. One mark, not two: the kinds matter to the campaign, not to a volunteer. No workbook change, so it fits the structure lock. | Volunteers who learned the old priority line look for it and find a heading instead. |
+
+## 2026-12-14 Footer name and title; Onboarding form and Shift changed leave the workbook
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The volunteer page footer starts "Questions? Ask Dennis Jaffe, Volunteer Coordinator." before the email, text and call links. Name and title live in `CONTACT` (`src/lib/schedule/contact.ts`). | Dennis asked for his name and title on every page (2026-12-13 call); Dom agreed. | One line of words to change back. |
+| The Onboarding form (`setup`) and Shift changed (`changed`) emails are `optional` in `EMAILS` (`src/lib/schedule/templates.ts`), and their rows leave the Live Email templates tab and its Jump to list. The app keeps its own words for both in Messages. | Dennis: neither is part of the process now (the onboarding blast went out; Shift changed is extra). Dom: remove them (2026-12-14). Optional means the workbook reader lists no problem when the rows are gone. | If either comes back, re-add its rows; the app reads them again with no code change. |
+
