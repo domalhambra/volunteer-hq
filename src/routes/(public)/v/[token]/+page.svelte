@@ -159,6 +159,9 @@
 			{:else}
 				<p class="pad quiet">{data.filtering ? 'No shifts this day match the filters. Pick a different day or change a filter.' : 'No shifts this day. Pick a different day.'}</p>
 			{/if}
+			<p class="suggest-day">
+				<a class="textlink suggest-go" href={`/v/${data.token}/suggest${data.selected ? `?date=${encodeURIComponent(data.selected)}` : ''}`}>Suggest a place and time</a>
+			</p>
 		</section>
 	{/snippet}
 
@@ -619,6 +622,11 @@
 					{#if data.selected}<div class="day-side">{@render dayPanel('side')}</div>{/if}
 				</div>
 			</div>
+			{#if !data.selected}
+				<p class="suggest-none">
+					<a class="textlink suggest-go" href={`/v/${data.token}/suggest`}>Suggest a place and time</a>
+				</p>
+			{/if}
 		</section>
 		{#if data.sheetOpen && data.selected}
 			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
@@ -745,6 +753,19 @@
 		font: inherit;
 		text-decoration: underline;
 		cursor: pointer;
+	}
+	.suggest-go {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--control-min);
+	}
+	.suggest-day {
+		margin: 0;
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.suggest-none {
+		margin: 0;
 	}
 	.sheets-for {
 		display: flex;

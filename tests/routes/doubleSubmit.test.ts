@@ -20,6 +20,7 @@ import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server
 import * as more from '../../src/routes/(public)/v/[token]/more/+page.server';
 import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
+import * as suggest from '../../src/routes/(public)/v/[token]/suggest/+page.server';
 
 // A7 (2026-12-09): every volunteer POST is safe to receive twice. The second press has no extra effect
 // (no row, no history line, no Sheet log write, no doubled count) and lands where the first press did.
@@ -190,6 +191,26 @@ describe('the public link actions, pressed twice (A7)', () => {
 		const base = `/v/${token}/report?booking=${encodeURIComponent(key)}`;
 		await twice(async () => press(report, 'send', token, `${base}&went=yes&sig=34&back=pickup&checked=ok&place=good&step=check`));
 		await twice(async () => press(report, 'places', token, base, { places: 'Library steps' }));
+	});
+
+	test('suggest a place and time: Send twice adds one Places row', async () => {
+		await db.update(schema.org).set({ mode: 'synced', workbook_id: 'wb-double' }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await twice(async () =>
+			press(suggest, 'default', token, `/v/${token}/suggest`, {
+				name: 'Double Submit Plaza',
+				kind: 'location',
+				address: '10 Test Way',
+				ward: 'Ward 2',
+				days: ['Fri'],
+				goDate: '2025-12-05',
+				from: '10:00 AM',
+				to: '1:00 PM',
+				note: 'Busy corner'
+			})
+		);
+		const writes = await db.select().from(schema.sheet_write).where(eq(schema.sheet_write.tab, 'Places'));
+		expect(writes).toHaveLength(1);
 	});
 });
 

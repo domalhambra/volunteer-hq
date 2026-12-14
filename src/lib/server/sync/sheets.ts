@@ -447,6 +447,8 @@ export async function writeRow(
  * second half failed) is filled. Callers run under the group's drain
  * lease (`drainWrites`), so two adds never pick the same row.
  */
+export const PLACES_MATCH_HEADERS = ['Name', 'Type', 'Notes'] as const;
+
 export async function appendRow(
 	workbookId: string,
 	tab: string,
@@ -458,19 +460,28 @@ export async function appendRow(
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
 		const headers = await readHeaders(g, sheet, tab);
-		const idCol = columnOf(headers, ID_HEADER, tab);
+		const usesId = tab !== TABS.places.name;
+		const idCol = usesId ? columnOf(headers, ID_HEADER, tab) : -1;
 		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name, tab), value }));
-		if (idCol < 0 || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
-		idColumnCache.set(`${sheet}\0${tab}`, idCol);
-		const columns = [idCol, ...placed.map((c) => c.col)];
+		if ((usesId && idCol < 0) || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+		if (usesId) idColumnCache.set(`${sheet}\0${tab}`, idCol);
+		const columns = usesId ? [idCol, ...placed.map((c) => c.col)] : placed.map((c) => c.col);
+		const placeMatchers = usesId
+			? []
+			: PLACES_MATCH_HEADERS.filter((name) => name in cells).map((name) => ({ col: columnOf(headers, name, tab), value: cells[name] }));
+		const isMine = (row: unknown[] | undefined) =>
+			usesId
+				? text(row?.[idCol]) === id
+				: placeMatchers.length > 0 && placeMatchers.every(({ col, value }) => same(row?.[col], value));
 		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
 		const grid = (body.values ?? []) as unknown[][];
 		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
-		const mine = grid.slice(firstData).filter((row) => text(row?.[idCol]) === id).length;
+		const mine = grid.slice(firstData).filter((row) => isMine(row)).length;
 		if (mine > 1) return { ok: false, why: 'duplicate' };
 		// `when`: add the row only once another row (named by its ID) holds these cells,
 		// such as the cancelled row reading Cancelled. Until then: 'waiting', tried again.
 		if (mine === 0 && opts.when) {
+			if (idCol < 0) return { ok: false, why: 'no-column' };
 			const { [ID_HEADER]: whenId, ...want } = opts.when;
 			const rows = grid.slice(firstData).filter((row) => text(row?.[idCol]) === whenId);
 			const ready = rows.length === 1 && Object.entries(want).every(([name, value]) => columnOf(headers, name, tab) >= 0 && text(rows[0][columnOf(headers, name, tab)]) === value);
@@ -479,8 +490,8 @@ export async function appendRow(
 		let last = firstData - 1;
 		for (let r = firstData; r < grid.length; r++) {
 			const row = grid[r] ?? [];
-			if (text(row[idCol]) === id) {
-				// An earlier try landed. The RAW half holds the ID, so only a typed cell
+			if (isMine(row)) {
+				// An earlier try landed. The RAW half holds the ID (or Name/Notes on Places), so only a typed cell
 				// (the date) can be missing: fill one that is still blank, nothing else.
 				const rest = placed.filter(({ col, value }) => asTyped(value) && text(row[col]) === '' && !isFormula(row[col]));
 				if (rest.length > 0) await put(g, sheet, tab, r + 1, rest);
@@ -490,7 +501,7 @@ export async function appendRow(
 			if (columns.some((c) => text(row[c]) !== '')) last = r;
 		}
 		const rowNumber = last + 2;
-		await put(g, sheet, tab, rowNumber, [{ col: idCol, value: id, raw: true }, ...placed]);
+		await put(g, sheet, tab, rowNumber, usesId ? [{ col: idCol, value: id, raw: true }, ...placed] : placed);
 		return { ok: true };
 	});
 }

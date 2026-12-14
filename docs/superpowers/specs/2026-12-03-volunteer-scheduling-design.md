@@ -149,6 +149,7 @@ from the Plateworks color and typography canon when the build starts.
 | 30 Reminder | The day-before message as the volunteer reads it. The organizer sends it. |
 | 31, 32 I can't make it | One check page, then a page that confirms, offers "Put me back", asks why (optional), and offers other spots. |
 | 36 When are you free | Days, time of day, parts of town. |
+| Suggest a place and time | From the volunteer scheduling page (under each day's shift list and once when no days or shifts show), a form broken out to match `Places` columns; in a synced group it appends one `Status` `Suggested` row (with ` (suggested)` on a name clash) and says Thanks, while a group with no workbook saves nothing. |
 
 ### Petition add-on
 
