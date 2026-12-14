@@ -6,6 +6,7 @@ import {
 	withExtraColumn,
 	withoutColumns,
 	withoutTab,
+	withPlaces,
 	withRenamedHeader,
 	withRetiredTabs
 } from '../fixtures/workbook';
@@ -173,6 +174,75 @@ describe('workbook shape', () => {
 			const without = locate(withoutColumns(makeWorkbook(), 'Sheet log', ['Reported on shifts']));
 			if (!without.ok) throw new Error('locate');
 			expect(without.columns.sheetLog['Reported on shifts']).toBeUndefined();
+		});
+	});
+
+	describe('header-row spill errors (PL-6 and SL-6)', () => {
+		const SPILL_REF = '#REF! Array result was not expanded because it would overwrite data in K2.';
+
+		test('Places Hours with #REF! keeps locate ok, omits Hours, and records the spill error', () => {
+			const wb = withRenamedHeader(withPlaces(), 'Places', 'Hours', SPILL_REF);
+			const result = locate(wb);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.columns.places?.['Hours']).toBeUndefined();
+			expect(result.spillErrors).toEqual([{ tab: 'Places', row: 1, column: 'Hours' }]);
+		});
+
+		test('Places Hours and an unread header both #REF! records Hours and the unread column letter', () => {
+			let wb = withRenamedHeader(withPlaces(), 'Places', 'Hours', SPILL_REF);
+			wb = withRenamedHeader(wb, 'Places', 'Signatures collected', '#REF!');
+			const result = locate(wb);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.columns.places?.['Hours']).toBeUndefined();
+			expect(result.spillErrors).toEqual([
+				{ tab: 'Places', row: 1, column: 'Hours' },
+				{ tab: 'Places', row: 1, column: 'Column M' }
+			]);
+		});
+
+		test('Places non-spill required header with #REF! still stops locate as missingHeader', () => {
+			const wb = withRenamedHeader(withPlaces(), 'Places', 'Name', '#REF!');
+			expect(locate(wb)).toEqual({
+				ok: false,
+				missingHeader: { tab: 'Places', header: 'Name' }
+			});
+		});
+
+		test('Sheet log Status and Reported on shifts with #REF! records both spill errors', () => {
+			let wb = withRenamedHeader(makeWorkbook(), 'Sheet log', 'Status', SPILL_REF);
+			wb = withRenamedHeader(wb, 'Sheet log', 'Reported on shifts', '#REF!');
+			const result = locate(wb);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.columns.sheetLog['Status']).toBeUndefined();
+			expect(result.columns.sheetLog['Reported on shifts']).toBeUndefined();
+			expect(result.spillErrors).toEqual([
+				{ tab: 'Sheet log', row: 1, column: 'Status' },
+				{ tab: 'Sheet log', row: 1, column: 'Reported on shifts' }
+			]);
+		});
+
+		test('Sheet log without Reported on shifts and with Status #REF! records only Status', () => {
+			const wb = withRenamedHeader(
+				withoutColumns(makeWorkbook(), 'Sheet log', ['Reported on shifts']),
+				'Sheet log',
+				'Status',
+				'#REF!'
+			);
+			const result = locate(wb);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.spillErrors).toEqual([{ tab: 'Sheet log', row: 1, column: 'Status' }]);
+		});
+
+		test('Sheet log with only Reported on shifts #REF! records only Reported on shifts', () => {
+			const wb = withRenamedHeader(makeWorkbook(), 'Sheet log', 'Reported on shifts', SPILL_REF);
+			const result = locate(wb);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.spillErrors).toEqual([{ tab: 'Sheet log', row: 1, column: 'Reported on shifts' }]);
 		});
 	});
 });

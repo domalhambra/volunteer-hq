@@ -1227,6 +1227,8 @@ function emailsAddressVerdict(response) {
 	});
 	if (!inDc) inDc = /washington,\s*dc\b/i.test(String(first.formatted_address || ''));
 	if (!inDc) return 'outside';
+	// A partial match placed only approximately is the geocoder's guess, not the address typed.
+	if (first.partial_match && first.geometry && first.geometry.location_type === 'APPROXIMATE') return 'none';
 	var types = first.types || [];
 	if (!types.length) return 'ok';
 	var street = types.some(function (t) {

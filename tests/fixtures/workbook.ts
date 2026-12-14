@@ -153,8 +153,8 @@ const shifts = [
 	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed with sheets' },
 	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: '' },
 	{ Date: THU, Time: '7:30–8:30pm', Location: 'Sample Library', Spots: '1 of 1', Volunteer: 'Casey Placeholder', Status: 'Tentative' },
-	{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '1 of 3', Volunteer: 'Avery Example', Status: 'Moved', Notes: 'Moved from Thursday' },
-	{ Date: SAT, Time: '7–8pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Devon Testwell', Status: 'Cancelled' },
+	{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: null, Volunteer: 'Avery Example', Status: 'Moved', Notes: 'Moved from Thursday' },
+	{ Date: SAT, Time: '7–8pm', Location: 'Example Street Fair', Spots: null, Volunteer: 'Devon Testwell', Status: 'Cancelled' },
 	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Confirmed, sheets scheduled' },
 	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '2 of 2', Volunteer: 'Casey Placeholder', Status: '' }
 ];

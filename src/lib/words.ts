@@ -17,6 +17,7 @@ const PROBLEM_WORDS: Record<ProblemKind, string> = {
 	'no-id-column': 'This tab has no ID column, so the People sort guard is off. Add the ID column back.',
 	'double-booked': 'This person is in two places at the same time.',
 	'over-spots': 'More people are booked than this shift has spots.',
+	'spots-mismatch': "Spots does not match this shift's rows. Put the Spots formula back in that cell.",
 	'unknown-status': 'The app does not know this status.',
 	'week-not-monday': 'The week does not start on a Monday. The app used the Monday of that week.',
 	'event-other-day': 'This event is on a different day. Change the date, or the event on the Places tab.',
@@ -28,7 +29,8 @@ const PROBLEM_WORDS: Record<ProblemKind, string> = {
 	'template-unfit': 'This email uses a fill-in that does not belong in it. The app uses its own words for it until the fill-in is taken out.',
 	'template-subject-lines': 'The subject uses a fill-in that holds several lines. The app uses its own words for this email until it is moved to the body.',
 	'template-needs': 'This email is missing a fill-in it cannot go without, such as the link a volunteer taps. The app uses its own words for it until the link is back.',
-	'template-missing': 'This email has no subject line or no email line on the Email templates tab. The app uses its own words for it until both rows are there.'
+	'template-missing': 'This email has no subject line or no email line on the Email templates tab. The app uses its own words for it until both rows are there.',
+	'formula-spill': 'Someone typed into a cell this column fills on its own. Clear that cell, and the column fills again.'
 };
 
 const FALLBACK_PROBLEM = 'The app could not use this row.';
@@ -41,6 +43,7 @@ export function problemWords(p: Problem): string {
 	if (p.kind === 'no-id-column' && p.tab === 'Shifts') {
 		return 'This tab has no ID column, so the Shifts sort guard is off. Add the ID column back.';
 	}
+	if (p.kind === 'same-name-twice' && p.tab === 'Places') return 'Two places on the Places tab have this name.';
 	return PROBLEM_WORDS[p.kind] ?? FALLBACK_PROBLEM;
 }
 

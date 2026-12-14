@@ -26,6 +26,7 @@ export type ProblemKind =
 	| 'no-id-column'
 	| 'double-booked'
 	| 'over-spots'
+	| 'spots-mismatch'
 	| 'unknown-status'
 	| 'week-not-monday'
 	| 'event-other-day'
@@ -37,7 +38,8 @@ export type ProblemKind =
 	| 'template-unfit'
 	| 'template-subject-lines'
 	| 'template-needs'
-	| 'template-missing';
+	| 'template-missing'
+	| 'formula-spill';
 
 /** `row` is the 1-based sheet row and `column` the exact header text. A problem never holds a cell value. */
 export type Problem = { tab: string; row: number; kind: ProblemKind; column?: string };

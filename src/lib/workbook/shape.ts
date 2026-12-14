@@ -1,3 +1,4 @@
+import { isErrorValue } from './cells';
 import { norm } from './keys';
 
 export type Cell = string | number | boolean | null;
@@ -174,14 +175,14 @@ export const TABS = {
 			'Notes',
 			'Signatures reported'
 		],
-		// Start is typed text in the live layout (Time is a formula over Start and
-		// End). Located only so a write can check its row is the one the app read.
+		// Start and End are typed in the live layout (Time is a formula over Start and
+		// End). Located so the reader reads them first and writes can check row identity.
 		// Buddy is Yes or No; Stack ID is the Sheet log ID of
 		// the stack the shift's signatures go on (2026-12-08). Worth going back and
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		// Emails sent is the script's record of Shifts emails (2026-12-09).
 		// Going with a friend (2026-12-11) is no longer read or written (2026-12-12, B8): the column may stay on the tab, or be hidden.
-		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER]
+		optional: ['Start', 'End', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
@@ -332,11 +333,86 @@ export function tabsToRead(given: Workbook): TabKey[] {
 export type LocatedColumns = Record<Exclude<TabKey, Switched>, Record<string, number>> &
 	Partial<Record<Switched, Record<string, number>>>;
 
+export type SpillError = { tab: string; row: number; column: string };
+
+/**
+ * Columns computed by a single spilling formula in the header row (`=ARRAYFORMULA`
+ * or `=MAP`). When someone types into a spilled cell, row 1 turns into `#REF!`
+ * and the column name disappears; `locate` omits the column and reports a spill
+ * error instead of stopping the read or staying silent.
+ */
+export const SPILL_HEADERS: Partial<Record<TabKey, readonly string[]>> = {
+	places: ['Hours'],
+	sheetLog: ['Status', 'Reported on shifts']
+};
+
+/** Neighbor headers used to tell which missing spill column an error cell belongs to. */
+const SPILL_NEIGHBORS: Partial<Record<TabKey, Record<string, { after?: string; before?: string }>>> = {
+	places: {
+		Hours: { after: 'Date (events)', before: 'Notes' }
+	},
+	sheetLog: {
+		Status: { after: 'ID', before: 'Circulator' },
+		'Reported on shifts': { after: 'Collect at', before: 'Signatures counted' }
+	}
+};
+
+/** A column letter from a 0-based index: 0 is A, 25 is Z, 26 is AA. */
+export function columnLetter(index: number): string {
+	let n = index + 1;
+	let letters = '';
+	while (n > 0) {
+		const rem = (n - 1) % 26;
+		letters = String.fromCharCode(65 + rem) + letters;
+		n = Math.floor((n - 1) / 26);
+	}
+	return letters;
+}
+
 export type Located =
-	| { ok: true; columns: LocatedColumns }
+	| { ok: true; columns: LocatedColumns; spillErrors: SpillError[] }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
 const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerCase();
+
+function matchSpillErrors(
+	key: TabKey,
+	tabName: string,
+	headerRowNumber: number,
+	rawHeaders: Cell[],
+	found: Record<string, number>,
+	missingSpills: string[]
+): SpillError[] {
+	const errorCols = rawHeaders.flatMap((cell, i) => (isErrorValue(cell) ? [i] : []));
+	if (errorCols.length === 0) return [];
+	const neighbors = SPILL_NEIGHBORS[key] ?? {};
+	const fits = (header: string, col: number) => {
+		const n = neighbors[header];
+		if (!n) return false;
+		const after = n.after !== undefined ? found[n.after] : undefined;
+		const before = n.before !== undefined ? found[n.before] : undefined;
+		if (after !== undefined && col <= after) return false;
+		if (before !== undefined && col >= before) return false;
+		return after !== undefined || before !== undefined;
+	};
+	const remaining = [...missingSpills];
+	const out: SpillError[] = [];
+	const unmatchedCols: number[] = [];
+	for (const col of errorCols) {
+		const fitIdx = remaining.findIndex((h) => fits(h, col));
+		if (fitIdx >= 0) {
+			const [header] = remaining.splice(fitIdx, 1);
+			out.push({ tab: tabName, row: headerRowNumber, column: header });
+		} else {
+			unmatchedCols.push(col);
+		}
+	}
+	for (const col of unmatchedCols) {
+		const header = remaining.shift();
+		out.push({ tab: tabName, row: headerRowNumber, column: header ?? `Column ${columnLetter(col)}` });
+	}
+	return out;
+}
 
 /**
  * The workbook with each read tab keyed by its app name (`TABS[*].name`). An
@@ -364,12 +440,17 @@ export function canonicalTabs(workbook: Workbook): Workbook {
 export function locate(given: Workbook): Located {
 	const workbook = canonicalTabs(given);
 	const columns = {} as LocatedColumns;
+	const spillErrors: SpillError[] = [];
 	for (const key of tabsToRead(workbook)) {
 		const tab = TABS[key];
 		const grid = workbook[tab.name];
 		if (!grid) return { ok: false, missingTab: tab.name };
-		const seen = (grid[tab.headerRow - 1] ?? []).map(normalize);
+		const rawHeaders = grid[tab.headerRow - 1] ?? [];
+		const seen = rawHeaders.map(normalize);
+		const hasHeaderError = rawHeaders.some(isErrorValue);
+		const spillSet = new Set(SPILL_HEADERS[key] ?? []);
 		const found: Record<string, number> = {};
+		const missingSpills: string[] = [];
 		// A renamed header is found under its new name or an old one (HEADER_ALIASES).
 		const find = (header: string) => {
 			for (const name of headerNames(tab.name, header)) {
@@ -380,14 +461,22 @@ export function locate(given: Workbook): Located {
 		};
 		for (const header of tab.headers) {
 			const index = find(header);
-			if (index < 0) return { ok: false, missingHeader: { tab: tab.name, header } };
+			if (index < 0) {
+				if (hasHeaderError && spillSet.has(header)) {
+					missingSpills.push(header);
+					continue;
+				}
+				return { ok: false, missingHeader: { tab: tab.name, header } };
+			}
 			found[header] = index;
 		}
 		for (const header of ('optional' in tab ? tab.optional : []) as readonly string[]) {
 			const index = find(header);
 			if (index >= 0) found[header] = index;
+			else if (hasHeaderError && spillSet.has(header)) missingSpills.push(header);
 		}
 		columns[key] = found;
+		spillErrors.push(...matchSpillErrors(key, tab.name, tab.headerRow, rawHeaders, found, missingSpills));
 	}
-	return { ok: true, columns };
+	return { ok: true, columns, spillErrors };
 }

@@ -175,6 +175,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const problems: Problem[] = [];
 	const list = (tab: string, row: number, kind: ProblemKind, column: string) =>
 		problems.push({ tab, row, kind, column });
+	for (const err of located.spillErrors) list(err.tab, err.row, 'formula-spill', err.column);
 
 	const originals: OriginalRow[] = [];
 	const originalAt = new Map<string, OriginalRow>();
@@ -468,12 +469,13 @@ export function readWorkbook(given: Workbook): ReadResult {
 	}
 
 	const counts: Record<string, TabCount> = {};
-	for (const tab of reading.map((key) => TABS[key].name)) {
+	for (const key of reading) {
+		const tab = TABS[key].name;
 		const placedRows = new Set(
 			originals.filter((o) => o.tab === tab && o.targetTable).map((o) => o.row)
 		);
 		const listedRows = new Set(
-			problems.filter((p) => p.tab === tab && !placedRows.has(p.row)).map((p) => p.row)
+			problems.filter((p) => p.tab === tab && p.row > TABS[key].headerRow && !placedRows.has(p.row)).map((p) => p.row)
 		);
 		counts[tab] = { rowsIn: rowsIn[tab], placed: placedRows.size, problems: listedRows.size };
 	}

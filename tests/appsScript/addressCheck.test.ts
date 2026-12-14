@@ -68,6 +68,23 @@ describe('the address check rules', () => {
 		expect(core.emailsHex([0, 15, 16, -1, -128, 127])).toBe('000f10ff807f');
 	});
 
+	test('an approximate partial match is not a real street address, even typed as one', () => {
+		const guessed = inDc('99999 Nowhere Pl NW');
+		Object.assign(guessed.results[0], {
+			types: ['street_address'],
+			partial_match: true,
+			geometry: { location_type: 'APPROXIMATE' }
+		});
+		expect(core.emailsAddressVerdict(guessed)).toBe('none');
+		const close = inDc('100 Example St NW');
+		Object.assign(close.results[0], {
+			types: ['street_address'],
+			partial_match: true,
+			geometry: { location_type: 'ROOFTOP' }
+		});
+		expect(core.emailsAddressVerdict(close)).toBe('ok');
+	});
+
 	test('the verdict: DC is ok, outside DC and nothing found are flagged, no answer waits', () => {
 		expect(core.emailsAddressVerdict(inDc('100 Example St NW'))).toBe('ok');
 		expect(core.emailsAddressVerdict(inMaryland)).toBe('outside');
