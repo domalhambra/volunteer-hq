@@ -134,6 +134,8 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 71 | When a shift has started, any volunteer self-service change on that shift returns to the Volunteer Scheduling Page with a plain notice to book another shift without cancelling anything. | Shift | Rule | Yes | M21 |
 | Case 72 | When a volunteer holds delivered sheets for an active shift before it ends, they can request 1 to 500 extra blank sheets for that shift. | Shift | Step | Petition | M43 |
 | Case 73 | An organizer can toggle an informal plus-one guest marker on a Commitment without taking an Opening spot, even after the shift starts. | Shift | Override | Drop? (guests are not active volunteers) | R20 |
+| Case 273 | When a volunteer submits a second extra-sheets request the same day, an unassigned request updates in place, whereas a request with a giver assigned or already delivered stays untouched and opens a separate request. | Shift | Rule | Petition | M43 |
+| Case 277 | When a volunteer cancels a Commitment with an open extra-sheets request, the open request moves to an exact same-date, same-time, same-Place rebook (or undo, or next active shift when organizing, refusing at-the-shift when none remain), while a different slot leaves it unmoved. | Shift | Rule | Petition | M43 |
 
 ### Report and return
 
@@ -248,9 +250,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 122 | When a volunteer holds one shift needing sheets beside another shift marked already having sheets, the shift needing sheets stays marked waiting until physical delivery turns all upcoming shifts to sheets in hand (and drop-spot assignments stay not in hand until picked up). | Hand-off | Rule | Petition |  |
 | Case 123 | A runner's regional blank stock tracks on a separate ledger from volunteer custody so stock holders never appear overdue. | Hand-off | Rule | Petition | M40, M48 |
 | Case 124 | When a volunteer hands blank sheets to another volunteer, the giver's balance drops and the receiver's rises with total sheets out unchanged and zero signatures returned, refusing transfers to self, unknown people, zero, or more than held. | Hand-off | Step | Petition | R32 |
-| Case 125 | When an organizer zeroes out an unneeded sheet request, it marks cancelled without touching delivered sheets or other active shifts, and called-off runs stay visible to runners for 7 days past pickup (or from today for deliveries) while blocking completion. | Hand-off | Rule | Petition | M44, R31 |
+| Case 125 | When an organizer zeroes out an unneeded sheet request, it marks cancelled without touching already-delivered sheets or any other active Commitment sharing the stack. | Hand-off | Rule | Petition | M44, R31 |
 | Case 126 | When a sheet run belongs to a Person with no shift on record, the run card shows its own scheduled date and never invents a shift reference. | Hand-off | Rule | Petition |  |
 | Case 327 | When a volunteer finishes an after-shift report with no-show or zero signatures while holding no delivered blank sheets (ignoring cancelled bookings), any open sheet stack closes automatically. | Hand-off | Rule | Petition |  |
+| Case 328 | When a volunteer has an unassigned extra-sheets ask and no normal open request, a Commitment set to need sheets joins that ask and adds its count (replacing its own count on re-saves and subtracting cleanly if switched back, and updating cleanly across cancel and rebook or reverse-cancel switches). | Hand-off | Rule | Petition | M43 |
+| Case 329 | Once a Commitment sheet plan has joined an extra-sheets ask, undoing the ask itself is refused until the Commitment sheet plan change is undone first. | Hand-off | Rule | Petition | M43, R53 |
 | Case 330 | Closed sheet stacks, already-delivered sheet stacks, and extra-sheets asks with a giver already assigned are never joined or rewritten by a new Commitment sheet answer. | Hand-off | Rule | Petition | M43 |
 | Case 331 | Every signed-sheet pickup links explicitly to its shift and delivery. | Hand-off | Rule | Petition | R37 |
 | Case 332 | A runner can draw blank sheets from their stock for their own upcoming shift (refusing zero counts or other people's shifts) with undo, moving those sheets to personal custody, while blank returns rejoin stock. | Hand-off | Step | Petition | M40 |
@@ -379,7 +383,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 172 | When a viewer opens an organizer-only screen or submits an organizer action, the app refuses access as forbidden. | Workspace | View | Yes | M31, R51 |
 | Case 173 | A viewer can never see volunteer phone numbers or email addresses, even in a leadership role such as a field director. | Workspace | View | Ask | M68, R51 |
 | Case 174 | Every campaign's records are strictly isolated so one campaign can never read, modify, undo, or delete another campaign's data or collide on unique keys. | Workspace | Rule | Yes |  |
-| Case 175 | A volunteer can view and act only on their own shifts and reports (any link to another person's shift returns not found) and can never set or overwrite organizer-only scheduled dates or counted and verified signature totals. | Workspace | Rule | Yes | M46, M50, M54 |
+| Case 175 | A volunteer can view and act only on their own Commitments and reports, with any link to another Person's Commitment returning not found. | Workspace | Rule | Yes | M46, M50, M54 |
 | Case 176 | When viewing open spots, volunteers never see who holds other spots on any shift. | Workspace | Rule | Yes | R11 |
 | Case 177 | When a day-before reminder goes out for a held Commitment, it names other volunteers on that shift by first name only, whereas volunteer pages hide all other volunteer names. | Workspace | Rule | Ask | R11 |
 | Case 178 | An organizer can create, revoke, and reissue a volunteer's personal link from their Person screen (which viewers cannot do), immediately turning off old personal and legacy runner links. | Workspace | Override | Yes | M67, R2 |
@@ -397,6 +401,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 419 | Removing an address from the operator list revokes active operator sessions immediately. | Workspace | Rule | Yes |  |
 | Case 421 | A viewer sees only read-only schedule and summary views with no person links, waiting-message counts, action menus, sheet tags, exports, or edits. | Workspace | View | Yes | R51 |
 | Case 422 | On viewer screens, volunteers appear by first name and last initial only. | Workspace | View | Yes | R51 |
+| Case 424 | Volunteer actions (booking, requesting extra sheets, changing a sheet plan, or submitting an after-shift report) can never set or overwrite organizer-only scheduled dates or counted and verified signature totals. | Workspace | Rule | Yes | M46, M50, M54 |
 | Case 425 | When a volunteer opens a turned-off personal link, the page shows campaign contact options (Call primary when phone exists, else Email, else public finder) and hides the finder panel if no sign-up link exists. | Workspace | View | Yes | M67, R2 |
 | Case 426 | Opening an unknown personal link returns not found with zero volunteer, shift, or campaign contact details revealed. | Workspace | Rule | Yes | R2 |
 | Case 428 | Email links encode addresses safely against header injection. | Workspace | Rule | Yes |  |
@@ -482,20 +487,20 @@ The old app had tests that existed only because of the Google Sheets workbook, t
 
 ## 10. Counts
 
-Total cases: **356**.
+Total cases: **361**.
 
 ### Cases by section
 
 | Section | Cases |
 |---|---:|
-| 2. Cases by step of the workflow | 141 |
-| 3. Cases about the things | 49 |
+| 2. Cases by step of the workflow | 143 |
+| 3. Cases about the things | 51 |
 | 4. Cases about messages | 44 |
 | 5. Cases about the organizer's standing views | 40 |
-| 6. Cases about who may see and do what | 31 |
+| 6. Cases about who may see and do what | 32 |
 | 7. Cases about dates, times, names, phone numbers and other input | 26 |
 | 8. Cases about the interface for everyone | 25 |
-| **Total** | **356** |
+| **Total** | **361** |
 
 ### Cases by where it lives
 
@@ -508,45 +513,45 @@ Total cases: **356**.
 | Field | 11 |
 | View | 68 |
 | Content | 26 |
-| Rule | 128 |
-| **Total** | **356** |
+| Rule | 133 |
+| **Total** | **361** |
 
 ### Cases by Carry?
 
 | Carry? | Cases |
 |---|---:|
-| Yes | 243 |
-| Petition | 87 |
+| Yes | 244 |
+| Petition | 91 |
 | Drop? | 8 |
 | Ask | 18 |
-| **Total** | **356** |
+| **Total** | **361** |
 
 ### Cases by step or thing
 
 | Step or thing | Cases |
 |---|---:|
-| Workspace | 89 |
+| Workspace | 90 |
 | Step | 39 |
 | Book | 37 |
 | First call and hand-off | 30 |
 | Report and return | 26 |
 | Sign up and screen | 24 |
+| Hand-off | 21 |
 | Person | 21 |
-| Hand-off | 19 |
 | Place | 15 |
 | Opening | 13 |
 | Goal | 11 |
 | Receive and count | 11 |
 | Commitment | 7 |
 | Reminder | 7 |
+| Shift | 5 |
 | Verify | 4 |
-| Shift | 3 |
-| **Total** | **356** |
+| **Total** | **361** |
 
 ### Cases compared with the nuance ledger
 
 | Match with nuance ledger | Cases |
 |---|---:|
-| Points to one or more ledger cases | 313 |
+| Points to one or more ledger cases | 318 |
 | Not in the nuance ledger (blank Same as) | 43 |
-| **Total** | **356** |
+| **Total** | **361** |

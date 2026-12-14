@@ -110,6 +110,8 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 245 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/schedule/custody.test.ts` |
 | Case 260 | Case 60 | `tests/sync/sheetLog.test.ts`, `tests/app/runner.test.ts` |
 | Case 271 | Case 69 | `tests/app/book.test.ts`, `tests/audit/spotWrites.test.ts` |
+| Case 273 | Case 72 | `tests/sync/sheetLog.test.ts`, `tests/app/moreSheets.test.ts` |
+| Case 277 | Case 72 | `tests/sync/cancelAndRebook.test.ts`, `tests/app/board.test.ts` |
 | Case 278 | Case 74 | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts` |
 | Case 281 | Case 76 | `tests/app/report.test.ts` |
 | Case 284 | Case 79 | `tests/app/report.test.ts` |
@@ -119,6 +121,8 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 298 | Case 89 | `tests/app/petition.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts` |
 | Case 316 | Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts` |
 | Case 327 |  | `tests/app/report.test.ts` |
+| Case 328 | Case 120 | `tests/sync/sheetLog.test.ts`, `tests/app/sheetAsks.test.ts` |
+| Case 329 | Case 120 | `tests/sync/sheetLog.test.ts` |
 | Case 330 | Case 120 | `tests/sync/sheetLog.test.ts` |
 | Case 332 | Case 123 | `tests/app/runner.test.ts` |
 | Case 333 | Case 123 | `tests/app/runner.test.ts` |
@@ -126,6 +130,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 339 | Case 129 | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
 | Case 351 | Case 135 | `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts` |
 | Case 370 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
+| Case 424 | Case 175 | `tests/sync/scheduledNeverWritten.test.ts` |
 | Case 440 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 441 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 461 | Case 204 | `tests/app/book.test.ts` |
@@ -604,7 +609,7 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/sync/read-workbooks.test.ts` | 1 | 0 | plumbing (scheduled function fallback when blob store is absent) |
 | `tests/sync/scheduledNeverWritten.test.ts` | 1 | 1 |  |
 | `tests/sync/scopes.test.ts` | 1 | 0 | spreadsheet or sync (Drive metadata read-only scope for polling) |
-| `tests/sync/sheetLog.test.ts` | 99 | 5 |  |
+| `tests/sync/sheetLog.test.ts` | 99 | 10 |  |
 | `tests/sync/sheetLogRowsNameShift.test.ts` | 1 | 0 | spreadsheet or sync (Sheet log shift-ID column guard, shift-link rule covered by `tests/schedule/pipeline.test.ts`) |
 | `tests/sync/sheets.test.ts` | 42 | 0 | spreadsheet or sync (Google Sheets API writer and formula guards) and plumbing (token retry) |
 | `tests/sync/watch.test.ts` | 21 | 0 | spreadsheet or sync (Drive modified-time watcher) and plumbing (blob fallback and token retry) |
@@ -620,11 +625,11 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 2 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 2 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **356 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **361 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**832** rows across processed files: **670** crossing tests, **128** spreadsheet or sync, **34** plumbing).
+One row per test for the folders audited so far (**941** rows across processed files: **688** crossing tests, **218** spreadsheet or sync, **35** plumbing).
 
 | File | Test | Case |
 |---|---|---|
@@ -1449,6 +1454,115 @@ One row per test for the folders audited so far (**832** rows across processed f
 | `tests/submitOnce.test.ts` | Saving waits for the press to be read, like the disabling | Case 454 |
 | `tests/submitOnce.test.ts` | a GET form shows no Saving | Case 201 |
 | `tests/submitOnce.test.ts` | a page shown again clears Saving and tells the page | Case 456 |
+| `tests/sync/cancelAndRebook.test.ts` | putback fills the row that cancel reopened before another open row of the shift | Not crossed (spreadsheet or sync) |
+| `tests/sync/cancelAndRebook.test.ts` | putback falls back to another open row when the reopened row was taken | Not crossed (spreadsheet or sync) |
+| `tests/sync/cancelAndRebook.test.ts` | putback moves an open top-up ask to the new booking and rewrites For shift and Notes | Case 271, Case 277 |
+| `tests/sync/cancelAndRebook.test.ts` | a fresh booking of the same date, start, end and place moves an open ask whose booking is cancelled | Case 277 |
+| `tests/sync/cancelAndRebook.test.ts` | a fresh booking of a different slot leaves the open ask alone | Case 277 |
+| `tests/sync/cancelAndRebook.test.ts` | switching an undelivered request to have sets Sheets = 0 and Notes = "Asked for <n>, not needed: has sheets" | Not crossed (spreadsheet or sync) |
+| `tests/sync/cancelAndRebook.test.ts` | keeps a hand-typed cell untouched when switching to have | Not crossed (spreadsheet or sync) |
+| `tests/sync/cancelAndRebook.test.ts` | does not change a row that was already delivered | Case 125 |
+| `tests/sync/cancelAndRebook.test.ts` | does not change a row where another booking\'s request still lives | Case 125 |
+| `tests/sync/scheduledNeverWritten.test.ts` | booking with a sheets answer, I need more sheets, Change and the report | Case 424 |
+| `tests/sync/sheetLog.test.ts` | a new stack links the person\'s open Sheet log row before claiming one | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | with no open stack row, the lowest open row is claimed with Circulator and Sheets together | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a claim without Circulator is refused | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a second stack never takes a row another stack holds | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | no open row left: the app adds a row with a new ID and writes to it (W6 reversed) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Problems asks for a count when a waiting stack has none, and stays quiet while a row is free (deferred 4b) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | an unlinked stack claims nothing until linked again | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a sheets answer never joins an unlinked stack: it opens a new stack that writes its row (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | moved and mirror groups queue nothing | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | each write expects the person\'s Circulator and the three on columns as last read | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a cell Dennis typed is never written over | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a cell already holding the value is not written again | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | planned columns freeze at their on date | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a clear blanks only the app\'s values and never Circulator or Sheets once delivered | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a plain call never blanks a cell | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a clear that leaves the row empty frees it | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a clear frees a row whose Status holds a formula | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a pending untried write for the row is replaced, a taken one is not | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | ID, Status, Signatures counted, Signatures verified and the workbook-summed columns are refused | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a no-row or duplicate answer releases the link | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a claim held or given up for any answer releases the link | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a changed answer on a linked row is held and keeps the link | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a no-row failure on Shifts is held at once instead of retrying | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | parity skips a cleared row and a cell Dennis retyped | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | no cell value is logged | Case 184 |
+| `tests/sync/sheetLog.test.ts` | stack cells are written in the workbook\'s own words | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a pickup given to a runner or a member names them in Handoff location (2026-12-07) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | "At the shift" (a member on a pickup) says so in Handoff location, with who hands them over (eight-volunteer run) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a drop-off with no address given takes the address on People, with the drop-off note after it while the Sheet log has no Delivery instructions (2026-12-07) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | with a Delivery instructions column on the Sheet log, the drop-off note goes there and the address alone to Handoff location (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | since the changeover cleanup (D9-36), a Sheet log still under its old header names does not read | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | since the changeover cleanup (D9-36), a write queued under an old header name is not the app\'s last value under the new one | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a drop-off with no address on People says to ask for one (eight-volunteer run) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Collection scheduled is written only from a collection day the organizer chose | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a stack of own sheets writes nothing until a report has a count above 0, then claims a row with Notes "Own sheets" | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | an undelivered linked stack switched to own sheets writes Sheets = 0 and Asked for <n>, not needed: has sheets (C) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a request with a giver named keeps Who delivers when it switches to own sheets, so the giver can be told (2026-12-11) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | the count is never written to the Sheet log: the workbook sums Shifts by Stack ID (2026-12-08) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | only a pickup or a drop-off writes before a giver is named; print, unsure and own sheets wait (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a report naming a keeper or a member sets the collector cells over the sign-up plan | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | the newest plan\'s collector is Who collects | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | newest way-back answer wins on pickup-only and delivered stacks, with plain Notes (2026-12-12) | Case 80 |
+| `tests/sync/sheetLog.test.ts` | a pickup writes Circulator, Sheets, Volunteer picks up and the place, and never Drop-off/pickup scheduled | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a drop-off writes Circulator, Sheets and Handoff location, and never Who delivers or Drop-off/pickup scheduled | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Handoff location gets the place only; the drop-off note goes to Delivery instructions when the Sheet log has it (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | the count is the stack\'s, else the answer\'s, and the newest answer decides | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | the collector cells and Collection scheduled still come with the request | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | naming a giver gives the giver\'s name and the place, and never a day (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a pickup answer writes its row at once, with no Drop-off/pickup scheduled | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a row deleted from the Sheet log comes back on the next read while the booking holds its spot (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a row deleted after its booking was cancelled does not come back: the stack is closed (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a drop-off answer writes the address, and no Who delivers and no day, even with a day wanted | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a Who delivers typed in the workbook survives every later save | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a pickup turned into a drop-off clears the Volunteer picks up the app wrote | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | own sheets write nothing until a report, and a moved group writes nothing | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | changing the plan rewrites the app\'s cells; dropping it blanks them | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a drop spot\'s keeper is written by display name, never an email | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a stack whose answer is not a pickup or a drop-off takes no row before a giver is named | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a read that finds another Circulator on the linked row drops the link | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a read that no longer finds the linked row drops the link | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a claim racing a read keeps its link | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a read that shows Picked up on closes the stack | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a stack given before any write takes its row on the next read, adding one when none is open | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a row typed in other case for the person links, its writes land, and the check keeps it | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a row picked up is not an open stack | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a claim for another name is refused | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a clear on a stack with no row links nothing | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a Sheet log write held for a gone row has its own words | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | the workbook giver: Who delivers on the open stack, and only there (Shifts Deliverer went 2026-12-08; its column 2026-12-10) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | the batched last app value agrees with the per-row one on every row | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a Who delivers still holding the app\'s value for an unassigned plan is not a giver | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | other words: Dennis\'s value is listed with the app\'s | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a stack whose row changed is linked again by the read itself, with no item (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a dropped stack is still an item with Link again until a read mends it | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Link again links or claims and writes again | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a synced cancel never clears the Sheet log by itself | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Clear the app\'s cells blanks only the app\'s values | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Keep it leaves the row and drops the item | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Undo of naming the giver writes the earlier value or a blank | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Undo the guards refuse still reverts the app and says the Sheet log kept Dennis\'s words | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Undo of a finished report on a delivered stack is a plain Undo | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Clear on a delivered stack keeps the frozen cells and claims no words of Dennis\'s | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a delivery run on the shift day is flagged in its own words; a member at the shift is not (I1) | Case 60, Case 260 |
+| `tests/sync/sheetLog.test.ts` | Link again logs only what it set, so a later link does not block its Undo | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | other words on the Sheet log are an item | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Give it to writes the ask\'s own Sheet log row and leaves the older lot\'s row as it was | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | with no open Sheet log row left, the ask adds a row, and Give it to says Saved only once it is in the workbook | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a Give it to whose Sheet log write fails says it is not in the workbook, never just Saved | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | Undo of Give it to blanks the giver on the ask\'s row, keeps the request, and touches nothing else | Not crossed (spreadsheet or sync) |
+| `tests/sync/sheetLog.test.ts` | a second ask the same day never rewrites one already given: it gets its own stack and row (fix round 2, N2) | Case 273 |
+| `tests/sync/sheetLog.test.ts` | a later booking\'s plan never joins the ask\'s stack, so Undo of the ask leaves that plan its stack (B1 M6) | Case 120 |
+| `tests/sync/sheetLog.test.ts` | book with have, ask for 5 dropped off, Change to pick up 3: one Sheet log row, reading pickup and 5 + 3 = 8 (B4) | Case 328 |
+| `tests/sync/sheetLog.test.ts` | a second answer from the same booking replaces its own part, never adds twice: 5 + 3, then 5 + 4 (B4) | Case 328 |
+| `tests/sync/sheetLog.test.ts` | switching the joined booking back to I already have sheets takes its 3 back out: the ask and its row read 5 (B3) | Case 328 |
+| `tests/sync/sheetLog.test.ts` | an ask joined before counts added (it took the booking\'s 3) stays as it is when that booking switches to have (B3) | Not crossed (plumbing) |
+| `tests/sync/sheetLog.test.ts` | an Undo of the ask is refused once the answer joined it, so no plan loses its stack (B1 M6); Undo of the Change puts the ask back | Case 329, Case 204 |
+| `tests/sync/sheetLog.test.ts` | an ask already given is never rewritten: the answer keeps a lot of its own | Case 330 |
+| `tests/sync/sheetLog.test.ts` | a row already delivered is never rewritten: the answer keeps a lot of its own | Case 330 |
+| `tests/sync/sheetLog.test.ts` | a booking whose person has no open ask saves on its own stack as before | Case 328 |
 | `tests/words.test.ts` | every problem kind in KINDS (6 template error kinds and 19 workbook problem kinds) has its plain-word message | Case 141 |
 | `tests/words.test.ts` | a made-up kind still gets words | Not crossed (spreadsheet or sync) |
 | `tests/words.test.ts` | every fetch failure kind | Not crossed (spreadsheet or sync) |
