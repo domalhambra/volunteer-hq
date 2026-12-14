@@ -188,7 +188,7 @@ describe('the public link actions, pressed twice (A7)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
 		const base = `/v/${token}/report?booking=${encodeURIComponent(key)}`;
-		await twice(async () => press(report, 'send', token, `${base}&went=yes&sig=34&back=pickup&place=good&step=check`));
+		await twice(async () => press(report, 'send', token, `${base}&went=yes&sig=34&back=pickup&checked=ok&place=good&step=check`));
 		await twice(async () => press(report, 'places', token, base, { places: 'Library steps' }));
 	});
 });

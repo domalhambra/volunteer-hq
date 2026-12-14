@@ -8,9 +8,11 @@
 	import Button from '../../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
+	import { CONTACT } from '../../../../../lib/schedule/contact';
 	let { data, form }: PageProps = $props();
 	const titles: Record<string, string> = {
 		shift: 'Your shift report',
+		sheets: 'Your sheets',
 		place: 'The place',
 		check: 'Check and send',
 		thanks: 'Thanks',
@@ -82,6 +84,9 @@
 		{:else if data.step === 'thanks'}
 			<h1>Thanks, {data.first}</h1>
 			{#each data.lines as line (line)}<p>{line}</p>{/each}
+			{#if data.flagged}
+				<p>You flagged something on your sheets. Please let {CONTACT.name} know: email <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> or call or text <a href={`tel:${CONTACT.dial}`}>{CONTACT.phone}</a>.</p>
+			{/if}
 			<section class="card next-steps">
 				<h2>Next steps</h2>
 				<ul>
@@ -196,6 +201,39 @@
 								{/if}
 							</div>
 						{/if}
+						<div class="end">{@render foot()}</div>
+					</section>
+				{:else if data.step === 'sheets'}
+					<h1>Your sheets</h1>
+					<!-- Circulator checklist (2026-12-14): shown when petition is on, went is yes or place, and sig > 0.
+					     What couldn't you fix? is always in the page; CSS :has() reveals it when the second radio is checked. -->
+					<section class="paper panel">
+						<div class="rq">
+							<p>Before you hand in your signed sheets, check each one:</p>
+							<ul class="checklist">
+								<li>
+									Your name and full address, with unit number and zip code, are clearly printed in the circulator affidavit.
+									<span class="quiet">Best done before anyone signs. If they're missing and the sheet leaves your hands, no one else can fill them in.</span>
+								</li>
+								<li>Every signer's row has a month and day. If one is missing or wrong, flag it below.</li>
+								<li>You signed the affidavit clearly.</li>
+								<li>You dated it with 26 or 2026, on or after the latest date a signer wrote on that sheet. You may correct your own date if you initial it.</li>
+							</ul>
+						</div>
+						<fieldset class="rq checked">
+							<legend class="l">Did you check every sheet?</legend>
+							<div class="radios">
+								<label class="pick"><input type="radio" name="checked" value="ok" checked={data.draft.checked === 'ok'} />Yes, all good</label>
+								<label class="pick"><input type="radio" name="checked" value="flag" checked={data.draft.checked === 'flag'} />Yes, and there's something I couldn't fix</label>
+								<div class="follow" role="group" aria-labelledby="flag-follow-l">
+									<p class="if" id="flag-follow-l">If there's something you couldn't fix</p>
+									<div class="field">
+										<label for="flag">What couldn't you fix?</label>
+										<textarea id="flag" name="flag" rows="2" maxlength="500">{data.draft.flag ?? ''}</textarea>
+									</div>
+								</div>
+							</div>
+						</fieldset>
 						<div class="end">{@render foot()}</div>
 					</section>
 				{:else}
@@ -315,6 +353,14 @@
 		font-size: var(--fs-h2);
 	}
 	.next-steps ul {
+		margin: 0;
+		padding-left: var(--space-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.checklist {
+		list-style: disc;
 		margin: 0;
 		padding-left: var(--space-4);
 		display: flex;
@@ -464,6 +510,7 @@
 	   Where it does not, everything stays in view under those lines, and Send keeps only what applies. */
 	@supports selector(:has(*)) {
 		.went:not(:has(input[value='place']:checked)) .follow,
+		.checked:not(:has(input[value='flag']:checked)) .follow,
 		.panel:has(.went input[value='no']:checked) .signed,
 		.if {
 			display: none;

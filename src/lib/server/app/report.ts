@@ -23,7 +23,7 @@ import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { myShifts, publicShift, type PublicShift } from './volunteer';
 import { isCount } from '../../schedule/counts';
-import { beforeReportsFrom, ELSEWHERE_NOTE, MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
+import { beforeReportsFrom, ELSEWHERE_NOTE, FLAG_NOTE, MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
 import { addressOnFileOf, askMoreIn } from './moreSheets';
 import { MAX_ASK } from '../../schedule/moreWords';
 
@@ -811,14 +811,21 @@ const kept = (v: string | null | undefined) => {
  * The report's one note, as Send saves it and Shifts Report note gets it: a
  * place typed under "I petitioned somewhere else" ("Went instead to: ...",
  * B17), the "Better time: ..." words when the place answer was a different
- * time, then the volunteer's "Anything else about the place?". Null for a No,
- * or when all are blank.
+ * time, the volunteer's "Anything else about the place?", then any flag from
+ * Your sheets ("Sheets flagged: ...", 2026-12-14). Null for a No, or when all
+ * are blank.
  */
 export function reportNoteOf(r: FollowUp): string | null {
 	if (r.went === 'no') return null;
 	const elsewhere = r.went === 'place' ? kept(r.elsewhere) : null;
+	const flag = r.signatures !== null && r.signatures > 0 ? kept(r.flag) : null;
 	return (
-		[elsewhere ? `${ELSEWHERE_NOTE}${elsewhere}` : null, r.place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)]
+		[
+			elsewhere ? `${ELSEWHERE_NOTE}${elsewhere}` : null,
+			r.place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null,
+			kept(r.note),
+			flag ? `${FLAG_NOTE}${flag}` : null
+		]
 			.filter(Boolean)
 			.join(' · ') || null
 	);
@@ -896,7 +903,8 @@ export async function sendReport(
 		const sheets = went === 'yes' && g.petition_on;
 		const signatures = sheets ? r.signatures : null;
 		const place = went === 'yes' ? r.place : null;
-		const note = reportNoteOf(r);
+		const clean = sheets ? r : { ...r, flag: null };
+		const note = reportNoteOf(clean);
 		const row = {
 			went,
 			signatures,
@@ -918,7 +926,7 @@ export async function sendReport(
 		await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
 		// A synced group: Shifts Status takes Went or No-show (2026-12-08), only over Tentative or Confirmed, and with
 		// it Worth going back and Report note (2026-12-09), in the one write the count joins.
-		const ownCells = { Status: went === 'no' ? ('No-show' as const) : ('Went' as const), ...placeCells(r) };
+		const ownCells = { Status: went === 'no' ? ('No-show' as const) : ('Went' as const), ...placeCells(clean) };
 		const own = await queueOwnRow(t, orgId, bookingKey, ownCells);
 		if (own.queued.length > 0) sent.queued = true;
 		const skipped = Object.fromEntries(

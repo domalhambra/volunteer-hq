@@ -6,9 +6,9 @@ import { undo } from '../../src/lib/server/app/history';
 import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
-import { holdsSheets, nameCollector, reportDue, saveBlank, saveReport, saveWayBack, sendReport, type Collector, type WayBack } from '../../src/lib/server/app/report';
+import { holdsSheets, nameCollector, reportDue, reportNoteOf, saveBlank, saveReport, saveWayBack, sendReport, type Collector, type WayBack } from '../../src/lib/server/app/report';
 import { newestOpenAsk } from '../../src/lib/server/app/moreSheets';
-import type { FollowUp } from '../../src/lib/schedule/followUp';
+import { placeOf, wentElsewhere, type FollowUp } from '../../src/lib/schedule/followUp';
 import { enterReport, reportFormFor } from '../../src/lib/server/app/reportEntry';
 import { stopMove, stopNow } from '../../src/lib/server/app/pipeline';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -1189,9 +1189,36 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 
 	test('the petition off: the count and the sheets answers are not saved', async () => {
 		await moved(false);
-		await send({ signatures: 34, back: 'pickup', blank: { count: 3, how: 'dropoff' } });
-		expect(await reportOf()).toMatchObject({ went: 'yes', signatures: null, return_how: null, go_back: 'yes' });
+		await send({ signatures: 34, back: 'pickup', blank: { count: 3, how: 'dropoff' }, flag: 'Missing date' });
+		expect(await reportOf()).toMatchObject({ went: 'yes', signatures: null, return_how: null, go_back: 'yes', note: null });
 		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
+	});
+
+	test('reportNoteOf puts Sheets flagged last and keeps Went instead to first and Better time before it', () => {
+		const fullNote = reportNoteOf({
+			...ANSWERED,
+			went: 'place',
+			elsewhere: 'Corner of 14th and U',
+			place: 'time',
+			time: 'Mornings',
+			note: 'Shady',
+			flag: 'Missing signer date'
+		});
+		expect(fullNote).toBe('Went instead to: Corner of 14th and U · Better time: Mornings · Shady · Sheets flagged: Missing signer date');
+		expect(wentElsewhere({ went_instead_to: null, note: fullNote })).toBe(true);
+		expect(placeOf({ busy: null, go_back: 'yes', note: fullNote })).toEqual({
+			words: 'Worth going back, at a different time',
+			time: 'Mornings'
+		});
+		expect(reportNoteOf({ ...ANSWERED, flag: 'Missing signer date' })).toBe('Sheets flagged: Missing signer date');
+		expect(reportNoteOf({ ...ANSWERED, signatures: 0, back: null, flag: 'Missing signer date' })).toBeNull();
+		expect(reportNoteOf({ ...ANSWERED, went: 'no', flag: 'Missing signer date' })).toBeNull();
+	});
+
+	test('a Your sheets flag saves as Sheets flagged in shift_report.note', async () => {
+		await moved();
+		await send({ flag: 'Row 4 missing date' });
+		expect(await reportOf()).toMatchObject({ went: 'yes', signatures: 34, note: 'Sheets flagged: Row 4 missing date' });
 	});
 
 	test('synced: Send queues the count for Signatures reported and Status Went, on one write', async () => {

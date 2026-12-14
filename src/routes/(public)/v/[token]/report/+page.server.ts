@@ -17,6 +17,7 @@ import {
 	applySet,
 	draftQuery,
 	gapOf,
+	hasFlaggedSheets,
 	nextStep,
 	prevStep,
 	problemAt,
@@ -79,7 +80,12 @@ const addressOf = (token: string, key: string, d: Draft, step: FuStep) =>
 	`/v/${token}/report?${[`booking=${encodeURIComponent(key)}`, draftQuery(d), `step=${step}`].filter(Boolean).join('&')}`;
 
 /** The answers each step asks with its own fields; the rest ride along as hidden fields. */
-const OWN: Record<FuStep, (keyof Draft)[]> = { shift: ['went', 'instead', 'insteadOther', 'sig', 'back', 'n', 'how'], place: ['time', 'note'], check: [] };
+const OWN: Record<FuStep, (keyof Draft)[]> = {
+	shift: ['went', 'instead', 'insteadOther', 'sig', 'back', 'n', 'how'],
+	sheets: ['checked', 'flag'],
+	place: ['time', 'note'],
+	check: []
+};
 
 /** Did you go to your shift? (B17, mockup 6B): one question, three answers. */
 const WENT_WORDS = {
@@ -89,7 +95,7 @@ const WENT_WORDS = {
 } as const;
 const PLACE_WORDS = { good: 'Busy. Worth going back.', time: 'Worth going back, at a different time', no: 'Not worth going back' } as const;
 const BACK_WORDS = { pickup: 'Please pick them up from me', bring: "I'll bring them to you" } as const;
-const STEP_WORDS = { shift: 'Your shift', place: 'The place', check: 'Check and send' } as const;
+const STEP_WORDS = { shift: 'Your shift', sheets: 'Your sheets', place: 'The place', check: 'Check and send' } as const;
 
 /** Words, then the note as its own sentence: one full stop between, never two ("Busy. Worth going back.. note"). */
 const withNote = (words: string, note: string | null | undefined) =>
@@ -108,6 +114,13 @@ function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuSt
 		rows.push({ label: 'Signatures', words: plural(d.sig, 'signature', 'signatures') + (d.sig > 0 && d.back ? `. ${BACK_WORDS[d.back]}.` : ''), href: at('shift') });
 		if (d.blank === 'enough' && nextDay) rows.push({ label: 'Blank sheets', words: `Enough for ${nextDay}`, href: at('shift') });
 		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}`, href: at('shift') });
+		if (d.sig > 0 && d.checked) {
+			rows.push({
+				label: 'Your sheets',
+				words: d.checked === 'flag' && d.flag ? `Checked. Flagged: ${d.flag}` : 'Checked. All good.',
+				href: at('sheets')
+			});
+		}
 	}
 	if (d.place) rows.push({ label: 'The place', words: withNote(PLACE_WORDS[d.place] + (d.time ? ` (${d.time})` : ''), d.note), href: at('place') });
 	return rows;
@@ -152,6 +165,7 @@ export const load: PageServerLoad = async (event) => {
 		const ask = (await scoped.select(sa, and(eq(sa.person_key, person.source_key), eq(sa.asked_at, report.finished_at))))[0] ?? null;
 		const askedFor = ask?.booking_key ? ahead.find((m) => m.bookingKey === ask.booking_key) : undefined;
 		const sig = report.went === 'yes' && group.petition_on ? report.signatures : null;
+		const flagged = sig !== null && sig > 0 && hasFlaggedSheets(report);
 		const shows = ahead.length > 1 ? "Your shifts won't" : "Your shift won't";
 		const way = ask ? (ask.how === 'pickup' ? 'pickup' : 'drop-off') : 'pickup or drop-off';
 		const lines =
@@ -181,6 +195,7 @@ export const load: PageServerLoad = async (event) => {
 			step: 'thanks' as const,
 			lines: lines.filter((l): l is string => !!l),
 			hasSignedSheets: sig !== null && sig > 0,
+			flagged,
 			// 1.6 & P-9: names and opens the volunteer's next booked shift (top-up page if delivered, else their page at that shift).
 			moreHref,
 			moreLabel,

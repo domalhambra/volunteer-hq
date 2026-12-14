@@ -4,6 +4,7 @@ import {
 	beforeReportsFrom,
 	draftQuery,
 	gapOf,
+	hasFlaggedSheets,
 	MISSING,
 	nextStep,
 	prevStep,
@@ -19,7 +20,7 @@ import {
 
 const ON: Shape = { petitionOn: true, nextShift: true };
 const q = (s: string) => new URLSearchParams(s);
-const full = 'went=yes&sig=34&back=pickup&blank=more&n=3&how=dropoff&place=time&time=evenings&note=By+the+doors';
+const full = 'went=yes&sig=34&back=pickup&blank=more&n=3&how=dropoff&checked=ok&place=time&time=evenings&note=By+the+doors';
 
 describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 	test('a full answer reads back the same, and writes the same address', () => {
@@ -33,6 +34,8 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 			blank: 'more',
 			n: 3,
 			how: 'dropoff',
+			checked: 'ok',
+			flag: null,
 			place: 'time',
 			time: 'evenings',
 			note: 'By the doors'
@@ -69,53 +72,86 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 			blank: null,
 			n: null,
 			how: null,
+			checked: null,
+			flag: null,
 			place: null,
 			time: null,
 			note: null
 		});
-		// No signatures: no way back. Enough sheets: no count.
-		expect(readDraft(q('went=yes&sig=0&back=pickup&blank=enough&n=3&how=pickup'), ON)).toMatchObject({ sig: 0, back: null, blank: 'enough', n: null, how: null });
+		// No signatures: no way back, and no Your sheets answers. Enough sheets: no count.
+		expect(readDraft(q('went=yes&sig=0&back=pickup&blank=enough&n=3&how=pickup&checked=flag&flag=Missing+date'), ON)).toMatchObject({
+			sig: 0,
+			back: null,
+			blank: 'enough',
+			n: null,
+			how: null,
+			checked: null,
+			flag: null
+		});
+		// Checked ok drops flag; checked not flag drops flag; petition off drops checked and flag.
+		expect(readDraft(q('went=yes&sig=4&checked=ok&flag=Missing+date'), ON)).toMatchObject({ checked: 'ok', flag: null });
+		expect(readDraft(q('went=yes&sig=4&flag=Missing+date'), ON)).toMatchObject({ checked: null, flag: null });
+		expect(readDraft(q('went=yes&sig=4&checked=flag&flag=Missing+date'), ON)).toMatchObject({ checked: 'flag', flag: 'Missing date' });
 		// No other shift ahead: no blank-sheets question. Petition off: no Sheets step at all.
-		expect(readDraft(q(full), { petitionOn: true, nextShift: false })).toMatchObject({ blank: null, n: null, how: null, sig: 34 });
-		expect(readDraft(q(full), { petitionOn: false, nextShift: true })).toMatchObject({ sig: null, back: null, blank: null, place: 'time' });
+		expect(readDraft(q(full), { petitionOn: true, nextShift: false })).toMatchObject({ blank: null, n: null, how: null, sig: 34, checked: 'ok' });
+		expect(readDraft(q('went=yes&sig=34&checked=flag&flag=Missing+date&place=time'), { petitionOn: false, nextShift: true })).toMatchObject({
+			sig: null,
+			back: null,
+			blank: null,
+			checked: null,
+			flag: null,
+			place: 'time'
+		});
 	});
 
 	test('a tampered address reads as unanswered, never as an error', () => {
-		const d = readDraft(q('went=maybe&sig=-4&back=post&blank=lots&place=great&n=abc'), ON);
-		expect(d).toMatchObject({ went: null, sig: null, back: null, blank: null, place: null, n: null });
+		const d = readDraft(q('went=maybe&sig=-4&back=post&blank=lots&checked=later&place=great&n=abc'), ON);
+		expect(d).toMatchObject({ went: null, sig: null, back: null, blank: null, checked: null, place: null, n: null });
 		expect(readDraft(q('went=yes&sig=10001'), ON).sig).toBeNull();
 		expect(readDraft(q('went=yes&sig=3&back=pickup&blank=more&n=501&how=pickup'), ON).n).toBeNull();
 		expect(readDraft(q(`went=yes&note=${'x'.repeat(2000)}`), ON).note).toHaveLength(500);
+		expect(readDraft(q(`went=yes&sig=3&checked=flag&flag=${'y'.repeat(2000)}`), ON).flag).toHaveLength(500);
 	});
 
-	test('the steps: Your shift (Did you go with the signed sheets), The place, Check and send; two after No (B17)', () => {
+	test('the steps: Your shift, Your sheets (petition on, went yes/place, sig > 0), The place, Check and send; two after No', () => {
 		expect(stepsOf(readDraft(q(''), ON), ON)).toEqual(['shift', 'place', 'check']);
 		expect(stepsOf(readDraft(q('went=yes'), ON), ON)).toEqual(['shift', 'place', 'check']);
+		expect(stepsOf(readDraft(q('went=yes&sig=0'), ON), ON)).toEqual(['shift', 'place', 'check']);
+		expect(stepsOf(readDraft(q('went=yes&sig=1'), ON), ON)).toEqual(['shift', 'sheets', 'place', 'check']);
 		expect(stepsOf(readDraft(q('went=place'), ON), ON)).toEqual(['shift', 'place', 'check']);
+		expect(stepsOf(readDraft(q('went=place&sig=5'), ON), ON)).toEqual(['shift', 'sheets', 'place', 'check']);
 		expect(stepsOf(readDraft(q('went=no'), ON), ON)).toEqual(['shift', 'check']);
 		const off = { petitionOn: false, nextShift: false };
 		expect(stepsOf(readDraft(q('went=yes'), off), off)).toEqual(['shift', 'place', 'check']);
+		expect(stepsOf(readDraft(q('went=yes&sig=5'), off), off)).toEqual(['shift', 'place', 'check']);
 	});
 
 	test('a step asked for past the first unanswered question falls back to it', () => {
 		expect(stepOf('check', readDraft(q('went=yes&sig=3'), ON), ON)).toBe('shift');
-		expect(stepOf('place', readDraft(q('went=yes&sig=3&back=bring&blank=enough'), ON), ON)).toBe('place');
+		expect(stepOf('place', readDraft(q('went=yes&sig=3&back=bring&blank=enough'), ON), ON)).toBe('sheets');
+		expect(stepOf('sheets', readDraft(q('went=yes&sig=3&back=bring&blank=enough'), ON), ON)).toBe('sheets');
+		expect(stepOf('place', readDraft(q('went=yes&sig=3&back=bring&blank=enough&checked=ok'), ON), ON)).toBe('place');
+		expect(stepOf('sheets', readDraft(q('went=yes&sig=0&blank=enough'), ON), ON)).toBe('place');
 		expect(stepOf('place', readDraft(q('went=no'), ON), ON)).toBe('check');
 		expect(stepOf('nonsense', readDraft(q(''), ON), ON)).toBe('shift');
 		expect(stepOf(null, readDraft(q(full), ON), ON)).toBe('shift');
-		// The old step names in an address read as the first step.
+		// An old step name in an address reads as the first step.
 		expect(stepOf('went', readDraft(q(full), ON), ON)).toBe('shift');
-		expect(stepOf('sheets', readDraft(q(full), ON), ON)).toBe('shift');
 		expect(gapOf(readDraft(q(full), ON), ON)).toBe('check');
 	});
 
 	test('Next and Back walk the steps', () => {
 		const d = readDraft(q(full), ON);
-		expect(nextStep('shift', d, ON)).toBe('place');
+		expect(nextStep('shift', d, ON)).toBe('sheets');
+		expect(nextStep('sheets', d, ON)).toBe('place');
 		expect(nextStep('place', d, ON)).toBe('check');
 		expect(prevStep('check', d, ON)).toBe('place');
-		expect(prevStep('place', d, ON)).toBe('shift');
+		expect(prevStep('place', d, ON)).toBe('sheets');
+		expect(prevStep('sheets', d, ON)).toBe('shift');
 		expect(prevStep('shift', d, ON)).toBeNull();
+		const zero = readDraft(q('went=yes&sig=0&blank=enough&place=good'), ON);
+		expect(nextStep('shift', zero, ON)).toBe('place');
+		expect(prevStep('place', zero, ON)).toBe('shift');
 		const no = readDraft(q('went=no'), ON);
 		expect(nextStep('shift', no, ON)).toBe('check');
 		expect(prevStep('check', no, ON)).toBe('shift');
@@ -138,6 +174,12 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 		expect(at('shift', 'went=yes&sig=0&blank=more')).toBe('Type how many sheets you would like.');
 		expect(at('shift', 'went=yes&sig=0&blank=more&n=2')).toBe('Pick how you want to get them.');
 		expect(at('shift', 'went=yes&sig=0&blank=more&n=2&how=pickup')).toBeNull();
+		// Your sheets asks when petition is on, went yes/place, and sig > 0.
+		expect(at('sheets', 'went=yes&sig=3&back=bring&blank=enough')).toBe('Say whether you checked every sheet.');
+		expect(at('sheets', 'went=yes&sig=3&back=bring&blank=enough&checked=flag')).toBe("Say what you couldn't fix.");
+		expect(at('sheets', 'went=yes&sig=3&back=bring&blank=enough&checked=ok')).toBeNull();
+		expect(at('sheets', 'went=yes&sig=3&back=bring&blank=enough&checked=flag&flag=Missing+date')).toBeNull();
+		expect(at('sheets', 'went=yes&sig=0&blank=enough')).toBeNull();
 		// No needs nothing more; with the petition off, Yes needs nothing more.
 		expect(at('shift', 'went=no')).toBeNull();
 		expect(at('shift', 'went=yes', { petitionOn: false, nextShift: false })).toBeNull();
@@ -166,19 +208,29 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 			signatures: 34,
 			back: 'pickup',
 			blank: { count: 3, how: 'dropoff' },
+			flag: null,
 			place: 'time',
 			time: 'evenings',
 			note: 'By the doors'
 		});
-		expect(toFollowUp(readDraft(q('went=place&insteadOther=Metro+Center&sig=5&back=bring&blank=enough&place=good'), ON), ON)).toMatchObject({
+		expect(
+			toFollowUp(readDraft(q('went=yes&sig=34&back=pickup&blank=enough&checked=flag&flag=Missing+date&place=good'), ON), ON)
+		).toMatchObject({ flag: 'Missing date' });
+		expect(
+			toFollowUp(readDraft(q('went=place&insteadOther=Metro+Center&sig=5&back=bring&blank=enough&checked=ok&place=good'), ON), ON)
+		).toMatchObject({
 			went: 'place',
 			instead: null,
-			elsewhere: 'Metro Center'
+			elsewhere: 'Metro Center',
+			flag: null
 		});
-		expect(toFollowUp(readDraft(q('went=place&instead=Test+Plaza&sig=5&back=bring&blank=enough&place=good'), ON, ['Test Plaza']), ON)).toMatchObject({
+		expect(
+			toFollowUp(readDraft(q('went=place&instead=Test+Plaza&sig=5&back=bring&blank=enough&checked=ok&place=good'), ON, ['Test Plaza']), ON)
+		).toMatchObject({
 			went: 'place',
 			instead: 'Test Plaza',
-			elsewhere: null
+			elsewhere: null,
+			flag: null
 		});
 		expect(toFollowUp(readDraft(q('went=no&sig=3'), ON), ON)).toEqual({
 			went: 'no',
@@ -187,13 +239,21 @@ describe('the follow-up answers in the address (spec 6, 4.3 pattern)', () => {
 			signatures: null,
 			back: null,
 			blank: null,
+			flag: null,
 			place: null,
 			time: null,
 			note: null
 		});
-		expect(toFollowUp(readDraft(q('went=yes&sig=0&blank=enough&place=no'), ON), ON)).toMatchObject({ signatures: 0, back: null, blank: 'enough' });
-		expect(toFollowUp(readDraft(q('went=yes&sig=3&back=bring&blank=enough'), ON), ON)).toBeNull();
-		expect(toFollowUp(readDraft(q('went=yes&place=good'), { petitionOn: false, nextShift: false }), { petitionOn: false, nextShift: false })).toMatchObject({ signatures: null, place: 'good' });
+		expect(toFollowUp(readDraft(q('went=yes&sig=0&blank=enough&place=no'), ON), ON)).toMatchObject({
+			signatures: 0,
+			back: null,
+			blank: 'enough',
+			flag: null
+		});
+		expect(toFollowUp(readDraft(q('went=yes&sig=3&back=bring&blank=enough&place=good'), ON), ON)).toBeNull();
+		expect(toFollowUp(readDraft(q('went=yes&sig=3&back=bring&blank=enough&checked=flag&place=good'), ON), ON)).toBeNull();
+		expect(toFollowUp(readDraft(q('went=yes&sig=3&back=bring&blank=enough&checked=ok'), ON), ON)).toBeNull();
+		expect(toFollowUp(readDraft(q('went=yes&place=good'), { petitionOn: false, nextShift: false }), { petitionOn: false, nextShift: false })).toMatchObject({ signatures: null, flag: null, place: 'good' });
 	});
 });
 
@@ -213,5 +273,12 @@ describe('the fresh start for reports (B16, 2026-12-12)', () => {
 		expect(wentElsewhere({ went_instead_to: null, note: 'Went instead to: Metro Center · Shady' })).toBe(true);
 		expect(wentElsewhere({ went_instead_to: null, note: 'Shady. Went instead to: nowhere' })).toBe(false);
 		expect(wentElsewhere({ went_instead_to: null, note: null })).toBe(false);
+	});
+
+	test('hasFlaggedSheets: detects Sheets flagged part in the note', () => {
+		expect(hasFlaggedSheets({ note: 'Sheets flagged: Missing signer date' })).toBe(true);
+		expect(hasFlaggedSheets({ note: 'Went instead to: Metro Center · Better time: Mornings · Shady · Sheets flagged: Smudged' })).toBe(true);
+		expect(hasFlaggedSheets({ note: 'Better time: Mornings · Shady' })).toBe(false);
+		expect(hasFlaggedSheets({ note: null })).toBe(false);
 	});
 });
