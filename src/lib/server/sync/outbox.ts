@@ -7,7 +7,7 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, headerNames, ID_HEADER, LINK_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
@@ -514,8 +514,9 @@ const DRAIN_LEASE_MS = 2 * 60_000;
 export const MAX_PER_DRAIN = 5;
 
 /**
- * Sends the writes that are due, oldest first, at most `MAX_PER_DRAIN`. A write
- * that lands is marked written. One answered `changed` (the row moved on in the
+ * Sends the writes that are due, Shifts spot writes ahead of other updates and
+ * People link back-fills, oldest first within each tier, at most `MAX_PER_DRAIN`.
+ * A write that lands is marked written. One answered `changed` (the row moved on in the
  * sheet) or `duplicate` (two rows carry its ID) is held, not retried, and listed
  * for an organizer. Any other failure is tried again after 1, 2, 4 and 8
  * minutes, and after 5 tries is given up and listed as "Not written to the
@@ -575,6 +576,19 @@ async function advertiseReopenedRow(db: Db, orgId: string, expect: Cells | null,
 	await scoped.update(schema.shift, { open_sheet_ids: [...current, sheetId] }, eq(schema.shift.source_key, s.source_key));
 }
 
+/** Whether a queued write only fills People's Web app link column. */
+const isLinkBackfill = (w: typeof schema.sheet_write.$inferSelect): boolean => {
+	if (w.tab !== 'People') return false;
+	const keys = Object.keys(w.cells as Cells);
+	return keys.length === 1 && keys[0] === LINK_HEADER;
+};
+
+const writePriority = (w: typeof schema.sheet_write.$inferSelect): number => {
+	if (w.tab === 'Shifts') return 0;
+	if (!isLinkBackfill(w)) return 1;
+	return 2;
+};
+
 async function drainLeased(
 	db: Db,
 	orgId: string,
@@ -587,7 +601,7 @@ async function drainLeased(
 	const sw = schema.sheet_write;
 	const due = and(pending(), or(isNull(sw.next_try_at), lte(sw.next_try_at, now)));
 	const list = await forOrg(db, orgId).select(sw, due);
-	list.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	list.sort((a, b) => writePriority(a) - writePriority(b) || a.created_at.getTime() - b.created_at.getTime());
 
 	for (const w of list.slice(0, MAX_PER_DRAIN)) {
 		// Take the write: only one drain moves its next try on. Saved before the
