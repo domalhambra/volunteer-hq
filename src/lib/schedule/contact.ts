@@ -34,6 +34,10 @@ function dialOf(phone: string): string | null {
 	return `${digits.length === 10 ? '+1' : digits.length === 11 && digits.startsWith('1') ? '+' : ''}${digits}`;
 }
 
+function sameName(a: string, b: string): boolean {
+	return a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 /** The group's Settings contact, falling back to `CONTACT` only when Settings has none. */
 export function groupContact(
 	org: { contact_name?: string | null; contact_phone?: string | null; contact_email?: string | null } | null | undefined
@@ -43,10 +47,11 @@ export function groupContact(
 	const email = (org?.contact_email ?? '').trim();
 	if (!name && !rawPhone && !email) return CONTACT;
 	const dial = rawPhone ? dialOf(rawPhone) : null;
+	const matchesDefault = name !== '' && (sameName(name, CONTACT.name) || sameName(name, CONTACT.fullName));
 	return {
 		name: name || 'your organizer',
-		fullName: name || null,
-		title: null,
+		fullName: matchesDefault ? CONTACT.fullName : name || null,
+		title: matchesDefault ? CONTACT.title : null,
 		email: email || null,
 		phone: dial ? rawPhone : null,
 		dial

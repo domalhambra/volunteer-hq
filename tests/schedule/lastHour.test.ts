@@ -72,4 +72,37 @@ describe('who to call (C5)', () => {
 		expect(lateSheets()).toBe(LATE_SHEETS);
 		expect(lateSheetsBooked()).toBe(LATE_SHEETS_BOOKED);
 	});
+
+	test('groupContact keeps the default fullName and title when Settings names the default contact, and drops the title for any other name', () => {
+		const byFirst = groupContact({ contact_name: `  ${CONTACT.name.toLowerCase()}  `, contact_phone: '202-555-0100', contact_email: 'coord@example.com' });
+		expect(byFirst).toEqual({
+			name: CONTACT.name.toLowerCase(),
+			fullName: CONTACT.fullName,
+			title: CONTACT.title,
+			email: 'coord@example.com',
+			phone: '202-555-0100',
+			dial: '+12025550100'
+		});
+
+		const messyFull = `  ${CONTACT.fullName.toUpperCase().replace(' ', '   ')} `;
+		const byFull = groupContact({ contact_name: messyFull, contact_phone: null, contact_email: 'coord@example.com' });
+		expect(byFull).toEqual({
+			name: messyFull.trim(),
+			fullName: CONTACT.fullName,
+			title: CONTACT.title,
+			email: 'coord@example.com',
+			phone: null,
+			dial: null
+		});
+
+		const other = groupContact({ contact_name: 'Audit Organizer', contact_phone: '202-555-0199', contact_email: 'audit@example.com' });
+		expect(other).toEqual({
+			name: 'Audit Organizer',
+			fullName: 'Audit Organizer',
+			title: null,
+			email: 'audit@example.com',
+			phone: '202-555-0199',
+			dial: '+12025550199'
+		});
+	});
 });
