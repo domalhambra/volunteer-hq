@@ -120,6 +120,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 297 | Case 89 | `tests/app/petition.test.ts` |
 | Case 298 | Case 89 | `tests/app/petition.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts` |
 | Case 316 | Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts` |
+| Case 320 | Case 112 | `tests/app/places.test.ts`, `tests/workbook/places.test.ts` |
 | Case 327 |  | `tests/app/report.test.ts` |
 | Case 328 | Case 120 | `tests/sync/sheetLog.test.ts`, `tests/app/sheetAsks.test.ts` |
 | Case 329 | Case 120 | `tests/sync/sheetLog.test.ts` |
@@ -414,8 +415,11 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 113 |  | `tests/workbook/startOnly.test.ts`, `tests/appsScript/emails.test.ts`, `tests/schedule/ics.test.ts`, `src/lib/server/app/report.ts`, `docs/decisions.md` L246 |
 | Case 188 |  | `tests/workbook/cells.test.ts`, `tests/workbook/startOnly.test.ts`, `tests/schedule/dates.test.ts`, `tests/appsScript/emails.test.ts` |
 | Case 218 | Case 23 | `tests/workbook/read.test.ts`, `tests/app/book.test.ts` |
+| Case 309 | Case 102 | `tests/workbook/read.test.ts` |
 | Case 321 | Case 113 | `tests/workbook/startOnly.test.ts` |
 | Case 322 | Case 113 | `tests/workbook/startOnly.test.ts`, `src/lib/server/app/report.ts` |
+| Case 326 | Case 119 | `tests/workbook/tabs.test.ts`, `tests/app/homeNumbers.test.ts` |
+| Case 433 | Case 188 | `tests/workbook/startOnly.test.ts` |
 | Case 434 | Case 188 | `tests/workbook/cells.test.ts` |
 | Case 435 | Case 189 | `tests/workbook/tabs.test.ts` |
 | Case 447 | Case 195 | `tests/workbook/cells.test.ts`, `tests/schedule/csv.test.ts` |
@@ -614,22 +618,22 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/sync/sheets.test.ts` | 42 | 0 | spreadsheet or sync (Google Sheets API writer and formula guards) and plumbing (token retry) |
 | `tests/sync/watch.test.ts` | 21 | 0 | spreadsheet or sync (Drive modified-time watcher) and plumbing (blob fallback and token retry) |
 | `tests/words.test.ts` | 11 | 1 |  |
-| `tests/workbook/cells.test.ts` | 5 | 3 |  |
+| `tests/workbook/cells.test.ts` | 5 | 4 |  |
 | `tests/workbook/crowd.test.ts` | 5 | 0 | plumbing (synthetic local preview fixture generator) |
 | `tests/workbook/emailTemplates.test.ts` | 8 | 0 | spreadsheet or sync (parsing workbook Email templates tab grid) |
 | `tests/workbook/homeData.test.ts` | 7 | 0 | spreadsheet or sync (parsing workbook Home data tab blocks) |
 | `tests/workbook/ids.test.ts` | 12 | 0 | spreadsheet or sync (workbook hidden row IDs and duplicate restamping) |
 | `tests/workbook/places.test.ts` | 24 | 2 |  |
 | `tests/workbook/priorityData.test.ts` | 4 | 0 | spreadsheet or sync (parsing workbook Priority data tab) |
-| `tests/workbook/read.test.ts` | 57 | 5 |  |
+| `tests/workbook/read.test.ts` | 57 | 6 |  |
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
-| `tests/workbook/startOnly.test.ts` | 6 | 2 |  |
-| `tests/workbook/tabs.test.ts` | 41 | 2 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **361 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| `tests/workbook/startOnly.test.ts` | 6 | 4 |  |
+| `tests/workbook/tabs.test.ts` | 41 | 3 |  |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **365 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**941** rows across processed files: **688** crossing tests, **218** spreadsheet or sync, **35** plumbing).
+One row per test for the folders audited so far (**1074** rows across processed files: **705** crossing tests, **334** spreadsheet or sync, **35** plumbing).
 
 | File | Test | Case |
 |---|---|---|
@@ -1574,3 +1578,136 @@ One row per test for the folders audited so far (**941** rows across processed f
 | `tests/words.test.ts` | says when, in the group time zone | Not crossed (spreadsheet or sync) |
 | `tests/words.test.ts` | before any good read | Not crossed (spreadsheet or sync) |
 | `tests/words.test.ts` | a bad time zone does not crash | Not crossed (spreadsheet or sync) |
+| `tests/workbook/cells.test.ts` | table of input-to-expected cases for parseDate, parseTimeRange, parsePhone, parseYes, parseStatus, parseAttendance, and parseSpots | Case 188, Case 189, Case 435, Case 447 |
+| `tests/workbook/cells.test.ts` | a row whose only content is a Sheets error value is blank | Not crossed (spreadsheet or sync) |
+| `tests/workbook/cells.test.ts` | an error code followed by Google\'s explanation is an error value | Not crossed (spreadsheet or sync) |
+| `tests/workbook/cells.test.ts` | typed text that starts with # is not an error value | Not crossed (spreadsheet or sync) |
+| `tests/workbook/cells.test.ts` | an error value beside typed text keeps the row | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | (1) a workbook with Places and no Locations or Events tab reads | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | (2) a workbook with Locations and Events and no Places reads as before | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | (3) every place and event gets the same key and record either way, and so do shifts and bookings | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | today's layout, with every column that is coming out, reads exactly as the trimmed one | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a Location reads Send volunteers | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | an Event is bookable when Send volunteers is ticked, whatever its old Status says | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | an Event read from Places is never private, even with Confidential ticked | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | keys match even when two places share a name: the second still gets #2 | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | when the workbook has Places, Locations and Events are ignored, even if they are still there | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a Places tab titled in other capitals is still Places | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a workbook without Send volunteers stops the read and names it | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a missing Places header stops the read and names Places | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a row goes to its table by Type, and each row is recorded under Places | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | Send volunteers ticked: Test Plaza is an unticked location, Example Street Fair a ticked event | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a Status of Suggested is not offered, even with Send volunteers ticked | Case 108 |
+| `tests/workbook/places.test.ts` | a Status of Done is not offered either; Active and blank are | Case 108 |
+| `tests/workbook/places.test.ts` | a Places tab without a Status column still reads | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | an event takes its time from Start time and End time when both are filled, else from Hours (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | an event shift with no Spots on Shifts means 2 spots | Case 112 |
+| `tests/workbook/places.test.ts` | a Type that is neither Location nor Event is listed and not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | Type is read in any capitals | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a Location with no name is no-name; an Event with a text date is date-as-text | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | a row with only automatic values or checkboxes is blank | Not crossed (spreadsheet or sync) |
+| `tests/workbook/places.test.ts` | Places Priority column sets priority=true for TRUE and false for FALSE, blank or missing column | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | norm trims, lowercases and makes inner spaces one | Case 190 |
+| `tests/workbook/read.test.ts` | a person is keyed by email, then phone digits, then name | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | place, event, shift and booking keys | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | the made-up workbook reads with no problems and balanced counts | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | the result carries keyed, typed rows ready to store | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Shifts names match People without case or spacing | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a volunteer name that matches two people is listed, not guessed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | an unknown volunteer and an unknown location are listed with tab and row | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Shifts location matches an Events row by name and date, not by name alone | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a row with no volunteer is an open shift with no booking; it still needs a known place | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | three rows for one place, date and time make one shift with three bookings | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | spots fall back from the Spots cell to the place, then to 2 | Case 112 |
+| `tests/workbook/read.test.ts` | a later row for the same shift gives the spots when the first has none | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a person on overlapping shifts is double-booked; Moved and Cancelled do not count | Case 23, Case 218 |
+| `tests/workbook/read.test.ts` | a row on three overlapping shifts is listed once | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a shift over its spots is listed once | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a blank Status is pencilled; Tentative, Confirmed with sheets and Confirmed, sheets scheduled map to booked and confirmed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | an event keeps its Status as typed: Going and Maybe are not lost | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Confidential event is private; a Going event is bookable | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | an unknown person on Availability or the Sheet log is listed and not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | two source rows with the same key: the second gets #2 | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | every row is in originals with its tab and row number | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | counts balance when rows have problems | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Review Focus 3: rows with only checkboxes, computed values or unread columns are not counted or listed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Locations row with no name is no-name and is not a place | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | never throws on any value in a date column: People, Shifts, Events, Availability, and Sheet log date headers | Case 447 |
+| `tests/workbook/read.test.ts` | reading the same workbook twice gives the same keys | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a log tab titled "Sheet Log" reads the same as "Sheet log" | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a missing tab returns ok: false and names it | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a missing header returns ok: false and names the tab and header | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | an Availability week that is not a Monday moves to its Monday and is listed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a shift at an event on another day is listed as event-other-day, not unknown-place | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Locations Address column is read when the workbook has one, and not required | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | since the changeover cleanup (D9-36), each old Sheet log header no longer reads: the new header is missing | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Delivery instructions is optional on the Sheet log (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | old Sheets and Sheet handoffs tabs, still in a workbook, are ignored | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | rows are keyed by their ID, so moving a row keeps its key | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | two rows with one ID: the second gets #2 and both are placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Sheet log row with only an ID is listed as open, not as a stack | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Sheet log ID on two rows is same-id-twice and never restamped | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a row with no ID is listed as a problem, not dropped: it is placed, keyed by its row | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a request, an out stack, an overdue stack and a stack that is back each land as the screens read them | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a pickup with no count carries no count, even when the old Signatures reported is still there | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a workbook that still has the four retired tabs reads identically and ignores them | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a workbook without Availability reads, with no availability rows (P4-10) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | DC resident "N, registered" is not a resident, with no problem | Case 309 |
+| `tests/workbook/read.test.ts` | each sheet request has no date asked, even when People still has Onboarded | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a workbook that still has the columns phase 4 deleted reads the same, and they are not read (2026-12-08) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Shifts row at Went is placed as confirmed with attendance came; No-show with no-show | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Signatures reported is read onto the booking | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Buddy and Stack ID are read onto the booking | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Buddy reads the button words: Wants Buddy wants one, No Buddy Wanted does not (Dom, 2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | since the changeover cleanup (D9-36), an old Buddy word (Yes, "Wants one", No, a name) reads as not asked and is listed as unknown-buddy-word | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | a Sheet log without Reported on shifts reads, with no signatures on hand | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | Turned in to campaign is made once Signatures verified is filled, dated Picked up on | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | the new header reads | Not crossed (spreadsheet or sync) |
+| `tests/workbook/read.test.ts` | since the changeover cleanup (D9-36), the old header "Wants to petition near" no longer reads: the header is missing | Not crossed (spreadsheet or sync) |
+| `tests/workbook/startOnly.test.ts` | a single clock time with am or pm reads as a start; anything else does not | Case 433 |
+| `tests/workbook/startOnly.test.ts` | it shows the start alone | Case 113 |
+| `tests/workbook/startOnly.test.ts` | for overlaps and "has it ended", an unknown end is one hour after the start | Case 321 |
+| `tests/workbook/startOnly.test.ts` | the reader places a start-only row: end blank, no problem listed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/startOnly.test.ts` | an unreadable Time is still listed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/startOnly.test.ts` | a start-only shift counts as an hour for double bookings | Case 321, Case 23 |
+| `tests/workbook/tabs.test.ts` | returns the fixture rows with no problems | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | skips a blank row in the middle and does not count it | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | rows with only checkboxes, computed values or unread columns are skipped and not counted | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a tab with headers only has no rows and no problems | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | rows carry their sheet row number and the whole original row | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | an extra column value is kept in original and breaks nothing | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | reads a person into typed fields | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a person with no name is a no-name problem and is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a short phone is a problem and the person is still placed | Case 435 |
+| `tests/workbook/tabs.test.ts` | a blank phone is not a problem | Case 435 |
+| `tests/workbook/tabs.test.ts` | problems never hold a cell value | Case 184 |
+| `tests/workbook/tabs.test.ts` | a Shifts tab with the column reads the same rows, and the value is not read into any field | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | reads a shift into typed fields | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a shift with a text date is one date-as-text problem and is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a date serial of 3000000 or 2025550123 is one date-unreadable problem and the shift is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a row with only a Spots result is skipped | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | an unreadable time is a problem and the shift is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a status of Maybe is unknown-status and the shift is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | Status alone decides: Tentative with Emails sent Confirmation stays booked | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | the new Status list reads (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | since the changeover cleanup (D9-36), Asked and plain Confirmed are unknown-status and the shift is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a Shifts Caller column is not read (2026-12-09) | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a row with several problems lists each once | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | spots fall back to null when the cell is not readable | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | volunteer and location are trimmed text, not matched | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a blank required date is a no-date problem and the row is not placed, on every dated tab | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a blank Shifts Time is listed, not placed, and the counts balance | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a blank status with a volunteer is pencilled and raises no problem | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a shift with no volunteer and no status is an open shift: placed, nulls, no problem | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | reads times, and an unreadable Hours cell is a problem but the event is placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a blank Hours cell is not a problem | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a text date is a problem and the event is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a text Week of makes an availability problem and the row is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a text Asked on is a problem but the availability row is placed with a null date | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | an impossible Asked on serial is date-unreadable; the row is placed with a null date | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | Sheet log rows are read from row 2, one per stack, with their IDs | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a row stamped with an ID and nothing typed is blank; a typed row with no ID is read with a null ID | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | a Sheet log date typed as words is a problem; the row is still read with that date blank | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | due back is Due back as typed, else Delivered on plus the overdue days, else none | Case 326 |
+| `tests/workbook/tabs.test.ts` | a row with no name but other read cells is no-name and is not placed | Not crossed (spreadsheet or sync) |
+| `tests/workbook/tabs.test.ts` | reads a place | Not crossed (spreadsheet or sync) |

@@ -200,10 +200,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 |---|---|---|---|---|---|
 | Case 100 | An organizer can add a Person by hand (allowing blank email or address), edit details while refusing a blank name, archive them off active lists, set one active follow-up reminder, log attributed notes and contacts, and apply labels. | Person | Override | Yes | M2, M12 |
 | Case 101 | A Person stays marked new until they have at least one logged contact, an active booked or confirmed Commitment, or a past worked Commitment measured in the campaign time zone (never cleared by a cancelled ended shift). | Person | Rule | Yes | M14, R7 |
-| Case 102 | A Person record holds readiness status, help interests, optional circulator eligibility (including registered non-residents), assigned caller, and a non-prospect flag that keeps staff or out-of-town contacts off call lists. | Person | Field | Yes | M3, M4, M9, M13, M71, R6 |
+| Case 102 | A Person record holds readiness status and help interests. | Person | Field | Yes | M3, M4, M9, M13, M71, R6 |
 | Case 103 | A volunteer can save and clear their usual days (Monday through Sunday) and usual times (morning, afternoon, evening) stored in canonical order, with identical re-saves treated as a no-op. | Person | Field | Yes | M16 |
 | Case 104 | A Person's buddy preference (wants buddy, no buddy wanted, or blank) lives on their Person record and persists across shifts. | Person | Field | Yes | M12, M27 |
 | Case 105 | When an organizer logs that a volunteer cannot help right now, that Person drops to the bottom of fit rankings for 14 days and returns on day 15. | Person | Rule | Yes | R4 |
+| Case 309 | A Person record holds optional circulator eligibility, recording registered non-residents as non-resident cleanly without raising a validation problem. | Person | Field | Yes | M9, R6 |
 | Case 312 | On the organizer schedule, a volunteer's buddy preference displays on each shift, showing wants a buddy until paired and the matched partner name once paired. | Person | View | Yes | M27 |
 
 ### Place
@@ -223,10 +224,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
-| Case 112 | An Opening inherits its Place's default spot count (falling back to 2 spots), and an organizer can adjust spots between 1 and 99 without dropping below the booked count. | Opening | Rule | Yes | M22, R14 |
+| Case 112 | An Opening inherits its Place's default spot count, falling back to 2 spots for Places without a default or for one-time events. | Opening | Rule | Yes | M22, R14 |
 | Case 113 | An Opening with a start time and no end time displays only its start time. | Opening | Rule | Yes | R13 |
 | Case 114 | An Opening can hold a single-date priority star (expiring after its date) that outranks standing priority Places on staff views, with both flags together ranking highest. | Opening | Content | Yes | M35, R19 |
 | Case 115 | A legacy four-slot weekly priorities table exists alongside Place and Opening priority flags. | Opening | Content | Drop? (replaced by Place priority flags) | R21 |
+| Case 320 | An organizer can adjust an Opening's spot count between 1 and 99 without dropping below the currently booked count. | Opening | Rule | Yes | M22, R14 |
 | Case 321 | An Opening with a start time and no end time counts as 1 hour after start (capped at 23:59) when checking shift overlaps and whether the shift has ended. | Opening | Rule | Yes | R13 |
 | Case 322 | An Opening with a start time and no end time opens the after-shift report 3 hours after its start time. | Opening | Rule | Yes | R13 |
 
@@ -252,6 +254,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 124 | When a volunteer hands blank sheets to another volunteer, the giver's balance drops and the receiver's rises with total sheets out unchanged and zero signatures returned, refusing transfers to self, unknown people, zero, or more than held. | Hand-off | Step | Petition | R32 |
 | Case 125 | When an organizer zeroes out an unneeded sheet request, it marks cancelled without touching already-delivered sheets or any other active Commitment sharing the stack. | Hand-off | Rule | Petition | M44, R31 |
 | Case 126 | When a sheet run belongs to a Person with no shift on record, the run card shows its own scheduled date and never invents a shift reference. | Hand-off | Rule | Petition |  |
+| Case 326 | A Hand-off sets its due-back date from scheduled collection, else the day after its last active shift (ignoring cancelled, rescheduled, and no-show Commitments), else delivery date plus campaign overdue days (7 days by default), or blank if undelivered. | Hand-off | Rule | Petition | M52 |
 | Case 327 | When a volunteer finishes an after-shift report with no-show or zero signatures while holding no delivered blank sheets (ignoring cancelled bookings), any open sheet stack closes automatically. | Hand-off | Rule | Petition |  |
 | Case 328 | When a volunteer has an unassigned extra-sheets ask and no normal open request, a Commitment set to need sheets joins that ask and adds its count (replacing its own count on re-saves and subtracting cleanly if switched back, and updating cleanly across cancel and rebook or reverse-cancel switches). | Hand-off | Rule | Petition | M43 |
 | Case 329 | Once a Commitment sheet plan has joined an extra-sheets ask, undoing the ask itself is refused until the Commitment sheet plan change is undone first. | Hand-off | Rule | Petition | M43, R53 |
@@ -421,6 +424,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 195 | When importing comma-separated files, quoted commas, doubled quotes, mixed line endings, byte-order marks (invisible file-start markers), and blank lines are handled cleanly without crashing. | Workspace | Rule | Yes | R58 |
 | Case 196 | Generated calendar invite files use standard carriage-return line endings, fold lines at 75 UTF-8 bytes without splitting multi-byte characters, escape commas, semicolons, backslashes, and newlines, and omit end times when none is set. | Opening | Rule | Yes | R22 |
 | Case 432 | Campaign weeks run Monday through Sunday, and ISO dates display in readable weekday-month-day, short day, or ordinal day (1st through 31st) words while leaving free-text time notes verbatim. | Workspace | Content | Yes | M60, M75 |
+| Case 433 | When reading a start-only shift time, only a single clock time with am or pm is accepted, rejecting bare numbers without am or pm and the word noon. | Opening | Rule | Yes | R13 |
 | Case 434 | When formatting a shift time range, the app formats ranges compactly without duplicate am or pm. | Opening | Rule | Yes | R13 |
 | Case 435 | When saving or reading a Person phone number, a blank number is accepted without error, while a malformed or short number is flagged without hiding the stored digits. | Person | Rule | Yes | M15 |
 | Case 437 | Restricted names shorten to first name plus last initial. | Person | Rule | Yes | R51 |
@@ -487,20 +491,20 @@ The old app had tests that existed only because of the Google Sheets workbook, t
 
 ## 10. Counts
 
-Total cases: **361**.
+Total cases: **365**.
 
 ### Cases by section
 
 | Section | Cases |
 |---|---:|
 | 2. Cases by step of the workflow | 143 |
-| 3. Cases about the things | 51 |
+| 3. Cases about the things | 54 |
 | 4. Cases about messages | 44 |
 | 5. Cases about the organizer's standing views | 40 |
 | 6. Cases about who may see and do what | 32 |
-| 7. Cases about dates, times, names, phone numbers and other input | 26 |
+| 7. Cases about dates, times, names, phone numbers and other input | 27 |
 | 8. Cases about the interface for everyone | 25 |
-| **Total** | **361** |
+| **Total** | **365** |
 
 ### Cases by where it lives
 
@@ -510,21 +514,21 @@ Total cases: **361**.
 | Switch | 32 |
 | Exception | 31 |
 | Override | 24 |
-| Field | 11 |
+| Field | 12 |
 | View | 68 |
 | Content | 26 |
-| Rule | 133 |
-| **Total** | **361** |
+| Rule | 136 |
+| **Total** | **365** |
 
 ### Cases by Carry?
 
 | Carry? | Cases |
 |---|---:|
-| Yes | 244 |
-| Petition | 91 |
+| Yes | 247 |
+| Petition | 92 |
 | Drop? | 8 |
 | Ask | 18 |
-| **Total** | **361** |
+| **Total** | **365** |
 
 ### Cases by step or thing
 
@@ -536,22 +540,22 @@ Total cases: **361**.
 | First call and hand-off | 30 |
 | Report and return | 26 |
 | Sign up and screen | 24 |
-| Hand-off | 21 |
-| Person | 21 |
+| Hand-off | 22 |
+| Person | 22 |
+| Opening | 15 |
 | Place | 15 |
-| Opening | 13 |
 | Goal | 11 |
 | Receive and count | 11 |
 | Commitment | 7 |
 | Reminder | 7 |
 | Shift | 5 |
 | Verify | 4 |
-| **Total** | **361** |
+| **Total** | **365** |
 
 ### Cases compared with the nuance ledger
 
 | Match with nuance ledger | Cases |
 |---|---:|
-| Points to one or more ledger cases | 318 |
+| Points to one or more ledger cases | 322 |
 | Not in the nuance ledger (blank Same as) | 43 |
-| **Total** | **361** |
+| **Total** | **365** |
