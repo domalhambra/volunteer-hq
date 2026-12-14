@@ -364,7 +364,7 @@ describe('sheet overrides on volunteer-answered cells (backlog row 26)', () => {
 		await takeSpots(db, orgId, ZONE, {
 			personKey: CASEY,
 			shiftKeys: [PLAZA_LATE],
-			sheets: { have: true, count: null, how: null },
+			sheets: { have: true },
 			by: `volunteer:${CASEY}`,
 			now: nextAt(),
 			writer: g.writer
