@@ -35,6 +35,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 20 | An organizer can import a list of people from a data file, matching existing people by email, phone and first name, or lone active phone without triggering onboarding prompts. | Sign up and screen | Override | Yes | M3, M6, M7, R58 |
 | Case 21 | When a new volunteer has no active Commitments and no logged contact after 3 days, an organizer exception appears at sign-up. | Sign up and screen | Exception | Yes | M10, M14 |
 | Case 214 | When a Person lacks a required onboarding form on file, sheet release waits until the form is on file or marked not needed. | Sign up and screen | Switch | Ask | M10, R6 |
+| Case 215 | When importing a list row with a blank name and a phone number shared by multiple active people, the app creates a new Person instead of guessing a match. | Sign up and screen | Override | Yes | M7, R58 |
 | Case 216 | When a volunteer lacks a required onboarding form, an organizer exception appears at sign-up, linking directly to settings when no onboarding form web address is saved. | Sign up and screen | Exception | Yes | M10 |
 
 ### Book
@@ -120,10 +121,11 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 |---|---|---|---|---|---|
 | Case 67 | When the evening before a shift reaches the campaign reminder hour (5 pm by default), an automated day-before reminder goes out for confirmed Commitments only, skipping tentative holds and bookings made inside the late-booking window (24 hours by default). | Reminder | Switch | Yes | M62, R48 |
 | Case 68 | When a campaign uses volunteer check-in confirmation instead of sheet-driven confirmation, volunteers can confirm within 48 hours of shift start. | Reminder | Switch | Yes | M29, R17 |
-| Case 69 | A volunteer can cancel an upcoming shift with an optional reason and undo the cancellation if a spot stays open and non-overlapping, restoring their buddy preference, sheet plan, open extra-sheets request, and sheets-in-hand confirmation. | Reminder | Step | Yes | M24, M29, M43 |
+| Case 69 | A volunteer can cancel an upcoming shift with an optional reason. | Reminder | Step | Yes | M24, M29, M43 |
 | Case 70 | A volunteer can swap an upcoming shift for another open shift (including one overlapping the old shift) in one combined step that keeps the old spot until the new one books and triggers no cancellation refill alert. | Reminder | Step | Yes | R15, M28 |
 | Case 266 | When a booking confirmation is sent or drafted during the evening reminder window for a shift more than 24 hours away, the day-before reminder is marked covered instead of sending two messages (unless confirmation is off, fails, or has no send time). | Reminder | Rule | Yes | M62 |
 | Case 268 | When a campaign uses volunteer check-in confirmation, unanswered bookings past 9 pm the night before raise an organizer exception. | Reminder | Exception | Yes | R17 |
+| Case 271 | A volunteer can undo a shift cancellation if a spot stays open and non-overlapping, restoring their buddy preference, sheet plan, open extra-sheets request, and sheets-in-hand confirmation (while scheduled-sheets bookings revert to tentative). | Reminder | Step | Yes | M24, M29, M43 |
 
 ### Shift
 
@@ -177,6 +179,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 95 | When an organizer logs receipt of returned blank sheets, the hand-off kind prefills only for a drop-off and stays blank for pickup or handover so the organizer picks explicitly. | Receive and count | Override | Petition |  |
 | Case 96 | When a runner's pickup sheet count differs from a volunteer's sheet count, totals use the lower count until an organizer picks which count is right without changing reported signatures. | Receive and count | Exception | Drop? (volunteers no longer report sheets) | R35 |
 | Case 297 | When staff confirm direct receipt of signed sheets, any open signed-sheet pickup run for that Commitment is called off automatically while blank-sheet pickups stay untouched. | Receive and count | Step | Petition | R31 |
+| Case 298 | When staff repeat a direct receipt confirmation or a runner later attempts to finish a called-off pickup, the app refuses the action and creates no duplicate receipt; closed stacks are never reopened by a later pickup (while receipt undo stays valid). | Receive and count | Rule | Petition | R29 |
 
 ### Verify
 
@@ -240,7 +243,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
 | Case 119 | A Hand-off can be saved before a runner is assigned and tracks stages from the furthest completed step backward. | Hand-off | Switch | Petition | M45, M48, M52, M54 |
-| Case 120 | When multiple Commitments share one open sheet stack, later bookings needing sheets join without overwriting its count (adding to an unassigned extra-sheets ask and subtracting cleanly if switched back), while closed stacks are never joined. | Hand-off | Rule | Petition | M43 |
+| Case 120 | When a volunteer already holds an open sheet stack for an earlier Commitment, a later Commitment needing sheets joins that open stack ahead of any open extra-sheets ask without overwriting its count. | Hand-off | Rule | Petition | M43 |
 | Case 121 | When checking whether a shift has blank sheets covered, older sheets still out, earlier deliveries, cancelled or replaced runs, and blank return pickups never satisfy a new request. | Hand-off | Rule | Petition | R27, R37 |
 | Case 122 | When a volunteer holds one shift needing sheets beside another shift marked already having sheets, the shift needing sheets stays marked waiting until physical delivery turns all upcoming shifts to sheets in hand (and drop-spot assignments stay not in hand until picked up). | Hand-off | Rule | Petition |  |
 | Case 123 | A runner's regional blank stock tracks on a separate ledger from volunteer custody so stock holders never appear overdue. | Hand-off | Rule | Petition | M40, M48 |
@@ -248,6 +251,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 125 | When an organizer zeroes out an unneeded sheet request, it marks cancelled without touching delivered sheets or other active shifts, and called-off runs stay visible to runners for 7 days past pickup (or from today for deliveries) while blocking completion. | Hand-off | Rule | Petition | M44, R31 |
 | Case 126 | When a sheet run belongs to a Person with no shift on record, the run card shows its own scheduled date and never invents a shift reference. | Hand-off | Rule | Petition |  |
 | Case 327 | When a volunteer finishes an after-shift report with no-show or zero signatures while holding no delivered blank sheets (ignoring cancelled bookings), any open sheet stack closes automatically. | Hand-off | Rule | Petition |  |
+| Case 330 | Closed sheet stacks, already-delivered sheet stacks, and extra-sheets asks with a giver already assigned are never joined or rewritten by a new Commitment sheet answer. | Hand-off | Rule | Petition | M43 |
 | Case 331 | Every signed-sheet pickup links explicitly to its shift and delivery. | Hand-off | Rule | Petition | R37 |
 | Case 332 | A runner can draw blank sheets from their stock for their own upcoming shift (refusing zero counts or other people's shifts) with undo, moving those sheets to personal custody, while blank returns rejoin stock. | Hand-off | Step | Petition | M40 |
 | Case 333 | When unlogged runner stock goes negative after deliveries, it displays as not counted yet rather than a negative count. | Hand-off | Rule | Petition | M40 |
@@ -439,7 +443,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 201 | When a person submits a read-only filter form, buttons stay enabled for repeated adjustments. | Workspace | Rule | Yes | R55 |
 | Case 202 | On phone screens, selecting a calendar day opens a non-modal bottom sheet keeping the calendar visible above it, moves keyboard focus to close, and hides background duplicate trays from screen readers. | Workspace | Rule | Yes | M75, R57 |
 | Case 203 | When an organizer selects a marked same-site task link (excluding phone, messaging, email, or new-tab links), the task opens in an accessible labelled dialog, falling back to a full page if inline loading fails. | Workspace | View | Yes | R57 |
-| Case 204 | Every save writes an append-only history record reversed all-or-nothing by undo while affected records still match, while bulk imports and settings edits cannot be undone. | Workspace | Rule | Yes | R53 |
+| Case 204 | Every data edit writes a permanent history record that is never edited and is reversed all-at-once by undo when affected records still match (with undo records themselves never undone). | Workspace | Rule | Yes | R53 |
 | Case 205 | When an organizer undoes a submitted after-shift report, the app removes the report, extra-sheets ask, and open pickup run while leaving recorded attendance and signature count on the Commitment. | Workspace | Rule | Ask | R53 |
 | Case 206 | When an organizer saves a workflow action, the confirmation banner states whether the volunteer moved stops (or names another shift holding them), keeps active filters, and on a runner calendar stays on the day after saving a note while returning to the month view after finishing or handing back a run. | Workspace | View | Yes | M70, M77 |
 | Case 207 | Every screen uses plain words, accessible verbs (select rather than click, messaged rather than texted), zero em dashes, zero gendered pronouns, and calls the volunteer screen the Volunteer Scheduling Page with its scheduling link. | Workspace | Content | Yes | M67, M76 |
@@ -454,6 +458,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 458 | On the Volunteer Scheduling Page, selecting a shift jumps focus to that shift row's focusable anchor using distinct desktop and phone-sheet row identifiers rather than keeping calendar scroll. | Workspace | Rule | Yes | M75, R57 |
 | Case 459 | Inside an open task dialog, validation errors, filters, and multi-step task links stay inside the dialog until the flow returns to the originating screen. | Workspace | View | Yes | R57 |
 | Case 460 | When a task dialog closes, the app restores the prior page title and returns keyboard focus to the originating row, saved confirmation notice, or main page heading. | Workspace | View | Yes | R57 |
+| Case 461 | When an organizer undoes a multi-record edit, the app reverses every entry in that set newest first all-at-once, refusing the entire set if any affected record changed since. | Workspace | Rule | Yes | R53 |
 | Case 465 | Team screens put the campaign name before the product name with sign-out in the footer, exposing long campaign names in a hover title. | Workspace | Content | Yes | M67 |
 | Case 466 | Volunteer screens put editable tappable campaign contact links in the footer, and settings refuses campaign contact email addresses without a single at-sign. | Workspace | Content | Yes | M67 |
 
@@ -477,71 +482,71 @@ The old app had tests that existed only because of the Google Sheets workbook, t
 
 ## 10. Counts
 
-Total cases: **351**.
+Total cases: **356**.
 
 ### Cases by section
 
 | Section | Cases |
 |---|---:|
-| 2. Cases by step of the workflow | 138 |
-| 3. Cases about the things | 48 |
+| 2. Cases by step of the workflow | 141 |
+| 3. Cases about the things | 49 |
 | 4. Cases about messages | 44 |
 | 5. Cases about the organizer's standing views | 40 |
 | 6. Cases about who may see and do what | 31 |
 | 7. Cases about dates, times, names, phone numbers and other input | 26 |
-| 8. Cases about the interface for everyone | 24 |
-| **Total** | **351** |
+| 8. Cases about the interface for everyone | 25 |
+| **Total** | **356** |
 
 ### Cases by where it lives
 
 | Where it lives | Cases |
 |---|---:|
-| Step | 35 |
+| Step | 36 |
 | Switch | 32 |
 | Exception | 31 |
-| Override | 23 |
+| Override | 24 |
 | Field | 11 |
 | View | 68 |
 | Content | 26 |
-| Rule | 125 |
-| **Total** | **351** |
+| Rule | 128 |
+| **Total** | **356** |
 
 ### Cases by Carry?
 
 | Carry? | Cases |
 |---|---:|
-| Yes | 240 |
-| Petition | 85 |
+| Yes | 243 |
+| Petition | 87 |
 | Drop? | 8 |
 | Ask | 18 |
-| **Total** | **351** |
+| **Total** | **356** |
 
 ### Cases by step or thing
 
 | Step or thing | Cases |
 |---|---:|
-| Workspace | 88 |
+| Workspace | 89 |
 | Step | 39 |
 | Book | 37 |
 | First call and hand-off | 30 |
 | Report and return | 26 |
-| Sign up and screen | 23 |
+| Sign up and screen | 24 |
 | Person | 21 |
-| Hand-off | 18 |
+| Hand-off | 19 |
 | Place | 15 |
 | Opening | 13 |
 | Goal | 11 |
-| Receive and count | 10 |
+| Receive and count | 11 |
 | Commitment | 7 |
-| Reminder | 6 |
+| Reminder | 7 |
 | Verify | 4 |
 | Shift | 3 |
-| **Total** | **351** |
+| **Total** | **356** |
 
 ### Cases compared with the nuance ledger
 
 | Match with nuance ledger | Cases |
 |---|---:|
-| Points to one or more ledger cases | 308 |
+| Points to one or more ledger cases | 313 |
 | Not in the nuance ledger (blank Same as) | 43 |
-| **Total** | **351** |
+| **Total** | **356** |

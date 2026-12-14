@@ -109,14 +109,17 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 244 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts` |
 | Case 245 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/schedule/custody.test.ts` |
 | Case 260 | Case 60 | `tests/sync/sheetLog.test.ts`, `tests/app/runner.test.ts` |
+| Case 271 | Case 69 | `tests/app/book.test.ts`, `tests/audit/spotWrites.test.ts` |
 | Case 278 | Case 74 | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts` |
 | Case 281 | Case 76 | `tests/app/report.test.ts` |
 | Case 284 | Case 79 | `tests/app/report.test.ts` |
 | Case 285 | Case 79 | `tests/app/report.test.ts`, `tests/schedule/pipeline.test.ts` |
 | Case 293 | Case 86 | `tests/app/board.test.ts`, `tests/schedule/needs.test.ts` |
 | Case 297 | Case 89 | `tests/app/petition.test.ts` |
+| Case 298 | Case 89 | `tests/app/petition.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts` |
 | Case 316 | Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts` |
 | Case 327 |  | `tests/app/report.test.ts` |
+| Case 330 | Case 120 | `tests/sync/sheetLog.test.ts` |
 | Case 332 | Case 123 | `tests/app/runner.test.ts` |
 | Case 333 | Case 123 | `tests/app/runner.test.ts` |
 | Case 337 | Case 127 | `tests/app/homeNumbers.test.ts`, `tests/components/petition.test.ts` |
@@ -125,6 +128,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 370 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
 | Case 440 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 441 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
+| Case 461 | Case 204 | `tests/app/book.test.ts` |
 | Case 468 | Case 155 | `tests/app/pipeline.test.ts` |
 | Case 469 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 
@@ -168,6 +172,7 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 6 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1263, `docs/handbook.md` L244 |
 | Case 7 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/volunteer.ts`, `docs/decisions.md` L1319, L1324 |
 | Case 190 |  | `tests/audit/sharedPhone.test.ts`, `tests/workbook/read.test.ts`, `tests/schedule/dates.test.ts`, `docs/decisions.md` L602, L1319 |
+| Case 215 |  | `tests/audit/sharedPhone.test.ts`, `src/lib/server/app/importList.ts` |
 | Case 286 | Case 80 | `tests/audit/pickupReachesWorkbook.test.ts` |
 | Case 437 | Case 190 | `tests/audit/sharedPhone.test.ts`, `tests/schedule/personWords.test.ts` |
 
@@ -481,10 +486,10 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/appsScript/emails.test.ts` | 87 | 28 |  |
 | `tests/appsScript/emailsConfig.test.ts` | 17 | 14 |  |
 | `tests/appsScript/welcome.test.ts` | 70 | 19 |  |
-| `tests/audit/links.test.ts` | 6 | 2 |  |
+| `tests/audit/links.test.ts` | 6 | 1 |  |
 | `tests/audit/outboxFailures.test.ts` | 9 | 0 | spreadsheet or sync (outbox failures and dropped-write notices) |
-| `tests/audit/pickupReachesWorkbook.test.ts` | 24 | 3 |  |
-| `tests/audit/sharedPhone.test.ts` | 11 | 8 |  |
+| `tests/audit/pickupReachesWorkbook.test.ts` | 24 | 10 |  |
+| `tests/audit/sharedPhone.test.ts` | 11 | 9 |  |
 | `tests/audit/sharingRecovery.test.ts` | 8 | 0 | spreadsheet or sync (Drive sharing 403 and 404 polling recovery) |
 | `tests/audit/spotWrites.test.ts` | 14 | 1 |  |
 | `tests/audit/undoSynced.test.ts` | 6 | 0 | spreadsheet or sync (refusing undo in synced mode, undo rules covered by `tests/app/book.test.ts`) |
@@ -615,11 +620,11 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 2 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 2 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **351 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **356 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**777** rows across processed files: **646** crossing tests, **98** spreadsheet or sync, **33** plumbing).
+One row per test for the folders audited so far (**832** rows across processed files: **670** crossing tests, **128** spreadsheet or sync, **34** plumbing).
 
 | File | Test | Case |
 |---|---|---|
@@ -818,6 +823,61 @@ One row per test for the folders audited so far (**777** rows across processed f
 | `tests/appsScript/welcome.test.ts` | readAllowedRecipients reads column A from row 2 down and keeps only email-shaped values | Not crossed (spreadsheet or sync) |
 | `tests/appsScript/welcome.test.ts` | exposes the Audit settings tab name and liveSpreadsheetId property key | Not crossed (spreadsheet or sync) |
 | `tests/appsScript/welcome.test.ts` | Eastern time and only the scopes the script needs | Not crossed (plumbing) |
+| `tests/audit/links.test.ts` | join minting a missing token in synced mode queues the Web app link write and flushes it | Not crossed (spreadsheet or sync) |
+| `tests/audit/links.test.ts` | join with an existing token in synced mode does not queue a redundant link write | Not crossed (spreadsheet or sync) |
+| `tests/audit/links.test.ts` | join minting a missing token in moved mode queues no workbook write | Not crossed (spreadsheet or sync) |
+| `tests/audit/links.test.ts` | people/[key]?/newlink in synced mode queues and flushes the replacement link right away | Not crossed (spreadsheet or sync) |
+| `tests/audit/links.test.ts` | people/[key]?/newlink keeps the link write queued and still redirects when the flush fails | Not crossed (spreadsheet or sync) |
+| `tests/audit/links.test.ts` | join still redirects to /v/<token>?first=1 and logs only the group id when queueNewLink throws | Case 184 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | synced, no plan, no stack, no open row: pickup queues an append to Sheet log with Circulator, For shift, where/when, and Notes; Updates is unchanged | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | synced, no plan, no stack, no open row via sendReport: pickup also appends a Sheet log row | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | synced, one open row for the person (typed by hand): it is linked and pickup cells are written there with no new row, preserving typed Notes | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | synced, one open row for the person with blank Notes: pickup writes Collect at and Notes there with no new row | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | synced, two open rows for the person: no Sheet log write, and the case appears in Updates Needs you | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | synced, with a plan stack (today's path): stays on the plan stack with no new stack or row | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | moved mode: unchanged (creates an open pickup run, writes nothing to Sheet log) | Case 79 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | way back changed from pickup to keep: untouched app-created row is cleared, and a row someone typed into is never cleared | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | pickup-only stack is not reused by a later sheets request: drop-off for another shift adds a second row and leaves the pickup row unchanged | Case 121 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | count-only report with one hand-typed open row: writes no Stack ID and creates no stack | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | releasing a pickup-created row clears the app-written Shifts Stack ID and removes the empty stack on keep (never clearing a typed Stack ID) | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | Undo of a pickup report clears the app-created Sheet log row, clears Shifts Stack ID, and leaves no open stack (never clearing a typed row) | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | closed stack whose Sheet log row is still open: pickup links to that row with no duplicate row; two open rows keep the Updates item | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | second shift changing way back or being undone never wipes another shift's pickup request | Case 80, Case 286, Case 461 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | open Sheet log row held by another person's stack is skipped instead of crashing on unique constraint | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | sendReport pickup changed to keep still allows Undo of the original pickup report | Case 204, Case 461 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | closed pickup stack stays closed after re-saving way back, nameCollector, and Undo (Collected on filled, and retriever press), and a later count does not join it | Case 89, Case 298, Case 330 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | count-only report with no way back stays linked to an open pickup-only stack instead of being cleared in the same save | Case 80, Case 120 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | Undo of pickup stack creator keeps surviving pickup tracked with no synthetic plan, so later Undo reverses cleanly and later plans do not reuse it | Case 121, Case 286, Case 461 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | closed stack with a retriever press is not reopened by a new pickup: new pickup gets its own row and receipt Undo still succeeds | Case 89, Case 298, Case 461 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | releasePickupStack preserves closed_at when the pickup-only stack is already closed | Not crossed (spreadsheet or sync) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | Undo of pickup creator picks the surviving report newest finishing line batch deterministically | Not crossed (plumbing) |
+| `tests/audit/pickupReachesWorkbook.test.ts` | a handover to a typed name (not a team member) also wins: Who collects stays blank (team dropdown), Collect at clears, Notes names the person, both shifts stay linked | Case 80 |
+| `tests/audit/pickupReachesWorkbook.test.ts` | newest way-back answer wins on a pickup Sheet log row: pickup then handover, handover then pickup, pickup then drop-off, typed Who collects kept, and single report has no second sentence | Case 80 |
+| `tests/audit/sharedPhone.test.ts` | shared phone with two active people matches the one whose first name matches | Case 5 |
+| `tests/audit/sharedPhone.test.ts` | shared phone with a different first name creates a new person held for review | Case 6 |
+| `tests/audit/sharedPhone.test.ts` | single active person on a phone: a different first name creates a new person held for review | Case 6 |
+| `tests/audit/sharedPhone.test.ts` | two active people sharing phone and first name: ambiguous match creates a new person | Case 6 |
+| `tests/audit/sharedPhone.test.ts` | phone-only match does not silently unarchive an archived person | Case 7 |
+| `tests/audit/sharedPhone.test.ts` | same email matches the existing person even when phone or name differs | Case 2, Case 4 |
+| `tests/audit/sharedPhone.test.ts` | same phone and matching first name (ignoring case and accents) matches the single active person | Case 5, Case 190 |
+| `tests/audit/sharedPhone.test.ts` | archived person matched by email is found and unarchived | Case 3 |
+| `tests/audit/sharedPhone.test.ts` | import row with only a phone matches the one active person with that phone | Case 20 |
+| `tests/audit/sharedPhone.test.ts` | "Smith, Jane" and "Dr. Jane Smith" match Jane on that phone | Case 5, Case 190 |
+| `tests/audit/sharedPhone.test.ts` | row with no name and a phone shared by two people creates a new person | Case 215 |
+| `tests/audit/spotWrites.test.ts` | W-1: fillOpenRow expects Status blank and holds when Status was already set in the sheet | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-3: cancel goes through when Status changed from Tentative to Confirmed, sheets scheduled | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-3: cancel goes through when Status changed from Tentative to Confirmed with sheets | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-3: cancel is held when Status in the sheet is Rescheduled | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-3: cancel is held when Status in the sheet is Went, No-show, or Cancelled | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-4: synced putback runs verifyOpenRows first and refuses when the reopened row was taken in the sheet | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-4: synced putback keeps Confirmed with sheets when the booking had Confirmed with sheets before cancel | Case 271 |
+| `tests/audit/spotWrites.test.ts` | W-39: a held cancel whose reopen append gives up never leaves a phantom open row on the shift | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-39: a delayed reopen append advertises its open row once the append lands | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | W-40: appendRow retry after a timeout checks the ID column and does not add a second open row | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | undo right after a cancel whose flush did not send succeeds on a one-spot shift and leaves no queued writes | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | undo when the cancel write is held keeps the original row and fills no other open row | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | putback writes Tentative when no prior Status was recorded, even if booking was confirmed before cancel | Not crossed (spreadsheet or sync) |
+| `tests/audit/spotWrites.test.ts` | putback writes Tentative when prior Status was Confirmed, sheets scheduled and keeps Confirmed with sheets when prior Status was Confirmed with sheets | Case 271 |
 | `tests/auth/access.test.ts` | signed out is redirected to / | Case 165 |
 | `tests/auth/access.test.ts` | a viewer gets 403 on an organizer page | Case 172 |
 | `tests/auth/access.test.ts` | an organizer passes, and a viewer passes a plain page | Case 172, Case 421 |
