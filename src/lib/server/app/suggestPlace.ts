@@ -175,7 +175,11 @@ export async function suggestPlace(
 			.filter((w) => !w.written_at || !orgRow.last_matched_at || w.written_at >= orgRow.last_matched_at)
 			.map((w) => String((w.cells as Record<string, string>).Name ?? ''))
 			.filter(Boolean);
-		const existingNames = [...places.map((p) => p.name), ...events.map((e) => e.event), ...unreadSuggestedNames];
+		const existingNames = [
+			...places.map((p) => p.name),
+			...events.map((e) => e.event).filter((n): n is string => Boolean(n)),
+			...unreadSuggestedNames
+		];
 
 		const writtenName = resolveSuggestedName(typedName, existingNames);
 		const cells = writtenName === typedName ? baseCells : buildPlacesSuggestCells({ input, writtenName, firstName, todayIso });
