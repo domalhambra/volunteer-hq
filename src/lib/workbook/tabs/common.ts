@@ -20,6 +20,7 @@ export type ProblemKind =
 	| 'no-date'
 	| 'unknown-person'
 	| 'unknown-place'
+	| 'unknown-stack'
 	| 'same-name-twice'
 	| 'same-id-twice'
 	| 'no-id'

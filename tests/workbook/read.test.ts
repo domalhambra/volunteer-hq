@@ -900,6 +900,31 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		expect(result.bookings[1]).toMatchObject({ wantsBuddy: true, stackId: null });
 		expect(result.bookings[1]).not.toHaveProperty('buddyName');
 		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null });
+		expect(problemsOf(result, 'unknown-stack')).toEqual([]);
+	});
+
+	test('an orphan Shifts Stack ID flags unknown-stack while keeping the shift placed (audit row 35)', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Stack ID', 17);
+		wb = withCell('Shifts', 2, 'Stack ID', 'S9999', wb);
+		wb = withCell('Shifts', 3, 'Stack ID', 'S0002', wb);
+		const result = read(wb);
+		expect(result.bookings.find((b) => b.sourceRow === 2)).toMatchObject({ stackId: 'S9999' });
+		expect(result.bookings.find((b) => b.sourceRow === 3)).toMatchObject({ stackId: 'S0002' });
+		expect(result.problems).toEqual([{ tab: 'Shifts', row: 2, kind: 'unknown-stack', column: 'Stack ID' }]);
+		expectBalanced(result);
+	});
+
+	test('a Shifts Stack ID pointing to a pre-stamped blank Sheet log row flags unknown-stack, while a Sheet log row with an ID does not', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Stack ID', 17);
+		wb = withAdded('Sheet log', [
+			{ ID: 'S8888' },
+			{ ID: 'S7777', Circulator: 'Nobody Known', Sheets: 2 }
+		], wb);
+		wb = withCell('Shifts', 2, 'Stack ID', 'S8888', wb);
+		wb = withCell('Shifts', 3, 'Stack ID', 'S7777', wb);
+		const result = read(wb);
+		expect(problemsOf(result, 'unknown-stack')).toEqual([{ tab: 'Shifts', row: 2, column: 'Stack ID' }]);
+		expect(result.bookings.find((b) => b.sourceRow === 2)).toMatchObject({ stackId: 'S8888' });
 	});
 
 	test('Buddy reads the button words: Wants Buddy wants one, No Buddy Wanted does not (Dom, 2026-12-09)', () => {

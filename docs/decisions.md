@@ -1640,3 +1640,9 @@ Dennis's "Scheduler Annotated Feedback" (CIRCULATOR INSTRUCTIONS) lists four che
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | `drainLeased` (`src/lib/server/sync/outbox.ts`) sorts due writes with `Shifts` spot writes first, other non-link writes next, and single-cell `People` `Web app link` back-fills (`isLinkBackfill`) last, keeping oldest-first order within each tier and keeping `MAX_PER_DRAIN`, backoff, and hold behavior unchanged. Tests: `tests/sync/outbox.test.ts`. | Audit row 32: after connecting a workbook, ~41 queued `People` link back-fills drained at 5 per minute and delayed new bookings from reaching `Shifts`. | During a sustained burst of more than `MAX_PER_DRAIN` `Shifts` writes per minute, link back-fills wait for a drain slot until the burst clears. |
+
+## 2026-12-14, orphan Shifts Stack ID (audit row 35)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `readWorkbook` (`src/lib/workbook/read.ts`) checks every placed `Shifts` row with a non-blank `Stack ID` against the set of non-blank `Sheet log` `ID` values and lists an `unknown-stack` problem (`src/lib/workbook/tabs/common.ts`, worded `"This Stack ID is not on the Sheet log tab."` in `src/lib/words.ts`) on `Shifts` column `Stack ID` without dropping the shift. Tests: `tests/workbook/read.test.ts`, `tests/words.test.ts`. | Audit row 35 (`SL-5`): deleting a linked `Sheet log` row left the `Shifts` row's `Stack ID` pointing at nothing; `Needs Attention` flagged it in the workbook, while `/home/problems` stayed silent. | Pre-stamped blank `Sheet log` rows (an `ID` with nothing else typed) do not count as active stacks, so a `Shifts` `Stack ID` pointing to a cleared or deleted `Sheet log` row stays flagged until cleared or relinked. |
