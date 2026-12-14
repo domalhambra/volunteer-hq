@@ -104,12 +104,22 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 204 |  | `tests/app/book.test.ts`, `src/lib/server/app/history.ts`, `docs/decisions.md` L96-L97, L387 |
 | Case 205 |  | `tests/app/report.test.ts`, `docs/decisions.md` L388, L538, L666 |
 | Case 206 |  | `tests/app/planForm.test.ts`, `tests/app/people.test.ts`, `tests/routes/pipeline.test.ts`, `src/lib/server/app/pipeline.ts`, `docs/decisions.md` L444, L468, L575 |
+| Case 219 | Case 24 | `tests/app/book.test.ts`, `tests/routes/ownLink.test.ts` |
 | Case 224 | Case 29 | `tests/app/book.test.ts`, `tests/components/pickTray.test.ts` |
+| Case 239 | Case 45 | `tests/app/sheetPlan.test.ts` |
+| Case 241 | Case 46 | `tests/app/sheetPlan.test.ts` |
 | Case 243 | Case 47 | `tests/app/sheetPlan.test.ts`, `tests/schedule/sheets.test.ts` |
 | Case 244 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/app/petition.test.ts` |
 | Case 245 | Case 49 | `tests/app/sheetPlan.test.ts`, `tests/schedule/custody.test.ts` |
+| Case 246 | Case 54 | `tests/app/planForm.test.ts` |
+| Case 253 | Case 56 | `tests/app/runner.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 254 | Case 56 | `tests/app/runner.test.ts`, `tests/app/runners.test.ts` |
+| Case 255 | Case 56 | `tests/app/runner.test.ts`, `tests/routes/personLinks.test.ts` |
 | Case 260 | Case 60 | `tests/sync/sheetLog.test.ts`, `tests/app/runner.test.ts` |
+| Case 264 | Case 66 | `tests/app/runner.test.ts` |
+| Case 265 | Case 66 | `tests/app/runner.test.ts`, `tests/app/planForm.test.ts` |
 | Case 271 | Case 69 | `tests/app/book.test.ts`, `tests/audit/spotWrites.test.ts` |
+| Case 272 | Case 70 | `tests/app/book.test.ts`, `tests/routes/ownLink.test.ts` |
 | Case 273 | Case 72 | `tests/sync/sheetLog.test.ts`, `tests/app/moreSheets.test.ts` |
 | Case 277 | Case 72 | `tests/sync/cancelAndRebook.test.ts`, `tests/app/board.test.ts` |
 | Case 278 | Case 74 | `tests/app/report.test.ts`, `tests/routes/personLinks.test.ts` |
@@ -117,8 +127,15 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 284 | Case 79 | `tests/app/report.test.ts` |
 | Case 285 | Case 79 | `tests/app/report.test.ts`, `tests/schedule/pipeline.test.ts` |
 | Case 293 | Case 86 | `tests/app/board.test.ts`, `tests/schedule/needs.test.ts` |
+| Case 294 | Case 87 | `tests/app/report.test.ts` |
 | Case 297 | Case 89 | `tests/app/petition.test.ts` |
 | Case 298 | Case 89 | `tests/app/petition.test.ts`, `tests/audit/pickupReachesWorkbook.test.ts` |
+| Case 302 | Case 96 | `tests/app/runner.test.ts` |
+| Case 305 | Case 100 | `tests/app/people.test.ts`, `src/lib/server/app/personEdit.ts` |
+| Case 306 | Case 100 | `tests/app/people.test.ts`, `tests/routes/app.test.ts` |
+| Case 307 | Case 100 | `tests/app/people.test.ts`, `tests/routes/app.test.ts` |
+| Case 308 | Case 100 | `tests/app/people.test.ts` |
+| Case 311 | Case 103 | `tests/app/usualDays.test.ts` |
 | Case 316 | Case 109 | `tests/app/places.test.ts`, `tests/app/schedule.test.ts` |
 | Case 320 | Case 112 | `tests/app/places.test.ts`, `tests/workbook/places.test.ts` |
 | Case 327 |  | `tests/app/report.test.ts` |
@@ -127,13 +144,18 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 330 | Case 120 | `tests/sync/sheetLog.test.ts` |
 | Case 332 | Case 123 | `tests/app/runner.test.ts` |
 | Case 333 | Case 123 | `tests/app/runner.test.ts` |
+| Case 336 | Case 125 | `tests/app/runner.test.ts`, `tests/app/petition.test.ts` |
 | Case 337 | Case 127 | `tests/app/homeNumbers.test.ts`, `tests/components/petition.test.ts` |
 | Case 339 | Case 129 | `tests/app/petition.test.ts`, `tests/components/petition.test.ts`, `tests/schedule/petitionWords.test.ts` |
 | Case 351 | Case 135 | `tests/app/offers.test.ts`, `tests/schedule/messages.test.ts` |
 | Case 370 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
+| Case 371 | Case 145 | `tests/app/outbox.test.ts`, `tests/routes/messagesSteps.test.ts` |
+| Case 405 | Case 157 | `tests/app/people.test.ts`, `tests/routes/callPage.test.ts` |
 | Case 424 | Case 175 | `tests/sync/scheduledNeverWritten.test.ts` |
+| Case 429 | Case 184 | `tests/app/people.test.ts`, `tests/routes/app.test.ts` |
 | Case 440 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
 | Case 441 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
+| Case 445 | Case 194 | `tests/app/after.test.ts`, `tests/routes/updates.test.ts` |
 | Case 461 | Case 204 | `tests/app/book.test.ts` |
 | Case 468 | Case 155 | `tests/app/pipeline.test.ts` |
 | Case 469 | Case 191 | `tests/app/addressOnFile.test.ts`, `tests/schedule/address.test.ts` |
@@ -298,25 +320,63 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 185 |  | `tests/routes/legal.test.ts`, `docs/decisions.md` L17, L254-L256 |
 | Case 186 |  | `tests/routes/hiddenPages.test.ts`, `tests/routes/settingsQuestions.test.ts`, `src/lib/server/app/settings.ts` |
 | Case 208 |  | `tests/routes/offersOnce.test.ts`, `tests/routes/ownLink.test.ts`, `docs/decisions.md` L696, L891, `docs/handbook.md` L277 |
+| Case 211 |  | `tests/routes/join.test.ts` |
+| Case 212 |  | `tests/routes/app.test.ts` |
+| Case 213 | Case 17 | `tests/routes/join.test.ts`, `src/lib/server/app/signupNote.ts` |
 | Case 214 | Case 18 | `tests/routes/setupFormJob.test.ts`, `tests/schedule/setupFormJob.test.ts` |
+| Case 217 |  | `tests/routes/personLinks.test.ts`, `src/lib/server/app/book.ts` |
 | Case 225 | Case 30 | `tests/routes/personLinks.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 227 | Case 36 | `tests/routes/buddy.test.ts`, `tests/app/wantsBuddy.test.ts` |
 | Case 228 | Case 38 | `tests/routes/haveSheets.test.ts`, `tests/routes/ownLink.test.ts` |
 | Case 229 | Case 38 | `tests/routes/ownLink.test.ts`, `tests/routes/calendarFile.test.ts` |
 | Case 230 | Case 38 | `tests/routes/ownLink.test.ts`, `tests/routes/calendarFile.test.ts` |
 | Case 231 | Case 38 | `tests/routes/calendarFile.test.ts`, `tests/schedule/ics.test.ts` |
 | Case 234 | Case 40 | `tests/routes/buddy.test.ts`, `tests/schedule/buddy.test.ts` |
 | Case 235 | Case 40 | `tests/routes/buddy.test.ts`, `tests/schedule/buddy.test.ts` |
+| Case 237 | Case 43 | `tests/routes/call.test.ts`, `tests/routes/jobLinks.test.ts` |
+| Case 238 |  | `tests/routes/call.test.ts` |
+| Case 248 |  | `tests/routes/app.test.ts` |
+| Case 250 | Case 56 | `tests/routes/personLinks.test.ts`, `tests/app/runner.test.ts` |
+| Case 251 | Case 56 | `tests/routes/personLinks.test.ts` |
+| Case 257 | Case 56 | `tests/routes/personLinks.test.ts`, `tests/app/runner.test.ts` |
 | Case 261 | Case 61 | `tests/routes/personLinks.test.ts` |
+| Case 275 | Case 72 | `tests/routes/moreSheets.test.ts` |
 | Case 279 | Case 75 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
 | Case 280 | Case 75 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
+| Case 287 | Case 82 | `tests/routes/personLinks.test.ts`, `tests/app/report.test.ts` |
+| Case 292 | Case 85 | `tests/routes/app.test.ts` |
+| Case 299 | Case 91 | `tests/routes/app.test.ts`, `tests/app/petition.test.ts` |
+| Case 315 |  | `tests/routes/placesKind.test.ts` |
+| Case 319 | Case 111 | `tests/routes/app.test.ts` |
 | Case 325 | Case 118 | `tests/routes/dropOffNote.test.ts` |
+| Case 365 |  | `tests/routes/messagesSteps.test.ts` |
+| Case 369 | Case 145 | `tests/routes/messagesSteps.test.ts` |
+| Case 374 |  | `tests/routes/messagesSteps.test.ts` |
+| Case 375 | Case 147 | `tests/routes/messagesSteps.test.ts` |
 | Case 376 | Case 150 | `tests/routes/app.test.ts` |
+| Case 380 | Case 150 | `tests/routes/app.test.ts` |
+| Case 386 |  | `tests/routes/jobLinks.test.ts` |
+| Case 391 | Case 154 | `tests/routes/pipeline.test.ts` |
+| Case 392 |  | `tests/routes/stopMarker.test.ts` |
 | Case 408 | Case 158 | `tests/routes/openBoard.test.ts`, `tests/app/callList.test.ts` |
+| Case 415 | Case 166 | `tests/routes/signInCallback.test.ts`, `tests/routes/sign-in.test.ts` |
+| Case 420 | Case 171 | `tests/routes/app.test.ts` |
+| Case 423 | Case 172 | `tests/routes/app.test.ts`, `tests/app/schedule.test.ts` |
 | Case 426 | Case 178 | `tests/routes/personLinks.test.ts`, `tests/components/turnedOff.test.ts` |
+| Case 427 | Case 181 | `tests/routes/dropOffNote.test.ts` |
+| Case 431 | Case 186 | `tests/routes/hiddenPages.test.ts`, `tests/routes/settingsQuestions.test.ts` |
+| Case 436 |  | `tests/routes/personLinks.test.ts` |
 | Case 449 | Case 197 | `tests/routes/join.test.ts`, `tests/routes/ownLink.test.ts` |
+| Case 450 |  | `tests/routes/join.test.ts`, `tests/routes/haveSheets.test.ts` |
+| Case 455 | Case 200 | `tests/routes/doubleSubmit.test.ts`, `tests/routes/dropOffNote.test.ts` |
 | Case 457 | Case 202 | `tests/routes/ownLink.test.ts`, `tests/routes/personLinks.test.ts` |
 | Case 458 | Case 202 | `tests/routes/ownLink.test.ts`, `tests/scrollReset.test.ts` |
+| Case 462 | Case 204 | `tests/routes/app.test.ts`, `tests/routes/hiddenPages.test.ts` |
+| Case 463 | Case 206 | `tests/routes/pipeline.test.ts` |
+| Case 464 | Case 206 | `tests/routes/personLinks.test.ts` |
 | Case 466 | Case 207 | `tests/routes/app.test.ts` |
+| Case 467 | Case 208 | `tests/routes/app.test.ts`, `tests/routes/personLinks.test.ts` |
+| Case 472 | Case 197 | `tests/routes/join.test.ts` |
 
 ### Schedule and message rules (`tests/schedule/` and `src/lib/schedule/`)
 
@@ -530,40 +590,40 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/mirror/run.test.ts` | 14 | 0 | spreadsheet or sync (workbook mirror runner and stale-read aborts) |
 | `tests/mirror/store.test.ts` | 30 | 0 | spreadsheet or sync (mirror table upsert and email-change re-keying) |
 | `tests/ownWording.test.ts` | 2 | 1 |  |
-| `tests/routes/app.test.ts` | 103 | 19 |  |
-| `tests/routes/buddy.test.ts` | 11 | 2 |  |
-| `tests/routes/calendarFile.test.ts` | 5 | 2 |  |
-| `tests/routes/call.test.ts` | 10 | 2 |  |
-| `tests/routes/callPage.test.ts` | 4 | 1 |  |
+| `tests/routes/app.test.ts` | 103 | 79 |  |
+| `tests/routes/buddy.test.ts` | 11 | 7 |  |
+| `tests/routes/calendarFile.test.ts` | 5 | 3 |  |
+| `tests/routes/call.test.ts` | 10 | 4 |  |
+| `tests/routes/callPage.test.ts` | 4 | 5 |  |
 | `tests/routes/connect.test.ts` | 28 | 0 | spreadsheet or sync (connecting and reading a Google Sheets workbook) |
-| `tests/routes/doubleSubmit.test.ts` | 20 | 2 |  |
-| `tests/routes/dropOffNote.test.ts` | 10 | 1 |  |
-| `tests/routes/frame.test.ts` | 5 | 1 |  |
-| `tests/routes/haveSheets.test.ts` | 12 | 7 |  |
-| `tests/routes/hiddenPages.test.ts` | 10 | 2 |  |
-| `tests/routes/jobLinks.test.ts` | 20 | 3 |  |
-| `tests/routes/join.test.ts` | 50 | 16 |  |
-| `tests/routes/legal.test.ts` | 6 | 1 |  |
-| `tests/routes/messagesSteps.test.ts` | 31 | 4 |  |
-| `tests/routes/moreSheets.test.ts` | 9 | 2 |  |
+| `tests/routes/doubleSubmit.test.ts` | 20 | 29 |  |
+| `tests/routes/dropOffNote.test.ts` | 10 | 12 |  |
+| `tests/routes/frame.test.ts` | 5 | 3 |  |
+| `tests/routes/haveSheets.test.ts` | 12 | 12 |  |
+| `tests/routes/hiddenPages.test.ts` | 10 | 6 |  |
+| `tests/routes/jobLinks.test.ts` | 20 | 7 |  |
+| `tests/routes/join.test.ts` | 50 | 34 |  |
+| `tests/routes/legal.test.ts` | 6 | 2 |  |
+| `tests/routes/messagesSteps.test.ts` | 31 | 14 |  |
+| `tests/routes/moreSheets.test.ts` | 9 | 12 |  |
 | `tests/routes/namedActions.test.ts` | 1 | 0 | plumbing (framework form-action naming rule) |
 | `tests/routes/offersOnce.test.ts` | 4 | 2 |  |
-| `tests/routes/openBoard.test.ts` | 2 | 1 |  |
-| `tests/routes/ownLink.test.ts` | 64 | 17 |  |
-| `tests/routes/personLinks.test.ts` | 97 | 21 |  |
-| `tests/routes/petitionStages.test.ts` | 2 | 1 |  |
-| `tests/routes/pipeline.test.ts` | 43 | 4 |  |
-| `tests/routes/pipelineDropdowns.test.ts` | 13 | 2 |  |
-| `tests/routes/placeWard.test.ts` | 5 | 1 |  |
-| `tests/routes/placesKind.test.ts` | 6 | 1 |  |
-| `tests/routes/round2Pages.test.ts` | 10 | 3 |  |
-| `tests/routes/settingsQuestions.test.ts` | 11 | 3 |  |
-| `tests/routes/setupFormJob.test.ts` | 4 | 1 |  |
+| `tests/routes/openBoard.test.ts` | 2 | 2 |  |
+| `tests/routes/ownLink.test.ts` | 64 | 50 |  |
+| `tests/routes/personLinks.test.ts` | 97 | 72 |  |
+| `tests/routes/petitionStages.test.ts` | 2 | 2 |  |
+| `tests/routes/pipeline.test.ts` | 43 | 24 |  |
+| `tests/routes/pipelineDropdowns.test.ts` | 13 | 8 |  |
+| `tests/routes/placeWard.test.ts` | 5 | 3 |  |
+| `tests/routes/placesKind.test.ts` | 6 | 2 |  |
+| `tests/routes/round2Pages.test.ts` | 10 | 9 |  |
+| `tests/routes/settingsQuestions.test.ts` | 11 | 15 |  |
+| `tests/routes/setupFormJob.test.ts` | 4 | 2 |  |
 | `tests/routes/sign-in.test.ts` | 1 | 2 |  |
-| `tests/routes/signInCallback.test.ts` | 9 | 1 |  |
-| `tests/routes/stopMarker.test.ts` | 14 | 1 |  |
-| `tests/routes/updates.test.ts` | 25 | 4 |  |
-| `tests/routes/welcomeEmail.test.ts` | 8 | 1 |  |
+| `tests/routes/signInCallback.test.ts` | 9 | 8 |  |
+| `tests/routes/stopMarker.test.ts` | 14 | 8 |  |
+| `tests/routes/updates.test.ts` | 25 | 15 |  |
+| `tests/routes/welcomeEmail.test.ts` | 8 | 6 |  |
 | `tests/schedule/address.test.ts` | 4 | 3 |  |
 | `tests/schedule/boardCards.test.ts` | 15 | 7 |  |
 | `tests/schedule/bookingSheets.test.ts` | 7 | 2 |  |
@@ -629,11 +689,11 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 4 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 3 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **365 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **425 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**1074** rows across processed files: **705** crossing tests, **334** spreadsheet or sync, **35** plumbing).
+One row per test for the folders audited so far (**1698** rows across processed files: **1258** crossing tests, **399** spreadsheet or sync, **41** plumbing).
 
 | File | Test | Case |
 |---|---|---|
@@ -1064,6 +1124,630 @@ One row per test for the folders audited so far (**1074** rows across processed 
 | `tests/db/scoping.test.ts` | a run with no runner, and a handoff that names one, both store and read back | Case 119 |
 | `tests/ownWording.test.ts` | no file in src/ says someone's own page or own link | Case 207 |
 | `tests/ownWording.test.ts` | the handbook says Volunteer Scheduling Page and scheduling link | Not crossed (plumbing) |
+| `tests/routes/app.test.ts` | mirror mode: each state-changing action (CHANGES: 27 actions) answers 403 and writes nothing | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the schedule offers no change: every POST it offers answers 403 or changes no record | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | a synced group turns it on and off with Undo, and a mirror group has no key | Case 316, Case 204 |
+| `tests/routes/app.test.ts` | synced opens /book and the place action is not a 403, and book-first: no Onboarding form note | Case 18, Case 22 |
+| `tests/routes/app.test.ts` | a +1 from a synced group is a 403 and writes nothing; moved still takes it | Case 73 |
+| `tests/routes/app.test.ts` | mirror answers 403 for both | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | moving someone stays moved only | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | synced group app-only actions (OWN: 6 contact, followup, note, and label actions) save and queue nothing for the workbook | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the person page shows the call log, reminder, notes and labels, and no runner tick | Case 306, Case 307, Case 308, Case 102 |
+| `tests/routes/app.test.ts` | the runner tick and the edits that a read writes over stay moved only | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the plan page sends a run with no runner back to Who has sheets | Case 248 |
+| `tests/routes/app.test.ts` | fill= opens the plan form prefilled from the open run; run= still shows the words for the runner | Case 54, Case 139, Case 180 |
+| `tests/routes/app.test.ts` | moved mode: each state-changing action (CHANGES: 27 actions) does not answer 403 | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | a booking from the page writes a history line and its Undo | Case 204, Case 39 |
+| `tests/routes/app.test.ts` | a back path with a backslash falls back, so an answer form cannot redirect off the site | Case 183 |
+| `tests/routes/app.test.ts` | the move made repeating shifts from what the workbook showed | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | needs a typed yes, and can go back until the first change | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | after a change, moving back is refused | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | viewers: organizer screens (ORGANIZER_LOADS: people, person, places, week, messages, settings, sheets, updates) answer 403 | Case 172 |
+| `tests/routes/app.test.ts` | the old What changed address sends everyone to Updates with a 308 | Case 467 |
+| `tests/routes/app.test.ts` | the schedule shows short names only, no needs, and no private event unless allowed | Case 421, Case 422, Case 423 |
+| `tests/routes/app.test.ts` | signed out goes to the front page | Case 165 |
+| `tests/routes/app.test.ts` | opening the can\'t-make-it page changes nothing; the button does | Case 146, Case 69 |
+| `tests/routes/app.test.ts` | a link cannot touch another person\'s booking | Case 175 |
+| `tests/routes/app.test.ts` | my shifts says how full each is and shows no one else, and open spots | Case 176, Case 221 |
+| `tests/routes/app.test.ts` | open spots show how many are open and never who is booked there | Case 176 |
+| `tests/routes/app.test.ts` | a link from a group in mirror mode does not work | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | sign-up matches an email to the person already there and books the picked spot | Case 2, Case 17 |
+| `tests/routes/app.test.ts` | sign-up with a new email makes a new person marked New | Case 1 |
+| `tests/routes/app.test.ts` | one Excel file with the workbook tab names and History | Case 163 |
+| `tests/routes/app.test.ts` | a note and a contact from 9 pm in New York are dated that day, not the next | Case 163, Case 187 |
+| `tests/routes/app.test.ts` | the Sheet log puts a handoff logged in the app on the stack it belongs to | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the export writes each stack\'s planned and reported cells | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the export puts an old pickup on the stack it collected, never on a returning volunteer\'s new stack | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the export never names a blank pick-up as a stack\'s Who picks up (F1 fix round 2) | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | a viewer cannot take the export | Case 421, Case 163 |
+| `tests/routes/app.test.ts` | the last organizer cannot be removed | Case 420 |
+| `tests/routes/app.test.ts` | two removals at once leave one organizer | Case 420 |
+| `tests/routes/app.test.ts` | removing yourself goes straight to sign-in, with no Saved message | Case 420, Case 418 |
+| `tests/routes/app.test.ts` | the add form uses the team words | Case 171, Case 207 |
+| `tests/routes/app.test.ts` | an organizer sets their own name and another member\'s, in every mode | Case 171 |
+| `tests/routes/app.test.ts` | a name cannot be set on a member of another group, or by a viewer | Case 174, Case 172, Case 171 |
+| `tests/routes/app.test.ts` | rename, private and remove answer 400 for a malformed member id, not 500 | Case 171 |
+| `tests/routes/app.test.ts` | each team row has a name form: Your name on your own row, Their name on the others, with a Save key | Case 171 |
+| `tests/routes/app.test.ts` | the only organizer has no Remove button and says why | Case 420 |
+| `tests/routes/app.test.ts` | your own row reads Remove me (signs you out) | Case 420 |
+| `tests/routes/app.test.ts` | Settings lists the sign-up links to copy, and no When are you free link (2026-12-08) | Case 212 |
+| `tests/routes/app.test.ts` | Settings refuses a Onboarding form link that is not https | Case 19 |
+| `tests/routes/app.test.ts` | Settings refuses a form's answers sheet as the Onboarding form link: volunteers cannot open it | Case 19 |
+| `tests/routes/app.test.ts` | Settings saves How volunteers reach you and refuses an email with no @ | Case 466 |
+| `tests/routes/app.test.ts` | Settings saves up to five drop spots, each with its taker, and the print switch | Case 111, Case 34 |
+| `tests/routes/app.test.ts` | a taker who is not a member is refused | Case 111 |
+| `tests/routes/app.test.ts` | a viewer cannot save drop spots | Case 172, Case 111 |
+| `tests/routes/app.test.ts` | with the petition off, questions 7 and 8 stay, dimmed, with a way to turn it back on (settings redesign) | Case 186 |
+| `tests/routes/app.test.ts` | drop spots save in mirror and synced too | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | saving drop spots writes one history line with no Undo | Case 462, Case 111 |
+| `tests/routes/app.test.ts` | a spot whose keeper is no longer a member reads Nobody takes sheets here | Case 319 |
+| `tests/routes/app.test.ts` | Petition sheets shows both roles: keepers need a login, runners are People marked as runners (Dom, 2026-12-06) | Case 111, Case 56 |
+| `tests/routes/app.test.ts` | a name given on the add form is stored | Case 171 |
+| `tests/routes/app.test.ts` | tomorrow\'s reminders are offered, and I sent it is written once | Case 371, Case 138 |
+| `tests/routes/app.test.ts` | the report message carries the volunteer\'s report link | Case 278, Case 138 |
+| `tests/routes/app.test.ts` | in mirror the report message asks for a reply and carries no link | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | each person on a shift gets their own report message, never Bcc | Case 148, Case 278 |
+| `tests/routes/app.test.ts` | a finished report or a dismissed message is not offered; after 5 days neither | Case 353, Case 370 |
+| `tests/routes/app.test.ts` | Ask about sheets links the sheets question for that booking | Case 49 |
+| `tests/routes/app.test.ts` | the Onboarding form message carries the group\'s Onboarding form link | Case 137 |
+| `tests/routes/app.test.ts` | Messages can show one message and return where it came from | Case 183, Case 145 |
+| `tests/routes/app.test.ts` | the book page keeps the way back on Change, so a booking after Change still returns to the Pipeline | Case 183, Case 39 |
+| `tests/routes/app.test.ts` | organizer pages (PAGES: 14 routes in mirror and moved) each have at most one key-primary | Case 451 |
+| `tests/routes/app.test.ts` | the People page: filters in a switch bank, the controls in their kinds | Case 451, Case 452, Case 100 |
+| `tests/routes/app.test.ts` | the People page in the mirror has no primary and no bring-in | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | the schedule zoom is a switch bank, and the day steps read Previous day and Next day | Case 376 |
+| `tests/routes/app.test.ts` | the 7 and 28 day views keep Earlier and Later | Case 376 |
+| `tests/routes/app.test.ts` | the 28 days open on the Monday of the asked week and step by four weeks | Case 150, Case 379 |
+| `tests/routes/app.test.ts` | the 28-day sentence counts open spots from today onward only | Case 380 |
+| `tests/routes/app.test.ts` | one day: places grouped, each with its id, "n of m filled" and short status words | Case 377, Case 381, Case 118 |
+| `tests/routes/app.test.ts` | mirror shows no Change menu and no Put someone here; synced shows Can\'t make it but no Coming; moved shows both | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | after the move the schedule has one primary: Put someone somewhere | Case 451, Case 150 |
+| `tests/routes/app.test.ts` | remaining pages (PAGES: 13 routes in mirror and moved) each have at most one primary | Case 451 |
+| `tests/routes/app.test.ts` | each team member is one list item, in order: who, then the role | Case 171 |
+| `tests/routes/app.test.ts` | petition places render as a list of bars, widest = largest count | Case 342 |
+| `tests/routes/app.test.ts` | Updates and Who has sheets name the window alike | Case 161, Case 385 |
+| `tests/routes/app.test.ts` | mirror: the page has no arrange keys | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | synced: rows say what the app wrote on the Sheet log and offer Sheets are assigned | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | synced: a pickup row offers Sheets are ready for Robin, and the giver page names a drop spot | Case 245, Case 183 |
+| `tests/routes/app.test.ts` | moved: Plan the drop-off opens the plan form with the open run | Case 241, Case 54 |
+| `tests/routes/app.test.ts` | the panel lists each shift ahead with its tag, return line and key | Case 122, Case 49, Case 186 |
+| `tests/routes/app.test.ts` | what the person has: the record against what they say, and the red gap line | Case 123, Case 51 |
+| `tests/routes/app.test.ts` | Answer for Finley saves a plan with the member as author | Case 49, Case 174 |
+| `tests/routes/app.test.ts` | the job page saves and returns to where it came from | Case 49, Case 183 |
+| `tests/routes/app.test.ts` | mirror: the panel has no keys and says Change it in the workbook | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | synced: the panel shows the Sheet log\'s giver and what the app planned | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | synced: a dropped link says the app stopped writing, with Link again | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | moved: Yes, Avery has 20 is one press with Undo; A different number opens the handoff form prefilled | Case 244, Case 204 |
+| `tests/routes/app.test.ts` | two sheet counts: both as badges, the choice on /petition/count, then one line with Undo (G13) | Case 302, Case 204 |
+| `tests/routes/app.test.ts` | Enter Finley's report works in synced and moved, and is refused in mirror | Case 85, Case 174 |
+| `tests/routes/app.test.ts` | the saved words say the report is in only once it finished | Case 85, Case 87 |
+| `tests/routes/app.test.ts` | the person page shows the last report, and the job page keeps a saved drop-off time | Case 292 |
+| `tests/routes/app.test.ts` | mirror: the collect list has no keys | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | synced: Name who picks up opens the job page and its save names the collector | Case 294 |
+| `tests/routes/app.test.ts` | synced: words to type only for cells the app never writes | Not crossed (spreadsheet or sync) |
+| `tests/routes/app.test.ts` | moved: Choose who picks up opens the collector page and a runner fills the pickup run | Case 294, Case 54 |
+| `tests/routes/app.test.ts` | synced: Choose who receives them names who takes a drop-off at a spot with no keeper | Case 299, Case 294 |
+| `tests/routes/buddy.test.ts` | the page shows no friend-name box and no "asked to go out with you", and the buddy action is gone | Case 36 |
+| `tests/routes/buddy.test.ts` | a name that matches no one is a needs-you item with Pick the right person and Add them to People | Case 234 |
+| `tests/routes/buddy.test.ts` | a matched name is no item, and fixing the name clears the item | Case 40, Case 234 |
+| `tests/routes/buddy.test.ts` | the schedule shows "with <first>" on the asker\'s row, and the booking offer names the buddy | Case 312, Case 235 |
+| `tests/routes/buddy.test.ts` | no offer when the request matches no one | Case 40, Case 235 |
+| `tests/routes/buddy.test.ts` | Check and book asks it, with no name box (Dom, 2026-12-09: a typed buddy name is dropped) | Case 36 |
+| `tests/routes/buddy.test.ts` | Yes books and saves the answer, thanks with the pair line, and a posted name is ignored | Case 36 |
+| `tests/routes/buddy.test.ts` | No saves No and leaves any name alone | Case 36 |
+| `tests/routes/buddy.test.ts` | no answer books as before, with nothing saved for it | Case 36, Case 227 |
+| `tests/routes/buddy.test.ts` | organizers see Wants a buddy on the schedule row and the person page | Case 312, Case 104 |
+| `tests/routes/buddy.test.ts` | P-6: neither buddy radio option is checked by default even when People has a saved preference | Case 36, Case 227, Case 104 |
+| `tests/routes/calendarFile.test.ts` | serves every coming booking of the person as text/calendar, in UTC | Case 231 |
+| `tests/routes/calendarFile.test.ts` | with ?b= serves just that booking, and the uid is the same each time | Case 231 |
+| `tests/routes/calendarFile.test.ts` | an unknown token is a 404 | Case 426 |
+| `tests/routes/calendarFile.test.ts` | a ?b= that is another person\'s booking, or not a booking, is a 404 | Case 175 |
+| `tests/routes/calendarFile.test.ts` | a cancelled booking is not served | Case 231 |
+| `tests/routes/call.test.ts` | shows the number, the script and the outcomes | Case 43, Case 237 |
+| `tests/routes/call.test.ts` | posting Said yes logs a talk and goes to the booking screen | Case 237 |
+| `tests/routes/call.test.ts` | I texted logs a text and goes back to the person page | Case 237 |
+| `tests/routes/call.test.ts` | a kind that is not offered writes nothing | Case 237 |
+| `tests/routes/call.test.ts` | a person who is not new goes to the person page | Case 238 |
+| `tests/routes/call.test.ts` | a member with a name signs the script with it | Case 43 |
+| `tests/routes/call.test.ts` | before the move it only says where to log the call | Not crossed (spreadsheet or sync) |
+| `tests/routes/call.test.ts` | synced logs the call | Not crossed (spreadsheet or sync) |
+| `tests/routes/call.test.ts` | mirror answers 403 and writes nothing | Not crossed (spreadsheet or sync) |
+| `tests/routes/call.test.ts` | a new person opens the call page; anyone else keeps tel: and sms: | Case 43, Case 44 |
+| `tests/routes/callPage.test.ts` | the best call leads, with its spot, its marks and how to reach them | Case 399, Case 405 |
+| `tests/routes/callPage.test.ts` | missing contact details are written in red words, never left blank | Case 404, Case 103 |
+| `tests/routes/callPage.test.ts` | in a synced group the call log shows and says the workbook keeps Status and Last contact | Not crossed (spreadsheet or sync) |
+| `tests/routes/callPage.test.ts` | a viewer cannot open it | Case 172 |
+| `tests/routes/doubleSubmit.test.ts` | join: the same person found twice makes one link | Case 455, Case 12 |
+| `tests/routes/doubleSubmit.test.ts` | sign-up: the same person and spots twice books once | Case 455, Case 2, Case 24 |
+| `tests/routes/doubleSubmit.test.ts` | book: twice is already booked, no second booking | Case 455, Case 24 |
+| `tests/routes/doubleSubmit.test.ts` | sheets: Next on the Sheets step only sends the answer on, writes nothing | Case 455, Case 32 |
+| `tests/routes/doubleSubmit.test.ts` | take: only builds the tray, writes nothing | Case 455, Case 29 |
+| `tests/routes/doubleSubmit.test.ts` | usualdays and dismissnotice | Case 455, Case 311, Case 14 |
+| `tests/routes/doubleSubmit.test.ts` | confirm | Case 455, Case 68 |
+| `tests/routes/doubleSubmit.test.ts` | cancel, put me back, and the why note | Case 455, Case 69, Case 271 |
+| `tests/routes/doubleSubmit.test.ts` | sheets: I already have sheets | Case 455, Case 31 |
+| `tests/routes/doubleSubmit.test.ts` | sheets: I need sheets, a pickup and then a drop-off with another count | Case 455, Case 46, Case 241, Case 328 |
+| `tests/routes/doubleSubmit.test.ts` | I need more sheets: Send twice makes one ask, and a later different answer still changes it | Case 455, Case 273 |
+| `tests/routes/doubleSubmit.test.ts` | after-shift report: Send twice, and the places note twice | Case 455, Case 279, Case 280, Case 82 |
+| `tests/routes/doubleSubmit.test.ts` | I'll call them (takerun) | Case 455, Case 264 |
+| `tests/routes/doubleSubmit.test.ts` | I can't do it (cantdo) | Case 455, Case 58, Case 257 |
+| `tests/routes/doubleSubmit.test.ts` | when and where | Case 455, Case 253 |
+| `tests/routes/doubleSubmit.test.ts` | how many sheets I carry | Case 455, Case 254 |
+| `tests/routes/doubleSubmit.test.ts` | Done on a run (rundone) | Case 455, Case 255, Case 88 |
+| `tests/routes/doubleSubmit.test.ts` | use sheets from my stock (fromstock) | Case 455, Case 332 |
+| `tests/routes/doubleSubmit.test.ts` | I got them (gotblank) | Case 455, Case 61 |
+| `tests/routes/doubleSubmit.test.ts` | They haven't come (notcome), and They came after all (came) | Case 455, Case 62 |
+| `tests/routes/dropOffNote.test.ts` | with the questions open, the Sheets step form posts, so its note goes in the body | Case 181, Case 32 |
+| `tests/routes/dropOffNote.test.ts` | Sheets, Check and book, Book and Booked: no address the flow makes carries the note, and the note is saved | Case 181, Case 427, Case 239, Case 184 |
+| `tests/routes/dropOffNote.test.ts` | a refused count goes back with the error, the note still typed, and no note in the address | Case 427, Case 449 |
+| `tests/routes/dropOffNote.test.ts` | choosing pickup forgets a kept note, and a kept note belongs to its own shift only | Case 427 |
+| `tests/routes/dropOffNote.test.ts` | an old link with the note in its address neither shows nor saves it | Case 181 |
+| `tests/routes/dropOffNote.test.ts` | picksQuery never writes a note, whatever the picks hold | Case 181 |
+| `tests/routes/dropOffNote.test.ts` | pressed twice, Next lands on the same page and writes nothing | Case 455 |
+| `tests/routes/dropOffNote.test.ts` | a drop-off still waiting shows the line; once the sheets are in hand, the chip says so and the line goes | Case 118, Case 122 |
+| `tests/routes/dropOffNote.test.ts` | a booking made with sheets already in hand shows no drop-off line beside its chip | Case 33, Case 118 |
+| `tests/routes/dropOffNote.test.ts` | after a top-up ask, the first answer is not shown as if it were the current one | Case 325, Case 72 |
+| `tests/routes/frame.test.ts` | puts the group name before Volunteer HQ | Case 465 |
+| `tests/routes/frame.test.ts` | has an Updates menu item pointing at /updates and no What changed | Case 152, Case 467 |
+| `tests/routes/frame.test.ts` | keeps Sign out in the footer | Case 465 |
+| `tests/routes/frame.test.ts` | gives a long group name a title with the full name | Case 465 |
+| `tests/routes/frame.test.ts` | shows the read error and the rows to fix in the status line | Not crossed (spreadsheet or sync) |
+| `tests/routes/haveSheets.test.ts` | one POST books the picked shift and lands on You\'re booked | Case 31, Case 38 |
+| `tests/routes/haveSheets.test.ts` | saves the same sheets answer as have, then Book on Check and book | Case 31 |
+| `tests/routes/haveSheets.test.ts` | a shift taken first books nothing and says so where the volunteer can pick again | Case 22, Case 217, Case 31 |
+| `tests/routes/haveSheets.test.ts` | a GET never books, whatever the query says | Case 146 |
+| `tests/routes/haveSheets.test.ts` | changing a shift: the Sheets step says what it replaces, and have books the swap | Case 70, Case 31 |
+| `tests/routes/haveSheets.test.ts` | asked above the two sheet choices, in the same form, with its own h2 heading and neither radio checked by default (P-6) | Case 36 |
+| `tests/routes/haveSheets.test.ts` | the have path saves Yes with no name, and the organizer pairs them | Case 36, Case 31 |
+| `tests/routes/haveSheets.test.ts` | unanswered on the have path books as before | Case 36, Case 227, Case 31 |
+| `tests/routes/haveSheets.test.ts` | the need path carries the answer to Check and book, shows it once, and saves it | Case 36, Case 32 |
+| `tests/routes/haveSheets.test.ts` | Yes on the need path: Check and book shows the answer, asks no name, and a name in the address or the post is ignored | Case 36, Case 32 |
+| `tests/routes/haveSheets.test.ts` | with the petition off, or sheets on record, Check and book still asks it | Case 36, Case 33 |
+| `tests/routes/haveSheets.test.ts` | the count opens in a form that posts to Next, Enter means Next, and Check and book books | Case 32, Case 450, Case 471 |
+| `tests/routes/hiddenPages.test.ts` | exposes frame.hidden and removes hidden pages and the Messages waiting pill from the menu | Case 431, Case 421 |
+| `tests/routes/hiddenPages.test.ts` | shown() and hiddenPages() use petition_on as the single source of truth for Petition | Case 186 |
+| `tests/routes/hiddenPages.test.ts` | hiding each optional page (pipeline, people, places, messages, petition, updates) redirects its address and sub-pages to /schedule for the whole team | Case 431 |
+| `tests/routes/hiddenPages.test.ts` | refuses non-organizers | Case 172, Case 165 |
+| `tests/routes/hiddenPages.test.ts` | refuses Schedule, Settings, and unknown pages | Case 186 |
+| `tests/routes/hiddenPages.test.ts` | saves hidden_pages or petition_on, flashes an Undo token, and /changes?/undo reverses it | Case 186, Case 462 |
+| `tests/routes/hiddenPages.test.ts` | refuses Undo if hidden_pages changed again since, while allowing petition_on to undo independently | Case 186, Case 462 |
+| `tests/routes/hiddenPages.test.ts` | Schedule hides TodayBoard pipeline link, Messages for this day, and renders person names as plain text | Case 431 |
+| `tests/routes/hiddenPages.test.ts` | Schedule open, Week, Messages, Book, Person, and Runners hide links to hidden pages | Case 431 |
+| `tests/routes/hiddenPages.test.ts` | Pipeline, Updates, Refill, and Petition sheets hide links to hidden pages and render plain names | Case 431 |
+| `tests/routes/jobLinks.test.ts` | isJobPath, withFrom and jobAction | Not crossed (plumbing) |
+| `tests/routes/jobLinks.test.ts` | People: Add, Bring in, Place, and Call and Text for a new person only | Case 203, Case 43 |
+| `tests/routes/jobLinks.test.ts` | the person page: Put somewhere and the link message | Case 203 |
+| `tests/routes/jobLinks.test.ts` | Schedule: Put someone somewhere and the day rows | Case 203 |
+| `tests/routes/jobLinks.test.ts` | Places and a place: Add days and times, Change days, times or spots | Case 203 |
+| `tests/routes/jobLinks.test.ts` | Messages: no ask-who-is-free email since the pipeline restructure (2026-12-08) | Case 203 |
+| `tests/routes/jobLinks.test.ts` | Who has sheets: plan and handoff keys | Case 203 |
+| `tests/routes/jobLinks.test.ts` | Refill has no Ask link (2026-12-10); the week email is not a job (I9) | Case 203, Case 147 |
+| `tests/routes/jobLinks.test.ts` | Add a person | Case 183, Case 203 |
+| `tests/routes/jobLinks.test.ts` | the call page: an outcome returns to from; Said yes carries from on to Book | Case 183, Case 237 |
+| `tests/routes/jobLinks.test.ts` | the link message: its way back is from, or the person | Case 183 |
+| `tests/routes/jobLinks.test.ts` | Log a handoff: the load offers from, refusing an outside one | Case 183 |
+| `tests/routes/jobLinks.test.ts` | Book: the save returns to from; an outside from falls back; the form keeps from | Case 183, Case 197 |
+| `tests/routes/jobLinks.test.ts` | Bring in a list: from rides through the read step and the bring | Case 183, Case 197 |
+| `tests/routes/jobLinks.test.ts` | Change days, times or spots returns to from; the form keeps it | Case 183, Case 197 |
+| `tests/routes/jobLinks.test.ts` | Refill: Put them here returns to from | Case 183, Case 197 |
+| `tests/routes/jobLinks.test.ts` | Log a handoff: the review and the save keep from; the back link is from | Case 183, Case 197 |
+| `tests/routes/jobLinks.test.ts` | the collector, the count and the report pages open as jobs | Case 203 |
+| `tests/routes/jobLinks.test.ts` | Updates rows about a person carry the stop disc | Case 386 |
+| `tests/routes/jobLinks.test.ts` | a run's Call key goes to the call page | Case 43 |
+| `tests/routes/join.test.ts` | the page is one field and Continue, with the spec words above it, in both modes | Case 12, Case 13, Case 451 |
+| `tests/routes/join.test.ts` | a found, reviewed person is sent to their own link with the first-visit line, by their existing token | Case 12, Case 14 |
+| `tests/routes/join.test.ts` | a person with no own link yet gets one made, the way the app makes them | Case 12 |
+| `tests/routes/join.test.ts` | the own link greets a first visit, and only a first visit | Case 14 |
+| `tests/routes/join.test.ts` | a held person sees the pending words, with no calendar and no sheets, and is not redirected | Case 9 |
+| `tests/routes/join.test.ts` | a held person marked reviewed is sent to their own link | Case 9 |
+| `tests/routes/join.test.ts` | not found: We couldn\'t find you, with Try again and the Onboarding form link | Case 15, Case 13 |
+| `tests/routes/join.test.ts` | Try again returns the find step with what was typed, looks nothing up, and keeps it out of the address | Case 15, Case 181 |
+| `tests/routes/join.test.ts` | a moved group with no volunteer sign-up form address points new people to its own sign-up form; a synced one says to ask | Case 13, Case 211 |
+| `tests/routes/join.test.ts` | an empty find asks again; an archived person is not found | Case 15, Case 305 |
+| `tests/routes/join.test.ts` | two people on one phone: the finder asks for a first name, names no one, and the right name opens that person | Case 16 |
+| `tests/routes/join.test.ts` | book-first: a synced group sends a found person without the Onboarding form to their scheduling link, which shows the calendar | Case 18 |
+| `tests/routes/join.test.ts` | the sign-up link never creates a person or books a spot, in any mode, whatever is posted (spec 5) | Case 12 |
+| `tests/routes/join.test.ts` | the full sign-up form lives at /join/<slug>/new, for a moved group only | Case 17 |
+| `tests/routes/join.test.ts` | a mirror group\'s sign-up link is closed | Not crossed (spreadsheet or sync) |
+| `tests/routes/join.test.ts` | nothing typed is logged | Case 184 |
+| `tests/routes/join.test.ts` | a ticked place has the priority badge and is-priority and the legend shows; an evening filter leaves no priority spot and no legend | Case 27 |
+| `tests/routes/join.test.ts` | the sign-up page lists spots with the same filters and count | Case 26, Case 221, Case 17 |
+| `tests/routes/join.test.ts` | the Ward filter offers All and each ward with an open spot, and narrows the spots | Case 222 |
+| `tests/routes/join.test.ts` | a filter key submits the form: what was typed stays, the filter applies, and nothing typed goes in the address | Case 181, Case 449, Case 26 |
+| `tests/routes/join.test.ts` | the filter keys are buttons in the sign-up form, not links, and Enter in a field still signs up | Case 197, Case 450 |
+| `tests/routes/join.test.ts` | a filter that matches nothing still leaves one Sign me up key | Case 451, Case 17 |
+| `tests/routes/join.test.ts` | a sign-up that fails keeps the checked parts of town and the note | Case 449 |
+| `tests/routes/join.test.ts` | a filter keeps a checked spot it hides, as a hidden field | Case 472 |
+| `tests/routes/join.test.ts` | with no open spots the page still has one Sign me up key | Case 451, Case 17 |
+| `tests/routes/join.test.ts` | after signing up, each spot shows its details and four next steps | Case 213, Case 118, Case 181 |
+| `tests/routes/join.test.ts` | only spots with a recent sign-up booking are listed; crafted keys are dropped | Case 213 |
+| `tests/routes/join.test.ts` | the result page says the word for its own sign-up, never another person\'s booking | Case 213, Case 118 |
+| `tests/routes/join.test.ts` | a later edit does not restart the hour | Case 213 |
+| `tests/routes/join.test.ts` | every filter key skips the browser checks, so a filter works before a name is typed | Case 197, Case 449 |
+| `tests/routes/join.test.ts` | a filter post with no name and half an email is handled as a filter | Case 197, Case 449 |
+| `tests/routes/join.test.ts` | Show more days is a submit key of the form, not a link, and posting it keeps the typed fields and checked spots | Case 197, Case 449, Case 472 |
+| `tests/routes/join.test.ts` | two checked spots at the same time: one booked, the other said to be skipped for the clash | Case 23, Case 224 |
+| `tests/routes/join.test.ts` | two identical skip notes render without a duplicate key error | Not crossed (plumbing) |
+| `tests/routes/join.test.ts` | a full spot is said to be taken by someone else first, and any other refusal gets the neutral sentence | Case 217, Case 213 |
+| `tests/routes/join.test.ts` | the first name never goes in the address, and the next page still greets by it | Case 181, Case 213 |
+| `tests/routes/join.test.ts` | the moved sign-up saves one sheets answer for every spot picked | Case 17, Case 34 |
+| `tests/routes/join.test.ts` | re-booking a spot once cancelled still saves the sheets answer | Case 17 |
+| `tests/routes/join.test.ts` | printing is offered only when the group allows it | Case 34 |
+| `tests/routes/join.test.ts` | with the petition off the page asks nothing about sheets | Case 186, Case 17 |
+| `tests/routes/join.test.ts` | no sheets asked for online in the last hour before the shift; own sheets still book (B2) | Case 35 |
+| `tests/routes/join.test.ts` | the form has no address box, and a new person\'s posted address is ignored (Dec 8) | Case 17 |
+| `tests/routes/join.test.ts` | a person matched by email gives no address, and a posted one is dropped | Case 17, Case 2 |
+| `tests/routes/join.test.ts` | a person matched by phone is treated the same | Case 17, Case 5 |
+| `tests/routes/join.test.ts` | What happens next is worded from the answer | Case 34, Case 213 |
+| `tests/routes/join.test.ts` | a bad answer or count books nothing | Case 470, Case 17 |
+| `tests/routes/join.test.ts` | the form shows the buddy question with no name box (Dom, 2026-12-09), in the sign-up form | Case 36 |
+| `tests/routes/join.test.ts` | Yes, No, and no answer; a posted name is ignored | Case 36, Case 227 |
+| `tests/routes/join.test.ts` | with no spot booked nothing is saved for it | Case 36, Case 227 |
+| `tests/routes/join.test.ts` | an error or a filter keeps the buddy answer | Case 36, Case 449 |
+| `tests/routes/legal.test.ts` | links both from the home page, which Google checks before publishing sign-in | Case 185 |
+| `tests/routes/legal.test.ts` | names who runs the app and how to reach them on both pages | Case 185 |
+| `tests/routes/legal.test.ts` | says what Google sign-in gives the app and points to the Limited Use policy | Case 185 |
+| `tests/routes/legal.test.ts` | says how to have information deleted | Case 185 |
+| `tests/routes/legal.test.ts` | names the District of Columbia as the governing law | Case 185 |
+| `tests/routes/legal.test.ts` | uses no em dash on either page | Case 207 |
+| `tests/routes/messagesSteps.test.ts` | takes the four slugs and nothing else | Not crossed (plumbing) |
+| `tests/routes/messagesSteps.test.ts` | lists the four steps in order, with the count and who is next | Case 145 |
+| `tests/routes/messagesSteps.test.ts` | an empty step says All sent and is not a link; a step with emails is | Case 145, Case 369 |
+| `tests/routes/messagesSteps.test.ts` | the next one due soon is amber | Case 372 |
+| `tests/routes/messagesSteps.test.ts` | one quiet line holds the other emails, and the top has no keys | Case 145, Case 375 |
+| `tests/routes/messagesSteps.test.ts` | Sent today lists my mark with Undo, and Undo puts it back | Case 371 |
+| `tests/routes/messagesSteps.test.ts` | Not sending shows only when it holds something, and Bring it back returns the email | Case 370 |
+| `tests/routes/messagesSteps.test.ts` | shows the soonest email first, one of n, to the first name | Case 372, Case 373 |
+| `tests/routes/messagesSteps.test.ts` | Show all lists every email in the step as a row: due, kind, name, shift, and the keys (checklist S12) | Case 145, Case 373 |
+| `tests/routes/messagesSteps.test.ts` | the reminder carries no contact line by default, so nothing waits for Dennis on it | Case 354 |
+| `tests/routes/messagesSteps.test.ts` | ?at= of the second shows email 2 of 2 | Case 145 |
+| `tests/routes/messagesSteps.test.ts` | Skip for now links to the next email, and the last wraps to the first | Case 369 |
+| `tests/routes/messagesSteps.test.ts` | after Skip for now the page says it stays on the list, and nothing is saved | Case 369 |
+| `tests/routes/messagesSteps.test.ts` | a stale ?at= shows the first email still waiting (Review Focus 2) | Case 145 |
+| `tests/routes/messagesSteps.test.ts` | no email and no phone: says so, and Copy the message is the primary key (Review Focus 1) | Case 142, Case 365 |
+| `tests/routes/messagesSteps.test.ts` | no email but a phone: an amber line and Text <first> as the primary key | Case 142, Case 365 |
+| `tests/routes/messagesSteps.test.ts` | Sent, next one lands back on the step with the next email, and says where Undo is | Case 371, Case 369 |
+| `tests/routes/messagesSteps.test.ts` | from the last email, Sent, next one lands on the one before it | Case 369 |
+| `tests/routes/messagesSteps.test.ts` | Don't send this one posts dismiss with the person and the way back | Case 370 |
+| `tests/routes/messagesSteps.test.ts` | an empty step says all are sent and offers the next step with emails | Case 369 |
+| `tests/routes/messagesSteps.test.ts` | when nothing is left anywhere: You are done for now | Case 369, Case 371 |
+| `tests/routes/messagesSteps.test.ts` | two people with email on one shift: the card offers one email together, and Show all has the Bcc fold | Case 148 |
+| `tests/routes/messagesSteps.test.ts` | Sent on the place email marks both reminders for that shift | Case 148 |
+| `tests/routes/messagesSteps.test.ts` | the together names count only people with an email (spec 5.2) | Case 148 |
+| `tests/routes/messagesSteps.test.ts` | with only one person with an email on the shift, no together link | Case 148 |
+| `tests/routes/messagesSteps.test.ts` | Or one email together names the people on the shift | Case 148 |
+| `tests/routes/messagesSteps.test.ts` | has the copy block for tomorrow | Case 375 |
+| `tests/routes/messagesSteps.test.ts` | /messages?only= still shows the one message | Case 145 |
+| `tests/routes/messagesSteps.test.ts` | /messages/link still loads | Case 149 |
+| `tests/routes/messagesSteps.test.ts` | the layout carries no waiting count for a viewer | Case 421 |
+| `tests/routes/messagesSteps.test.ts` | Messages carries a pill with the number waiting, and none at 0 | Case 374 |
+| `tests/routes/moreSheets.test.ts` | no general button under Your shifts; card shows button only after delivery and until shift end | Case 72, Case 186 |
+| `tests/routes/moreSheets.test.ts` | uses reportEndInstant (start + 3 hours) when end_time is blank | Case 72, Case 321, Case 322, Case 71 |
+| `tests/routes/moreSheets.test.ts` | before delivery in a synced group, Change on the shift updates the same Sheet log row | Not crossed (spreadsheet or sync) |
+| `tests/routes/moreSheets.test.ts` | with no shift query value, redirects back to the Volunteer Scheduling Page | Case 72 |
+| `tests/routes/moreSheets.test.ts` | returns 404 when petition off, mirror, unknown shift, other person shift, cancelled, before delivery, or after end (GET and POST) | Case 72, Case 175, Case 186 |
+| `tests/routes/moreSheets.test.ts` | D2b & N7: heading, subline, address on file, missing address line, optional box, and same-day notice | Case 45, Case 275 |
+| `tests/routes/moreSheets.test.ts` | Send with no count, or no way, says what is missing and keeps typed values | Case 449, Case 72 |
+| `tests/routes/moreSheets.test.ts` | D2c: Send saves the ask tied to the chosen shift and shows exact thanks lines (future and same-day) | Case 273, Case 239 |
+| `tests/routes/moreSheets.test.ts` | links to next booked shift at #shift-... before delivery, /more?shift=... after delivery, names the shift day, and hides when no next shift is booked | Case 287 |
+| `tests/routes/offersOnce.test.ts` | the layout and the step page share one computation | Not crossed (plumbing) |
+| `tests/routes/offersOnce.test.ts` | the layout and the step home share one computation | Not crossed (plumbing) |
+| `tests/routes/offersOnce.test.ts` | each request computes its own | Not crossed (plumbing) |
+| `tests/routes/offersOnce.test.ts` | leaves the page up with no pill, and logs only the kind of error | Case 208, Case 184 |
+| `tests/routes/openBoard.test.ts` | a grid of places by day, priority first, each spot saying who could go in words | Case 158, Case 408 |
+| `tests/routes/openBoard.test.ts` | shows ★ for Priority data and ◆ for Places Priority | Case 408 |
+| `tests/routes/ownLink.test.ts` | with no query: the calendar, the line above it, the step bar, and no tray | Case 25, Case 26, Case 451 |
+| `tests/routes/ownLink.test.ts` | a second pick in the query is ignored so only one shift is picked, with its card, date tile, remove link and Continue booking | Case 29, Case 30, Case 457 |
+| `tests/routes/ownLink.test.ts` | P-3: Pick this shift links to the picked shift anchor, target row has id and tabindex=-1 when picked, and day panel does not block fragment scroll | Case 458 |
+| `tests/routes/ownLink.test.ts` | P-5: when a shift is picked, Continue booking is the single primary even when a report and I got them are due | Case 30, Case 225, Case 451 |
+| `tests/routes/ownLink.test.ts` | with a day open the tray under the sheet is marked hidden on a phone, and the sheet renders the tray card and is not modal (final review M7, D10) | Case 202, Case 457 |
+| `tests/routes/ownLink.test.ts` | a pick that is not open, or repeated, is dropped | Case 24, Case 29 |
+| `tests/routes/ownLink.test.ts` | a day shows its shifts as rows: open, picked, and the same time as a pick | Case 25, Case 202 |
+| `tests/routes/ownLink.test.ts` | a bad day or swap is dropped without a word | Case 25, Case 272 |
+| `tests/routes/ownLink.test.ts` | a GET never writes, whatever the query says | Case 146 |
+| `tests/routes/ownLink.test.ts` | a person with no sheets has the Sheets step; Check and book without an answer falls back to Sheets | Case 31, Case 32 |
+| `tests/routes/ownLink.test.ts` | P-7 & P-8: SheetsStep uses plural copy for several shifts and quotes the live Volunteer Scheduling Page button word for word | Case 31, Case 32, Case 207 |
+| `tests/routes/ownLink.test.ts` | I need sheets asks the count and how, with 4 in grey | Case 32, Case 449, Case 471 |
+| `tests/routes/ownLink.test.ts` | a count over 500 is no answer: the count question shows again | Case 470 |
+| `tests/routes/ownLink.test.ts` | B4: Next with the count box empty says "How many sheets? Type a number." under the box, from the server | Case 449 |
+| `tests/routes/ownLink.test.ts` | I already have sheets is a POST to Book, not a link (S2-9) | Case 31, Case 146 |
+| `tests/routes/ownLink.test.ts` | a person with sheets on record skips the Sheets step | Case 33 |
+| `tests/routes/ownLink.test.ts` | with the petition off there is no Sheets step | Case 31, Case 186 |
+| `tests/routes/ownLink.test.ts` | Book books one pick, goes to the Booked screen, and Book your next shift lets them book a second | Case 29, Case 38 |
+| `tests/routes/ownLink.test.ts` | Book saves the sheets answer on each new booking | Case 32 |
+| `tests/routes/ownLink.test.ts` | Book with the sheets question unanswered goes back to it and books nothing | Case 31, Case 32 |
+| `tests/routes/ownLink.test.ts` | someone who already holds sheets is not asked again, and the new booking says Has sheets | Case 33, Case 120 |
+| `tests/routes/ownLink.test.ts` | someone who holds sheets and has an open ask is not stamped Has sheets: every booking reads on the way | Case 33, Case 120 |
+| `tests/routes/ownLink.test.ts` | a double press says the shifts are already booked, never not open | Case 24, Case 455 |
+| `tests/routes/ownLink.test.ts` | a booking shows with Change to a different shift and I can\'t make it; the area says Book an additional shift | Case 36, Case 69, Case 70, Case 207 |
+| `tests/routes/ownLink.test.ts` | changing a shift: Pick your new shift, and a pick goes straight to Check and book | Case 70 |
+| `tests/routes/ownLink.test.ts` | a synced group: no Change to another shift, and book-first: no Onboarding form gate on the booking area | Case 18 |
+| `tests/routes/ownLink.test.ts` | a "have" answer counts for the person: both cards read in hand, and the Booked screen carries the tag | Case 33, Case 118 |
+| `tests/routes/ownLink.test.ts` | a shift needing sheets stays Tentative beside a later "have" booking (R-e) | Case 118, Case 122 |
+| `tests/routes/ownLink.test.ts` | a cancelled "have" booking does not skip the Sheets step or tag a new booking as sheets in hand | Case 33 |
+| `tests/routes/ownLink.test.ts` | a booking with no plan of its own reads in hand when the person said have on another booking | Case 33 |
+| `tests/routes/ownLink.test.ts` | a "have" answer followed by an open ask reads on the way for every booking | Case 33 |
+| `tests/routes/ownLink.test.ts` | one done delivery turns both coming bookings to in hand | Case 122 |
+| `tests/routes/ownLink.test.ts` | a done delivery turns the tag to in hand; the petition off reads Booked | Case 118, Case 186 |
+| `tests/routes/ownLink.test.ts` | Back and Change from Check and book carry a valid answer and show no error | Case 32, Case 449 |
+| `tests/routes/ownLink.test.ts` | the Sheets step suggests 4 in grey, shows N7 drop-off details, and saves instructions through booking | Case 45, Case 181, Case 239, Case 427, Case 471 |
+| `tests/routes/ownLink.test.ts` | a swap for a person with no sheets on record goes to the Sheets step and books with the plan | Case 32, Case 70 |
+| `tests/routes/ownLink.test.ts` | a double press of Book on a swap lands on the Booked screen and says already booked | Case 24, Case 70, Case 455 |
+| `tests/routes/ownLink.test.ts` | the Booked screen drops the Before your shift checklist | Case 207, Case 228 |
+| `tests/routes/ownLink.test.ts` | Add to Google Calendar is the one primary key, Apple/Outlook downloads the invite file, and Book your next shift waits | Case 38, Case 196, Case 229, Case 230, Case 448, Case 451 |
+| `tests/routes/ownLink.test.ts` | several bookings in done show one Google Calendar button per shift in date order, with day labels and "shifts" wording | Case 229, Case 230, Case 451 |
+| `tests/routes/ownLink.test.ts` | after the file is taken (got=1) the page starts the download, says so, and Book your next shift is primary | Case 230, Case 451 |
+| `tests/routes/ownLink.test.ts` | after the file is taken (got=1) for several shifts the notice says "shifts" | Case 230 |
+| `tests/routes/ownLink.test.ts` | the calendar link names the booking just booked, and the got link keeps the screen | Case 230 |
+| `tests/routes/ownLink.test.ts` | got=1 with no new booking is the ordinary page, no download | Case 146, Case 230 |
+| `tests/routes/ownLink.test.ts` | the Booked screen shows the sheets answer just saved (spec 4.3), and nothing for "I already have sheets" | Case 31, Case 32, Case 38 |
+| `tests/routes/ownLink.test.ts` | the block shows the chips, ticks what is on file, and has no primary key of its own | Case 103, Case 197, Case 451 |
+| `tests/routes/ownLink.test.ts` | a person with no usual days is asked to pick them | Case 103 |
+| `tests/routes/ownLink.test.ts` | Save writes the chips as the workbook holds them and comes back to the block with a Saved indicator | Case 103, Case 457 |
+| `tests/routes/ownLink.test.ts` | a link that is off saves nothing | Case 178 |
+| `tests/routes/ownLink.test.ts` | only open-spot rows are priority rows | Case 27 |
+| `tests/routes/ownLink.test.ts` | a priority row leads the day; the rest keep start, then place | Case 27 |
+| `tests/routes/ownLink.test.ts` | a picked priority spot keeps its star and place | Case 27 |
+| `tests/routes/ownLink.test.ts` | a ticked place: first in its day, priority-badge before <strong>, is-priority on row, legend above calendar and day | Case 27, Case 220, Case 223 |
+| `tests/routes/ownLink.test.ts` | a picked priority row has both is-picked and is-priority and keeps priority-badge | Case 27 |
+| `tests/routes/ownLink.test.ts` | a clashing priority row has both is-clash and is-priority and keeps priority-badge | Case 23, Case 27 |
+| `tests/routes/ownLink.test.ts` | full and mine rows at a Priority-ticked place have neither is-priority nor priority-badge | Case 27, Case 221 |
+| `tests/routes/ownLink.test.ts` | non-dayPanel screens (Your shifts, Check and book, Booked) have zero is-priority and zero priority-badge | Case 27 |
+| `tests/routes/ownLink.test.ts` | a day with no priority spot has the checkbox in the day panel and no .pri-legend or is-priority rows | Case 27, Case 223 |
+| `tests/routes/ownLink.test.ts` | a Priority data star alone shows nothing to the volunteer | Case 28 |
+| `tests/routes/ownLink.test.ts` | a place to be confirmed at a ticked place renders priority-badge before <span class="tag tbc"> | Case 27, Case 316 |
+| `tests/routes/ownLink.test.ts` | the filters sit at the top in the order time, ward (no Day filter, no Priority button); old days= links still load | Case 26, Case 222, Case 223, Case 467 |
+| `tests/routes/ownLink.test.ts` | a ward narrows the calendar and the day, and works from the address alone | Case 222 |
+| `tests/routes/ownLink.test.ts` | the ward combines with time, and every link keeps the filters on | Case 26, Case 222, Case 223 |
+| `tests/routes/ownLink.test.ts` | D1, D2, D2b+D3, D6, D8: priority checkbox sits at the top of dayPanel above the ordinal heading, swaps legend when pri=1, and keeps scroll with data-sveltekit-reset="false" | Case 223, Case 457 |
+| `tests/routes/personLinks.test.ts` | an organizer makes the link, sees it on the person page, and writes the message with it | Case 178 |
+| `tests/routes/personLinks.test.ts` | a viewer cannot make a link, and a mirror group has none | Case 172, Case 178 |
+| `tests/routes/personLinks.test.ts` | the shift says how full it is and names nobody else | Case 176, Case 221 |
+| `tests/routes/personLinks.test.ts` | the first one here sees the spot count instead of a special message | Case 176, Case 221 |
+| `tests/routes/personLinks.test.ts` | a swapped spot is left out of the list; a real cancel still shows as Can\'t make it | Case 70, Case 118 |
+| `tests/routes/personLinks.test.ts` | a pick that filled up is named and extra picks are ignored (one shift per booking) | Case 29, Case 217 |
+| `tests/routes/personLinks.test.ts` | a full pick is named; any other closed pick gets the neutral sentence | Case 217 |
+| `tests/routes/personLinks.test.ts` | Book with nothing picked goes back to the calendar | Case 29 |
+| `tests/routes/personLinks.test.ts` | none open books nothing and says so | Case 217 |
+| `tests/routes/personLinks.test.ts` | a shift at the same time as a held one says so, with no Pick key | Case 23 |
+| `tests/routes/personLinks.test.ts` | a shift at the same time as an already-booked shift is skipped | Case 23 |
+| `tests/routes/personLinks.test.ts` | swap releases the old spot only when a new one is booked | Case 70, Case 175 |
+| `tests/routes/personLinks.test.ts` | a new spot may overlap the spot being swapped out | Case 70 |
+| `tests/routes/personLinks.test.ts` | Can't make it offers I want a different shift instead | Case 69, Case 70 |
+| `tests/routes/personLinks.test.ts` | after cancelling, See open shifts sits beside I changed my mind, don't cancel | Case 271 |
+| `tests/routes/personLinks.test.ts` | a second cancel on an already cancelled booking goes to the done page with no error | Case 69, Case 455 |
+| `tests/routes/personLinks.test.ts` | a synced link shows no Change to another shift and ignores swap | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | a booked shift within 48 hours shows no I\'ll be there, and there is no None of these work panel | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | a live link is not found, and no action reads or writes | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | a saved phone that is not ten digits is not given a country code | Case 436, Case 466 |
+| `tests/routes/personLinks.test.ts` | a turned-off own link shows the group, Call, Message and Email keys with the saved contact | Case 425, Case 451, Case 466 |
+| `tests/routes/personLinks.test.ts` | the contact email is encoded in the mailto link, so it cannot add headers | Case 428 |
+| `tests/routes/personLinks.test.ts` | before the move over, a turned-off link offers the sign-up page alone | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | a turned-off link with no contact saved says Ask your organizer for a new link | Case 425 |
+| `tests/routes/personLinks.test.ts` | an unknown link says We could not find this link and shows no contact | Case 426 |
+| `tests/routes/personLinks.test.ts` | a turned-off link keeps its other pages off too | Case 425 |
+| `tests/routes/personLinks.test.ts` | the old When are you free address sends anyone to the sign-up link | Case 467 |
+| `tests/routes/personLinks.test.ts` | from a scheduling link, it sends the volunteer to My usual days on their page | Case 467 |
+| `tests/routes/personLinks.test.ts` | a synced group redirects too; an unknown address is not open | Case 467 |
+| `tests/routes/personLinks.test.ts` | a shift posted from another page goes in the picked tray, and nothing is booked (4.3) | Case 29, Case 146 |
+| `tests/routes/personLinks.test.ts` | Change opens the booking sheets screen: the two choices, then the count and the way to get them | Case 31, Case 32, Case 451 |
+| `tests/routes/personLinks.test.ts` | the screen opens on the answer the booking has | Case 32 |
+| `tests/routes/personLinks.test.ts` | Save on I need sheets saves the count and the way, then thanks on the scheduling page | Case 32, Case 46 |
+| `tests/routes/personLinks.test.ts` | the thanks speaks only for the shift changed, not the other shifts (audit A2, 2026-12-09) | Case 32 |
+| `tests/routes/personLinks.test.ts` | Save with no count or no way says what is missing and keeps what was typed | Case 449, Case 471 |
+| `tests/routes/personLinks.test.ts` | I already have sheets saves have at once, then thanks on the scheduling page | Case 31 |
+| `tests/routes/personLinks.test.ts` | B9 (2026-12-12): a need-sheets booking offers no I actually don\'t need sheets on the scheduling page | Case 48 |
+| `tests/routes/personLinks.test.ts` | have sheets shows I actually need sheets, a link that opens the count and the way | Case 32, Case 117 |
+| `tests/routes/personLinks.test.ts` | a booking with no plan asks Do you have sheets for this shift? | Case 31, Case 32 |
+| `tests/routes/personLinks.test.ts` | the way back chosen before stays: the report asks it | Case 47 |
+| `tests/routes/personLinks.test.ts` | another person's booking key is refused | Case 175 |
+| `tests/routes/personLinks.test.ts` | synced: I already have sheets writes no Sheet log row and moves Tentative to Confirmed with sheets (V5) | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | mirror: the sheets page is not found | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | the petition off: the sheets page is not found | Case 186 |
+| `tests/routes/personLinks.test.ts` | the page shows no other volunteer's name | Case 176 |
+| `tests/routes/personLinks.test.ts` | the own link opens with the band once the shift ends on its own day, until a report is sent | Case 278 |
+| `tests/routes/personLinks.test.ts` | a shift with no end time shows the band 3 hours after start on its own day | Case 278, Case 322 |
+| `tests/routes/personLinks.test.ts` | a page opened before the Shifts row got its ID still works after the read re-keys the booking | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | Your shift (Did you go with the signed sheets), The place, Check and send, then Thanks, in the mockup words (B17) | Case 75, Case 78, Case 79, Case 279, Case 280, Case 451 |
+| `tests/routes/personLinks.test.ts` | the place fields are in the page for every answer, labelled, so the reveal needs no JavaScript (B17) | Case 197 |
+| `tests/routes/personLinks.test.ts` | I petitioned somewhere else: the Places list, a typed place, validation, Check and send, and what Send writes (B17) | Case 77, Case 197 |
+| `tests/routes/personLinks.test.ts` | I petitioned somewhere else with a listed place and a typed one: both on Check and send | Case 77 |
+| `tests/routes/personLinks.test.ts` | an address from before the change, with "at a different time", asks Did you go again | Case 75, Case 446 |
+| `tests/routes/personLinks.test.ts` | opening any step writes nothing; only Send does | Case 146, Case 280 |
+| `tests/routes/personLinks.test.ts` | No, I couldn't make it: two steps, the signature questions skipped, then Thanks | Case 76, Case 281 |
+| `tests/routes/personLinks.test.ts` | no blank-sheets question, even with another booking ahead (pipeline restructure, 2026-12-08): count and way back only | Case 79, Case 279 |
+| `tests/routes/personLinks.test.ts` | 1.6 & P-9: Thanks screen More sheets button names next booked shift (top-up if delivered, else scheduling page anchor) and hides with none | Case 287 |
+| `tests/routes/personLinks.test.ts` | Send pressed twice saves once, and Back after Send shows Thanks again | Case 455, Case 456 |
+| `tests/routes/personLinks.test.ts` | a tampered address: answers out of range read as unanswered, a step past the gap falls back, Send writes nothing | Case 175, Case 446 |
+| `tests/routes/personLinks.test.ts` | Know a good place to petition? saves under Thanks, and only once the report is sent | Case 82 |
+| `tests/routes/personLinks.test.ts` | Send before the shift ends is refused with its words; a locked report is read only | Case 74, Case 83 |
+| `tests/routes/personLinks.test.ts` | the petition off: Your shift asks only Did you go, then The place | Case 75, Case 186 |
+| `tests/routes/personLinks.test.ts` | synced: Send queues the count for Signatures reported, and Status Went | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | mirror: the follow-up is not found | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | fix round 1: a count of 0 leaves the count line out of Thanks; each choice group is named by its question | Case 279 |
+| `tests/routes/personLinks.test.ts` | no screen shows another volunteer | Case 176 |
+| `tests/routes/personLinks.test.ts` | the switch: Volunteer shifts or Sheet runs with the count, for a runner only | Case 56, Case 66, Case 176 |
+| `tests/routes/personLinks.test.ts` | Sheet runs: what you carry, the amber band and the run calendar, a run with Call, Text, When and where, Done | Case 250, Case 453 |
+| `tests/routes/personLinks.test.ts` | a day opens as a sheet over the calendar on a phone, and Close goes back | Case 56, Case 202 |
+| `tests/routes/personLinks.test.ts` | When and where: Save, then it reads as a line with Change, and the runner knows of the run | Case 253, Case 464 |
+| `tests/routes/personLinks.test.ts` | How many sheets do you have: Update makes the ledger say what was typed | Case 123, Case 254 |
+| `tests/routes/personLinks.test.ts` | Done on a drop-off asks the count with the plan filled in, logs it, and takes the sheets off the stock | Case 255, Case 451, Case 455 |
+| `tests/routes/personLinks.test.ts` | Done on a run given to someone else is refused and saves nothing | Case 57, Case 255 |
+| `tests/routes/personLinks.test.ts` | an asked run: dashed, I'll call them, then it is Casey's; Done asks the signed sheets only (B3) | Case 66, Case 88, Case 255, Case 264 |
+| `tests/routes/personLinks.test.ts` | blank sheets back read as blank, and Done puts them in the runner stock, never signed custody (F1 fix I1) | Case 123, Case 255 |
+| `tests/routes/personLinks.test.ts` | a run from last month is Still to do above the calendar, and can be finished and given back (review I1, M1) | Case 58, Case 66, Case 250, Case 257, Case 264 |
+| `tests/routes/personLinks.test.ts` | with the pool off an unassigned run shows to no runner and cannot be taken | Case 66, Case 264 |
+| `tests/routes/personLinks.test.ts` | I can't do it hands the run back to the organizer who gave it, by name | Case 58, Case 257, Case 464 |
+| `tests/routes/personLinks.test.ts` | a called-off delivery shows on Sheet runs with no keys | Case 336 |
+| `tests/routes/personLinks.test.ts` | a picked shift leads, else report due, then I got them, then the open spots; Sheet runs has no filled key | Case 225, Case 451 |
+| `tests/routes/personLinks.test.ts` | a short run names the Petition Keeper | Case 251 |
+| `tests/routes/personLinks.test.ts` | a stock never logged is left empty, never a negative count | Case 333 |
+| `tests/routes/personLinks.test.ts` | Use sheets from my stock is on Sheet runs, for the runner's own shift | Case 56, Case 332 |
+| `tests/routes/personLinks.test.ts` | Your sheets (G14): the giver, the badge, I got them; They haven't come from the run's date on | Case 61, Case 62, Case 451 |
+| `tests/routes/personLinks.test.ts` | Your sheets is not on a synced link, and its keys answer 404 | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | the old runner link goes to the runner's own link | Case 56, Case 180 |
+| `tests/routes/personLinks.test.ts` | an old runner link never leads to a later runner of the same run (C1) | Case 180 |
+| `tests/routes/personLinks.test.ts` | New link also stops the runner links, and an old runner link never makes an own link (red team) | Case 178, Case 180 |
+| `tests/routes/personLinks.test.ts` | a recommendation is an item on Updates, and its keys work (G18) | Case 265 |
+| `tests/routes/personLinks.test.ts` | M16: Your sheets sits above Your shifts, banded, with the giver line and the sheet badge | Case 61 |
+| `tests/routes/personLinks.test.ts` | M17: after They haven't come, one thank-you with the giver and the day, and the page returns to that row | Case 62 |
+| `tests/routes/personLinks.test.ts` | B15: the shift card stops saying Needs a drop-off once a runner is named, and reads in hand after I got them | Case 61, Case 118, Case 261 |
+| `tests/routes/personLinks.test.ts` | the Updates item for sheets that have not come names the shift | Case 62 |
+| `tests/routes/personLinks.test.ts` | synced and mirror own links show no Sheet runs, and no run action reaches a run | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | Bug 1: a new open Shifts row with no hidden ID appears on /v/[token] right after a single runRead | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | Bug 2 part 1: pre-check declines a filled single row with JUST_TAKEN, picks another open row when present, and falls back when sheet is unreachable | Not crossed (spreadsheet or sync) |
+| `tests/routes/personLinks.test.ts` | Bug 2 part 2: when a held write is dropped by a read, Updates, Problems, and /v/[token] surface it and dismiss works without writing on GET | Not crossed (spreadsheet or sync) |
+| `tests/routes/petitionStages.test.ts` | a column per Sheet log stage in the workbook's words; read-only before the move | Not crossed (spreadsheet or sync) |
+| `tests/routes/petitionStages.test.ts` | listed on Who has sheets, after shifts, by way back | Case 87, Case 161 |
+| `tests/routes/pipeline.test.ts` | the Pipeline tab shows for organizers after Schedule | Case 172, Case 390 |
+| `tests/routes/pipeline.test.ts` | seven stops in order, each named | Case 390 |
+| `tests/routes/pipeline.test.ts` | an open stop shows its people, paper, gaps, three longest waits and N more | Case 390, Case 393 |
+| `tests/routes/pipeline.test.ts` | the stop key names why people are late, with how many (D2) | Case 393 |
+| `tests/routes/pipeline.test.ts` | a dropdown row that needs a giver carries its key; other rows carry none | Case 390, Case 396 |
+| `tests/routes/pipeline.test.ts` | the loop line and the closing line read as the spec | Case 186, Case 390, Case 393 |
+| `tests/routes/pipeline.test.ts` | the open stop is pressed in; with the petition off the default is the stop with most late, else 2 | Case 186, Case 390 |
+| `tests/routes/pipeline.test.ts` | a job saved from the Pipeline without script returns to /pipeline?stop=n | Case 183, Case 203, Case 459 |
+| `tests/routes/pipeline.test.ts` | mirror: no keys; each row says Change it in the workbook | Not crossed (spreadsheet or sync) |
+| `tests/routes/pipeline.test.ts` | each key reads its next line in lowercase and has a Who is here toggle (D1, D6) | Case 390 |
+| `tests/routes/pipeline.test.ts` | stop 2 shows the board, not rows; its dropdown rows carry the sheet badge (P9, spec 8.1) | Case 390, Case 396 |
+| `tests/routes/pipeline.test.ts` | a viewer cannot open the pipeline | Case 172 |
+| `tests/routes/pipeline.test.ts` | the late row first, its badge, the red reason under the bar, the sort note | Case 155, Case 390, Case 396 |
+| `tests/routes/pipeline.test.ts` | own sheets: the green-edged badge and the green line (M8) | Case 31, Case 390 |
+| `tests/routes/pipeline.test.ts` | the rows under the cards carry the sheet badge: paper, a large number, never red (M2) | Case 390, Case 453 |
+| `tests/routes/pipeline.test.ts` | a count only the volunteer gave is limonite in stop 2's dropdown, never red (M2) | Case 390, Case 453 |
+| `tests/routes/pipeline.test.ts` | stop 1 says longest wait first (M10) | Case 390 |
+| `tests/routes/pipeline.test.ts` | row keys keep the view and name the row, so the save comes back to it | Case 463 |
+| `tests/routes/pipeline.test.ts` | the move line shows where the row was, with Go to | Case 206 |
+| `tests/routes/pipeline.test.ts` | a row that stays shows the line inside it | Case 206 |
+| `tests/routes/pipeline.test.ts` | the toast at the top leaves the move line to the row on the Pipeline | Case 206 |
+| `tests/routes/pipeline.test.ts` | "Yes, Hollis has 20" names the move | Case 206, Case 244 |
+| `tests/routes/pipeline.test.ts` | the station's Next sentence and late count use the body size | Case 198 |
+| `tests/routes/pipeline.test.ts` | a member with no saved view gets Highlights, with no stop key | Case 154 |
+| `tests/routes/pipeline.test.ts` | Highlights' sentences match spec 8.3 for the seeded cards | Case 154, Case 156, Case 451 |
+| `tests/routes/pipeline.test.ts` | Show me the first one: one card per page, Skip, then That\'s all of them | Case 154 |
+| `tests/routes/pipeline.test.ts` | ?view=board saves board and says so; the next visit opens there with no Saved line | Case 391 |
+| `tests/routes/pipeline.test.ts` | switching back to the view it opened on saves it with no Saved line | Case 391 |
+| `tests/routes/pipeline.test.ts` | every stop: the key counts cards, the three columns, Whose runs, and the line pointing to stops 1, 3 and 7 | Case 390, Case 396 |
+| `tests/routes/pipeline.test.ts` | Whose runs shows one runner\'s cards | Case 396 |
+| `tests/routes/pipeline.test.ts` | ?stop=1 shows today\'s rows and no board | Case 390 |
+| `tests/routes/pipeline.test.ts` | ?stop=3 and ?stop=7 show their cards, then their rows | Case 390, Case 396 |
+| `tests/routes/pipeline.test.ts` | with the petition off the page shows today\'s rows only | Case 186, Case 390 |
+| `tests/routes/pipeline.test.ts` | a card action works without script: it saves and returns to the page it came from | Case 183, Case 197, Case 204, Case 396 |
+| `tests/routes/pipeline.test.ts` | the card draws its actions as forms: Give it to opens the runners with their load | Case 197, Case 246, Case 396 |
+| `tests/routes/pipeline.test.ts` | no link that carries ?view= is preloaded on hover, since its load saves the view (I1) | Case 391 |
+| `tests/routes/pipeline.test.ts` | the page\'s own links carry where the visit opened, so switching back says nothing (M1) | Case 391 |
+| `tests/routes/pipeline.test.ts` | This week and Everyone keep Whose runs (M5) | Case 396 |
+| `tests/routes/pipeline.test.ts` | a card from another group is refused and nothing changes (M3) | Case 174 |
+| `tests/routes/pipeline.test.ts` | a viewer gets 403 on a board action, and a signed-out post goes to sign in (M3) | Case 165, Case 172 |
+| `tests/routes/pipeline.test.ts` | with the petition off a board action is refused and nothing changes (M4) | Case 186 |
+| `tests/routes/pipeline.test.ts` | mirror with the petition on: the board is read only, and the rows at 3 and 7 say Change it in the workbook (M2, spec 9) | Not crossed (spreadsheet or sync) |
+| `tests/routes/pipeline.test.ts` | in a synced group a run card carries no run actions | Not crossed (spreadsheet or sync) |
+| `tests/routes/pipelineDropdowns.test.ts` | on arrival the current stop is pressed and every dropdown is closed (W1) | Case 390 |
+| `tests/routes/pipelineDropdowns.test.ts` | the To fix box: a bold heading, the reasons, and Show the N, each on its own line (M1) | Case 390, Case 393 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 1 rows: the sign-up date and a red reason, not a grey wait (M2) | Case 393 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 3 rows: the giver badge and the drop, red when late (M3) | Case 390, Case 393 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 5: the split, and a reported row with "?" and Choose who picks up (M5) | Case 87, Case 393 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 5: with older reports owed, the "?" row still shows in the dropdown (M5) | Case 393 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 6 rows: the collector badge and who picks up when (M4) | Case 390 |
+| `tests/routes/pipelineDropdowns.test.ts` | one person reads in the singular (B8) | Case 207, Case 390 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 7 says booking again takes a person back to 2, and when they leave the line (M6) | Case 394, Case 395 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 7 counts signatures as Home does, and names sheets back only when some were counted | Case 97, Case 303, Case 393 |
+| `tests/routes/pipelineDropdowns.test.ts` | stop 7 counts a stack once, at its verified count over its counted and reported ones (L-18) | Case 97 |
+| `tests/routes/pipelineDropdowns.test.ts` | stackSignatures: each stack once, at verified, else counted, else reported; a booking on no stack counts its own | Case 97 |
+| `tests/routes/pipelineDropdowns.test.ts` | a booking with no stage typed counts its report; staged counts add all three | Case 97 |
+| `tests/routes/placeWard.test.ts` | reads the ward and the part of town as two fields | Case 110, Case 192, Case 442 |
+| `tests/routes/placeWard.test.ts` | shows Ward 1 to Ward 8 and a none choice, with the saved ward and part of town checked | Case 110, Case 192, Case 442 |
+| `tests/routes/placeWard.test.ts` | adding a place saves the ward to the Area and the part of town to the Quadrant | Case 110 |
+| `tests/routes/placeWard.test.ts` | changing a place saves a new ward, keeps the part of town, and the page shows both | Case 110 |
+| `tests/routes/placeWard.test.ts` | no ward chosen keeps an older Area that names no ward | Case 110 |
+| `tests/routes/placesKind.test.ts` | all is the default and lists both kinds | Case 315 |
+| `tests/routes/placesKind.test.ts` | events shows only one-time events | Case 315 |
+| `tests/routes/placesKind.test.ts` | places shows only regular places | Case 315 |
+| `tests/routes/placesKind.test.ts` | an unknown kind falls back to all | Case 315, Case 467 |
+| `tests/routes/placesKind.test.ts` | the page draws the three tabs and keeps the kind when searching | Case 315 |
+| `tests/routes/placesKind.test.ts` | a search with no match in this kind says so | Case 315 |
+| `tests/routes/round2Pages.test.ts` | the sheets page, its have and need saves, the cant page and its actions, the more page and send, and I\'ll be there | Case 71, Case 72 |
+| `tests/routes/round2Pages.test.ts` | a booking that is not theirs still says not found | Case 175 |
+| `tests/routes/round2Pages.test.ts` | before the start the pages work as before | Case 71 |
+| `tests/routes/round2Pages.test.ts` | the day row shows the two ways, with a call and a text link, and Pick this shift | Case 35 |
+| `tests/routes/round2Pages.test.ts` | more than an hour ahead, or with the petition off, the row is plain | Case 35, Case 186 |
+| `tests/routes/round2Pages.test.ts` | the Sheets step swaps I need sheets for the call card; I already have sheets still books | Case 31, Case 35, Case 226 |
+| `tests/routes/round2Pages.test.ts` | the server refuses a need answer from a stale page, and writes nothing | Case 35 |
+| `tests/routes/round2Pages.test.ts` | a booked shift within the hour: I actually need sheets shows the call card and the need save is refused | Case 35 |
+| `tests/routes/round2Pages.test.ts` | the footer names the email, text and call links, each a real link | Case 466 |
+| `tests/routes/round2Pages.test.ts` | the call card is two plain links, so it needs no script | Case 35, Case 197 |
+| `tests/routes/settingsQuestions.test.ts` | the next shift with short names only, the first name to call, today and now | Case 164, Case 437 |
+| `tests/routes/settingsQuestions.test.ts` | the next private event is its own field, never the shift a viewer sees | Case 109, Case 164 |
+| `tests/routes/settingsQuestions.test.ts` | the signature count is the one the Petition page shows | Case 164 |
+| `tests/routes/settingsQuestions.test.ts` | runners load with the petition off, so question 8 still shows them | Case 164, Case 186 |
+| `tests/routes/settingsQuestions.test.ts` | with no shifts ahead the preview says so instead of making one up | Case 164 |
+| `tests/routes/settingsQuestions.test.ts` | eight numbered questions, a jump bar to each, and a preview beside each | Case 164 |
+| `tests/routes/settingsQuestions.test.ts` | question 1: a switch for each hideable page; Schedule and Settings locked on | Case 186 |
+| `tests/routes/settingsQuestions.test.ts` | the previews draw the group\'s data: the viewer\'s next shift, and the call script with your name | Case 43, Case 164, Case 421, Case 422 |
+| `tests/routes/settingsQuestions.test.ts` | the reach preview reads the saved contact, as the turned-off page does | Case 164, Case 425, Case 466 |
+| `tests/routes/settingsQuestions.test.ts` | every form action is reachable in the state that offers it, with its field names | Case 19, Case 34, Case 109, Case 111, Case 127, Case 171, Case 186, Case 187 |
+| `tests/routes/settingsQuestions.test.ts` | a group with no workbook is offered both ways to start, and no move over | Not crossed (spreadsheet or sync) |
+| `tests/routes/setupFormJob.test.ts` | with no form link: the row says to add it, and offers no booking | Case 18, Case 214 |
+| `tests/routes/setupFormJob.test.ts` | with a form link and no phone or email: send it, and say how | Case 18, Case 214 |
+| `tests/routes/setupFormJob.test.ts` | once the form is on file: Place Joe is back | Case 18, Case 214 |
+| `tests/routes/setupFormJob.test.ts` | a moved group does not gate on the form | Case 18 |
+| `tests/routes/sign-in.test.ts` | redirects to Google sign-in, which Kit 3 allows only for a listed origin | Case 166, Case 167 |
+| `tests/routes/signInCallback.test.ts` | rejects missing or mismatched OAuth state with 400 and clears OAuth cookies | Case 166, Case 167 |
+| `tests/routes/signInCallback.test.ts` | rejects when Google authorization validation fails with 400 and clears OAuth cookies | Case 166, Case 167 |
+| `tests/routes/signInCallback.test.ts` | clears existing member and operator sessions before redirecting when access is refused | Case 166, Case 415 |
+| `tests/routes/signInCallback.test.ts` | clears existing member session before redirecting when Google email is unverified | Case 166, Case 415 |
+| `tests/routes/signInCallback.test.ts` | creates a member session, replaces any prior session, and redirects to /schedule | Case 166, Case 169, Case 415, Case 418 |
+| `tests/routes/signInCallback.test.ts` | creates an operator session and redirects to /admin for an operator-only account | Case 166, Case 169, Case 415, Case 417 |
+| `tests/routes/signInCallback.test.ts` | creates both sessions and redirects to /schedule when the account is both a member and an operator | Case 166, Case 169, Case 415, Case 417 |
+| `tests/routes/signInCallback.test.ts` | drops the manual "You\'re booked" message instruction in synced mode | Not crossed (spreadsheet or sync) |
+| `tests/routes/signInCallback.test.ts` | keeps the "You\'re booked" message instruction in moved mode for a booking, and drops it for a pencil-in | Case 135, Case 206 |
+| `tests/routes/stopMarker.test.ts` | People shows the disc and tag, and keeps its own keys plus Plan it (P8) | Case 390, Case 453 |
+| `tests/routes/stopMarker.test.ts` | P8: a person waiting for a drop-off has Plan it on People, opening the plan form | Case 241, Case 390 |
+| `tests/routes/stopMarker.test.ts` | the person page shows the strip and the next step | Case 390 |
+| `tests/routes/stopMarker.test.ts` | the schedule row shows the disc and the sheet tag | Case 381, Case 390 |
+| `tests/routes/stopMarker.test.ts` | a save that moves a person names the move and offers Go to 2 | Case 204, Case 206 |
+| `tests/routes/stopMarker.test.ts` | a save that does not move a person says where they still are | Case 206 |
+| `tests/routes/stopMarker.test.ts` | Undo after a move still works | Case 204 |
+| `tests/routes/stopMarker.test.ts` | each job screen ends with Next in the pipeline | Case 392 |
+| `tests/routes/stopMarker.test.ts` | a single message points to the stop that message moves people to (D8) | Case 186, Case 392 |
+| `tests/routes/stopMarker.test.ts` | a single message does not say how many are waiting (D8) | Case 392 |
+| `tests/routes/stopMarker.test.ts` | the disc has an accessible name and is never a color-only signal | Case 453 |
+| `tests/routes/stopMarker.test.ts` | a call outcome that does not move them says where they still are | Case 206 |
+| `tests/routes/stopMarker.test.ts` | the report, naming who collects, and Got them each name the move | Case 206 |
+| `tests/routes/stopMarker.test.ts` | naming who picks up on one shift, while a later shift holds them at 5, says which shift (B1) | Case 206 |
+| `tests/routes/updates.test.ts` | two sign-ups by the same short name on one day get two keys | Case 385 |
+| `tests/routes/updates.test.ts` | every action on the page asks to come back to Updates, and the needs list is one landmark | Case 183, Case 199, Case 385 |
+| `tests/routes/updates.test.ts` | "You can undo any change" is said only after the move | Case 204 |
+| `tests/routes/updates.test.ts` | a local path is honored | Case 183 |
+| `tests/routes/updates.test.ts` | no back, an outside address or a protocol-relative one goes to the schedule | Case 183 |
+| `tests/routes/updates.test.ts` | one list per kind with counts, one total, and no "1 of N" | Case 153, Case 385 |
+| `tests/routes/updates.test.ts` | a group longer than 4 shows 4 rows and "Show n more" with ?all=<kind> | Case 385 |
+| `tests/routes/updates.test.ts` | Set aside for today puts the item in a fold with Bring back, and Bring back returns it | Case 153 |
+| `tests/routes/updates.test.ts` | Bring back is an organizer action in every mode: it only deletes the snooze row | Case 153, Case 172 |
+| `tests/routes/updates.test.ts` | synced: answer buttons, no Coming, and each answer a row posts is not a 403 | Not crossed (spreadsheet or sync) |
+| `tests/routes/updates.test.ts` | moved: Coming and Can\'t make it show on an unanswered booking | Case 268 |
+| `tests/routes/updates.test.ts` | mirror: no answer buttons, the words end with the workbook line, details stay in the menu | Not crossed (spreadsheet or sync) |
+| `tests/routes/updates.test.ts` | the schedule card says Set aside for today too | Case 153 |
+| `tests/routes/updates.test.ts` | finite, never below zero, rounded; blank and non-numbers are null | Case 445 |
+| `tests/routes/updates.test.ts` | a pencilled person\'s said yes and said no forms return to the day being viewed | Case 41, Case 183 |
+| `tests/routes/updates.test.ts` | report-missing replaces after for a shift whose bookings can report | Case 86, Case 293 |
+| `tests/routes/updates.test.ts` | pickup-unplanned and return-unsure replace petition-held for a person with a report | Case 87 |
+| `tests/routes/updates.test.ts` | blank-back replaces petition-held for a person whose report has no signatures (G20) | Case 81, Case 87 |
+| `tests/routes/updates.test.ts` | blank-back and blank-mismatch carry the spec words | Case 81, Case 95 |
+| `tests/routes/updates.test.ts` | a keeper sees Sheets coming to you with Got them from Alex; another member does not | Case 91 |
+| `tests/routes/updates.test.ts` | Link again is a row of its own group, posts to Updates and comes back with Undo | Not crossed (spreadsheet or sync) |
+| `tests/routes/updates.test.ts` | Clear the app\'s cells and Keep it take the plan off the stack, and /changes Undo puts it back | Not crossed (spreadsheet or sync) |
+| `tests/routes/updates.test.ts` | A plan for the shift day is no alarm; a later day is, until the shift is past (I1) | Not crossed (spreadsheet or sync) |
+| `tests/routes/updates.test.ts` | Link again on the person page links each dropped stack and comes back to the person | Not crossed (spreadsheet or sync) |
+| `tests/routes/updates.test.ts` | the Sheet log keys are for a synced group only | Not crossed (spreadsheet or sync) |
+| `tests/routes/welcomeEmail.test.ts` | the reader picks up either Welcome email sent or Email Status, as typed; null when blank or missing | Not crossed (spreadsheet or sync) |
+| `tests/routes/welcomeEmail.test.ts` | a read stores it on the person | Not crossed (spreadsheet or sync) |
+| `tests/routes/welcomeEmail.test.ts` | Messages offers neither the Welcome email nor the own page email, stamped or not | Not crossed (spreadsheet or sync) |
+| `tests/routes/welcomeEmail.test.ts` | the person page shows the stamp when filled, and no line when blank | Not crossed (spreadsheet or sync) |
+| `tests/routes/welcomeEmail.test.ts` | a group migrated to Email Status stores chips and shows them on the person page | Not crossed (spreadsheet or sync) |
+| `tests/routes/welcomeEmail.test.ts` | is listed like every other email | Case 134, Case 140 |
+| `tests/routes/welcomeEmail.test.ts` | without {your link} it is a problem | Case 141, Case 362 |
+| `tests/routes/welcomeEmail.test.ts` | the app's draft holds Lea's pieces as [bracketed] lines | Case 207, Case 360, Case 362 |
 | `tests/schedule/address.test.ts` | a venue address with no ZIP ends cleanly | Case 191 |
 | `tests/schedule/address.test.ts` | a clean address is unchanged | Case 191 |
 | `tests/schedule/address.test.ts` | nothing left is null | Case 191 |
