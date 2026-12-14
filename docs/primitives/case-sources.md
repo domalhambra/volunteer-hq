@@ -538,6 +538,12 @@ Builders working on VHQ 2.0 read `docs/vhq-2/cases.md` alone and never open this
 | Case 128 |  | `docs/decisions.md` L1259, `docs/handbook.md` L235 |
 | Case 132 |  | `docs/decisions.md` L1322, `docs/handbook.md` L54 |
 | Case 162 |  | `docs/decisions.md` L1226-L1228 |
+| Case 289 | Case 84 | `docs/decisions.md` L886, L1007, `docs/status-definitions.md` L37 |
+| Case 314 | Case 106 | `src/lib/server/app/places.ts`, `docs/decisions.md` |
+| Case 324 | Case 117 | `docs/decisions.md` L1173, `docs/status-definitions.md` L40 |
+| Case 338 | Case 128 | `docs/decisions.md` L1259, `docs/handbook.md` L235 |
+| Case 414 | Case 166 | `src/hooks.server.ts`, `docs/decisions.md` |
+| Case 430 | Case 185 | `CLAUDE.md` L24, `docs/primitives/development-system.md` L24 |
 
 ## 3. Coverage
 
@@ -547,7 +553,7 @@ Command that counts every test file and test declaration under `tests/`:
 python3 -c 'import glob,re; fs=sorted(glob.glob("tests/**/*.test.ts",recursive=True)); p=re.compile(r"^\s*(?:it|test)(?:\.(?:only|skip|todo|concurrent|sequential|fails|each|for))?\s*\(",re.M); cs=[(f,len(p.findall(open(f).read()))) for f in fs]; print("\n".join(f"{f}\t{c}" for f,c in cs)); print("TOTAL",len(cs),sum(c for _,c in cs))'
 ```
 
-That command finds **179** test files and **2924** test declarations. Of those, **1852** support crossing cases in `docs/vhq-2/cases.md`, **960** exist only for the spreadsheet or sync, and **112** are internal plumbing.
+That command finds **179** test files and **2924** test declarations. After reading every test body in C139.4, **1900** tests support crossing cases in `docs/vhq-2/cases.md` (48 more than the first estimate of 1852, reclassified inside mixed test files), **954** exist only for the spreadsheet or sync, and **70** are internal plumbing.
 
 | Test file | Tests | Cases produced | Why none (when 0) |
 |---|---:|---:|---|
@@ -730,11 +736,11 @@ That command finds **179** test files and **2924** test declarations. Of those, 
 | `tests/workbook/shape.test.ts` | 15 | 0 | spreadsheet or sync (workbook tab headers, retired columns, and aliases) |
 | `tests/workbook/startOnly.test.ts` | 6 | 4 |  |
 | `tests/workbook/tabs.test.ts` | 41 | 3 |  |
-| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **466 distinct cases** | **960 spreadsheet or sync, 112 plumbing** |
+| **Total (179 files: 141 produced cases, 38 produced none)** | **2924** | **472 distinct cases** | **954 spreadsheet or sync, 70 plumbing** |
 
 ## 4. Test by test
 
-One row per test for the folders audited so far (**2496** rows across processed files: **1900** crossing tests, **551** spreadsheet or sync, **45** plumbing).
+One row per test across all 141 files that produced cases (**2496** test rows total): **1900** tests support crossing cases in `docs/vhq-2/cases.md`, while **551** spreadsheet-only or sync tests and **45** plumbing tests live inside those same mixed files and did not cross. The **1900** crossing tests exceed the first estimate of 1,852 by 48 because reading every test body reclassified 48 tests inside mixed files (primarily in `tests/appsScript/`, `tests/sync/`, `tests/routes/`, and `tests/app/`) that also enforce crossing app rules.
 
 | File | Test | Case |
 |---|---|---|

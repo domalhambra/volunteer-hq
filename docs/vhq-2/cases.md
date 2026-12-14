@@ -205,6 +205,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 286 | When multiple shifts share one return Hand-off stack and one shift's report is undone, the other shift's return plan stays intact without being reused by later blank-sheet deliveries. | Report and return | Rule | Petition | M49, R37, R53 |
 | Case 287 | When a volunteer finishes an after-shift report and holds a next upcoming shift, the thank-you screen button names that shift and links to the extra-sheets request if sheets were delivered for it (attaching any 1-to-500 end-of-report request to that shift), or directly to that shift on the Volunteer Scheduling Page if not. | Report and return | View | Yes | M43 |
 | Case 288 | A runner's blank-stock return never locks their own shift report. | Report and return | Rule | Petition | M40 |
+| Case 289 | When an organizer marks came-late on a Commitment, a later volunteer report confirming they went preserves the came-late mark. | Report and return | Rule | Yes |  |
 | Case 290 | Marking a volunteer showed-up or came-late does not by itself satisfy the after-shift report; a report counts as received only when submitted, marked finished, marked no-show, or given a signature count (including 0) or staff receipt. | Report and return | Rule | Yes | M25 |
 | Case 291 | When an organizer steps through unrecorded past shifts oldest first, the screen shows a Shift N of M counter plus that shift's and day's running signature totals (labeled Today or by weekday), advancing via Save and go to the next until returning to the schedule. | Report and return | View | Yes | R38 |
 | Case 292 | The Person screen summarizes the volunteer's most recent after-shift report, and the organizer report entry form prefills any previously saved drop-off time under its drop spot. | Report and return | Override | Yes | M25 |
@@ -275,6 +276,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 110 | A Place stores its part of town and optional numbered campaign district separately, preserving non-numbered custom area names when no district is picked. | Place | Field | Yes | M17, M33 |
 | Case 111 | An organizer can configure up to 5 uniquely named drop spots (up to 120 characters each), pairing each keeper only with a signed-in team member. | Place | Content | Petition | R30 |
 | Case 313 | An organizer can create a one-time event split into separate Openings for each configured time block. | Place | Content | Yes | M32, M34 |
+| Case 314 | When creating a Place, the app refuses duplicate active Place names while allowing reuse of archived Place names. | Place | Rule | Yes |  |
 | Case 315 | On the organizer Places list, tabs filter between all (default), regular places, and one-time events, preserving item counts across search and falling back to all on unknown values. | Place | View | Yes | M32 |
 | Case 316 | A Place can be marked place-to-be-confirmed, remaining bookable while hiding the street address until the day before the shift. | Place | Field | Yes | R12 |
 | Case 317 | One-time event Places carry no city quadrant or area label on schedule groupings. | Place | Field | Yes |  |
@@ -301,6 +303,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 117 | When a volunteer switches a confirmed-with-sheets Commitment to needing sheets, it downgrades to tentative unless a hand-off is scheduled. | Commitment | Switch | Petition | M29, M43 |
 | Case 118 | When volunteer or organizer screens show a Commitment, they use plain status words (such as Not confirmed yet and Tentative, never internal terms like pencilled) and hide a cancelled copy once that shift is booked again. | Commitment | Content | Petition | M30 |
 | Case 323 | Rescheduling a Commitment preserves history on the prior record, and each Commitment holds at most one sheet plan and one after-shift report. | Commitment | Rule | Yes | M25, M28 |
+| Case 324 | Requesting extra blank sheets never downgrades a confirmed Commitment. | Commitment | Switch | Petition | M43 |
 | Case 325 | After a volunteer submits an extra-sheets request while holding sheets, the booking confirmation screen hides any earlier drop-off notice so it never shows outdated delivery wording. | Commitment | Content | Petition | M43 |
 
 ### Hand-off
@@ -332,9 +335,10 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case | What the app does | Step or thing | Where it lives | Carry? | Same as |
 |---|---|---|---|---|---|
 | Case 127 | A campaign's Goal holds a signature target (zero meaning no goal set), optional deadline, optional weekly target, and overdue-days threshold. | Goal | Content | Petition | M52, M57, M58 |
-| Case 128 | When crediting signatures to Places, a stack used at one Place credits that Place, a stack shared across Places credits only the campaign headline, and shifts worked elsewhere never credit the booked Place. | Goal | Rule | Petition | M26, M54 |
+| Case 128 | When crediting signatures to Places, a stack used at one Place credits that Place. | Goal | Rule | Petition | M26, M54 |
 | Case 129 | When displaying Goal progress, a four-part gauge shows validated, turned-in unchecked, estimated unreturned, and remaining signatures scaled to the goal with an on-pace marker, clamping cleanly past the goal or at zero. | Goal | View | Petition | M33, M58, M59, R40, R41 |
 | Case 337 | Goal totals combine shift totals with dated outside signature sources, where a campaign's starting-point signature count adds to the overall total without counting toward any individual week. | Goal | Rule | Petition | M57 |
+| Case 338 | A stack shared across multiple Places credits only the campaign headline, and shifts worked elsewhere never credit the booked Place. | Goal | Rule | Petition | M26, M54 |
 | Case 339 | Goal progress computes 14-day daily pace, projected completion date, weekly signatures needed (adjusted to the nearest 10), and historical pace charts from dated records (excluding future-dated hand-offs, handling single points, zero goals, and past deadlines cleanly). | Goal | View | Petition | M58, R41 |
 | Case 340 | The next-7-days forecast charts daily booked and open-spot estimates against the daily needed line, reporting booked volunteer counts when expected signatures per shift is zero. | Goal | View | Petition | M59 |
 | Case 341 | On Goal progress, the single primary button links to the schedule for the first upcoming day whose booked estimate sits below the daily needed pace, and is omitted when no day sits below the line. | Goal | View | Yes | M58 |
@@ -483,6 +487,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 184 | Operational logs, error alerts, failure summaries, and validation problem reports record only counts, identifiers, missing setting names, and error kinds, never volunteer personal details, personal links, message bodies, or secrets. | Workspace | Rule | Yes |  |
 | Case 185 | Public privacy and terms pages reachable from the sign-in screen name the operator, data processors, 30-day data deletion contact, and governing law, plus Google sign-in email scope and Limited Use policy. | Workspace | Content | Yes |  |
 | Case 186 | An organizer can hide optional top-level sections (keeping Schedule and Settings locked on) and pause tracked materials without erasing saved data. | Workspace | Switch | Yes | R56 |
+| Case 414 | Alias sign-in hosts redirect to one primary campaign host. | Workspace | Rule | Yes |  |
 | Case 415 | When Google sign-in is refused, the app clears any existing member and operator sessions before redirecting; when sign-in succeeds, it replaces prior sessions and routes operator-only accounts to platform administration. | Workspace | Rule | Yes |  |
 | Case 416 | Active member and operator sessions store only one-way scrambled session codes, never the raw browser session code. | Workspace | Rule | Yes |  |
 | Case 417 | Operator sessions are stored and validated separately from campaign team-member sessions. | Workspace | Rule | Yes |  |
@@ -498,6 +503,7 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 | Case 427 | During booking, typed delivery instructions stay in short-lived private browser storage scoped to that single shift across errors and step changes, and are cleared once booked or switched to pickup. | Workspace | Rule | Yes | R34 |
 | Case 428 | Email links encode addresses safely against header injection. | Workspace | Rule | Yes |  |
 | Case 429 | Staff references in operational logs, alerts, and summaries use display names rather than email addresses, falling back to the portion before the at-sign when display name is blank. | Workspace | Rule | Yes |  |
+| Case 430 | Real volunteer data never enters Local, Sandbox, or tests. | Workspace | Rule | Yes |  |
 | Case 431 | When an optional section is hidden, opening its addresses or sub-pages redirects the whole team to Schedule, navigation removes its links, and links to hidden people render as plain names. | Workspace | Switch | Yes | R56 |
 
 ## 7. Cases about dates, times, names, phone numbers and other input
@@ -575,88 +581,90 @@ Cases are numbered once as Case 1, Case 2, and so on, and never renumbered. Spli
 ## 9. What did not cross
 
 The old app had tests that existed only because of the Google Sheets workbook, two-way sync, or internal plumbing with no visible behaviour. Those tests did not become cases.
+A file-by-file audit moved 48 tests inside mixed test files from non-crossing into crossing cases, leaving 1,024 non-crossing tests below.
 
 | Kind | Category | Tests not crossed |
 |---|---|---:|
-| Two-way sync, write queue, and mode gating | Spreadsheet or sync | 327 |
-| Workbook reader, parsers, and cell guards | Spreadsheet or sync | 202 |
-| Sheet log sync and stack linking | Spreadsheet or sync | 179 |
-| Mirror polling, Drive watcher, and sharing recovery | Spreadsheet or sync | 132 |
-| Apps Script triggers, email chips, and audit copy tools | Spreadsheet or sync | 120 |
-| Framework and markup internals | Plumbing | 45 |
-| Dev tooling, migrations, and lint checks | Plumbing | 43 |
-| Query count and caching internals | Plumbing | 24 |
-| **Subtotal: Spreadsheet or sync** | | **960** |
-| **Subtotal: Plumbing** | | **112** |
-| **Total not crossed** | | **1072** |
+| App and screen sync, mode gating, and audit checks | Spreadsheet or sync | 378 |
+| Two-way sync, write queue, and stack linking | Spreadsheet or sync | 202 |
+| Workbook reader, parsers, and cell guards | Spreadsheet or sync | 177 |
+| Apps Script triggers, email chips, and audit copy tools | Spreadsheet or sync | 115 |
+| Mirror polling and store | Spreadsheet or sync | 82 |
+| Framework, markup, and test-harness internals | Plumbing | 32 |
+| Dev tooling, migrations, and suite checks | Plumbing | 19 |
+| Apps Script test helpers and internal plumbing | Plumbing | 15 |
+| Query count and caching internals | Plumbing | 4 |
+| **Subtotal: Spreadsheet or sync** | | **954** |
+| **Subtotal: Plumbing** | | **70** |
+| **Total not crossed** | | **1024** |
 
 ## 10. Counts
 
-Total cases: **466**.
+Total cases: **472**.
 
 ### Cases by section
 
 | Section | Cases |
 |---|---:|
-| 2. Cases by step of the workflow | 194 |
-| 3. Cases about the things | 67 |
+| 2. Cases by step of the workflow | 195 |
+| 3. Cases about the things | 70 |
 | 4. Cases about messages | 51 |
 | 5. Cases about the organizer's standing views | 54 |
-| 6. Cases about who may see and do what | 38 |
+| 6. Cases about who may see and do what | 40 |
 | 7. Cases about dates, times, names, phone numbers and other input | 30 |
 | 8. Cases about the interface for everyone | 32 |
-| **Total** | **466** |
+| **Total** | **472** |
 
 ### Cases by where it lives
 
 | Where it lives | Cases |
 |---|---:|
 | Step | 47 |
-| Switch | 34 |
+| Switch | 35 |
 | Exception | 39 |
 | Override | 38 |
 | Field | 16 |
 | View | 98 |
 | Content | 28 |
-| Rule | 166 |
-| **Total** | **466** |
+| Rule | 171 |
+| **Total** | **472** |
 
 ### Cases by Carry?
 
 | Carry? | Cases |
 |---|---:|
-| Yes | 309 |
-| Petition | 128 |
+| Yes | 313 |
+| Petition | 130 |
 | Drop? | 11 |
 | Ask | 18 |
-| **Total** | **466** |
+| **Total** | **472** |
 
 ### Cases by step or thing
 
 | Step or thing | Cases |
 |---|---:|
-| Workspace | 108 |
+| Workspace | 110 |
 | First call and hand-off | 53 |
 | Step | 46 |
 | Book | 41 |
 | Person | 35 |
-| Report and return | 33 |
+| Report and return | 34 |
 | Sign up and screen | 30 |
 | Hand-off | 28 |
-| Place | 19 |
+| Place | 20 |
 | Opening | 16 |
 | Receive and count | 15 |
-| Goal | 11 |
+| Goal | 12 |
 | Reminder | 11 |
+| Commitment | 8 |
 | Shift | 8 |
-| Commitment | 7 |
 | Verify | 5 |
-| **Total** | **466** |
+| **Total** | **472** |
 
 ### Cases compared with the nuance ledger
 
 | Match with nuance ledger | Cases |
 |---|---:|
-| Points to one or more ledger cases | 411 |
-| Not in the nuance ledger (blank Same as) | 55 |
-| **Total** | **466** |
+| Points to one or more ledger cases | 413 |
+| Not in the nuance ledger (blank Same as) | 59 |
+| **Total** | **472** |
