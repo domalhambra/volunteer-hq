@@ -10,6 +10,7 @@
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
 	import { CONTACT } from '../../../../../lib/schedule/contact';
 	let { data, form }: PageProps = $props();
+	const contact = $derived(data.contact ?? CONTACT);
 	const titles: Record<string, string> = {
 		shift: 'Your shift report',
 		sheets: 'Your sheets',
@@ -85,7 +86,9 @@
 			<h1>Thanks, {data.first}</h1>
 			{#each data.lines as line (line)}<p>{line}</p>{/each}
 			{#if data.flagged}
-				<p>You flagged something on your sheets. Please let {CONTACT.name} know: email <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> or call or text <a href={`tel:${CONTACT.dial}`}>{CONTACT.phone}</a>.</p>
+				<p>
+					You flagged something on your sheets. Please let {contact.name} know{#if contact.email && contact.phone && contact.dial}: email <a href={`mailto:${contact.email}`}>{contact.email}</a> or call or text <a href={`tel:${contact.dial}`}>{contact.phone}</a>.{:else if contact.email}: email <a href={`mailto:${contact.email}`}>{contact.email}</a>.{:else if contact.phone && contact.dial}: call or text <a href={`tel:${contact.dial}`}>{contact.phone}</a>.{:else}.{/if}
+				</p>
 			{/if}
 			<section class="card next-steps">
 				<h2>Next steps</h2>
