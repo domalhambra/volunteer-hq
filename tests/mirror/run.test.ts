@@ -189,14 +189,19 @@ describe('runRead', () => {
 		const group = await getOrg(db, orgId);
 		expect(group.last_read_error).toBeNull();
 		expect(group.last_matched_at).toEqual(NOW);
-		expect(await rowsToFix(db, orgId)).toBe(2);
+		expect(await rowsToFix(db, orgId)).toBe(4);
 		const listed = await problemList(db, orgId);
-		expect(listed).toEqual([
+		const spills = listed.filter((p) => p.kind === 'formula-spill');
+		expect(spills).toEqual([
 			{ tab: 'Places', row: 1, kind: 'formula-spill', column: 'Hours' },
 			{ tab: 'Sheet log', row: 1, kind: 'formula-spill', column: 'Status' },
 			{ tab: 'Sheet log', row: 1, kind: 'formula-spill', column: 'Reported on shifts' }
 		]);
-		expect(problemWords(listed[0] as never)).toBe(
+		expect(listed.filter((p) => p.kind !== 'formula-spill')).toEqual([
+			{ tab: 'People', row: 1, kind: 'no-id-column', column: 'ID' },
+			{ tab: 'Shifts', row: 1, kind: 'no-id-column', column: 'ID' }
+		]);
+		expect(problemWords(spills[0] as never)).toBe(
 			'Someone typed into a cell this column fills on its own. Clear that cell, and the column fills again.'
 		);
 	});
