@@ -16,6 +16,7 @@ The aim is to fit Volunteer HQ to an organization's needs much faster.
 1. The campaign establishes its workflow. The steps are theirs.
 2. Plateworks fits panels into each step, once, at set-up. A panel is a piece of interface with one job and a known set of data.
 3. It is finalized. The organizers learn it once, and the structure stays put.
+4. A planned addition is allowed during the campaign, such as switching on a step the campaign has found it needs. The core status words are locked once the campaign is live, so early and late records stay comparable.
 
 A later version might let organizers do some of the fitting. This model does not design for that and does not rule it out.
 
@@ -30,6 +31,7 @@ A later version might let organizers do some of the fitting. This model does not
 | The steps | Six core steps plus two optional ones. Answer: "Accept the model." |
 | The name | "We'll call it VHQ 2.0 for now." |
 | A fresh start | VHQ 2.0 gets a new repository. "I think we should approach it without looking at the old code, so we can focus on the primitives work freshly." |
+| Additions during a campaign | Planned additions are allowed mid-campaign, with the core status words locked once live. Answer: "Yes, allow additions." The evidence is `docs/vhq-2/principles.md`, Principle 7: the staff were still finding core steps two weeks in, and also pressed that structure must not keep changing. |
 | Order of work | Stay in code and documents, with no screenshots or visual design, until each primitive's role and responsibilities are defined. |
 
 None of these changes the current campaign. Its organizers stay in the workbook, the current app still sends no email, and the structure lock holds.
@@ -105,7 +107,7 @@ Each contract states: the panel's one job, the things it can show, the data it n
 | Each message's mode | Goal numbers and dates |
 | Campaign-specific fields | Any record, through an override |
 
-This split is the lead session's reading of the meetings. Dom has not ruled on it.
+This split is the lead session's reading of the meetings. Dom has not ruled on it, except for one point (2026-12-13): a planned addition, such as switching on a step, may be made by Plateworks during the campaign, and the core status words are locked once live.
 
 ## 9. Assumed until Dom says otherwise
 
