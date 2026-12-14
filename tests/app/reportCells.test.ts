@@ -90,6 +90,9 @@ describe('the place answer on Shifts (Dom, 2026-12-09)', () => {
 			[INSTEAD]: 'Metro Center',
 			[NOTE]: 'Went instead to: North exit'
 		});
+		expect(placeCells({ ...ANSWERED, went: 'place', elsewhere: 'North exit', place: 'time', time: 'Mornings', note: 'Shady', flag: 'Missing date' })).toEqual({
+			[NOTE]: 'Went instead to: North exit · Better time: Mornings · Shady · Sheets flagged: Missing date'
+		});
 		// A typed place with a plain Yes is not an answer of its own.
 		expect(placeCells({ ...ANSWERED, went: 'yes', instead: 'Metro Center', elsewhere: 'North exit', place: 'good' })).toEqual({ [WGB]: 'Yes' });
 	});
@@ -138,12 +141,12 @@ describe('the place answer on Shifts (Dom, 2026-12-09)', () => {
 		expect(cell('id4', 'Status')).toBe('Went');
 	});
 
-	test('a different time puts the Better time words first in the note', async () => {
+	test('a different time puts the Better time words first in the note, and any sheet flag last', async () => {
 		const { g, cell } = await synced();
-		await send(g, { place: 'time', time: 'Weekday mornings', note: 'Shady corner' });
+		await send(g, { place: 'time', time: 'Weekday mornings', note: 'Shady corner', flag: 'Missing date' });
 		const [w] = await writesTo('id4');
-		expect(w.cells[NOTE]).toBe('Better time: Weekday mornings · Shady corner');
-		expect(cell('id4', NOTE)).toBe('Better time: Weekday mornings · Shady corner');
+		expect(w.cells[NOTE]).toBe('Better time: Weekday mornings · Shady corner · Sheets flagged: Missing date');
+		expect(cell('id4', NOTE)).toBe('Better time: Weekday mornings · Shady corner · Sheets flagged: Missing date');
 	});
 
 	test('blank text and no better time writes no Report note', async () => {
