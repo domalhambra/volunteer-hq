@@ -491,6 +491,52 @@ describe('appendRow', () => {
 			{ range: "'Sheet log'!B3", values: [['Pat']] }
 		]);
 	});
+
+	test('appendRow on Places works without an ID column, deduplicates retries, and completes half-landed Date (events)', async () => {
+		const placesHeaders = ['Name', 'Type', 'Area', 'Address', 'Days (locations)', 'Date (events)', 'Start time', 'End time', 'Status', 'Hours', 'Notes'];
+		const existing = ['Corner Market', 'Location', 'Ward 1', '100 Main St', 'Mon, Wed', '', '9:00 AM', '1:00 PM', 'Active', '=H2&"-"&I2', 'Good spot'];
+		const g = fake({ Places: [placesHeaders, existing] });
+		const cells = {
+			Name: 'Civic Rally (suggested)',
+			Type: 'Event',
+			Address: '200 Civic Way',
+			'Date (events)': '2026-12-19',
+			'Start time': '10:00 AM',
+			'End time': '2:00 PM',
+			Status: 'Suggested',
+			Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10:00 AM–2:00 PM.'
+		};
+		expect(await appendRow(SHEET_ID, 'Places', 'ignored-id', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(2);
+		expect(g.writes()[0].body.valueInputOption).toBe('RAW');
+		expect(g.writes()[0].body.data.every((d: { range: string }) => d.range.startsWith("'Places'!") && d.range.endsWith('3'))).toBe(true);
+		expect(g.writes()[1].body).toEqual({
+			valueInputOption: 'USER_ENTERED',
+			data: [{ range: "'Places'!F3", values: [['2026-12-19']] }]
+		});
+
+		// Retry when half-landed (RAW landed, Date (events) left blank) completes only Date (events).
+		const halfRow = ['Civic Rally (suggested)', 'Event', '', '200 Civic Way', '', '', '10:00 AM', '2:00 PM', 'Suggested', '', cells.Notes];
+		const gRetry = fake({ Places: [placesHeaders, existing, halfRow] });
+		expect(await appendRow(SHEET_ID, 'Places', 'ignored-id', cells, { token, fetch: gRetry.fetch })).toEqual({ ok: true });
+		expect(gRetry.writes()).toHaveLength(1);
+		expect(gRetry.writes()[0].body).toEqual({
+			valueInputOption: 'USER_ENTERED',
+			data: [{ range: "'Places'!F3", values: [['2026-12-19']] }]
+		});
+
+		// Full retry when all cells landed writes nothing.
+		const fullRow = [...halfRow];
+		fullRow[5] = '2026-12-19';
+		const gDone = fake({ Places: [placesHeaders, existing, fullRow] });
+		expect(await appendRow(SHEET_ID, 'Places', 'ignored-id', cells, { token, fetch: gDone.fetch })).toEqual({ ok: true });
+		expect(gDone.writes()).toHaveLength(0);
+
+		// Two matching rows answer duplicate and write nothing.
+		const gDup = fake({ Places: [placesHeaders, fullRow, fullRow] });
+		expect(await appendRow(SHEET_ID, 'Places', 'ignored-id', cells, { token, fetch: gDup.fetch })).toEqual({ ok: false, why: 'duplicate' });
+		expect(gDup.writes()).toHaveLength(0);
+	});
 });
 
 describe('text stays text', () => {

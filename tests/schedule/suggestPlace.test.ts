@@ -1,0 +1,137 @@
+import { describe, expect, test } from 'vitest';
+import {
+	buildPlacesSuggestCells,
+	formatSuggestDate,
+	formatSuggestNotes,
+	resolveSuggestedName,
+	SUGGEST_TIMES,
+	suggestArea,
+	timeMinutes
+} from '../../src/lib/schedule/suggestPlace';
+
+describe('suggestPlace helpers', () => {
+	test('SUGGEST_TIMES starts at 7:00 AM in half-hour steps through 11:30 PM', () => {
+		expect(SUGGEST_TIMES[0]).toBe('7:00 AM');
+		expect(SUGGEST_TIMES[1]).toBe('7:30 AM');
+		expect(SUGGEST_TIMES).toContain('12:00 PM');
+		expect(SUGGEST_TIMES.at(-1)).toBe('11:30 PM');
+		expect(timeMinutes('9:00 AM')).toBeLessThan(timeMinutes('1:30 PM')!);
+		expect(timeMinutes('8:00 AM')).toBe(timeMinutes('8:00 AM'));
+		expect(timeMinutes('not a time')).toBeNull();
+	});
+
+	test('resolveSuggestedName adds (suggested) only on trimmed case-insensitive match', () => {
+		const existing = ['  Example Market ', 'Sample Library', 'Test Plaza'];
+		expect(resolveSuggestedName('example market', existing)).toBe('example market (suggested)');
+		expect(resolveSuggestedName('  Sample Library  ', existing)).toBe('Sample Library (suggested)');
+		expect(resolveSuggestedName('Fresh Bakery', existing)).toBe('Fresh Bakery');
+	});
+
+	test('formatSuggestDate formats short weekday, short month and day', () => {
+		expect(formatSuggestDate('2026-12-14')).toBe('Mon, Dec 14');
+		expect(formatSuggestDate('2026-12-19')).toBe('Sat, Dec 19');
+	});
+
+	test('formatSuggestNotes uses en dash between times and appends Note when given', () => {
+		expect(
+			formatSuggestNotes({
+				first: 'Avery',
+				todayIso: '2026-12-14',
+				goDate: '2026-12-19',
+				from: '10:00 AM',
+				to: '1:00 PM'
+			})
+		).toBe('Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10:00 AM\u20131:00 PM.');
+
+		expect(
+			formatSuggestNotes({
+				first: 'Avery',
+				todayIso: '2026-12-14',
+				goDate: '2026-12-19',
+				from: '10:00 AM',
+				to: '1:00 PM',
+				note: 'Busy Saturday morning crowd\nNear the east entrance'
+			})
+		).toBe(
+			'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10:00 AM\u20131:00 PM. Note: Busy Saturday morning crowd Near the east entrance'
+		);
+
+		expect(
+			formatSuggestNotes({
+				first: 'Blake',
+				todayIso: '2026-12-14',
+				goDate: '2026-12-20'
+			})
+		).toBe('Suggested by Blake on Mon, Dec 14 for Sun, Dec 20.');
+	});
+
+	test('suggestArea leaves Not sure blank and keeps Ward 1..8', () => {
+		expect(suggestArea('Not sure')).toBe('');
+		expect(suggestArea('')).toBe('');
+		expect(suggestArea('Ward 4')).toBe('Ward 4');
+	});
+
+	test('buildPlacesSuggestCells formats a regular spot and omits send, priority and automatic columns', () => {
+		const cells = buildPlacesSuggestCells({
+			input: {
+				name: 'Cedar Grocery',
+				kind: 'location',
+				address: '123 Cedar St NW',
+				ward: 'Ward 3',
+				days: ['Sat', 'Wed', 'Mon'],
+				goDate: '2026-12-19',
+				from: '9:00 AM',
+				to: '12:30 PM',
+				note: 'Lots of foot traffic'
+			},
+			writtenName: 'Cedar Grocery',
+			firstName: 'Avery',
+			todayIso: '2026-12-14'
+		});
+		expect(cells).toEqual({
+			Name: 'Cedar Grocery',
+			Type: 'Location',
+			Status: 'Suggested',
+			Area: 'Ward 3',
+			Address: '123 Cedar St NW',
+			'Days (locations)': 'Mon, Wed, Sat',
+			'Start time': '9:00 AM',
+			'End time': '12:30 PM',
+			Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 9:00 AM\u201312:30 PM. Note: Lots of foot traffic'
+		});
+		expect('Send volunteers' in cells).toBe(false);
+		expect('Priority' in cells).toBe(false);
+		expect('Hours' in cells).toBe(false);
+		expect('Date (events)' in cells).toBe(false);
+	});
+
+	test('buildPlacesSuggestCells formats a one-time event with Date (events) and omits Area for Not sure', () => {
+		const cells = buildPlacesSuggestCells({
+			input: {
+				name: 'Winter Market',
+				kind: 'event',
+				address: '400 Pine Ave',
+				ward: 'Not sure',
+				eventDate: '2026-12-20',
+				goDate: '2026-12-20',
+				from: '11:00 AM',
+				to: '3:00 PM'
+			},
+			writtenName: 'Winter Market (suggested)',
+			firstName: 'Casey',
+			todayIso: '2026-12-14'
+		});
+		expect(cells).toEqual({
+			Name: 'Winter Market (suggested)',
+			Type: 'Event',
+			Status: 'Suggested',
+			Address: '400 Pine Ave',
+			'Date (events)': '2026-12-20',
+			'Start time': '11:00 AM',
+			'End time': '3:00 PM',
+			Notes: 'Suggested by Casey on Mon, Dec 14 for Sun, Dec 20, 11:00 AM\u20133:00 PM.'
+		});
+		expect('Area' in cells).toBe(false);
+		expect('Days (locations)' in cells).toBe(false);
+	});
+});

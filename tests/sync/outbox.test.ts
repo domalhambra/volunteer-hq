@@ -23,7 +23,7 @@ import {
 } from '../../src/lib/server/sync/outbox';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, SHIFTS_HEADERS, withExtraColumn } from '../fixtures/workbook';
+import { makeWorkbook, PLACES_HEADERS, SHIFTS_HEADERS, withExtraColumn, withPlaces } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding as fakeSheets, shown } from '../helpers/fakeSheets';
@@ -970,5 +970,70 @@ describe('With circulator on the booking\'s own row', () => {
 		// Because the sheet still holds `''` before writing, the combined write lands cleanly.
 		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
 		expect(g.wb['Shifts'][1][volCol]).toBe('Avery Example');
+	});
+
+	test('Places appends confirm and parity-check without an ID column', async () => {
+		const { db, orgId, g } = await syncedGroup();
+		Object.assign(g.wb, withPlaces(g.wb, [...PLACES_HEADERS, 'Start time', 'End time']));
+		delete g.wb['Locations'];
+		delete g.wb['Events'];
+		await runRead(db, orgId, secs(1), g.fetch, { token });
+
+		const cells = {
+			Name: 'Oak Park Market',
+			Type: 'Location',
+			Area: 'Ward 2',
+			Address: '10 Oak Ave',
+			'Days (locations)': 'Sat, Sun',
+			'Start time': '9:00 AM',
+			'End time': '12:00 PM',
+			Status: 'Suggested',
+			Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 9:00 AM–12:00 PM.'
+		};
+		await queueWrite(db, orgId, {
+			tab: 'Places',
+			sheetId: 'place-sug-1',
+			kind: 'append',
+			cells,
+			recordKey: 'place:oak park market',
+			record: { person_key: 'email:avery@example.org' }
+		});
+		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
+
+		// Mirror read sees the appended row as written: parityProblems is empty.
+		await runRead(db, orgId, secs(3), g.fetch, { token });
+		expect(await parityProblems(db, orgId)).toEqual([]);
+
+		// If the Status cell was changed after the write landed, parity reports the mismatch.
+		const headers = g.wb['Places'][0];
+		const statusCol = headers.indexOf('Status');
+		const lastIdx = g.wb['Places'].length - 1;
+		g.wb['Places'][lastIdx][statusCol] = 'Done';
+		await queueWrite(db, orgId, {
+			tab: 'Places',
+			sheetId: 'place-sug-2',
+			kind: 'append',
+			cells: { ...cells, Name: 'Elm Plaza', Notes: 'Suggested by Avery on Mon, Dec 14 for Sun, Dec 20, 9:00 AM–12:00 PM.' },
+			recordKey: 'place:elm plaza',
+			record: { person_key: 'email:avery@example.org' }
+		});
+		expect(await drainWrites(db, orgId, secs(4), g.writer, () => secs(4))).toEqual({ written: 1, failed: 0 });
+		g.wb['Places'][g.wb['Places'].length - 1][statusCol] = 'Done';
+		await runRead(db, orgId, secs(5), g.fetch, { token });
+		expect(await parityProblems(db, orgId)).toContainEqual({ recordKey: 'place:elm plaza', column: 'Status' });
+
+		// If a written row disappeared before the next read, parity reports Name missing.
+		await queueWrite(db, orgId, {
+			tab: 'Places',
+			sheetId: 'place-sug-3',
+			kind: 'append',
+			cells: { ...cells, Name: 'Birch Square', Notes: 'Suggested by Avery on Mon, Dec 14 for Mon, Dec 21, 9:00 AM–12:00 PM.' },
+			recordKey: 'place:birch square',
+			record: { person_key: 'email:avery@example.org' }
+		});
+		expect(await drainWrites(db, orgId, secs(6), g.writer, () => secs(6))).toEqual({ written: 1, failed: 0 });
+		g.wb['Places'].pop();
+		await runRead(db, orgId, secs(7), g.fetch, { token });
+		expect(await parityProblems(db, orgId)).toContainEqual({ recordKey: 'place:birch square', column: 'Name' });
 	});
 });

@@ -7,11 +7,11 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
-import { appendRow, checkRow, IDENTITY, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { appendRow, checkRow, IDENTITY, PLACES_MATCH_HEADERS, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
 
@@ -254,11 +254,11 @@ async function bookingAbout(t: Db, orgId: string, record: Record<string, unknown
 export async function queueWrite(
 	t: Db,
 	orgId: string,
-	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string; priorStatus?: string }
+	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string; priorStatus?: string; record?: Record<string, unknown> }
 ): Promise<void> {
 	const group = await groupOf(t, orgId);
 	if (!group || !writesWorkbook(group.mode)) return;
-	const baseRecord = await recordOf(t, orgId, w.tab, w.recordKey);
+	const baseRecord = w.record ?? (await recordOf(t, orgId, w.tab, w.recordKey));
 	const record = baseRecord && w.priorStatus !== undefined ? { ...baseRecord, prior_status: w.priorStatus } : baseRecord;
 	const about = w.about ?? (record && tableFor(w.tab) === schema.booking ? await bookingAbout(t, orgId, record) : null);
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
@@ -795,15 +795,38 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 	}
 	if (cells.size === 0) return [];
 	const rows = await scoped.select(schema.import_row, eq(schema.import_row.run_id, latest.id));
+	const byWrite = new Map<string, Map<string, string>>();
+	for (const c of cells.values()) {
+		const k = `${c.tab}\n${c.sheetId}`;
+		const m = byWrite.get(k) ?? new Map<string, string>();
+		m.set(c.column, c.value);
+		byWrite.set(k, m);
+	}
 	const out: { tab: string; recordKey: string; column: string }[] = [];
 	const missing = new Set<string>();
 	for (const c of cells.values()) {
 		const columns = latest.columns[c.tab];
-		const idCol = columns ? columnOf(columns, ID_HEADER) : undefined;
-		if (!columns || idCol === undefined) continue;
-		const row = rows.find((r) => r.tab === c.tab && textOf(r.cells[idCol]) === c.sheetId);
+		if (!columns) continue;
+		const idCol = columnOf(columns, ID_HEADER);
+		let row: (typeof rows)[number] | undefined;
+		let missingCol = ID_HEADER;
+		if (idCol !== undefined) {
+			row = rows.find((r) => r.tab === c.tab && textOf(r.cells[idCol]) === c.sheetId);
+		} else if (c.tab === TABS.places.name) {
+			missingCol = 'Name';
+			const writtenCells = byWrite.get(`${c.tab}\n${c.sheetId}`);
+			const matchers = PLACES_MATCH_HEADERS.flatMap((h) => {
+				const col = columnOf(columns, h, c.tab);
+				const val = writtenCells?.get(h);
+				return col !== undefined && val !== undefined ? [{ col, val }] : [];
+			});
+			if (matchers.length === 0) continue;
+			row = rows.find((r) => r.tab === c.tab && matchers.every(({ col, val }) => same(r.cells[col], val)));
+		} else {
+			continue;
+		}
 		if (!row) {
-			if (!missing.has(`${c.tab}\n${c.sheetId}`)) out.push({ tab: c.tab, recordKey: c.recordKey, column: ID_HEADER });
+			if (!missing.has(`${c.tab}\n${c.sheetId}`)) out.push({ tab: c.tab, recordKey: c.recordKey, column: missingCol });
 			missing.add(`${c.tab}\n${c.sheetId}`);
 			continue;
 		}
