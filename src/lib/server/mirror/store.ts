@@ -31,6 +31,7 @@ import {
 	shiftIdentityFromCells,
 	type StoredPersonIdentity
 } from './peopleSortGuard';
+import { applySheetOverrides, findSheetOverrides } from './sheetOverrides';
 
 export { PeopleSortedError, SheetLogSortedError, ShiftsSortedError };
 
@@ -215,6 +216,7 @@ async function store(
 		const synced = writesWorkbook(group.mode);
 		const stuck = synced ? await captureStuckBookings(t, orgId) : [];
 		const clearedCancels = synced ? await findClearedCancels(t, orgId, result) : [];
+		const sheetOverrides = synced ? await findSheetOverrides(t, orgId, result, now) : [];
 		const excludedOpenIds = new Set(clearedCancels.map((c) => c.sheetId));
 		for (const { table, rows } of mirrorBatches(result, now, excludedOpenIds)) {
 			if (table === schema.booking) {
@@ -334,6 +336,7 @@ async function store(
 		// stack's Sheet log row is checked against its person (W5).
 		if (synced) {
 			await reapplyPending(t, orgId);
+			await applySheetOverrides(t, orgId, sheetOverrides, now);
 			await handleClearedCancels(t, orgId, group.timeZone, now, clearedCancels);
 			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId, now);
