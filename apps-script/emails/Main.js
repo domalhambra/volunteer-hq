@@ -117,10 +117,12 @@ function runEmails() {
 }
 
 /**
- * Standalone edit trigger: acts only on edits to Shifts and the Sheet log.
- * Runs the confirmation move first, then the emails, without the address check.
+ * Standalone edit trigger: handles Test draft on Email templates, otherwise acts
+ * only on edits to Shifts and the Sheet log. Runs the confirmation move first,
+ * then the emails, without the address check.
  */
 function onEditEmails(e) {
+	if (emailsTestDraftEdit_(e)) return;
 	var sheet = e && e.range && e.range.getSheet();
 	var name = sheet && sheet.getName();
 	if (name !== EMAILS_TABS.shifts && name !== EMAILS_TABS.sheetLog) return;
@@ -132,6 +134,86 @@ function onEditEmails(e) {
 	}
 	try {
 		emailsRunLocked_(true, edit);
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+function emailsIsTrueCheck_(v) {
+	return v === true || String(v == null ? '' : v).trim().toUpperCase() === 'TRUE';
+}
+
+/**
+ * Handles a Test draft checkbox tick on Email templates: builds the row's
+ * email with EMAILS_EXAMPLE_VALUES, creates a draft to the running user's
+ * address (through mailAllowed), clears the box to FALSE, and returns true.
+ */
+function emailsTestDraftEdit_(e) {
+	var target = emailsEditTarget_(e);
+	if (!target || target.tab !== EMAILS_TABS.templates) return false;
+	if (e && e.value !== undefined && !emailsIsTrueCheck_(e.value)) return false;
+	var sheet = e.range.getSheet();
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) {
+		console.log('Volunteer emails: another run is going; test draft skipped.');
+		return false;
+	}
+	try {
+		var cell = sheet.getRange(target.row, target.col);
+		if (!emailsIsTrueCheck_(cell.getValue())) return false;
+		var values = sheet.getDataRange().getValues();
+		var colIdx = target.col - 1;
+		var isTestDraftCol = false;
+		var headerLimit = Math.min(values.length, target.row - 1, 5);
+		for (var hr = 0; hr < headerLimit; hr++) {
+			if (emailsNorm_((values[hr] || [])[colIdx]) === 'test draft') {
+				isTestDraftCol = true;
+				break;
+			}
+		}
+		if (!isTestDraftCol) return false;
+		var rowKey = emailsNorm_((values[target.row - 1] || [])[0]);
+		if (!/ subject$/.test(rowKey)) return false;
+		var kindKey = rowKey.slice(0, -' subject'.length).trim();
+		if (!kindKey) return false;
+		var et = emailsReadTemplates(values);
+		var mail = null;
+		if (kindKey === 'welcome') {
+			var wt = typeof readTemplateRows === 'function' ? readTemplateRows(values) : null;
+			if (!wt || (!wt.subject.trim() && !wt.body.trim())) return false;
+			mail = fillWelcome(wt.subject, wt.body, {
+				name: EMAILS_EXAMPLE_VALUES['first name'],
+				link: EMAILS_EXAMPLE_VALUES['your link']
+			});
+		} else {
+			var tpl = Object.prototype.hasOwnProperty.call(et.emails, kindKey) ? et.emails[kindKey] : null;
+			var subj = tpl ? tpl.subject : '';
+			var body = tpl ? tpl.body : '';
+			if (!tpl || !tpl.found) {
+				for (var r = 0; r < values.length; r++) {
+					var rk = emailsNorm_((values[r] || [])[0]);
+					if (!subj && rk === kindKey + ' subject') subj = emailsText_(values[r][2]);
+					if (!body && rk === kindKey + ' email') body = emailsText_(values[r][2]);
+				}
+			}
+			if (!subj.trim() && !body.trim()) return false;
+			mail = emailsRender(subj, body, EMAILS_EXAMPLE_VALUES);
+		}
+		if (!mail) return false;
+		var to = String(Session.getEffectiveUser().getEmail() || '').trim();
+		var gate = emailsMailGate_();
+		if (!mailAllowed(gate, to)) {
+			console.log('Volunteer emails: test draft held: recipient not allowed on this copy.');
+			return false;
+		}
+		var options = { htmlBody: mail.html };
+		if (et.fromAddress) options.from = et.fromAddress;
+		if (et.fromName) options.name = et.fromName;
+		GmailApp.createDraft(to, 'Test: ' + mail.subject, mail.body, options);
+		cell.setValue(false);
+		SpreadsheetApp.flush();
+		console.log('Volunteer emails: test draft created for template row ' + target.row + '.');
+		return true;
 	} finally {
 		lock.releaseLock();
 	}

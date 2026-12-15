@@ -24,6 +24,33 @@ var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule'];
 /** A link the volunteer taps: with no value, the email is held back. */
 var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 
+/** Example fill-in values matching Email templates' preview column, for Test draft. */
+var EMAILS_EXAMPLE_VALUES = {
+	'first name': 'Jordan',
+	shift: 'Saturday, December 12\n1 to 3 pm\nFixture Park\n100 Example St NW',
+	place: 'Fixture Park',
+	date: 'Sat Dec 12',
+	day: 'Saturday',
+	time: '1 to 3 pm',
+	'start time': '1 pm',
+	when: 'on Saturday',
+	'your link': 'volunteer.ankitdc.org/v/example',
+	'yes or no link': 'volunteer.ankitdc.org/v/example',
+	'form link': 'forms.gle/ExampleForm',
+	'sheets link': 'volunteer.ankitdc.org/v/example/sheets',
+	'report link': 'volunteer.ankitdc.org/v/example/report',
+	'sheets line': 'Pick up your sheets: Example Library, Friday.',
+	'with line': "You'll be with Sky and Robin.",
+	'old shift': 'Fixture Park, Saturday, December 12, 1 to 3 pm',
+	'new shift': "Now you're at:\n\nSaturday, December 12\n3 to 5 pm\nFixture Park\n100 Example St NW",
+	week: 'Dec 14 to Dec 20',
+	volunteer: 'Jordan',
+	runner: 'Sam',
+	'runs link': 'volunteer.ankitdc.org/v/r9Tp4w',
+	schedule: 'Here is who is out this week.\n\nMonday, December 14\n  Fixture Park, 1 to 3 pm: Jordan, Sky\nTuesday, December 15\n  Example Market, 10 am to 12 pm: Robin',
+	sheets: '40'
+};
+
 /**
  * The emails this script handles, by their Email templates key. `may` and
  * `must` are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the

@@ -61,8 +61,9 @@ function runWelcome() {
 	});
 }
 
-/** The edit trigger: acts on People for Welcome, or Shifts / Sheet log for shift emails. */
+/** The edit trigger: handles Test draft on Email templates, or acts on People / Shifts / Sheet log. */
 function onEditWelcome(e) {
+	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
 	var sheet = e && e.range && e.range.getSheet();
 	if (!sheet) return;
 	var name = sheet.getName();

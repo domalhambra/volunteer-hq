@@ -833,7 +833,7 @@ describe('Main.js', () => {
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 					getValue: () => t.values[row - 1]?.[col - 1] ?? '',
 					setValue: (value: unknown) => {
-						if (name !== 'People' && name !== 'Shifts') throw new Error('writes only People and Shifts');
+						if (name !== 'People' && name !== 'Shifts' && name !== 'Email templates') throw new Error('writes only People, Shifts, and Email templates');
 						if (o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) {
 							throw new RangeError('rejected cell value Secret Value XYZ');
 						}
@@ -985,7 +985,19 @@ describe('Main.js', () => {
 		const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
 		const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
 		const lockStats = () => ({ lockCalls, lockBlocked, lockHeld });
-		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, geocoded, sentCell, sentNote, lockStats };
+		const editEvent = (tabName: string, row: number, col: number, value?: unknown) => ({
+			...(value !== undefined ? { value } : {}),
+			range: {
+				getSheet: () => (tabs[tabName] ? sheet(tabName) : null),
+				getRow: () => row,
+				getLastRow: () => row,
+				getColumn: () => col,
+				getLastColumn: () => col,
+				getValue: () => tabs[tabName]?.values[row - 1]?.[col - 1] ?? '',
+				setValue: (v: unknown) => sheet(tabName).getRange(row, col).setValue(v)
+			}
+		});
+		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, geocoded, sentCell, sentNote, lockStats, editEvent };
 	}
 
 	const booked = (status = WITH_SHEETS) => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', status)];
@@ -1806,6 +1818,128 @@ describe('Main.js', () => {
 				f.ctx.emailsDeliver_('send', { to: 'alex@example.com', subject: 'Hi', body: 'Body' }, gate)
 			).toThrow('not allowed');
 			expect(f.gmail).toEqual([]);
+		});
+	});
+
+	describe('Test draft tick box', () => {
+		function testDraftGrid(over: Record<string, unknown> = {}) {
+			const base = templateGrid({ booked: 'Off', welcome: 'Off' }, over);
+			return base.map((row, idx) =>
+				idx === 0
+					? ['Key', 'What it is', 'Words', 'Preview', 'Fill-ins', 'Test draft']
+					: [row[0], row[1], row[2], '', '', false]
+			);
+		}
+		const rowOf = (grid: unknown[][], key: string) => grid.findIndex((r) => String(r[0]).trim().toLowerCase() === key) + 1;
+		const TEST_COL = 6;
+
+		test('EMAILS_EXAMPLE_VALUES has an entry for every fill-in in EMAILS_KINDS and WELCOME_FILL_INS', () => {
+			expect(core.EMAILS_EXAMPLE_VALUES).toBeDefined();
+			for (const kind of Object.values(core.EMAILS_KINDS) as { may: string[]; must: string[] }[]) {
+				for (const f of [...kind.may, ...kind.must]) {
+					expect(typeof core.EMAILS_EXAMPLE_VALUES[f], f).toBe('string');
+					expect(core.EMAILS_EXAMPLE_VALUES[f].length, f).toBeGreaterThan(0);
+				}
+			}
+			for (const f of core.WELCOME_FILL_INS as string[]) {
+				expect(typeof core.EMAILS_EXAMPLE_VALUES[f], f).toBe('string');
+				expect(core.EMAILS_EXAMPLE_VALUES[f].length, f).toBeGreaterThan(0);
+			}
+		});
+
+		test('ticking Test draft on a subject row makes one draft and clears the box', () => {
+			const grid = testDraftGrid({
+				'booked subject': "You're booked: **{place}**, {date}",
+				'booked email': 'Hi **{first name}**.\n\n- Bring _water_\n- {shift}\n\nLink: {your link}',
+				'from address': 'volunteers@example.com',
+				'from name': 'Volunteer for Ankit'
+			});
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({
+				templates: grid,
+				shifts: [],
+				me: 'organizer@example.com',
+				aliases: ['volunteers@example.com']
+			});
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(true);
+			// Calling a second time (e.g. a second installed edit trigger) sees the box already cleared and drafts nothing more.
+			f.ctx.onEditWelcome(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'));
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0]).toMatchObject({
+				kind: 'draft',
+				to: 'organizer@example.com',
+				subject: "Test: You're booked: Fixture Park, Sat Dec 12",
+				options: {
+					from: 'volunteers@example.com',
+					name: 'Volunteer for Ankit'
+				}
+			});
+			expect(f.gmail[0].body).toContain('Hi Jordan.');
+			expect(f.gmail[0].body).toContain('- Bring water');
+			expect(f.gmail[0].options?.htmlBody).toContain('<p>Hi <strong>Jordan</strong>.</p>');
+			expect(f.gmail[0].options?.htmlBody).toContain('<ul><li>Bring <em>water</em></li>');
+			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(false);
+
+			// Also works for Welcome via onEditWelcome.
+			const welcomeRow = rowOf(grid, 'welcome subject');
+			f.tabs['Email templates'].values[welcomeRow - 1][TEST_COL - 1] = true;
+			f.ctx.onEditWelcome(f.editEvent('Email templates', welcomeRow, TEST_COL, 'TRUE'));
+			expect(f.gmail).toHaveLength(2);
+			expect(f.gmail[1]).toMatchObject({
+				kind: 'draft',
+				to: 'organizer@example.com',
+				subject: 'Test: Welcome, Jordan'
+			});
+			expect(f.gmail[1].body).toContain(core.EMAILS_EXAMPLE_VALUES['your link']);
+			expect(f.tabs['Email templates'].values[welcomeRow - 1][TEST_COL - 1]).toBe(false);
+		});
+
+		test('unticking does nothing', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({ templates: grid, shifts: [] });
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = false;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'FALSE'))).toBe(false);
+			f.ctx.onEditEmails(f.editEvent('Email templates', bookedRow, TEST_COL, 'FALSE'));
+			expect([f.gmail, f.writes]).toEqual([[], []]);
+		});
+
+		test('ticking on a body row does nothing', () => {
+			const grid = testDraftGrid();
+			const bodyRow = rowOf(grid, 'booked email');
+			const f = fakes({ templates: grid, shifts: [] });
+			f.tabs['Email templates'].values[bodyRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bodyRow, TEST_COL, 'TRUE'))).toBe(false);
+			f.ctx.onEditEmails(f.editEvent('Email templates', bodyRow, TEST_COL, 'TRUE'));
+			expect([f.gmail, f.writes]).toEqual([[], []]);
+			expect(f.tabs['Email templates'].values[bodyRow - 1][TEST_COL - 1]).toBe(true);
+		});
+
+		test('a recipient the gate refuses gets no draft', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({
+				templates: grid,
+				shifts: [],
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				me: 'runner@example.com',
+				auditSettings: [['Allowed recipient'], ['alex@example.com']]
+			});
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(false);
+			expect(f.gmail).toEqual([]);
+		});
+
+		test('other tabs and non-Test-draft columns are untouched', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({ templates: grid, shifts: [] });
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('People', 2, 1, 'TRUE'))).toBe(false);
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, 3, 'TRUE'))).toBe(false);
+			expect(f.ctx.emailsTestDraftEdit_(undefined)).toBe(false);
+			expect([f.gmail, f.writes]).toEqual([[], []]);
 		});
 	});
 });
