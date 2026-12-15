@@ -332,6 +332,7 @@
 			swap={data.picks.swap}
 			replaces={data.swapping}
 			want={data.want}
+			heldSheets={data.heldSheets}
 			buddy={data.buddy}
 			backHref={data.pickBackHref}
 			typed={data.typed}

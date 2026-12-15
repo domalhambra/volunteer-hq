@@ -9,9 +9,12 @@ import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
-import { placePerson } from '../../src/lib/server/app/book';
+import { placePerson, takeSpots } from '../../src/lib/server/app/book';
+import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { dayRows } from '../../src/lib/schedule/ownLink';
 import type { PublicShift } from '../../src/lib/server/app/volunteer';
+import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
+import { sheetsHolding, shown } from '../helpers/fakeSheets';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -28,7 +31,7 @@ const PLAZA_FRI = 'shift:place:test plaza:2025-12-05:11:00-14:00';
 const MARKET_NEXT = 'shift:place:example market:2025-12-11:09:00-12:00';
 const LIBRARY_NEXT = 'shift:place:sample library:2025-12-11:19:30-20:30';
 const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
-const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
+const primaries = (body: string) => (body.match(/class="[^"]*\bkey-primary\b/g) ?? []).length;
 
 let db: Db;
 let orgId: string;
@@ -343,12 +346,71 @@ describe('the own link: steps', () => {
 		expect(primaries(check.body)).toBe(1);
 	});
 
-	test('a person with sheets on record skips the Sheets step', async () => {
+	test('a person with sheets on record sees the Sheets step with what they hold and I already have sheets as primary', async () => {
 		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h1', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
 		const token = await personToken(db, orgId, DEVON);
-		const data = await load(token, `?${q(PLAZA_FRI)}&step=sheets`);
-		expect(data.steps).toEqual(['pick', 'check']);
-		expect(data.screen).toBe('check');
+		const { data, body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
+		expect(data.steps).toEqual(['pick', 'sheets']);
+		expect(data.screen).toBe('sheets');
+		const t = text(body);
+		expect(t).toContain('You have 10 sheets from Thu, Nov 20.');
+		const have = controls(body).find((c) => c.text === 'I already have sheets');
+		const need = controls(body).find((c) => c.text === 'I need sheets');
+		expect(have?.attrs.class).toContain('key-primary');
+		expect(need?.attrs.class).toContain('key-action');
+		expect(need?.attrs.class).not.toContain('key-primary');
+		expect(primaries(body)).toBe(1);
+		// Navigating directly to step=check with no answer falls back to the Sheets step.
+		const fallback = await load(token, `?${q(PLAZA_FRI)}&step=check`);
+		expect(fallback.screen).toBe('sheets');
+	});
+
+	test('a holder printing their own or with an assigned runner sees that line and I already have sheets as primary', async () => {
+		await db.update(schema.org).set({ print_own: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const bookingKey = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
+		expect(await saveSheetPlan(db, orgId, 'x', [bookingKey], { has: 'print', sheets: null, deliverTo: null, wantBy: null, pickupAt: null })).toMatchObject({ ok: true });
+		const printPage = await page(token, `?${q(MARKET_NEXT)}&step=sheets`);
+		expect(text(printPage.body)).toContain('You print your own: bring them all back after, used or not.');
+		expect(controls(printPage.body).find((c) => c.text === 'I already have sheets')?.attrs.class).toContain('key-primary');
+		expect(primaries(printPage.body)).toBe(1);
+
+		await saveSheetPlan(db, orgId, 'x', [bookingKey], { has: 'dropoff', sheets: 5, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Blake Sample', runner_key: BLAKE, date: '2025-12-04', sheets: 5, booking_key: bookingKey });
+		await db.update(schema.sheet_plan).set({ assigned_at: new Date(), giver_kind: 'runner', giver: BLAKE }).where(eq(schema.sheet_plan.booking_key, bookingKey));
+		const runnerPage = await page(token, `?${q(MARKET_NEXT)}&step=sheets`);
+		expect(text(runnerPage.body)).toContain('Blake is bringing you sheets.');
+		expect(controls(runnerPage.body).find((c) => c.text === 'I already have sheets')?.attrs.class).toContain('key-primary');
+		expect(primaries(runnerPage.body)).toBe(1);
+	});
+
+	test('a holder pressing I need sheets gets the normal count and way questions with Next as the single primary', async () => {
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h1', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
+		expect(data.steps).toEqual(['pick', 'sheets', 'check']);
+		expect(text(body)).toContain('You have 10 sheets from Thu, Nov 20.');
+		expect(text(body)).toContain('Each sheet has 10 signature rows. How many sheets would you like?');
+		expect(primaries(body)).toBe(1);
+		expect(controls(body).filter((c) => c.text === 'Next' && !c.attrs['aria-hidden'])[0]?.attrs.class).toContain('key-primary');
+		expect(controls(body).find((c) => c.text === 'I already have sheets')?.attrs.class).not.toContain('key-primary');
+		const r = await book(token, { pick: [PLAZA_FRI], n: '4', how: 'dropoff' });
+		expect(locationOf(r).searchParams.getAll('done')).toEqual([PLAZA_FRI]);
+		const b = await bookingOf(DEVON, PLAZA_FRI);
+		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
+		expect(plan).toMatchObject({ has: 'dropoff', sheets: 4 });
+		expect(await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.person_key, DEVON))).toHaveLength(1);
+	});
+
+	test('a non-holder sees the Sheets step unchanged: no held line and neither choice primary', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
+		expect(body).not.toContain('class="held');
+		expect(primaries(body)).toBe(0);
+		expect(body.indexOf('I need sheets')).toBeLessThan(body.indexOf('I already have sheets'));
+		expect(controls(body).find((c) => c.text === 'I need sheets')?.attrs.class).toContain('key-action');
+		expect(controls(body).find((c) => c.text === 'I already have sheets')?.attrs.class).toContain('key-action');
 	});
 
 	test('with the petition off there is no Sheets step', async () => {
@@ -404,12 +466,11 @@ describe('the own link: Book', () => {
 		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
 	});
 
-	test('someone who already holds sheets is not asked again, and the new booking says Has sheets', async () => {
+	test('someone who already holds sheets presses I already have sheets and the new booking says Has sheets', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], have: '1' });
-		// The second booking posts with no sheets answer: the question is skipped, not unanswered (second fifteen-volunteer run, 2026-12-08).
-		const r = await book(token, { pick: [MARKET_NEXT] });
+		const r = await book(token, { pick: [MARKET_NEXT], have: '1' });
 		expect(locationOf(r).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
 		const b = await bookingOf(DEVON, MARKET_NEXT);
 		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
@@ -418,14 +479,73 @@ describe('the own link: Book', () => {
 		expect(plan.stack_id).toBe(first[0].stack_id);
 	});
 
+	test('pressing I already have sheets as a holder books identically to the old skipped path (same plan, stack, no Sheet log row or delivery request)', async () => {
+		const pickPlan = (p: typeof schema.sheet_plan.$inferSelect) => ({
+			has: p.has,
+			sheets: p.sheets,
+			deliver_to: p.deliver_to,
+			want_by: p.want_by,
+			pickup_at: p.pickup_at,
+			return_how: p.return_how,
+			return_where: p.return_where,
+			answered_by: p.answered_by
+		});
+
+		// 1. Moved group: holder via handoff + prior booking
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-par', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 5 });
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
+		const newBooking = await bookingOf(DEVON, MARKET_NEXT);
+		const [newPlan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, newBooking.source_key));
+		const [firstPlan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, (await bookingOf(DEVON, PLAZA_FRI)).source_key));
+		const newReqs = await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.person_key, DEVON));
+		const newRuns = await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.person_key, DEVON));
+
+		// Compare against a fresh DB running the old skipped path (`takeSpots` with `{ have: true }`).
+		const oldDb = await testDb();
+		const oldOrgId = await seededGroup(oldDb, makeWorkbook());
+		await moveOver(oldDb, oldOrgId, new Date());
+		await oldDb.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, oldOrgId));
+		await oldDb.insert(schema.handoff).values({ org_id: oldOrgId, source_key: 'h-par', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 5 });
+		await takeSpots(oldDb, oldOrgId, ZONE, { personKey: DEVON, shiftKeys: [PLAZA_FRI], sheets: { have: true }, by: `volunteer:${DEVON}` });
+		await takeSpots(oldDb, oldOrgId, ZONE, { personKey: DEVON, shiftKeys: [MARKET_NEXT], sheets: { have: true }, by: `volunteer:${DEVON}` });
+		const [oldBooking] = await oldDb.select().from(schema.booking).where(and(eq(schema.booking.person_key, DEVON), eq(schema.booking.shift_key, MARKET_NEXT)));
+		const [oldPlan] = await oldDb.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, oldBooking.source_key));
+		const [oldFirstPlan] = await oldDb.select().from(schema.sheet_plan).where(and(eq(schema.sheet_plan.person_key, DEVON), eq(schema.sheet_plan.has, 'have')));
+
+		expect(pickPlan(newPlan)).toEqual(pickPlan(oldPlan));
+		expect(newPlan.stack_id).toBe(firstPlan.stack_id);
+		expect(oldPlan.stack_id).toBe(oldFirstPlan.stack_id);
+		expect(newReqs).toEqual([]);
+		expect(newRuns).toEqual([]);
+
+		// 2. Synced group: holder via handoff, books with I already have sheets -> Confirmed with sheets, no Sheet log row.
+		const wb = syncedWorkbook();
+		const syncDb = await testDb();
+		held.db = syncDb;
+		const syncOrg = await seededGroup(syncDb, shown(wb, syncedCompute));
+		await syncDb.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, syncOrg));
+		sheetsHolding(wb, syncedCompute);
+		await syncDb.insert(schema.handoff).values({ org_id: syncOrg, source_key: 'h-sync', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 5 });
+		const syncToken = await personToken(syncDb, syncOrg, DEVON);
+		const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
+		await outcome(async () => own.actions.book((await eventFor(syncDb, syncOrg, { params: { token: syncToken }, path: `/v/${syncToken}`, form: { pick: [PLAZA_EARLY], have: '1' }, signedOut: true })) as never));
+		const writes = await syncDb.select().from(schema.sheet_write);
+		expect(writes.filter((w) => w.tab === 'Sheet log')).toEqual([]);
+		expect(writes.filter((w) => w.tab === 'Shifts')).toHaveLength(1);
+		expect(writes[0].cells.Status).toBe('Confirmed with sheets');
+	});
+
 	test('someone who holds sheets and has an open ask is not stamped Has sheets: every booking reads on the way', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], have: '1' });
-		// They run low and ask for more (4.5), then book again: the question is still skipped (they hold sheets),
-		// but the new booking must not answer "have" over the ask (end-to-end run, 2026-12-09).
+		// They run low and ask for more (4.5), then book again pressing "I already have sheets":
+		// the new booking must not answer "have" over the ask (end-to-end run, 2026-12-09).
 		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'pickup', asked_at: new Date() });
-		const r = await book(token, { pick: [MARKET_NEXT] });
+		const r = await book(token, { pick: [MARKET_NEXT], have: '1' });
 		expect(locationOf(r).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
 		const b = await bookingOf(DEVON, MARKET_NEXT);
 		const plans = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
@@ -500,13 +620,12 @@ describe('the status tag (A5)', () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], have: '1' });
-		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		const { body } = await page(token);
 		// A booked card shows only its sheets tag (no "Booked" state word).
 		const cards = body.split('<li').filter((c) => c.includes('class="tag sheets'));
 		const plaza = cards.find((c) => c.includes('Test Plaza'))!;
 		const market = cards.find((c) => c.includes('Example Market'))!;
-		// Person-level (4.4): the pickup booking reads in hand beside the "have" one.
 		expect(text(plaza)).toContain('Booked, sheets in hand');
 		expect(text(market)).toContain('Booked, sheets in hand');
 		expect(text(body)).not.toContain('We will contact you to make sure you have sheets');
@@ -532,14 +651,15 @@ describe('the status tag (A5)', () => {
 		expect(text(done.body)).toContain('We will contact you to make sure you have sheets.');
 	});
 
-	test('a cancelled "have" booking does not skip the Sheets step or tag a new booking as sheets in hand', async () => {
+	test('a cancelled "have" booking does not treat them as holding sheets or tag a new booking as sheets in hand', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], have: '1' });
 		await db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.person_key, DEVON));
-		// Booking the next shift still asks the Sheets step instead of jumping straight to Check and book.
+		// Booking the next shift shows the Sheets step with no held-sheets line and neither choice primary.
 		const picked = await page(token, `?pick=${enc(MARKET_NEXT)}&step=check`);
 		expect(text(picked.body)).toContain('I need sheets');
+		expect(picked.body).not.toContain('class="held');
 		// An organizer-placed booking with no plan of its own stays Tentative (the cancelled "have" does not carry over).
 		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 		const t = text((await page(token)).body);
