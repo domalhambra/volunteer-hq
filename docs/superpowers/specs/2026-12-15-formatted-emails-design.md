@@ -9,7 +9,7 @@ Dennis writes the emails in the Email templates tab. They go out as plain text, 
 ## Goals
 
 - In a template, `**bold**`, `_italic_` and lines starting with `- ` arrive as bold, italics and bullets.
-- What is previewed and what is sent come from one converter, so they can't disagree.
+- The test draft and the real email come from one converter, so they can't disagree. The preview column is a close plain-text read, not exact (Dom accepted this, 2026-12-15).
 - Every email also carries a plain-text copy with the marks removed.
 - No new permission for the workbook scripts.
 
@@ -46,7 +46,7 @@ Where the scripts call `GmailApp.sendEmail` and `GmailApp.createDraft` (`apps-sc
 ### Previewing
 
 - The preview column on Email templates stays a formula. It strips the marks, so Dennis reads clean text there.
-- A new item on the Volunteer HQ menu, "Make me a test draft", builds the email for the template row Dennis is on, with the example fill-ins the preview column uses, and saves it as a draft in the Gmail of whoever runs it. It uses the existing Gmail compose permission.
+- A new "Test draft" tick box on each Email templates row (Dom's pick, 2026-12-15). Ticking it builds that row's email with the example fill-ins the preview column uses, saves it as a draft in the campaign Gmail (the account the email script's edit trigger runs as, which is the account the real emails come from), and clears the box. It runs from the existing edit trigger (`onEditEmails` in `apps-script/emails/Main.js`) and needs no new permission. The builder first confirms that trigger is installed on Live.
 
 ### The app
 
