@@ -68,6 +68,8 @@ export const COLLECTION_HEADER = 'Collection scheduled';
 export const COLLECTED_HEADER = 'Collected on';
 export const WHO_COLLECTS_HEADER = 'Who collects';
 export const COLLECT_AT_HEADER = 'Collect at';
+/** People's column for Drop-off instructions. Filled from a drop-off note when blank; optional in a write check. */
+export const DROP_OFF_INSTRUCTIONS_HEADER = 'Drop-off instructions';
 /** Sheet log's optional Delivery instructions (2026-12-09): People's Drop-off instructions, after Handoff location. */
 export const DELIVERY_INSTRUCTIONS_HEADER = 'Delivery instructions';
 /** Sheet log's optional For shift (2026-12-11): the Shifts row ID that a top-up request serves. */
@@ -154,7 +156,7 @@ export const TABS = {
 			'List year',
 			'VAN ID',
 			'Unit',
-			'Drop-off instructions',
+			DROP_OFF_INSTRUCTIONS_HEADER,
 			'Usual days',
 			'Usual times'
 		],

@@ -8,6 +8,7 @@ import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../schedule/han
 import { sheetsInHand } from '../../schedule/sheetsTag';
 import { plansFor } from './sheetPlan';
 import { isLiveRun } from '../../schedule/custody';
+import { queuePersonDropOffCell } from '../sync/dropOffCell';
 import { syncStack } from '../sync/sheetLog';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
@@ -183,11 +184,15 @@ export async function askMoreIn(
 		}
 	}
 
-	// Only a moved group owns People's Drop-off instructions; a synced group's note reaches the Sheet log only (B1, N7).
-	if (instructions && appEdits(group.mode) && blank(person.drop_off_instructions)) {
-		await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', personKey, {
-			drop_off_instructions: instructions
-		});
+	// Both moved and synced groups fill blank People Drop-off instructions from the volunteer's note (never overwriting existing text).
+	if (instructions && blank(person.drop_off_instructions)) {
+		if (appEdits(group.mode)) {
+			await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', personKey, {
+				drop_off_instructions: instructions
+			});
+		} else if (writesWorkbook(group.mode)) {
+			if (await queuePersonDropOffCell(t, orgId, personKey, instructions, who.by)) queued = true;
+		}
 	}
 
 	const fields = {

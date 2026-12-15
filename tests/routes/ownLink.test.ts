@@ -90,7 +90,7 @@ describe('the own link: the calendar first', () => {
 		expect(t).not.toContain('Not booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
 		// Tell us when you are free, the checkbox list, and the Weekdays/Weekends filter are gone.
-		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the shifts I checked', 'None of these work?', 'Show more days', 'Part of town', 'Weekdays', 'Weekends', 'All days', 'Priority places only']) expect(t).not.toContain(gone);
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the shifts I checked', 'Show more days', 'Part of town', 'Weekdays', 'Weekends', 'All days', 'Priority places only']) expect(t).not.toContain(gone);
 		expect(body).not.toContain('/free/');
 		expect(t).toContain('Time of day Any Morning Afternoon Evening');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
@@ -1213,5 +1213,114 @@ describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 		expect((noneAtAll.data as unknown as FilterData).filteredOut).toBe(true);
 		expect(noneAtAll.body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"[^>]*checked/);
 		expect(text(noneAtAll.body)).toContain('No open shifts match these filters. Change a filter to see more.');
+	});
+});
+
+describe('Suggest a place and time block (2026-12-14)', () => {
+	const sheetSplit = (body: string) => {
+		const idx = body.indexOf('role="dialog" aria-label="Shifts on ');
+		return idx === -1 ? { desktop: body, sheet: '' } : { desktop: body.slice(0, idx), sheet: body.slice(idx) };
+	};
+	const suggestLinks = (html: string) => controls(html).filter((c) => c.text === 'Suggest a place and time');
+
+	test('renders a bounded secondary block after a day shift list on desktop and phone sheet, carrying the day', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, '?day=2025-12-05');
+		const { desktop, sheet } = sheetSplit(body);
+		expect(sheet).not.toBe('');
+		for (const view of [desktop, sheet]) {
+			const panel = view.slice(view.indexOf('class="paper panel day'));
+			const listEnd = panel.indexOf('</ul>');
+			const boxAt = panel.indexOf('class="suggest-box');
+			expect(listEnd).toBeGreaterThan(-1);
+			expect(boxAt).toBeGreaterThan(listEnd);
+			const boxText = text(panel.slice(boxAt, panel.indexOf('</section>', boxAt)));
+			expect(boxText).toContain('None of these work?');
+			expect(boxText).toContain('Suggest a place and time. Dennis will look at it and get back to you.');
+			const links = suggestLinks(view);
+			expect(links).toHaveLength(1);
+			expect(links[0].tag).toBe('a');
+			expect(links[0].attrs.href).toBe(`/v/${token}/suggest?date=2025-12-05`);
+			expect(links[0].attrs.class).toContain('key-action');
+			expect(links[0].attrs.class).not.toContain('key-primary');
+			expect(primaries(view)).toBe(0);
+		}
+	});
+
+	test('renders in empty day and no-day-picked states as primary only when nothing else is primary', async () => {
+		for (const [name, area] of [['Test Plaza', 'Ward 6'], ['Example Market', 'Ward 1']])
+			await db.update(schema.place).set({ area }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, name)));
+		const token = await personToken(db, orgId, DEVON);
+
+		// No day picked (filters match nothing): one empty-state block, promoted to primary.
+		const noDay = await page(token, '?ward=1&tod=eve');
+		expect(primaries(noDay.body)).toBe(1);
+		expect(text(noDay.body)).toContain('No open shifts match these filters');
+		expect(text(noDay.body)).toContain('Suggest a place and time. Dennis will look at it and get back to you.');
+		const noDayLinks = suggestLinks(noDay.body);
+		expect(noDayLinks).toHaveLength(1);
+		expect(noDayLinks[0].attrs.href).toBe(`/v/${token}/suggest`);
+		expect(noDayLinks[0].attrs.class).toContain('key-primary');
+
+		// Selected day with no matching shifts: empty message + primary Suggest button carrying ?date= in each viewport.
+		const emptyDay = await page(token, '?ward=1&tod=eve&day=2025-12-11');
+		const { desktop, sheet } = sheetSplit(emptyDay.body);
+		for (const view of [desktop, sheet]) {
+			expect(primaries(view)).toBe(1);
+			expect(text(view)).toContain('No shifts this day match the filters. Pick a different day or change a filter.');
+			expect(text(view)).toContain('Suggest a place and time. Dennis will look at it and get back to you.');
+			const links = suggestLinks(view);
+			expect(links).toHaveLength(1);
+			expect(links[0].attrs.href).toBe(`/v/${token}/suggest?date=2025-12-11`);
+			expect(links[0].attrs.class).toContain('key-primary');
+		}
+
+		// When a report is due in an empty state, the report stays the single primary and Suggest drops to secondary.
+		const pastKey = 'shift:place:test plaza:2025-12-01:09:00-11:00';
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: pastKey, source_row: 97, place_key: 'place:test plaza', date: '2025-12-01', start_time: '09:00', end_time: '11:00', spots: 2 });
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'booking:past-devon-suggest', source_row: 97, shift_key: pastKey, person_key: DEVON, state: 'confirmed' });
+		const withReport = await page(token, '?ward=1&tod=eve');
+		expect(primaries(withReport.body)).toBe(1);
+		expect(controls(withReport.body).find((c) => c.text === 'Send shift report')?.attrs.class).toContain('key-primary');
+		expect(suggestLinks(withReport.body)[0].attrs.class).toContain('key-action');
+		expect(suggestLinks(withReport.body)[0].attrs.class).not.toContain('key-primary');
+	});
+
+	test('is never primary when a shift is picked, even on a day with no other open shifts or empty filter', async () => {
+		for (const [name, area] of [['Test Plaza', 'Ward 6'], ['Example Market', 'Ward 1']])
+			await db.update(schema.place).set({ area }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, name)));
+		const token = await personToken(db, orgId, DEVON);
+
+		// Pick without ?day=: Continue booking is the single primary; Suggest stays secondary.
+		const picked = await page(token, `?${q(PLAZA_FRI)}`);
+		expect(primaries(picked.body)).toBe(1);
+		expect(controls(picked.body).find((c) => c.text === 'Continue booking')?.attrs.class).toContain('key-primary');
+		for (const link of suggestLinks(picked.body)) {
+			expect(link.attrs.class).toContain('key-action');
+			expect(link.attrs.class).not.toContain('key-primary');
+		}
+
+		// Pick on Friday (only shift on Friday is now picked, so 0 open shifts left on Friday): Continue booking stays the single primary in both desktop and phone sheet.
+		const pickedOnDay = await page(token, `?${q(PLAZA_FRI)}&day=2025-12-05`);
+		const { desktop, sheet } = sheetSplit(pickedOnDay.body);
+		for (const view of [desktop, sheet]) {
+			expect(primaries(view)).toBe(1);
+			expect(controls(view).find((c) => c.text === 'Continue booking')?.attrs.class).toContain('key-primary');
+			const links = suggestLinks(view);
+			expect(links).toHaveLength(1);
+			expect(links[0].attrs.href).toBe(`/v/${token}/suggest?date=2025-12-05`);
+			expect(links[0].attrs.class).toContain('key-action');
+			expect(links[0].attrs.class).not.toContain('key-primary');
+		}
+
+		// Pick + filters matching nothing (no day selected): Continue booking stays the single primary, empty-state Suggest stays secondary.
+		const pickedEmpty = await page(token, `?${q(PLAZA_FRI)}&ward=1&tod=eve`);
+		expect(primaries(pickedEmpty.body)).toBe(1);
+		expect(controls(pickedEmpty.body).find((c) => c.text === 'Continue booking')?.attrs.class).toContain('key-primary');
+		const emptyLinks = suggestLinks(pickedEmpty.body);
+		expect(emptyLinks).toHaveLength(1);
+		expect(emptyLinks[0].attrs.href).toBe(`/v/${token}/suggest`);
+		expect(emptyLinks[0].attrs.class).toContain('key-action');
+		expect(emptyLinks[0].attrs.class).not.toContain('key-primary');
 	});
 });

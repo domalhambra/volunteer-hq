@@ -7,7 +7,7 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { BUDDY_COLUMN, headerNames, ID_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, DROP_OFF_INSTRUCTIONS_HEADER, headerNames, ID_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
@@ -49,7 +49,9 @@ export const PEOPLE_FIELD: Record<string, string> = {
 	'Usual days': 'usual_days',
 	'Usual times': 'usual_times',
 	// People's Buddy column (moved from Shifts to People, 2026-12-10).
-	[BUDDY_COLUMN]: 'wants_buddy'
+	[BUDDY_COLUMN]: 'wants_buddy',
+	// People's Drop-off instructions filled from a volunteer's drop-off note (2026-12-14).
+	[DROP_OFF_INSTRUCTIONS_HEADER]: 'drop_off_instructions'
 };
 
 async function groupOf(db: Db, orgId: string) {
