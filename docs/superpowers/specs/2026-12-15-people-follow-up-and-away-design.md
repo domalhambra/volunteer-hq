@@ -46,7 +46,7 @@ The contact story reads left to right: what happened, what's next, when.
 
 - **Gold.** A conditional format turns the People row gold when Follow up on is today or earlier. Clearing or moving the date clears the gold. The gold must come from the palette canon; take the value from the workbook's existing priority or highlight colour, never a new hex.
 - **Online promotion.** One new Yes/No column beside Collect signatures, Fundraising, Petition verification and Can deliver, with the same dropdown and look. Blank means not asked. It is filled by hand; it stays off the onboarding form.
-- **Away counts as N.** While Away until is today or later, every reader of Volunteer prospect treats the person as N. Readers: Home sections 3, 4 (the "free that day" names) and 4b, and the app's call list (`src/lib/server/app/callList.ts`, reading People through `src/lib/workbook/tabs/people.ts` and `src/lib/workbook/shape.ts`). Volunteer prospect itself is never written; N stays the staff marker.
+- **Away counts as N.** While Away until is today or later, every reader of Volunteer prospect treats the person as N. Readers: Home sections 3, 4 (the "free that day" names) and 4b, and the app wherever it uses `volunteer_prospect` (the call list and the open spots board in `src/lib/server/app/callList.ts`). The app reads the Postgres person row, not the sheet, so Away until needs the header in `src/lib/workbook/shape.ts` and `src/lib/workbook/tabs/people.ts`, a column in `src/lib/server/db/schema.ts` with a migration, and the mapping in `src/lib/server/mirror/store.ts`; the Live Neon migration is its own step. Volunteer prospect itself is never written; N stays the staff marker.
 - **Category view.** People's existing basic filter (funnel on every header) is the view: Dennis filters a help column to Yes. Nothing to build. The filter's range must grow to cover every new column. The filter is shared by everyone looking at People.
 
 ### Home section 4b
@@ -56,6 +56,8 @@ Heading becomes "Volunteers to call: follow-ups, open shifts, away". Nothing in 
 The list has three bands, in this order, above the 30-row cutoff so the first two always show:
 
 1. **Follow-ups due (gold).** Follow up on is today or earlier, most overdue first. The "best spot" column shows "Follow up: " and their Next step, plus the due date.
+Staff (Volunteer prospect N) can show in band 1 when someone gives them a follow-up date, and never in band 2 or 3 (builder check, Claude's call).
+
 2. **Away, not asked (grey).** Away until is today or later and Online promotion is blank. The column shows "Away until <date>, ask about online promotion". Once Online promotion holds Yes or No, they leave the band and stay off the list until the date passes.
 3. **Everyone else,** ranked as today. Away people are not in this band.
 
@@ -72,9 +74,9 @@ The description line under the heading changes to match (it says "Everyone on Pe
 
 Four readers find these by name, and each must accept both names before the header changes:
 
-- The app: `src/lib/workbook/shape.ts` (`SCHEDULED_HEADER`, the `Sheets` header, `HEADER_ALIASES`), with uses in `src/lib/server/app/sheetPlan.ts`, `src/lib/server/app/petition.ts`, `src/lib/server/app/exportBook.ts` and `src/lib/server/sync/sheetLog.ts`.
-- The email script: the Sheet log header map in `apps-script/emails/Core.js`.
-- The workbook's own menu and edit script (Code.js in the clasp backup; it is not in this repo): its Sheet log edit handler looks up the Drop-off/pickup scheduled column by name.
+- The app: `src/lib/workbook/shape.ts` (`SCHEDULED_HEADER`, the `Sheets` header, `HEADER_ALIASES`), with uses in `src/lib/server/app/sheetPlan.ts`, `src/lib/server/app/petition.ts`, `src/lib/server/app/exportBook.ts`, `src/lib/server/sync/sheetLog.ts`, `src/lib/server/mirror/peopleSortGuard.ts` and `src/lib/server/mirror/sheetOverrides.ts`.
+- The email script: the Sheet log header map in `apps-script/emails/Core.js`, which its Sheet log fingerprint also uses.
+- The workbook's own edit script (Code.js in the clasp backup; it is not in this repo): its Sheet log edit handler looks up the Drop-off/pickup scheduled column by name.
 - The Sandbox builder: `apps-script/audit-builder/Rows.js`.
 
 Home's link text "↓ Set a time: Sheet log › Drop-off/pickup scheduled" changes to the new header name. Home formulas read Sheet log by column letter, so they need no change for the rename. The handbook and Developer Decoded rows that name these headers change with it.
@@ -90,7 +92,7 @@ Home's link text "↓ Set a time: Sheet log › Drop-off/pickup scheduled" chang
 
 1. Back up People, Home and Sheet log on the Live sheet (a Drive copy, as earlier phases did).
 2. Sandbox first: every change below on the Sandbox sheet and Sandbox app, under the Sandbox lock, then checks.
-3. Code: the app reads Away until and accepts both Sheet log names (Local, then Live app). The email script, the workbook's own script and the Sandbox builder accept both Sheet log names.
+3. Code: the app reads Away until (with its database migration, Local then Live Neon) and accepts both Sheet log names (Local, then Live app). The email script, the workbook's own script and the Sandbox builder accept both Sheet log names.
 4. Live sheet: People columns, formats, filter range; Home 4b and the sections that read V; then the Sheet log header rename, last.
 5. Docs: `docs/handbook.md`, the Developer Decoded rows, `docs/decisions.md`.
 

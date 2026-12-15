@@ -16,7 +16,7 @@ Dennis writes the emails in the Email templates tab. They go out as plain text, 
 ## Non-goals
 
 - Headings, images, colours, fonts, tables or tracking. The email should look like a person wrote it, not like a newsletter.
-- A pop-up preview window. It needs the `script.container.ui` permission, and on the Live sheet the campaign account would have to approve the scripts again.
+- A pop-up preview window or a menu item. Both need the `script.container.ui` permission, which was removed with the Volunteer HQ menu on 2026-12-11 (`docs/decisions.md`); adding it back means the campaign account approves the scripts again.
 
 ## Anti-goals
 
@@ -28,7 +28,7 @@ Dennis writes the emails in the Email templates tab. They go out as plain text, 
 
 ### One converter
 
-A pure function in the email scripts turns template text into two bodies: HTML and plain text. It lives beside the renderer in `apps-script/emails/Core.js` (`emailsRender`), and the Welcome script (`apps-script/welcome/Core.js`, `fillWelcome`) uses the same rules. If the two scripts can't share a file, the function is copied word for word and one test runs against both copies.
+A pure function in the email scripts turns template text into two bodies: HTML and plain text. It lives beside the renderer in `apps-script/emails/Core.js` (`emailsRender`), and the Welcome renderer (`apps-script/welcome/Core.js`, `fillWelcome`) calls the same function: both scripts already run in one bound project (`apps-script/welcome/Main.js` calls into the emails script). Both renderers today drop lines and fill in values in one pass, line by line, and some fill-ins span several lines (`{shift}`), so each renderer is restructured to keep the line-dropping, then format, then fill in.
 
 Rules, applied in this order:
 
