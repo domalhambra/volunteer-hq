@@ -454,17 +454,35 @@ describe('madeUpRows (Rows.js)', () => {
 	 */
 	function withComputed(rows: Record<string, Cell[][]>): Record<string, Cell[][]> {
 		const toShort = (s: Cell) => String(s ?? '').replace(/:00\s*/i, '').replace(/\s+/g, '').toLowerCase();
+		const dateCol = colIndex('Shifts', 'Date');
 		const startCol = colIndex('Shifts', 'Start');
 		const endCol = colIndex('Shifts', 'End');
 		const timeCol = colIndex('Shifts', 'Time');
+		const locCol = colIndex('Shifts', 'Location');
 		const spotsCol = colIndex('Shifts', 'Spots');
+		const volCol = colIndex('Shifts', 'Volunteer');
+		const statusCol = colIndex('Shifts', 'Status');
 		const idCol = colIndex('Sheet log', 'ID');
+		const shiftKeyOf = (r: Cell[]) => `${r[dateCol]}|${r[startCol]}|${r[endCol]}|${r[locCol]}`;
+		const rowCounts = new Map<string, { total: number; active: number }>();
+		for (const r of rows.Shifts) {
+			const st = String(r[statusCol] ?? '');
+			if (st === 'Cancelled' || st === 'Rescheduled' || st === 'Moved') continue;
+			const k = shiftKeyOf(r);
+			const entry = rowCounts.get(k) ?? { total: 0, active: 0 };
+			entry.total += 1;
+			if (r[volCol]) entry.active += 1;
+			rowCounts.set(k, entry);
+		}
 		return {
 			...rows,
 			Shifts: rows.Shifts.map((r) => {
 				const copy = r.slice();
 				copy[timeCol] = `${toShort(r[startCol])}–${toShort(r[endCol])}`;
-				copy[spotsCol] = '1 of 2';
+				const counts = rowCounts.get(shiftKeyOf(r)) ?? { total: 0, active: 0 };
+				// Keep 2 spots on the deliberate 3-row over-full shift so over-spots fires; otherwise match the shift's rows.
+				const cap = counts.total === 3 && counts.active === 3 ? 2 : counts.total;
+				copy[spotsCol] = `${counts.active} of ${cap}`;
 				return copy;
 			}),
 			'Sheet log': rows['Sheet log'].map((r, i) => {

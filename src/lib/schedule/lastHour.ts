@@ -4,7 +4,7 @@
  * starts within 60 minutes, so "I need sheets" gives way to a call or a text;
  * "I already have sheets" still books. Pure: the caller passes the clock.
  */
-import { CALL_OR_TEXT } from './contact';
+import { callOrText, CONTACT, type Contact } from './contact';
 import { zonedInstant } from './dates';
 
 /** The cutoff: a shift starting within this many minutes takes no online sheets request. */
@@ -25,7 +25,13 @@ export function inLastHour(date: string, start: string, zone: string, now: Date)
 export const startsInWords = (minutes: number) => `Starts in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 
 /** What the server says when a sheets request comes in for a shift inside the hour (a page left open past the cutoff). */
-export const LATE_SHEETS = `This shift starts within the hour, so there isn't time to get sheets to you online. ${CALL_OR_TEXT} to book it. If you already have sheets, you can book it here.`;
+export const lateSheets = (contact: Contact = CONTACT) =>
+	`This shift starts within the hour, so there isn't time to get sheets to you online. ${callOrText(contact)} to book it. If you already have sheets, you can book it here.`;
+
+export const LATE_SHEETS = lateSheets(CONTACT);
 
 /** The same for a shift already booked: the answer cannot change to "I need sheets" here. */
-export const LATE_SHEETS_BOOKED = `This shift starts within the hour, so there isn't time to get sheets to you online. ${CALL_OR_TEXT}.`;
+export const lateSheetsBooked = (contact: Contact = CONTACT) =>
+	`This shift starts within the hour, so there isn't time to get sheets to you online. ${callOrText(contact)}.`;
+
+export const LATE_SHEETS_BOOKED = lateSheetsBooked(CONTACT);

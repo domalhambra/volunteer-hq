@@ -85,10 +85,10 @@ export const lockGroup = (t: Db, orgId: string) =>
 export async function logChange(
 	t: Db,
 	orgId: string,
-	line: { by: string; words: string; batch?: string; table: Tracked; key: string; before: Row | null; after: Row | null }
+	line: { by: string; words: string; batch?: string; table: Tracked; key: string; before: Row | null; after: Row | null; at?: Date }
 ): Promise<string> {
 	// Lines of one batch get strictly increasing times, so Undo can put them back newest first.
-	let at = new Date();
+	let at = line.at ?? new Date();
 	if (line.batch) {
 		const prior = await forOrg(t, orgId).select(schema.change, eq(schema.change.batch, line.batch));
 		const last = Math.max(0, ...prior.map((l) => l.at.getTime()));

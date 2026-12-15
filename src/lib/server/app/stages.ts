@@ -8,6 +8,7 @@ import { sheetLogLines, sheetLogReadCells, type SheetLogLine } from './exportBoo
 import { appEdits } from './mode';
 import { sheetLogCounts } from './homeNumbers';
 import { bestCount, sumKnown } from '../../schedule/signatureCount';
+import { OWN_SHEETS } from '../sync/sheetLog';
 import { rowIdOf } from '../sync/shiftCells';
 
 /**
@@ -36,26 +37,37 @@ export type StageLine = Pick<SheetLogLine, 'planToDeliver' | 'deliveredOn' | 'du
 	sheets?: number | null;
 	/** Named by at least one Shifts row (Stack ID or For shift) and every such row is Cancelled, Rescheduled or No-show. */
 	shiftsOff?: boolean | null;
+	notes?: string | null;
+	signaturesReported?: number | null;
 };
 
 /**
  * The stage and the due day of one stack, as the workbook's Status (B1) and
- * Due for pickup (J) formulas work them out. Once Delivered on is filled, the
- * due day is Collection scheduled if typed, else the day after the last held
- * shift on the stack (`lastHeld`), else Delivered on plus the overdue days.
- * Before it, the due day is only a typed Collection scheduled.
+ * Due for pickup (K) formulas work them out. A stack counts as out with its
+ * circulator once Delivered on is filled, Notes is "Own sheets", or reported
+ * signatures are above 0 (audit row 33). Once out, the due day is Collection
+ * scheduled if typed, else the day after the last held shift on the stack
+ * (`lastHeld`), else Delivered on plus the overdue days when Delivered on is
+ * filled. Before it goes out, the due day is only a typed Collection scheduled.
  */
 export function stageOf(l: StageLine, today: string, overdueDays: number, lastHeld: string | null = null) {
-	const due = l.deliveredOn ? (l.dueBack ?? (lastHeld ? addDays(lastHeld, 1) : addDays(l.deliveredOn, overdueDays))) : l.dueBack;
+	const out = Boolean(
+		l.deliveredOn ||
+			(l.notes ?? '').trim().toLowerCase() === OWN_SHEETS.toLowerCase() ||
+			(l.signaturesReported !== null && l.signaturesReported !== undefined && l.signaturesReported > 0)
+	);
+	const due = out
+		? (l.dueBack ?? (lastHeld ? addDays(lastHeld, 1) : l.deliveredOn ? addDays(l.deliveredOn, overdueDays) : null))
+		: l.dueBack;
 	let stage: Stage;
 	if (l.signaturesVerified !== null) stage = 'Verified';
 	else if (l.signaturesCounted !== null) stage = 'Counted';
 	else if (l.pickedUpOn) stage = 'Collected';
-	else if (l.deliveredOn && l.shiftsOff) stage = 'Shift cancelled, sheets out';
-	else if (l.dueBack && l.deliveredOn) stage = 'Collection scheduled';
-	else if (l.deliveredOn && due !== null && due <= today) stage = 'Due for pickup';
-	else if (l.deliveredOn) stage = 'In use';
-	else if (!l.deliveredOn && (l.sheets === 0 || l.shiftsOff)) stage = 'Cancelled';
+	else if (out && l.shiftsOff) stage = 'Shift cancelled, sheets out';
+	else if (l.dueBack && out) stage = 'Collection scheduled';
+	else if (out && due !== null && due <= today) stage = 'Due for pickup';
+	else if (out) stage = 'In use';
+	else if (!out && (l.sheets === 0 || l.shiftsOff)) stage = 'Cancelled';
 	else if (l.planToDeliver) stage = 'Drop-off/pickup scheduled';
 	else stage = 'Need sheets';
 	return { stage, due };
@@ -138,17 +150,19 @@ export async function stackCards(db: Db, orgId: string, today: string, overdueDa
 			if (!named.some((b) => b.source_key === fb.source_key)) named.push(fb);
 		}
 		const shiftsOff = named.length > 0 && named.every((b) => !held(b));
-		const line: StageLine & Pick<SheetLogLine, 'signaturesReported'> = read
+		const reported = c?.reported ?? l.signaturesReported ?? (l.id ? sumKnown(reportedOn.get(l.id) ?? []) : null);
+		const line: StageLine = read
 			? {
 					...l,
 					sheets: l.sheets,
 					shiftsOff,
+					notes: l.notes,
+					signaturesReported: reported,
 					planToDeliver: cells?.scheduled ?? null,
 					dueBack: cells?.collection ?? null,
 					...(c ? { signaturesCounted: c.counted, signaturesVerified: c.verified } : {})
 				}
-			: { ...l, shiftsOff };
-		const reported = c?.reported ?? l.signaturesReported ?? (l.id ? sumKnown(reportedOn.get(l.id) ?? []) : null);
+			: { ...l, shiftsOff, notes: l.notes, signaturesReported: reported };
 		const { stage, due } = stageOf(line, today, overdueDays, l.id ? (lastHeld.get(l.id) ?? null) : null);
 		const p = personOf.get(l.personKey);
 		const deliver = DELIVER_STAGES.includes(stage);

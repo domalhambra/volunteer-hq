@@ -1,10 +1,11 @@
 <script lang="ts">
+	import type { LayoutProps } from './$types';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import { release, submitOnce } from '../../lib/submitOnce';
 	import ContactFooter from '../../lib/components/ContactFooter.svelte';
-	let { children } = $props();
+	let { data, children }: LayoutProps = $props();
 	// One press per form (A7): a double press sends one request. Forms still work without script.
 	let posting = $state(false);
 	onMount(() => submitOnce(document, window, (on) => (posting = on)));
@@ -25,7 +26,7 @@
 	{@render children()}
 </div>
 
-<ContactFooter />
+<ContactFooter contact={data?.contact} />
 
 <style>
 	/* The "Saving" line: empty and hidden until a press or a page change, then shown after a short pause

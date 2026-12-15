@@ -22,8 +22,8 @@ export function syncedWorkbook(): Workbook {
 		const was = Object.fromEntries(oldHeaders.map((h, c) => [h, r[c]]));
 		const time = parseTimeRange(was.Time);
 		if (!time.ok) throw new Error('fixture time');
-		const of = /of\s*(\d+)/.exec(String(was.Spots))![1];
-		return row({ ...was, Start: clockCell(time.start), End: clockCell(time.end), Time: '=TIME', Spots: `=SPOTS(${of})`, ID: `id${i + 2}` });
+		const of = /of\s*(\d+)/.exec(String(was.Spots ?? ''))?.[1];
+		return row({ ...was, Start: clockCell(time.start), End: clockCell(time.end), Time: '=TIME', Spots: of ? `=SPOTS(${of})` : null, ID: `id${i + 2}` });
 	});
 	const blank = Array.from({ length: 20 }, () => row({ Time: '=TIME', Spots: '=SPOTS(1)' }));
 	return {

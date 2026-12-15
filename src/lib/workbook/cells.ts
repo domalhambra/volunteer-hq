@@ -4,7 +4,7 @@ export const isBlank = (cell: Cell | undefined) =>
 	cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
 
 /** The error codes Sheets returns for a formula that fails, such as `#N/A`. */
-const ERROR_CODES = ['#N/A', '#REF!', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!', '#ERROR!', '#SPILL!'];
+export const ERROR_CODES = ['#N/A', '#REF!', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!', '#ERROR!', '#SPILL!'];
 
 /**
  * A cell that holds a formula's error value, not something a person typed: an

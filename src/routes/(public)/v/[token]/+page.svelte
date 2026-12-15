@@ -15,9 +15,10 @@
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	import { dayGroups } from '../../../../lib/schedule/dayGroups';
 	import { MORE_SHEETS_BUTTON } from '../../../../lib/schedule/moreWords';
-	import { CONTACT } from '../../../../lib/schedule/contact';
+	import { CONTACT, reachAction } from '../../../../lib/schedule/contact';
 	import CallDennis from '../../../../lib/components/CallDennis.svelte';
 	let { data, form }: PageProps = $props();
+	const contact = $derived(data.contact ?? CONTACT);
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const stateWord = bookingStateWord;
 	const fill = (filled: number, spots: number) => `${filled} of ${spots} volunteers booked here.`;
@@ -38,7 +39,7 @@
 				data.done.startsWith('Sheet drop-off requested') ||
 				data.done.startsWith('Request received for '))
 	);
-	const coordinator: string = CONTACT.name || 'the coordinator';
+	const coordinator: string = $derived(contact.name || 'the coordinator');
 	const hasOtherPrimary = $derived(
 		!data.off &&
 			((!!data.report && data.reportPrimary) ||
@@ -136,8 +137,8 @@
 								<span class="n" aria-hidden="true">2</span>
 								<div class="body">
 									<h3>I need petition sheets</h3>
-									<p>There isn't time to get sheets to you online. Call or text {CONTACT.name} to book this shift.</p>
-									<CallDennis />
+									<p>There isn't time to get sheets to you online. {reachAction(contact)} to book this shift.</p>
+									<CallDennis {contact} />
 								</div>
 							</div>
 						</div>
@@ -338,6 +339,7 @@
 			error={data.sheetsError}
 			countError={data.countError}
 			lastHour={data.lastHour}
+			{contact}
 		/>
 	{:else if data.screen === 'check'}
 		{@render stepBar('check', data.steps)}

@@ -154,8 +154,15 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 	}
 
 	for (const group of groups.values()) {
+		const rowCount = group.rows.filter((r) => r.status !== 'cancelled' && r.status !== 'moved').length;
+		const mismatched = group.rows.filter((r) => r.spots !== null && r.spots > rowCount);
 		const fromRows = group.rows.find((r) => r.spots !== null)?.spots;
-		group.shift.spots = fromRows ?? group.peopleWanted ?? DEFAULT_SPOTS;
+		if (mismatched.length > 0) {
+			group.shift.spots = rowCount;
+			for (const r of mismatched) ctx.list(r.sourceRow, 'spots-mismatch', 'Spots');
+		} else {
+			group.shift.spots = fromRows ?? group.peopleWanted ?? DEFAULT_SPOTS;
+		}
 	}
 
 	// One person on two shifts whose times overlap on one date. Each row is listed once.

@@ -1058,6 +1058,18 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(p.body).toContain('href="mailto:Dennis@JainForDC.com"');
 			expect(p.body).toContain('href="tel:+12029051153"');
 			expect(p.body).toContain('>202-905-1153</a>.');
+
+			// When Settings has its own contact, the flagged-sheets notice shows that contact instead of the fallback.
+			await db.update(schema.org).set({ contact_name: 'Sam Example', contact_phone: '202-555-0142', contact_email: 'sam@example.com' }).where(eq(schema.org.id, orgId));
+			p = await go(token, rbase(token, key));
+			t = text(p.body);
+			expect(t).toContain('You flagged something on your sheets. Please let Sam Example know: email sam@example.com or call or text 202-555-0142');
+			expect(p.body).toContain('href="mailto:sam@example.com"');
+			expect(p.body).toContain('href="tel:+12025550142"');
+			expect(p.body).toContain('>202-555-0142</a>.');
+			expect(p.body).not.toContain('Dennis');
+			expect(p.body).not.toContain('202-905-1153');
+			expect(p.body).not.toContain('JainForDC');
 		});
 
 		test('the place fields are in the page for every answer, labelled, so the reveal needs no JavaScript (B17)', async () => {

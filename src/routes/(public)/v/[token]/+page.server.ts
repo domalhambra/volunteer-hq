@@ -20,6 +20,7 @@ import { volunteerSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords, withScheduled } from '../../../../lib/schedule/sheetsTag';
 import { scheduledOnSheetLog } from '../../../../lib/server/app/sheetPlan';
 import { inLastHour, startsInWords } from '../../../../lib/schedule/lastHour';
+import { groupContact } from '../../../../lib/schedule/contact';
 import { droppedSince } from '../../../../lib/schedule/handoffs';
 import { addressOnFileOf, newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
@@ -206,6 +207,7 @@ export const load: PageServerLoad = async (event) => {
 		spotsPrimary: key === 'spots',
 		reportPrimary: key === 'report',
 		group: group.name,
+		contact: groupContact(group),
 		// The after-shift band (W6a, W6b; C3, mockup 5B, 2026-12-12): with the petition on it leads with the job, getting the signed
 		// sheets back, then the shift's place and day and why; the button is Return sheets. With it off, the question and Send shift report.
 		report: due

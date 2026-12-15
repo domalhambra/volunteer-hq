@@ -6,7 +6,8 @@ import {
 	type FetchOptions,
 	type TokenProvider
 } from '../mirror/fetch';
-import { headerNames, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
+import { columnLetter, headerNames, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
+export { columnLetter };
 import { norm } from '../../workbook/keys';
 import { isBlank, parseDate, statusKey } from '../../workbook/cells';
 
@@ -75,19 +76,6 @@ const LOG_ID_REST = `${LOG_ID_FIRST}0123456789`;
 export const newSheetLogId = (): string =>
 	LOG_ID_FIRST[randomInt(LOG_ID_FIRST.length)] +
 	Array.from({ length: 11 }, () => LOG_ID_REST[randomInt(LOG_ID_REST.length)]).join('');
-
-/** A column letter from a 0-based index: 0 is A, 25 is Z, 26 is AA. */
-export function columnLetter(index: number): string {
-	let n = index + 1;
-	let letters = '';
-	while (n > 0) {
-		const rem = (n - 1) % 26;
-		letters = String.fromCharCode(65 + rem) + letters;
-		n = Math.floor((n - 1) / 26);
-	}
-	return letters;
-}
-
 const quoteTab = (tab: string) => `'${tab.replaceAll("'", "''")}'`;
 const headerRowOf = (tab: string) =>
 	Object.values(TABS).find((t) => t.name === tab)?.headerRow ?? 1;

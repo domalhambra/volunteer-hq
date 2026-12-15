@@ -1,7 +1,7 @@
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { canonicalTabs, ID_HEADER, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
+import { canonicalTabs, ID_HEADER, locate, STACK_ID_HEADER, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
@@ -175,6 +175,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const problems: Problem[] = [];
 	const list = (tab: string, row: number, kind: ProblemKind, column: string) =>
 		problems.push({ tab, row, kind, column });
+	for (const err of located.spillErrors) list(err.tab, err.row, 'formula-spill', err.column);
 
 	const originals: OriginalRow[] = [];
 	const originalAt = new Map<string, OriginalRow>();
@@ -325,7 +326,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const handoffs: HandoffRecord[] = [];
 	const stackKeys = keyring();
 	const sheetLogTab = TABS.sheetLog.name;
+	const sheetLogIds = new Set<string>();
 	for (const row of parse('sheetLog', () => parseSheetLog(wb[sheetLogTab], columns.sheetLog))) {
+		if (row.id) sheetLogIds.add(row.id);
 		// A blank ID is listed: the row is keyed by its position, which moves when rows do.
 		if (!row.id) list(sheetLogTab, row.sourceRow, 'no-id', 'ID');
 		const pk = matchPerson(sheetLogTab, row.sourceRow, 'Circulator', row.circulator);
@@ -379,6 +382,18 @@ export function readWorkbook(given: Workbook): ReadResult {
 		const keeperDate = row.signaturesVerified !== null ? row.pickedUpOn : null;
 		if (keeperDate) step('keeper', keeperDate, 'Turned in to campaign', null, row.signaturesVerified, null);
 		place(sheetLogTab, row.sourceRow, 'sheetRequests', key);
+	}
+
+	// A non-blank Shifts Stack ID must match a Sheet log row's ID. Listed without
+	// dropping the shift so deleted or mistyped stack links surface on Problems (audit row 35).
+	if (columns.sheetLog?.[ID_HEADER] !== undefined) {
+		for (const row of shiftRows) {
+			if (!row.stackId) continue;
+			if (!originalAt.get(`${TABS.shifts.name}\n${row.sourceRow}`)?.targetTable) continue;
+			if (!sheetLogIds.has(row.stackId)) {
+				list(TABS.shifts.name, row.sourceRow, 'unknown-stack', STACK_ID_HEADER);
+			}
+		}
 	}
 
 	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
@@ -468,12 +483,13 @@ export function readWorkbook(given: Workbook): ReadResult {
 	}
 
 	const counts: Record<string, TabCount> = {};
-	for (const tab of reading.map((key) => TABS[key].name)) {
+	for (const key of reading) {
+		const tab = TABS[key].name;
 		const placedRows = new Set(
 			originals.filter((o) => o.tab === tab && o.targetTable).map((o) => o.row)
 		);
 		const listedRows = new Set(
-			problems.filter((p) => p.tab === tab && !placedRows.has(p.row)).map((p) => p.row)
+			problems.filter((p) => p.tab === tab && p.row > TABS[key].headerRow && !placedRows.has(p.row)).map((p) => p.row)
 		);
 		counts[tab] = { rowsIn: rowsIn[tab], placed: placedRows.size, problems: listedRows.size };
 	}

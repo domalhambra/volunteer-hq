@@ -6,7 +6,7 @@ import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { dueBack, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
-import { makeWorkbook, SHIFTS_HEADERS, withLeftoverRows } from '../fixtures/workbook';
+import { makeWorkbook, SHIFTS_HEADERS, withExtraColumn, withLeftoverRows } from '../fixtures/workbook';
 
 function columnsOf(workbook = makeWorkbook()) {
 	const located = locate(workbook);
@@ -376,6 +376,35 @@ describe('Shifts', () => {
 		expect(result.rows[0]).toMatchObject({ volunteer: 'avery example', location: 'Nowhere' });
 		expect(result.problems).toEqual([]);
 	});
+
+	test('reads Start and optional End first when Time is blank or overwritten, falling back to Time (Row 2)', () => {
+		let w = withExtraColumn(makeWorkbook(), 'Shifts', 'Start', 1);
+		w = withExtraColumn(w, 'Shifts', 'End', 2);
+		const cols = columnsOf(w).shifts;
+		const rows = w['Shifts'].map((r) => r.slice());
+		// Row 2: Start and End filled, Time blank (e.g. skipped row below per-row formula)
+		rows[1][cols['Start']] = '10am';
+		rows[1][cols['End']] = '1pm';
+		rows[1][cols['Time']] = '';
+		// Row 3: Start as day-fraction, End overwritten/blank, Time overwritten with garbage
+		rows[2][cols['Start']] = 14 / 24;
+		rows[2][cols['End']] = null;
+		rows[2][cols['Time']] = '9 of 9';
+		// Row 4: Start blank -> falls back to Time
+		rows[3][cols['Start']] = null;
+		rows[3][cols['End']] = null;
+		rows[3][cols['Time']] = '7:30–8:30pm';
+		// Row 5: Start blank and Time blank -> time-unreadable
+		rows[4][cols['Start']] = null;
+		rows[4][cols['Time']] = '';
+
+		const result = parseShifts(rows, cols);
+		expect(result.problems).toEqual([{ tab: 'Shifts', row: 5, kind: 'time-unreadable', column: 'Time' }]);
+		expect(result.rows).toHaveLength(6);
+		expect(result.rows[0]).toMatchObject({ sourceRow: 2, start: '10:00', end: '13:00' });
+		expect(result.rows[1]).toMatchObject({ sourceRow: 3, start: '14:00', end: '' });
+		expect(result.rows[2]).toMatchObject({ sourceRow: 4, start: '19:30', end: '20:30' });
+	});
 });
 
 describe('ruling fixes', () => {
@@ -578,6 +607,28 @@ describe('Availability, Handoffs and Sheets', () => {
 		]);
 		expect(result.rows[1]).toMatchObject({ id: 'S0002', deliveredOn: '2026-12-17' });
 		expect(result.rows[2]).toMatchObject({ id: 'S0003', deliveredOn: null });
+	});
+
+	test('SL-9: all four Sheet log date columns parse full-year text dates via softDate while flagging date-as-text', () => {
+		const w = withRows('Sheet log', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			const cols = columnsOf(makeWorkbook()).sheetLog;
+			copy[3][cols['Drop-off/pickup scheduled']] = '12/05/2026';
+			copy[1][cols['Delivered on']] = '12/05/2026';
+			copy[1][cols['Collection scheduled']] = '12/16/2026';
+			copy[0][cols['Collected on']] = '2026-12-20';
+			return copy;
+		});
+		const result = parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog);
+		expect(result.problems).toEqual([
+			{ tab: 'Sheet log', row: 2, kind: 'date-as-text', column: 'Collected on' },
+			{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Delivered on' },
+			{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Collection scheduled' },
+			{ tab: 'Sheet log', row: 5, kind: 'date-as-text', column: 'Drop-off/pickup scheduled' }
+		]);
+		expect(result.rows[0]).toMatchObject({ id: 'S0001', pickedUpOn: '2026-12-20' });
+		expect(result.rows[1]).toMatchObject({ id: 'S0002', deliveredOn: '2026-12-05', dueBack: '2026-12-16' });
+		expect(result.rows[3]).toMatchObject({ id: 'S0004', planToDeliver: '2026-12-05' });
 	});
 
 	test('due back is Due back as typed, else Delivered on plus the overdue days, else none', () => {
