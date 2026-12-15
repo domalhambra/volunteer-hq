@@ -19,7 +19,7 @@ Nobody fills **Signatures verified** on the Sheet log. Verification happens outs
 
 - Writing to Dennis's sheet. It is only read.
 - Verified counts of any kind. The app's own total (`bestCount`: verified, else counted, else reported) stays as it is.
-- A dividing date. Dom, 2026-12-14: Dennis will not enter a stack in both sheets; the dividing line is the day he stops using his.
+- A dividing date for the headline. Dom, 2026-12-14: Dennis will not enter a stack in both sheets; the dividing line is the day he stops using his. (Places and Highlights keep a date, for history only: change 5.)
 
 ## Anti-goals
 
@@ -37,16 +37,20 @@ For the counts: the collector's **Signatures counted** (Dom, 2026-12-14: "the un
 
 ## The changes (Live sheet)
 
-1. **Home headline**: K101 through IMPORTRANGE, plus the sum of Sheet log P. If the link is not allowed yet or breaks, the headline shows the Sheet log sum and the line below says the link needs attention, instead of an error.
+1. **Home headline**: Dennis's total through IMPORTRANGE, plus the sum of Sheet log P. His total is the **last number in his column K** (row 101 on 2026-12-14, an unlabeled totals row), read wherever it sits, so a row he adds above it does not move the headline onto the wrong cell. If the link is not allowed yet or breaks, the headline shows the Sheet log sum and the line below says the link needs attention, instead of an error.
 2. **Line under the headline**: "Includes 2,345 from Dennis's Petition Circulator Schedule and Tally." The number is live, from the same cell.
 3. **Home typed rows 206 to 215** (Online, paid circulators, Ankit's estimate, and the hand-copied per-person rows): every number set to 0, As of set to 2026-12-14. They are all inside K101. Their Notes read "Add only signatures since Dec 15. Earlier ones are in Dennis's total." The Online row is where new online signatures go once he leaves his sheet.
 4. **Home Shifts row (205)** and the signature table read Signatures counted.
-5. **Verified through** (Home Settings, named range `VHQ_VerifiedThrough`) goes, with every formula that reads it.
-6. **Highlights** G9, G10 and A94 read Signatures counted.
-7. **Places** "Verified signatures" (O) is renamed "Counted signatures" and reads Signatures counted.
-8. **Shifts Sheets flagged pink** (conditional rule on Report note) clears when the stack's Sheet log row has Signatures counted. The Developer Decoded key line says so.
+5. **Verified through** (Home Settings, named range `VHQ_VerifiedThrough`) stays, renamed **Counted on Dennis's sheet through** and set to 2026-12-14. Shifts on or before that date keep counting their reported signatures on **Places** and **Highlights**, so the per-place history (1,297 signatures across 15 places on 2026-12-14) does not go blank. The headline leaves them out, because Dennis's total already holds them.
+6. **Highlights** G9, G10 and A94 read the history before that date plus Signatures counted after it.
+7. **Places** "Verified signatures" (O) is renamed "Counted signatures" and reads the history before that date plus Signatures counted after it.
+8. **Shifts Sheets flagged pink** (conditional rule on Report note) clears when the stack's Sheet log row has Signatures counted. The Developer Decoded key line says so, and that counting a stack clears it whether or not the flag was dealt with (known and accepted, Dom, 2026-12-14).
 9. **Sheet log Signatures verified (Q)** is hidden, not deleted: the app's workbook reader expects the header (`src/lib/workbook/shape.ts`).
 10. A snapshot of every changed cell, rule and range goes to `~/Backups/volunteer-hq/` first. Each change is read back after.
+
+## The link to Dennis's sheet
+
+The headline keeps the live link for at least a week after Dennis switches (Dom, 2026-12-14), so it is not cut at the wrong time. After that, the link is replaced with the fixed number, one cell edit, so later edits to his sheet cannot move the headline. Revisit on or after 2026-12-22.
 
 ## Docs to match
 
