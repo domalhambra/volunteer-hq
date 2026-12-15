@@ -13,10 +13,12 @@ import {
 	EMAILS_SENT_HEADER,
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
+	headerNames,
 	ID_HEADER,
 	LINK_HEADER,
 	SCHEDULED_HEADER,
 	STACK_ID_HEADER,
+	TABS,
 	WHO_COLLECTS_HEADER,
 	type Cell
 } from '../../workbook/shape';
@@ -485,19 +487,32 @@ export function detectSheetLogSort(
 	return detectTabSort(existing, incoming, SHEET_LOG_FIELDS);
 }
 
-const rawCell = (cells: Cell[], cols: Record<string, number>, header: string): Cell | undefined => {
-	const col = cols[header];
+const rawCell = (cells: Cell[], cols: Record<string, number>, header: string, tab = ''): Cell | undefined => {
+	let col = cols[header];
+	if (col === undefined && tab) {
+		for (const each of headerNames(tab, header)) {
+			if (each in cols) {
+				col = cols[each];
+				break;
+			}
+			const found = Object.keys(cols).find((h) => norm(h) === norm(each));
+			if (found !== undefined) {
+				col = cols[found];
+				break;
+			}
+		}
+	}
 	return col === undefined ? undefined : (cells[col] ?? null);
 };
 
-const textCell = (cells: Cell[], cols: Record<string, number>, header: string): string | undefined => {
-	const v = rawCell(cells, cols, header);
+const textCell = (cells: Cell[], cols: Record<string, number>, header: string, tab = ''): string | undefined => {
+	const v = rawCell(cells, cols, header, tab);
 	if (v === undefined) return undefined;
 	return v === null ? '' : String(v);
 };
 
-const dateCell = (cells: Cell[], cols: Record<string, number>, header: string): string | undefined => {
-	const v = rawCell(cells, cols, header);
+const dateCell = (cells: Cell[], cols: Record<string, number>, header: string, tab = ''): string | undefined => {
+	const v = rawCell(cells, cols, header, tab);
 	if (v === undefined) return undefined;
 	if (v === null) return '';
 	const d = parseDate(v);
@@ -505,8 +520,8 @@ const dateCell = (cells: Cell[], cols: Record<string, number>, header: string): 
 	return norm(String(v));
 };
 
-const numberOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string): string | undefined => {
-	const v = rawCell(cells, cols, header);
+const numberOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string, tab = ''): string | undefined => {
+	const v = rawCell(cells, cols, header, tab);
 	if (v === undefined) return undefined;
 	if (v === null) return '';
 	const n = parseNumber(v);
@@ -514,8 +529,8 @@ const numberOrTextCell = (cells: Cell[], cols: Record<string, number>, header: s
 };
 
 function shiftTimeCell(cells: Cell[], cols: Record<string, number>): string | undefined {
-	const startRaw = rawCell(cells, cols, 'Start');
-	const timeRaw = rawCell(cells, cols, 'Time');
+	const startRaw = rawCell(cells, cols, 'Start', TABS.shifts.name);
+	const timeRaw = rawCell(cells, cols, 'Time', TABS.shifts.name);
 	if (startRaw === undefined && timeRaw === undefined) return undefined;
 	if (startRaw !== undefined && startRaw !== null && String(startRaw).trim() !== '') {
 		return clockOf(startRaw) ?? norm(String(startRaw));
@@ -530,8 +545,8 @@ function shiftTimeCell(cells: Cell[], cols: Record<string, number>): string | un
 	return '';
 }
 
-const rawOrderCell = (cells: Cell[], cols: Record<string, number>, header: string): string | number | undefined => {
-	const v = rawCell(cells, cols, header);
+const rawOrderCell = (cells: Cell[], cols: Record<string, number>, header: string, tab = ''): string | number | undefined => {
+	const v = rawCell(cells, cols, header, tab);
 	if (v === undefined) return undefined;
 	if (v === null) return '';
 	if (typeof v === 'number') return Number.isFinite(v) ? v : '';
@@ -540,16 +555,16 @@ const rawOrderCell = (cells: Cell[], cols: Record<string, number>, header: strin
 	return s.trim() === '' ? '' : s;
 };
 
-const rawDateOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string, iso: string | undefined): string | undefined => {
-	const v = rawCell(cells, cols, header);
+const rawDateOrTextCell = (cells: Cell[], cols: Record<string, number>, header: string, iso: string | undefined, tab = ''): string | undefined => {
+	const v = rawCell(cells, cols, header, tab);
 	if (v === undefined) return undefined;
 	if (typeof v === 'number') return iso;
-	return textCell(cells, cols, header);
+	return textCell(cells, cols, header, tab);
 };
 
 function shiftTimeRawCell(cells: Cell[], cols: Record<string, number>, normTime: string | undefined): string | undefined {
-	const startRaw = rawCell(cells, cols, 'Start');
-	const timeRaw = rawCell(cells, cols, 'Time');
+	const startRaw = rawCell(cells, cols, 'Start', TABS.shifts.name);
+	const timeRaw = rawCell(cells, cols, 'Time', TABS.shifts.name);
 	if (startRaw === undefined && timeRaw === undefined) return undefined;
 	if (startRaw !== undefined && startRaw !== null && String(startRaw).trim() !== '') {
 		return typeof startRaw === 'number' ? normTime : String(startRaw);
@@ -562,83 +577,86 @@ function shiftTimeRawCell(cells: Cell[], cols: Record<string, number>, normTime:
 
 /** Builds a People identity record from raw sheet cells and located column indexes. */
 export function personIdentityFromCells(cells: Cell[], cols: Record<string, number>): StoredPersonIdentity {
+	const tab = TABS.people.name;
 	return {
-		sheetId: textCell(cells, cols, ID_HEADER),
-		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER),
-		name: textCell(cells, cols, 'Name'),
-		nameRaw: rawOrderCell(cells, cols, 'Name'),
-		email: textCell(cells, cols, 'Email'),
-		emailRaw: rawOrderCell(cells, cols, 'Email'),
-		phone: textCell(cells, cols, 'Phone'),
-		phoneRaw: rawOrderCell(cells, cols, 'Phone'),
-		webAppLink: textCell(cells, cols, LINK_HEADER),
-		webAppLinkRaw: rawOrderCell(cells, cols, LINK_HEADER),
-		status: textCell(cells, cols, 'Status'),
-		statusRaw: rawOrderCell(cells, cols, 'Status')
+		sheetId: textCell(cells, cols, ID_HEADER, tab),
+		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER, tab),
+		name: textCell(cells, cols, 'Name', tab),
+		nameRaw: rawOrderCell(cells, cols, 'Name', tab),
+		email: textCell(cells, cols, 'Email', tab),
+		emailRaw: rawOrderCell(cells, cols, 'Email', tab),
+		phone: textCell(cells, cols, 'Phone', tab),
+		phoneRaw: rawOrderCell(cells, cols, 'Phone', tab),
+		webAppLink: textCell(cells, cols, LINK_HEADER, tab),
+		webAppLinkRaw: rawOrderCell(cells, cols, LINK_HEADER, tab),
+		status: textCell(cells, cols, 'Status', tab),
+		statusRaw: rawOrderCell(cells, cols, 'Status', tab)
 	};
 }
 
 /** Builds a Shifts identity record from raw sheet cells and located column indexes. */
 export function shiftIdentityFromCells(cells: Cell[], cols: Record<string, number>): ShiftIdentity {
-	const date = dateCell(cells, cols, 'Date');
+	const tab = TABS.shifts.name;
+	const date = dateCell(cells, cols, 'Date', tab);
 	const time = shiftTimeCell(cells, cols);
 	return {
-		sheetId: textCell(cells, cols, ID_HEADER),
-		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER),
-		volunteer: textCell(cells, cols, 'Volunteer'),
-		volunteerRaw: rawOrderCell(cells, cols, 'Volunteer'),
+		sheetId: textCell(cells, cols, ID_HEADER, tab),
+		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER, tab),
+		volunteer: textCell(cells, cols, 'Volunteer', tab),
+		volunteerRaw: rawOrderCell(cells, cols, 'Volunteer', tab),
 		date,
-		dateRaw: rawDateOrTextCell(cells, cols, 'Date', date),
+		dateRaw: rawDateOrTextCell(cells, cols, 'Date', date, tab),
 		time,
 		timeRaw: shiftTimeRawCell(cells, cols, time),
-		location: textCell(cells, cols, 'Location'),
-		locationRaw: rawOrderCell(cells, cols, 'Location'),
-		status: textCell(cells, cols, 'Status'),
-		statusRaw: rawOrderCell(cells, cols, 'Status'),
-		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER),
-		emailsSentRaw: rawOrderCell(cells, cols, EMAILS_SENT_HEADER),
-		stackId: textCell(cells, cols, STACK_ID_HEADER),
-		stackIdRaw: rawOrderCell(cells, cols, STACK_ID_HEADER)
+		location: textCell(cells, cols, 'Location', tab),
+		locationRaw: rawOrderCell(cells, cols, 'Location', tab),
+		status: textCell(cells, cols, 'Status', tab),
+		statusRaw: rawOrderCell(cells, cols, 'Status', tab),
+		emailsSent: textCell(cells, cols, EMAILS_SENT_HEADER, tab),
+		emailsSentRaw: rawOrderCell(cells, cols, EMAILS_SENT_HEADER, tab),
+		stackId: textCell(cells, cols, STACK_ID_HEADER, tab),
+		stackIdRaw: rawOrderCell(cells, cols, STACK_ID_HEADER, tab)
 	};
 }
 
 /** Builds a Sheet log identity record from raw sheet cells and located column indexes. */
 export function sheetLogIdentityFromCells(cells: Cell[], cols: Record<string, number>): SheetLogIdentity {
-	const planToDeliver = dateCell(cells, cols, SCHEDULED_HEADER);
-	const deliveredOn = dateCell(cells, cols, 'Delivered on');
-	const collectionScheduled = dateCell(cells, cols, COLLECTION_HEADER);
-	const collectedOn = dateCell(cells, cols, COLLECTED_HEADER);
+	const tab = TABS.sheetLog.name;
+	const planToDeliver = dateCell(cells, cols, SCHEDULED_HEADER, tab);
+	const deliveredOn = dateCell(cells, cols, 'Delivered on', tab);
+	const collectionScheduled = dateCell(cells, cols, COLLECTION_HEADER, tab);
+	const collectedOn = dateCell(cells, cols, COLLECTED_HEADER, tab);
 	return {
-		sheetId: textCell(cells, cols, ID_HEADER),
-		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER),
-		circulator: textCell(cells, cols, 'Circulator'),
-		circulatorRaw: rawOrderCell(cells, cols, 'Circulator'),
-		sheets: numberOrTextCell(cells, cols, 'Sheets'),
-		sheetsRaw: rawOrderCell(cells, cols, 'Sheets'),
-		status: textCell(cells, cols, 'Status'),
-		statusRaw: rawOrderCell(cells, cols, 'Status'),
+		sheetId: textCell(cells, cols, ID_HEADER, tab),
+		sheetIdRaw: rawOrderCell(cells, cols, ID_HEADER, tab),
+		circulator: textCell(cells, cols, 'Circulator', tab),
+		circulatorRaw: rawOrderCell(cells, cols, 'Circulator', tab),
+		sheets: numberOrTextCell(cells, cols, 'Sheets', tab),
+		sheetsRaw: rawOrderCell(cells, cols, 'Sheets', tab),
+		status: textCell(cells, cols, 'Status', tab),
+		statusRaw: rawOrderCell(cells, cols, 'Status', tab),
 		planToDeliver,
-		planToDeliverRaw: rawDateOrTextCell(cells, cols, SCHEDULED_HEADER, planToDeliver),
-		whoDelivers: textCell(cells, cols, 'Who delivers'),
-		whoDeliversRaw: rawOrderCell(cells, cols, 'Who delivers'),
-		handoffLocation: textCell(cells, cols, HANDOFF_HEADER),
-		handoffLocationRaw: rawOrderCell(cells, cols, HANDOFF_HEADER),
-		deliveryInstructions: textCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),
-		deliveryInstructionsRaw: rawOrderCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER),
+		planToDeliverRaw: rawDateOrTextCell(cells, cols, SCHEDULED_HEADER, planToDeliver, tab),
+		whoDelivers: textCell(cells, cols, 'Who delivers', tab),
+		whoDeliversRaw: rawOrderCell(cells, cols, 'Who delivers', tab),
+		handoffLocation: textCell(cells, cols, HANDOFF_HEADER, tab),
+		handoffLocationRaw: rawOrderCell(cells, cols, HANDOFF_HEADER, tab),
+		deliveryInstructions: textCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER, tab),
+		deliveryInstructionsRaw: rawOrderCell(cells, cols, DELIVERY_INSTRUCTIONS_HEADER, tab),
 		deliveredOn,
-		deliveredOnRaw: rawDateOrTextCell(cells, cols, 'Delivered on', deliveredOn),
+		deliveredOnRaw: rawDateOrTextCell(cells, cols, 'Delivered on', deliveredOn, tab),
 		collectionScheduled,
-		collectionScheduledRaw: rawDateOrTextCell(cells, cols, COLLECTION_HEADER, collectionScheduled),
-		whoCollects: textCell(cells, cols, WHO_COLLECTS_HEADER),
-		whoCollectsRaw: rawOrderCell(cells, cols, WHO_COLLECTS_HEADER),
-		collectAt: textCell(cells, cols, COLLECT_AT_HEADER),
-		collectAtRaw: rawOrderCell(cells, cols, COLLECT_AT_HEADER),
+		collectionScheduledRaw: rawDateOrTextCell(cells, cols, COLLECTION_HEADER, collectionScheduled, tab),
+		whoCollects: textCell(cells, cols, WHO_COLLECTS_HEADER, tab),
+		whoCollectsRaw: rawOrderCell(cells, cols, WHO_COLLECTS_HEADER, tab),
+		collectAt: textCell(cells, cols, COLLECT_AT_HEADER, tab),
+		collectAtRaw: rawOrderCell(cells, cols, COLLECT_AT_HEADER, tab),
 		collectedOn,
-		collectedOnRaw: rawDateOrTextCell(cells, cols, COLLECTED_HEADER, collectedOn),
-		notes: textCell(cells, cols, 'Notes'),
-		notesRaw: rawOrderCell(cells, cols, 'Notes'),
-		forShift: textCell(cells, cols, FOR_SHIFT_HEADER),
-		forShiftRaw: rawOrderCell(cells, cols, FOR_SHIFT_HEADER)
+		collectedOnRaw: rawDateOrTextCell(cells, cols, COLLECTED_HEADER, collectedOn, tab),
+		notes: textCell(cells, cols, 'Notes', tab),
+		notesRaw: rawOrderCell(cells, cols, 'Notes', tab),
+		forShift: textCell(cells, cols, FOR_SHIFT_HEADER, tab),
+		forShiftRaw: rawOrderCell(cells, cols, FOR_SHIFT_HEADER, tab)
 	};
 }
 

@@ -67,6 +67,8 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 		const p = record.get(row.key);
 		// Staff (Volunteer prospect N) are not called, as on the Home tab.
 		if (!p || p.volunteer_prospect === false) continue;
+		// Away counts as staff until the date passes, as on the Home tab.
+		if (p.away_until && p.away_until >= today) continue;
 		const mine = availability.filter((a) => a.person_key === row.key);
 		const fits: FitSpot[] = [];
 		for (const s of open) {

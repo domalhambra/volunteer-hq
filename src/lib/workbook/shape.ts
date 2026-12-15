@@ -78,11 +78,16 @@ export const FOR_SHIFT_HEADER = 'For shift';
 
 /**
  * Renamed headers, per tab: the new header to its old names. A read or a write
- * accepts either, and the column is known by the new name. Empty since the
- * changeover cleanup (D9-36, 2026-12-10); a rename that must read both names
- * for one deploy adds its alias here with a dated TODO.
+ * accepts either, and the column is known by the new name. Holds the 2026-12-15
+ * Sheet log renames so the app reads both names until Live is renamed.
  */
-export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {};
+export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
+	// TODO (2026-12-15): remove after the Live Sheet log rename.
+	'Sheet log': {
+		'Blank sheets needed': ['Sheets'],
+		'Blank sheets handoff date': [SCHEDULED_HEADER]
+	}
+};
 
 /**
  * Every name a header goes by on a tab, the given one first: a new header and
@@ -162,7 +167,7 @@ export const TABS = {
 			'Usual times'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER, BUDDY_COLUMN]
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER, BUDDY_COLUMN, 'Away until']
 	},
 	shifts: {
 		name: 'Shifts',

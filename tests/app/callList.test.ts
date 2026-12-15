@@ -155,3 +155,29 @@ describe('the open spots board', () => {
 		]);
 	});
 });
+
+describe('away until on the call list', () => {
+	const DEC_15 = '2026-12-15';
+	const DEC_15_NOW = new Date('2026-12-15T14:00:00Z');
+	const callRowOnDec15 = async (key: string) => (await callList(db, orgId, DEC_15, 'America/New_York', DEC_15_NOW)).find((r) => r.key === key);
+
+	test('away until 2026-12-20 is left out', async () => {
+		await db.update(schema.person).set({ away_until: '2026-12-20' }).where(eq(schema.person.source_key, AVERY));
+		expect(await callRowOnDec15(AVERY)).toBeUndefined();
+	});
+
+	test('away until today is still away', async () => {
+		await db.update(schema.person).set({ away_until: DEC_15 }).where(eq(schema.person.source_key, AVERY));
+		expect(await callRowOnDec15(AVERY)).toBeUndefined();
+	});
+
+	test('away date passed counts as Y', async () => {
+		await db.update(schema.person).set({ away_until: '2026-12-14' }).where(eq(schema.person.source_key, AVERY));
+		expect(await callRowOnDec15(AVERY)).toBeDefined();
+	});
+
+	test('staff stay out', async () => {
+		await db.update(schema.person).set({ away_until: '2026-12-14' }).where(eq(schema.person.source_key, BLAKE));
+		expect(await callRowOnDec15(BLAKE)).toBeUndefined();
+	});
+});

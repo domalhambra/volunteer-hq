@@ -168,6 +168,7 @@ export const person = pgTable(
 		next_step: text('next_step'),
 		ankits_category: text('ankits_category'),
 		volunteer_prospect: boolean('volunteer_prospect'),
+		away_until: date('away_until', { mode: 'string' }),
 		wants_to_petition_near: text('wants_to_petition_near'),
 		home_quadrant: text('home_quadrant'),
 		home_address: text('home_address'),
