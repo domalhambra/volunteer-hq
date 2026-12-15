@@ -5,6 +5,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook, PLACES_HEADERS, withPlaces } from '../fixtures/workbook';
+import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
@@ -160,24 +161,54 @@ describe('suggest a place and time route', () => {
 		expect(await db.select().from(schema.sheet_write).where(eq(schema.sheet_write.tab, 'Places'))).toHaveLength(0);
 	});
 
-	test('volunteer page shows Suggest a place and time under a day list and once when no shifts show', async () => {
+	test('volunteer page shows Suggest a place and time block after a day list and in the empty state when no shifts show', async () => {
 		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
-		await moveOver(db, orgId, new Date());
+		await db.insert(schema.shift).values({
+			org_id: orgId,
+			source_key: 'shift:place:example market:2025-12-05:10:00-12:00',
+			source_row: 99,
+			place_key: 'place:example market',
+			date: '2025-12-05',
+			start_time: '10:00',
+			end_time: '12:00',
+			spots: 2,
+			open_sheet_ids: ['id-open-1']
+		});
 		const token = await personToken(db, orgId, AVERY);
 
-		// With shifts showing on a selected day: link appears with ?date= inside day panel.
-		const withShifts = await own.load((await ev(token, `/v/${token}?day=2025-12-04`)) as never);
+		// With open shifts showing on a selected day: bounded secondary block with heading, sentence, and ?date= button.
+		const withShifts = await own.load((await ev(token, `/v/${token}?day=2025-12-05`)) as never);
 		const withShiftsHtml = render(ownPage as never, { props: { data: withShifts, form: null } as never }).body;
-		expect(withShiftsHtml).toContain(`href="/v/${token}/suggest?date=2025-12-04"`);
-		expect(withShiftsHtml).toContain('Suggest a place and time');
+		expect(withShiftsHtml).toContain('None of these work?');
+		expect(withShiftsHtml).toContain('Suggest a place and time. Dennis will look at it and get back to you.');
+		const dayLinks = controls(withShiftsHtml).filter((c) => c.text === 'Suggest a place and time');
+		expect(dayLinks.length).toBeGreaterThanOrEqual(1);
+		for (const link of dayLinks) {
+			expect(link.attrs.href).toBe(`/v/${token}/suggest?date=2025-12-05`);
+			expect(link.attrs.class).toContain('key-action');
+			expect(link.attrs.class).not.toContain('key-primary');
+		}
 
-		// Remove all shifts so no days or shifts show: link appears once without ?date=.
+		// A selected day with no open shifts (Avery is already booked on 2025-12-04) promotes Suggest to primary when nothing else is primary.
+		const noOpenOnDay = await own.load((await ev(token, `/v/${token}?day=2025-12-04`)) as never);
+		const noOpenHtml = render(ownPage as never, { props: { data: noOpenOnDay, form: null } as never }).body;
+		const noOpenLinks = controls(noOpenHtml).filter((c) => c.text === 'Suggest a place and time');
+		expect(noOpenLinks.length).toBeGreaterThanOrEqual(1);
+		for (const link of noOpenLinks) {
+			expect(link.attrs.href).toBe(`/v/${token}/suggest?date=2025-12-04`);
+			expect(link.attrs.class).toContain('key-primary');
+		}
+
+		// Remove all shifts so no days or shifts show: one empty-state Suggest button appears without ?date=.
 		await db.delete(schema.booking);
 		await db.delete(schema.shift);
 		const emptyData = await own.load((await ev(token, `/v/${token}`)) as never);
 		const emptyHtml = render(ownPage as never, { props: { data: emptyData, form: null } as never }).body;
-		const matches = emptyHtml.match(/Suggest a place and time/g) ?? [];
-		expect(matches).toHaveLength(1);
-		expect(emptyHtml).toContain(`href="/v/${token}/suggest"`);
+		expect(emptyHtml).toContain('No open shifts right now');
+		expect(emptyHtml).toContain('Suggest a place and time. Dennis will look at it and get back to you.');
+		const emptyLinks = controls(emptyHtml).filter((c) => c.text === 'Suggest a place and time');
+		expect(emptyLinks).toHaveLength(1);
+		expect(emptyLinks[0].attrs.href).toBe(`/v/${token}/suggest`);
+		expect(emptyLinks[0].attrs.class).toContain('key-primary');
 	});
 });

@@ -39,6 +39,15 @@
 				data.done.startsWith('Sheet drop-off requested') ||
 				data.done.startsWith('Request received for '))
 	);
+	const coordinator: string = CONTACT.name || 'the coordinator';
+	const hasOtherPrimary = $derived(
+		!data.off &&
+			((!!data.report && data.reportPrimary) ||
+				data.sheetsComing.some((c) => c.primary) ||
+				(data.tray.length > 0 && data.spotsPrimary))
+	);
+	const dayHasOpen = $derived(!data.off && data.rows.some((r) => r.kind === 'open'));
+	const suggestPrimary = $derived(!data.off && !hasOtherPrimary && (!data.selected || !dayHasOpen));
 </script>
 
 <svelte:head>
@@ -137,10 +146,22 @@
 				</li>
 	{/snippet}
 
+	{#snippet suggestBlock(opts: { heading?: string; headingId?: string; lead?: string; empty?: boolean; href: string; primary: boolean })}
+		<div class="suggest-box" class:suggest-empty={opts.empty}>
+			{#if opts.heading}<h3 class="suggest-head" id={opts.headingId}>{opts.heading}</h3>{/if}
+			{#if opts.lead}<p class="suggest-lead">{opts.lead}</p>{/if}
+			<p class="suggest-copy">Suggest a place and time. {coordinator} will look at it and get back to you.</p>
+			<div class="suggest-act">
+				<Button variant={opts.primary ? 'primary' : 'action'} href={opts.href}>Suggest a place and time</Button>
+			</div>
+		</div>
+	{/snippet}
+
 	{#snippet dayPanel(at: 'side' | 'sheet')}
 		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3, D2b+D3). -->
 		{@const showPriFilter = data.hasPriority || data.priOnly}
 		{@const showPriLegend = data.priOnly}
+		{@const suggestDayHref = `/v/${data.token}/suggest${data.selected ? `?date=${encodeURIComponent(data.selected)}` : ''}`}
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
 			{#if showPriFilter || showPriLegend}
 				<div class="day-pri">
@@ -157,12 +178,17 @@
 						{#each g.rows as r (r.key)}{@render shiftRow(r, at)}{/each}
 					</ul>
 				{/each}
+				{@render suggestBlock({ heading: 'None of these work?', href: suggestDayHref, primary: suggestPrimary })}
 			{:else}
-				<p class="pad quiet">{data.filtering ? 'No shifts this day match the filters. Pick a different day or change a filter.' : 'No shifts this day. Pick a different day.'}</p>
+				{@render suggestBlock({
+					lead: data.filtering
+						? 'No shifts this day match the filters. Pick a different day or change a filter.'
+						: 'No shifts this day. Pick a different day.',
+					empty: true,
+					href: suggestDayHref,
+					primary: suggestPrimary
+				})}
 			{/if}
-			<p class="suggest-day">
-				<a class="textlink suggest-go" href={`/v/${data.token}/suggest${data.selected ? `?date=${encodeURIComponent(data.selected)}` : ''}`}>Suggest a place and time</a>
-			</p>
 		</section>
 	{/snippet}
 
@@ -621,13 +647,34 @@
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
 				<div class="side" class:under-sheet={data.sheetOpen && !!data.selected}>
 					<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
-					{#if data.selected}<div class="day-side">{@render dayPanel('side')}</div>{/if}
+					{#if data.selected}
+						<div class="day-side">{@render dayPanel('side')}</div>
+					{:else}
+						<section class="paper panel suggest-none" aria-labelledby="suggest-none-h">
+							{@render suggestBlock({
+								heading: data.filteredOut
+									? 'No open shifts match these filters'
+									: data.none
+										? 'No open shifts right now'
+										: 'No open shifts this month',
+								headingId: 'suggest-none-h',
+								empty: true,
+								href: `/v/${data.token}/suggest`,
+								primary: suggestPrimary
+							})}
+						</section>
+					{/if}
 				</div>
 			</div>
-			{#if !data.selected}
-				<p class="suggest-none">
-					<a class="textlink suggest-go" href={`/v/${data.token}/suggest`}>Suggest a place and time</a>
-				</p>
+			{#if data.selected && !data.sheetOpen}
+				<section class="paper panel suggest-phone" aria-labelledby="suggest-phone-h">
+					{@render suggestBlock({
+						heading: 'None of these work?',
+						headingId: 'suggest-phone-h',
+						href: `/v/${data.token}/suggest`,
+						primary: false
+					})}
+				</section>
 			{/if}
 		</section>
 		{#if data.sheetOpen && data.selected}
@@ -756,18 +803,60 @@
 		text-decoration: underline;
 		cursor: pointer;
 	}
-	.suggest-go {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--control-min);
+	.suggest-box {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
+		padding: var(--space-4);
+		background: var(--section-050);
+		border-top: 2px solid var(--section-300);
 	}
-	.suggest-day {
-		margin: 0;
-		padding: var(--pad-card);
-		border-top: 1px solid var(--rule);
+	.suggest-box.suggest-empty {
+		background: var(--paper);
+		border-top: 0;
 	}
-	.suggest-none {
+	.suggest-head {
 		margin: 0;
+		font-size: var(--fs-h2);
+		line-height: var(--lh-tight);
+		color: var(--text-strong);
+	}
+	.suggest-lead {
+		margin: 0;
+		font-weight: 700;
+		color: var(--text-strong);
+	}
+	.suggest-copy {
+		margin: 0;
+		color: var(--text);
+	}
+	.suggest-act {
+		margin-top: var(--space-1);
+	}
+	.suggest-none,
+	.suggest-phone {
+		overflow: hidden;
+	}
+	.suggest-phone .suggest-box {
+		border-top: 0;
+	}
+	@media (max-width: 767px) {
+		.suggest-act,
+		.suggest-act :global(.key) {
+			width: 100%;
+		}
+	}
+	@media (min-width: 768px) {
+		.suggest-phone {
+			display: none;
+		}
+	}
+	@media (prefers-contrast: more), (forced-colors: active), print {
+		.suggest-box {
+			background: var(--surface-raised);
+			border-top-color: var(--border-strong);
+		}
 	}
 	.sheets-for {
 		display: flex;

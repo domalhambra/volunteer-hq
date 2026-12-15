@@ -8,6 +8,7 @@ import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
 import { returnDefault, returnLine, sheetLine } from '../../schedule/sheets';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
+import { queuePersonDropOffCell } from '../sync/dropOffCell';
 import { queuePlanCells, queueSheetsStatus } from '../sync/planCells';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
@@ -392,13 +393,16 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		}
 	}
 
-	// People's Drop-off instructions is the app's own only in a moved group; a synced group reads People and never writes it,
-	// so there the note goes only to the Sheet log's Delivery instructions (B1, N7).
-	if (deliveryInstructions && appEdits(group.mode) && blank(person.drop_off_instructions)) {
-		const inst = await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', person.source_key, {
-			drop_off_instructions: deliveryInstructions
-		});
-		if (inst) note(inst.change);
+	// Both moved and synced groups fill blank People Drop-off instructions from the volunteer's note (never overwriting existing text).
+	if (deliveryInstructions && blank(person.drop_off_instructions)) {
+		if (appEdits(group.mode)) {
+			const inst = await updateTracked(t, orgId, { ...who, words: `Drop-off instructions for ${short}.` }, 'person', person.source_key, {
+				drop_off_instructions: deliveryInstructions
+			});
+			if (inst) note(inst.change);
+		} else if (writesWorkbook(group.mode)) {
+			if (await queuePersonDropOffCell(t, orgId, person.source_key, deliveryInstructions, by)) sent.queued = true;
+		}
 	}
 
 	// A booking that joined an ask and now answers otherwise ("I already have sheets", or a stack of its own) takes its
