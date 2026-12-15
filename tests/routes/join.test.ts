@@ -103,6 +103,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(t, mode).toContain("Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.");
 			expect(t, mode).toContain('New here? Open the volunteer sign-up form');
 			expect(controls(body).find((c) => c.text === 'Open the volunteer sign-up form')?.attrs.href, mode).toBe(SETUP);
+			expect(body, mode).toMatch(/<a [^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Open the volunteer sign-up form<\/a>/);
 			expect(primaries(body), mode).toBe(1);
 			expect(body.match(/<form /g), mode).toHaveLength(1);
 			expect(body.match(/<input(?![^>]*type="hidden")(?![^>]*name="website")[^>]*>/g), mode).toHaveLength(1);
@@ -194,6 +195,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(fields, mode).toEqual({ who: 'nobody@example.org', retry: '1' });
 			expect(controls(retry!.html).find((c) => c.text === 'Try again')?.attrs.type, mode).toBe('submit');
 			expect(controls(body).find((c) => c.text === 'Open the volunteer sign-up form')?.attrs.href, mode).toBe(SETUP);
+			expect(body, mode).toMatch(/<a [^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Open the volunteer sign-up form<\/a>/);
 			expect(primaries(body), mode).toBe(1);
 		}
 	});
@@ -215,6 +217,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		await setMode('moved');
 		const movedFind = finderHtml(await loadFinder(), null);
 		expect(movedFind).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the volunteer sign-up form</a>`));
+		expect(movedFind).not.toContain('target="_blank"');
 		const moved = finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' })));
 		expect(moved).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the volunteer sign-up form</a>`));
 		await setMode('synced');
