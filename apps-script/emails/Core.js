@@ -623,7 +623,7 @@ function emailsNoReportDate_(noteText) {
 	return found;
 }
 
-var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+?)(?:\s+v:([0-9a-f]+))?\])?\s*$/i;
+var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift|no\s+report)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+?)(?:\s+v:([0-9a-f]+))?\])?\s*$/i;
 
 /**
  * When the last Confirmation line in Emails sent's cell note was written:
@@ -1171,7 +1171,7 @@ function emailsFollowUpCell_(people, person) {
 		val = emailsTextDate_(raw) || emailsTrim_(raw);
 	}
 	var bg = people.backgrounds && people.backgrounds[person.index] ? people.backgrounds[person.index][fuCol] : '';
-	return { value: val, isPink: emailsNorm_(bg) === EMAILS_FOLLOW_UP_PINK };
+	return { value: val, isPink: emailsNorm_(bg) === emailsNorm_(EMAILS_FOLLOW_UP_PINK) };
 }
 
 /**

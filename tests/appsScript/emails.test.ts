@@ -2181,6 +2181,213 @@ describe('Main.js', () => {
 			expect(f.logs.filter((l) => l.includes('Follow up on'))).toHaveLength(1);
 			expect(f.mailed).toEqual([]);
 		});
+
+		test('flag writes Shifts No report chip before People Follow up on date and pink', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, After-shift')],
+				people: fuPeopleGrid(['']),
+				now: '2026-12-15 15:00'
+			});
+			f.ctx.runEmails();
+			expect(f.events).toEqual([
+				`write Shifts 2,${SENT_COL}`,
+				`write People 2,${FU_COL}`,
+				'flush',
+				'property emailsPeopleFp:0'
+			]);
+		});
+
+		test('flag and unflag re-read People ID (or Name without ID) and Follow up on cell right before writing', () => {
+			// Concurrent edit fills Follow up on while Shifts chip is written -> People write skipped.
+			const fFilled = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: fuPeopleGrid(['']),
+				now: '2026-12-15 15:00'
+			});
+			const ss1 = fFilled.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet1 = ss1.getSheetByName;
+			ss1.getSheetByName = (name: string) => {
+				const sh = origGetSheet1(name);
+				if (name !== 'Shifts' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						return {
+							...rng,
+							setNote: (note: string) => {
+								rng.setNote(note);
+								// Simulate organizer typing a date on People right after Shifts write.
+								fFilled.tabs.People.values[1][FU_COL - 1] = '2026-12-22';
+							}
+						};
+					}
+				};
+			};
+			fFilled.ctx.runEmails();
+			expect(fFilled.sentCell(2)).toContain('No report');
+			expect(fFilled.tabs.People.values[1][FU_COL - 1]).toBe('2026-12-22');
+			expect(fFilled.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#ffffff');
+
+			// Concurrent row move (ID changed on row 2) -> People write skipped.
+			const fMovedId = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: fuPeopleGrid(['']),
+				now: '2026-12-15 15:00'
+			});
+			const ss2 = fMovedId.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet2 = ss2.getSheetByName;
+			ss2.getSheetByName = (name: string) => {
+				const sh = origGetSheet2(name);
+				if (name !== 'Shifts' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						return {
+							...rng,
+							setNote: (note: string) => {
+								rng.setNote(note);
+								fMovedId.tabs.People.values[1][5] = 'p-999';
+							}
+						};
+					}
+				};
+			};
+			fMovedId.ctx.runEmails();
+			expect(fMovedId.sentCell(2)).toContain('No report');
+			expect(fMovedId.tabs.People.values[1][FU_COL - 1]).toBe('');
+
+			// Without ID column, Name is re-read before unflagging: if Name changed, unflag skips.
+			const noIdHeader = FU_PEOPLE_HEADER.filter((h) => h !== 'ID');
+			const noIdFuCol = noIdHeader.length;
+			const noIdPeople = [
+				noIdHeader,
+				['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', '2026-12-15']
+			];
+			const fNoId = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+				people: noIdPeople,
+				now: '2026-12-16 10:00'
+			});
+			fNoId.tabs.Shifts.notes = [SHIFTS_HEADER.map(() => ''), SHIFTS_HEADER.map((_, idx) => (idx === SENT_COL - 1 ? 'No report flagged 2026-12-15' : ''))];
+			fNoId.tabs.People.backgrounds = [noIdHeader.map(() => '#ffffff'), noIdHeader.map((_, idx) => (idx === noIdFuCol - 1 ? '#F3D6EA' : '#ffffff'))];
+			const ss3 = fNoId.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet3 = ss3.getSheetByName;
+			let nameReads = 0;
+			ss3.getSheetByName = (name: string) => {
+				const sh = origGetSheet3(name);
+				if (name !== 'People' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						if (row === 2 && col === 1) {
+							return {
+								...rng,
+								getValue: () => {
+									nameReads++;
+									return nameReads >= 1 ? 'Other Person' : rng.getValue();
+								}
+							};
+						}
+						return rng;
+					}
+				};
+			};
+			fNoId.ctx.runEmails();
+			expect(nameReads).toBeGreaterThanOrEqual(1);
+			expect(fNoId.tabs.People.values[1][noIdFuCol - 1]).toBe('2026-12-15');
+			expect(fNoId.tabs.People.backgrounds![1][noIdFuCol - 1]).toBe('#F3D6EA');
+
+			// Unflag re-reads Follow up on cell: if background is no longer pink, unflag skips.
+			const fNotPink = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+				people: fuPeopleGrid(['2026-12-15']),
+				now: '2026-12-16 10:00'
+			});
+			fNotPink.tabs.Shifts.notes = [SHIFTS_HEADER.map(() => ''), SHIFTS_HEADER.map((_, idx) => (idx === SENT_COL - 1 ? 'No report flagged 2026-12-15 [id:p-1]' : ''))];
+			fNotPink.tabs.People.backgrounds = [FU_PEOPLE_HEADER.map(() => '#ffffff'), ...fuPeopleGrid(['2026-12-15']).slice(1).map((r, idx) => r.map((_, c) => (idx === 0 && c === FU_COL - 1 ? '#F3D6EA' : '#ffffff')))];
+			const ss4 = fNotPink.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet4 = ss4.getSheetByName;
+			ss4.getSheetByName = (name: string) => {
+				const sh = origGetSheet4(name);
+				if (name !== 'People' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						if (row === 2 && col === FU_COL) {
+							return {
+								...rng,
+								getBackground: () => '#ffffff'
+							};
+						}
+						return rng;
+					}
+				};
+			};
+			fNotPink.ctx.runEmails();
+			expect(fNotPink.tabs.People.values[1][FU_COL - 1]).toBe('2026-12-15');
+		});
+
+		test('pink colour comparison is case-insensitive (#F3D6EA matches #f3d6ea)', () => {
+			const people = fuPeopleGrid(['2026-12-15']);
+			const upperPinkBgs = people.map((r, i) => r.map((_, c) => (i === 1 && c === FU_COL - 1 ? '#F3D6EA' : '#ffffff')));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds: upperPinkBgs,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([{ act: 'unflag', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [],
+				people: fuPeopleGrid(['2026-12-15']),
+				now: '2026-12-16 10:00'
+			});
+			f.tabs.People.backgrounds = upperPinkBgs;
+			expect(f.ctx.onEditEmails(f.editEvent('People', 2, FU_COL))).toBeUndefined();
+			expect(f.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#ffffff');
+		});
+
+		test('one failing No report step logs only the error kind and lets later steps succeed', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, After-shift'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation, After-shift')
+				],
+				people: fuPeopleGrid(['', '']),
+				failWriteOnRow: 2,
+				now: '2026-12-15 15:00'
+			});
+			f.ctx.runEmails();
+			// Row 2 threw RangeError('rejected cell value Secret Value XYZ') on Shifts write:
+			// People row 2 was NOT flagged, error kind was logged without cell value, and row 3 succeeded.
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('');
+			expect(f.tabs.People.values[2][FU_COL - 1]).toBe('2026-12-15');
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#f3d6ea');
+			expect(f.sentCell(3)).toContain('No report');
+			const log = f.logs.join('\n');
+			expect(log).toContain('RangeError');
+			expect(log).toContain('Shifts row 2');
+			expect(log).not.toContain('Secret Value XYZ');
+			for (const s of SECRETS) expect(log).not.toContain(s);
+		});
 	});
 });
 

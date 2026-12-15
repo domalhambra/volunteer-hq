@@ -239,11 +239,12 @@ function emailsFollowUpEdit_(e) {
 	if (cols.followUp < 0 || target.col !== cols.followUp + 1) return false;
 	var cell = sheet.getRange(target.row, target.col);
 	if (typeof cell.getBackground !== 'function' || typeof cell.setBackground !== 'function') return false;
-	if (emailsNorm_(cell.getBackground()) !== EMAILS_FOLLOW_UP_PINK) return false;
+	var pinkNorm = emailsNorm_(EMAILS_FOLLOW_UP_PINK);
+	if (emailsNorm_(cell.getBackground()) !== pinkNorm) return false;
 	var lock = LockService.getScriptLock();
 	if (!lock.tryLock(20000)) return false;
 	try {
-		if (emailsNorm_(cell.getBackground()) !== EMAILS_FOLLOW_UP_PINK) return false;
+		if (emailsNorm_(cell.getBackground()) !== pinkNorm) return false;
 		cell.setBackground(null);
 		SpreadsheetApp.flush();
 		return true;
@@ -760,6 +761,28 @@ function emailsRun_(baseline, edit, fromEdit) {
 	return true;
 }
 
+function emailsFollowUpLiveValue_(raw, zone) {
+	if (emailsBlank_(raw)) return '';
+	if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+		return Utilities.formatDate(raw, zone, 'yyyy-MM-dd');
+	}
+	if (emailsIsIso_(raw)) return raw;
+	return emailsTextDate_(String(raw)) || emailsTrim_(raw);
+}
+
+function emailsPersonRowMatches_(peopleSheet, rowNum, idColIdx, nameColIdx, personId, volunteerName) {
+	if (idColIdx >= 0) {
+		var liveId = emailsTrim_(peopleSheet.getRange(rowNum, idColIdx + 1).getValue());
+		if (personId) return liveId === personId;
+		if (liveId) return false;
+	}
+	if (nameColIdx >= 0) {
+		var liveName = emailsKey_(peopleSheet.getRange(rowNum, nameColIdx + 1).getValue());
+		return liveName === emailsKey_(volunteerName);
+	}
+	return false;
+}
+
 /**
  * Runs unreported-shift follow-up steps on a timed run, whatever the email
  * modes: writes today's date and pink fill to Follow up on, adds the No report
@@ -776,8 +799,12 @@ function emailsApplyNoReport_(ss, data, now, staleRows, patchSent) {
 	if (!peopleSheet) return false;
 	var fuColIdx = data.people.columns.followUp;
 	var fuCol = fuColIdx + 1;
+	var idColIdx = data.people.columns.id;
+	var nameColIdx = data.people.columns.name;
 	var sentColIdx = data.shiftColumns.sent;
 	var sentCol = sentColIdx + 1;
+	var zone = ss.getSpreadsheetTimeZone();
+	var pinkNorm = emailsNorm_(EMAILS_FOLLOW_UP_PINK);
 	var shiftByRow = {};
 	data.shifts.forEach(function (sh) {
 		if (sh) shiftByRow[sh.row] = sh;
@@ -788,36 +815,47 @@ function emailsApplyNoReport_(ss, data, now, staleRows, patchSent) {
 	var changedShifts = false;
 	for (var i = 0; i < steps.length; i++) {
 		var s = steps[i];
-		var sh = shiftByRow[s.shiftRow];
-		if (!sh) continue;
-		var person = emailsFindPerson(data.people, sh.volunteer);
-		var personId = person.ok ? person.id : '';
-		if (s.act === 'flag') {
-			var fuCell = peopleSheet.getRange(s.personRow, fuCol);
-			var recCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
-			if (String(fuCell.getFormula() || '').trim() !== '' || String(recCell.getFormula() || '').trim() !== '') continue;
-			fuCell.setValue(s.date);
-			if (typeof fuCell.setBackground === 'function') fuCell.setBackground(EMAILS_FOLLOW_UP_PINK);
-			emailsRecord_(recCell, 'noReport', 'flagged', s.date, personId, sh.volunteer);
-			patchSent(s.shiftRow, 'noReport', 'flagged', personId, sh.volunteer);
-			flagged++;
-			changedShifts = true;
-		} else if (s.act === 'chip') {
-			var chipCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
-			if (String(chipCell.getFormula() || '').trim() !== '') continue;
-			emailsRecord_(chipCell, 'noReport', 'not flagged', s.date, personId, sh.volunteer);
-			patchSent(s.shiftRow, 'noReport', 'not flagged', personId, sh.volunteer);
-			chipped++;
-			changedShifts = true;
-		} else if (s.act === 'unflag') {
-			var clearCell = peopleSheet.getRange(s.personRow, fuCol);
-			if (String(clearCell.getFormula() || '').trim() !== '') continue;
-			clearCell.setValue('');
-			if (typeof clearCell.setBackground === 'function') clearCell.setBackground(null);
-			unflagged++;
+		try {
+			var sh = shiftByRow[s.shiftRow];
+			if (!sh) continue;
+			var person = emailsFindPerson(data.people, sh.volunteer);
+			var personId = person.ok ? person.id : '';
+			if (s.act === 'flag') {
+				var recCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+				if (String(recCell.getFormula() || '').trim() !== '') continue;
+				emailsRecord_(recCell, 'noReport', 'flagged', s.date, personId, sh.volunteer);
+				patchSent(s.shiftRow, 'noReport', 'flagged', personId, sh.volunteer);
+				changedShifts = true;
+				var fuCell = peopleSheet.getRange(s.personRow, fuCol);
+				if (String(fuCell.getFormula() || '').trim() !== '') continue;
+				if (!emailsPersonRowMatches_(peopleSheet, s.personRow, idColIdx, nameColIdx, personId, sh.volunteer)) continue;
+				if (emailsFollowUpLiveValue_(fuCell.getValue(), zone) !== '') continue;
+				fuCell.setValue(s.date);
+				if (typeof fuCell.setBackground === 'function') fuCell.setBackground(EMAILS_FOLLOW_UP_PINK);
+				flagged++;
+			} else if (s.act === 'chip') {
+				var chipCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+				if (String(chipCell.getFormula() || '').trim() !== '') continue;
+				emailsRecord_(chipCell, 'noReport', 'not flagged', s.date, personId, sh.volunteer);
+				patchSent(s.shiftRow, 'noReport', 'not flagged', personId, sh.volunteer);
+				chipped++;
+				changedShifts = true;
+			} else if (s.act === 'unflag') {
+				var clearCell = peopleSheet.getRange(s.personRow, fuCol);
+				if (String(clearCell.getFormula() || '').trim() !== '') continue;
+				if (!emailsPersonRowMatches_(peopleSheet, s.personRow, idColIdx, nameColIdx, personId, sh.volunteer)) continue;
+				var liveDate = emailsFollowUpLiveValue_(clearCell.getValue(), zone);
+				var liveBg = typeof clearCell.getBackground === 'function' ? emailsNorm_(clearCell.getBackground()) : '';
+				if (liveDate !== s.date || liveBg !== pinkNorm) continue;
+				clearCell.setValue('');
+				if (typeof clearCell.setBackground === 'function') clearCell.setBackground(null);
+				unflagged++;
+			}
+		} catch (err) {
+			console.log('Volunteer emails: unreported follow-up step for Shifts row ' + s.shiftRow + ' failed: ' + emailsErrorKind_(err) + '.');
 		}
 	}
-	if (flagged || chipped || unflagged) {
+	if (changedShifts || flagged || chipped || unflagged) {
 		SpreadsheetApp.flush();
 		console.log('Volunteer emails: unreported follow-up: ' + flagged + ' flagged, ' + chipped + ' chipped, ' + unflagged + ' unflagged.');
 	}
@@ -1109,6 +1147,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 		emailsPatchShiftsSent_(data.shiftsGrid, shift.row, sentColIdx, res.cell, res.note);
 		shift.sent = emailsChips_(res.cell);
 		shift.confirmedAt = emailsConfirmedAt_(res.note);
+		shift.noReportFlaggedDate = emailsNoReportDate_(res.note);
 		clearedRows.push(shift.row);
 		clearedSet[shift.row] = true;
 		settledAfterClear[shift.row] = emailsStaleChipsForRow(res.cell, res.note, shift.volunteer, data.people).settled;
