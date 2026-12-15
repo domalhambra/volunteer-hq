@@ -14,22 +14,23 @@
 	const waiting = $derived(posting ? 'Saving. One moment…' : navigating.to ? 'Loading…' : '');
 </script>
 
-<!-- The frame a volunteer sees: one slim metal bar with the app's name, the contact line, then the page.
-     The contact line shows again at the foot (Dom, 2026-12-15).
+<!-- The frame a volunteer sees: one slim metal bar with the app's name, then the page,
+     then the contact line at the foot. Scheduling and sign-up entry pages also show
+     the contact card in their page head (Dom, 2026-12-15).
      There is no organizer menu here. -->
-<header class="bar">
-	<div class="wrap narrow-public"><span class="brand-app">Volunteer HQ</span></div>
-</header>
+<div class="public-frame">
+	<header class="bar">
+		<div class="wrap narrow-public"><span class="brand-app">Volunteer HQ</span></div>
+	</header>
 
-<ContactFooter contact={data?.contact} place="top" />
+	<p class="waiting" class:on={waiting !== ''} role="status">{waiting}</p>
 
-<p class="waiting" class:on={waiting !== ''} role="status">{waiting}</p>
+	<div class="public">
+		{@render children()}
+	</div>
 
-<div class="public">
-	{@render children()}
+	<ContactFooter contact={data?.contact} />
 </div>
-
-<ContactFooter contact={data?.contact} />
 
 <style>
 	/* The "Saving" line: empty and hidden until a press or a page change, then shown after a short pause
@@ -72,14 +73,25 @@
 		justify-content: center;
 		color: var(--text-strong);
 	}
+	.public-frame {
+		--public-max: 36rem;
+	}
+	@media (min-width: 768px) {
+		.public-frame:has(:global(main.own)) {
+			--public-max: 48rem;
+		}
+		.public-frame:has(:global(main.own.roomy)) {
+			--public-max: var(--page-max);
+		}
+	}
 	.narrow-public {
-		max-width: 36rem;
+		max-width: var(--public-max);
 		min-height: var(--control-h);
 		display: flex;
 		align-items: center;
 	}
 	.public :global(main.wrap) {
-		max-width: 36rem;
+		max-width: var(--public-max);
 		margin: 0 auto;
 		width: 100%;
 	}

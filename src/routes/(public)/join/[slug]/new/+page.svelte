@@ -3,6 +3,7 @@
 	import Button from '../../../../../lib/components/Button.svelte';
 	import OpenSpots from '../../../../../lib/components/OpenSpots.svelte';
 	import BuddyQuestion from '../../../../../lib/components/BuddyQuestion.svelte';
+	import ContactFooter from '../../../../../lib/components/ContactFooter.svelte';
 	import { whatHappensNext } from '../../../../../lib/schedule/sheets';
 	import { mapsUrl } from '../../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
@@ -26,9 +27,18 @@
 </svelte:head>
 
 <main class="wrap">
-	<p class="quiet">{data.group}</p>
+	{#snippet pageHead(title: string)}
+		<div class="page-head">
+			<div class="head-title">
+				<p class="quiet">{data.group}</p>
+				<h1>{title}</h1>
+			</div>
+			<ContactFooter contact={data.contact} place="head" />
+		</div>
+	{/snippet}
+
 	{#if data.done !== null}
-		<h1>{data.first ? `You're in, ${data.first}` : "You're in"}</h1>
+		{@render pageHead(data.first ? `You're in, ${data.first}` : "You're in")}
 		{#each data.notes as n, i (i)}<p class="attention">{n}</p>{/each}
 		{#if data.notes.length}<p class="quiet">Pick a different one from this form, or the organizer will find you one.</p>{/if}
 		{#if data.buddy}<p>{data.buddy}</p>{/if}
@@ -66,7 +76,7 @@
 		</section>
 		<p><a href="?">Sign up someone else</a></p>
 	{:else}
-		<h1>Sign up to volunteer</h1>
+		{@render pageHead('Sign up to volunteer')}
 		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 		<section class="paper panel">
 			<div class="plate"><h2>About you</h2></div>
@@ -122,6 +132,11 @@
 	h1,
 	p {
 		margin: 0;
+	}
+	.page-head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
 	}
 	.fields {
 		display: grid;

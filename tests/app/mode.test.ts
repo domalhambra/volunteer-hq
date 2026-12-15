@@ -113,7 +113,8 @@ describe('a synced group', () => {
 		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toEqual({
 			group: expect.any(String),
 			slug,
-			setupUrl: null
+			setupUrl: null,
+			contact: expect.any(Object)
 		});
 		expect((await outcome(async () => changer((await eventFor(db, orgId)) as never))).thrown?.status).toBe(403);
 	});

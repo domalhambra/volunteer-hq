@@ -11,6 +11,7 @@ import { appEdits } from '../../../../lib/server/app/mode';
 import { inGroup } from '../../../../lib/server/app/history';
 import { flush } from '../../../../lib/server/app/book';
 import { queueNewLink } from '../../../../lib/server/sync/personLinks';
+import { groupContact } from '../../../../lib/schedule/contact';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -28,7 +29,12 @@ const setupLink = (group: Group, slug: string) => group.setup_form_url ?? (appEd
 export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(getDb(), event.params.slug);
 	if (!group) error(404, 'This sign-up page is not open.');
-	return { group: group.name, slug: event.params.slug, setupUrl: setupLink(group, event.params.slug) };
+	return {
+		group: group.name,
+		slug: event.params.slug,
+		setupUrl: setupLink(group, event.params.slug),
+		contact: groupContact(group)
+	};
 };
 
 export const actions: Actions = {

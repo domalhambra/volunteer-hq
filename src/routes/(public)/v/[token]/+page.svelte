@@ -17,6 +17,7 @@
 	import { MORE_SHEETS_BUTTON } from '../../../../lib/schedule/moreWords';
 	import { CONTACT, reachAction } from '../../../../lib/schedule/contact';
 	import CallDennis from '../../../../lib/components/CallDennis.svelte';
+	import ContactFooter from '../../../../lib/components/ContactFooter.svelte';
 	let { data, form }: PageProps = $props();
 	const contact = $derived(data.contact ?? CONTACT);
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
@@ -87,6 +88,16 @@
 	<TurnedOff off={data} />
 {:else}
 <main class="wrap own" class:roomy={data.screen === 'cal' && !runs?.finish}>
+	{#snippet greetingHead()}
+		<div class="page-head">
+			<div class="head-title">
+				<p class="quiet">{data.group}</p>
+				<h1>Hi {data.first}</h1>
+			</div>
+			<ContactFooter {contact} place="head" />
+		</div>
+	{/snippet}
+
 	{#snippet priFilter(at: 'side' | 'sheet' | 'empty')}
 		{#if data.hasPriority || data.priOnly}
 			<form method="GET" action={own} class="pri-filter" id={`pri-filter-${at}`} data-sveltekit-reset="false">
@@ -422,8 +433,7 @@
 		</section>
 	{:else if runs}
 		<!-- Sheet runs (spec 7, the mockup's "Own link, runner"). -->
-		<p class="quiet">{data.group}</p>
-		<h1>Hi {data.first}</h1>
+		{@render greetingHead()}
 		{@render calSwitch()}
 		{#if data.done}<p class="notice" role="status">{data.done}</p>{/if}
 		{#if form?.error && !formRun}<p class="attention" role="alert">{form.error}</p>{/if}
@@ -504,8 +514,7 @@
 			</DaySheet>
 		{/if}
 	{:else}
-	<p class="quiet">{data.group}</p>
-	<h1>Hi {data.first}</h1>
+	{@render greetingHead()}
 	{#if data.welcome}<p class="quiet">This is your Volunteer Scheduling Page. Bookmark it to come back.</p>{/if}
 	{#each data.droppedNotices ?? [] as n (n.id)}
 		<div class="attention dropped" role="status">
@@ -907,6 +916,20 @@
 	}
 	h1 + .quiet {
 		margin-top: calc(-1 * var(--space-2));
+	}
+	.page-head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+	@media (min-width: 768px) {
+		main.roomy .page-head {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: flex-end;
+			justify-content: space-between;
+			gap: var(--space-3) var(--space-6);
+		}
 	}
 	/* The after-shift band (spec 6, the mockup's fu-band): limonite wash, a limonite rule on the left. */
 	.fu-band {
