@@ -766,7 +766,7 @@ describe('retired menu emails', () => {
 
 /* Main.js against fake Google services. */
 describe('Main.js', () => {
-	type Tab = { values: unknown[][]; display?: string[][]; notes?: string[][]; formulas?: string[][] };
+	type Tab = { values: unknown[][]; display?: string[][]; notes?: string[][]; formulas?: string[][]; backgrounds?: string[][] };
 
 	function fakes(o: {
 		templates: unknown[][];
@@ -819,19 +819,23 @@ describe('Main.js', () => {
 		let lockCalls = 0;
 		let lockBlocked = 0;
 		const notesOf = (t: Tab) => (t.notes ??= t.values.map((r) => r.map(() => '')));
+		const bgsOf = (t: Tab) => (t.backgrounds ??= t.values.map((r) => r.map(() => '#ffffff')));
 		const sheet = (name: string) => {
 			const t = tabs[name];
 			return {
 				getName: () => name,
 				getLastRow: () => t.values.length,
+				getLastColumn: () => Math.max(0, ...t.values.map((r) => r.length)),
 				hideSheet: () => {},
 				getDataRange: () => ({
 					getValues: () => t.values.map((r) => [...r]),
 					getDisplayValues: () => (t.display ?? t.values.map((r) => r.map((c) => String(c ?? '')))).map((r) => [...r]),
-					getNotes: () => notesOf(t).map((r) => [...r])
+					getNotes: () => notesOf(t).map((r) => [...r]),
+					getBackgrounds: () => bgsOf(t).map((r) => [...r])
 				}),
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 					getValue: () => t.values[row - 1]?.[col - 1] ?? '',
+					getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (__, j) => t.values[row - 1 + i]?.[col - 1 + j] ?? '')),
 					setValue: (value: unknown) => {
 						if (name !== 'People' && name !== 'Shifts' && name !== 'Email templates') throw new Error('writes only People, Shifts, and Email templates');
 						if (o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) {
@@ -849,6 +853,11 @@ describe('Main.js', () => {
 					clearContent: () => {
 						for (let i = 0; i < rows; i++) if (t.values[row - 1 + i]) t.values[row - 1 + i] = Array(cols).fill('');
 						while (t.values.length && t.values[t.values.length - 1].every((c) => c === '')) t.values.pop();
+					},
+					getBackground: () => bgsOf(t)[row - 1]?.[col - 1] ?? '#ffffff',
+					setBackground: (color: string | null) => {
+						if (name !== 'People') throw new Error('background writes only People');
+						bgsOf(t)[row - 1][col - 1] = color ?? '#ffffff';
 					},
 					getFormula: () => t.formulas?.[row - 1]?.[col - 1] ?? '',
 					getFormulas: () => Array.from({ length: rows }, (_, i) => [t.formulas?.[row - 1 + i]?.[col - 1] ?? '']),
@@ -1940,6 +1949,231 @@ describe('Main.js', () => {
 			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, 3, 'TRUE'))).toBe(false);
 			expect(f.ctx.emailsTestDraftEdit_(undefined)).toBe(false);
 			expect([f.gmail, f.writes]).toEqual([[], []]);
+		});
+	});
+
+	describe('unreported shifts follow-up (Task 3a)', () => {
+		const FU_PEOPLE_HEADER = [...PEOPLE_HEADER, 'Follow up on'];
+		const FU_COL = FU_PEOPLE_HEADER.length; // 1-based column 7
+		const fuPeopleGrid = (followUps: string[] = []) => [
+			FU_PEOPLE_HEADER,
+			['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', 'p-1', followUps[0] ?? ''],
+			['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '', 'p-2', followUps[1] ?? ''],
+			['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '', 'p-5', followUps[2] ?? '']
+		];
+		const stepsFor = (o: {
+			shifts: unknown[][];
+			shiftNotes?: string[];
+			people?: unknown[][];
+			backgrounds?: string[][];
+			now: { date: string; minutes: number };
+		}) => {
+			const shiftGrid = [SHIFTS_HEADER, ...o.shifts];
+			const shifts = core.emailsReadShifts({
+				values: shiftGrid,
+				display: shiftGrid.map((r) => r.map(String)),
+				notes: o.shiftNotes ? [SHIFTS_HEADER.map(() => ''), ...o.shiftNotes.map((note) => SHIFTS_HEADER.map((_, idx) => (idx === SENT_COL - 1 ? note : '')))] : undefined
+			});
+			const people = core.emailsReadPeople(o.people ?? fuPeopleGrid(), o.backgrounds);
+			return core.emailsNoReportSteps({ today: o.now.date, shifts }, people, o.now);
+		};
+
+		test('EMAILS_KINDS has noReport with shiftChip No report and no template', () => {
+			expect(core.EMAILS_KINDS.noReport.shiftChip).toBe('No report');
+			expect(core.EMAILS_KINDS.noReport.noTemplate).toBe(true);
+		});
+
+		test('confirmed shift ended 2 days ago flags a blank follow-up', () => {
+			const steps = stepsFor({
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', SCHEDULED, '', 'Confirmation')
+				],
+				now: now('2026-12-15', '15:00')
+			});
+			expect(steps).toEqual([
+				{ act: 'flag', shiftRow: 2, personRow: 2, date: '2026-12-15' },
+				{ act: 'flag', shiftRow: 3, personRow: 3, date: '2026-12-15' }
+			]);
+		});
+
+		test('ended 1 day ago (or 2 calendar days ago before end time) does nothing', () => {
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-14', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+					now: now('2026-12-15', '15:00')
+				})
+			).toEqual([]);
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+					now: now('2026-12-15', '11:59')
+				})
+			).toEqual([]);
+		});
+
+		test('Tentative, Went, No-show or Cancelled does nothing', () => {
+			expect(
+				stepsFor({
+					shifts: [
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative'),
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Went'),
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Max Ortiz', 'No-show'),
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Cancelled')
+					],
+					now: now('2026-12-15', '15:00')
+				})
+			).toEqual([]);
+		});
+
+		test('existing date untouched (chip added, no flag)', () => {
+			const steps = stepsFor({
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: fuPeopleGrid(['2026-12-18']),
+				now: now('2026-12-15', '15:00')
+			});
+			expect(steps).toEqual([{ act: 'chip', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+		});
+
+		test('cleared flag stays cleared (chip present, blank cell, no flag)', () => {
+			const steps = stepsFor({
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, No report')],
+				people: fuPeopleGrid(['']),
+				now: now('2026-12-16', '15:00')
+			});
+			expect(steps).toEqual([]);
+		});
+
+		test('report in clears a pink untouched date', () => {
+			const people = fuPeopleGrid(['2026-12-15']);
+			const backgrounds = people.map((r, i) => r.map((_, c) => (i === 1 && c === FU_COL - 1 ? '#f3d6ea' : '#ffffff')));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['Confirmation sent 2026-12-11 09:00 [id:p-1]\nNo report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([{ act: 'unflag', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'No-show', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([{ act: 'unflag', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+		});
+
+		test('report in leaves a date Dennis changed', () => {
+			const people = fuPeopleGrid(['2026-12-18']);
+			const pinkBgs = people.map((r, i) => r.map((_, c) => (i === 1 && c === FU_COL - 1 ? '#f3d6ea' : '#ffffff')));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds: pinkBgs,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([]);
+
+			const sameDateClearedPink = fuPeopleGrid(['2026-12-15']);
+			const whiteBgs = sameDateClearedPink.map((r) => r.map(() => '#ffffff'));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people: sameDateClearedPink,
+					backgrounds: whiteBgs,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([]);
+		});
+
+		test('before the reports start date does nothing', () => {
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-10', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+					now: now('2026-12-15', '15:00')
+				})
+			).toEqual([]);
+		});
+
+		test('runs with every email mode Off, carries out flag/unflag, and edit on Follow up on clears pink', () => {
+			const f = fakes({
+				templates: templateGrid({ welcome: 'Off', booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, After-shift'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation, After-shift')
+				],
+				people: fuPeopleGrid(['', '2026-12-20']),
+				now: '2026-12-15 15:00',
+				withWelcomeMain: true
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			// Sam had blank Follow up on -> flagged with today's date, painted pink, No report chip + flagged note.
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('2026-12-15');
+			expect(f.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#f3d6ea');
+			expect(f.sentCell(2)).toContain('No report');
+			expect(f.sentNote(2)).toContain('No report flagged 2026-12-15');
+			// Alex already had a Follow up on date -> left untouched, No report chip added.
+			expect(f.tabs.People.values[2][FU_COL - 1]).toBe('2026-12-20');
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#ffffff');
+			expect(f.sentCell(3)).toContain('No report');
+			expect(f.sentNote(3)).toContain('No report not flagged 2026-12-15');
+
+			// Second run: even if Sam's Follow up on is cleared, the No report chip keeps it cleared.
+			f.tabs.People.values[1][FU_COL - 1] = '';
+			f.tabs.People.backgrounds![1][FU_COL - 1] = '#ffffff';
+			f.ctx.runEmails();
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('');
+
+			// Re-flag Sam by restoring date+pink and switching shift to Went -> next timed run unflags Sam.
+			f.tabs.People.values[1][FU_COL - 1] = '2026-12-15';
+			f.tabs.People.backgrounds![1][FU_COL - 1] = '#f3d6ea';
+			f.tabs.Shifts.values[1][STATUS_COL - 1] = 'Went';
+			f.ctx.runEmails();
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('');
+			expect(f.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#ffffff');
+
+			// Re-set Alex's shift to Went after painting pink manually -> Alex's date stays because note was not flagged.
+			f.tabs.People.backgrounds![2][FU_COL - 1] = '#f3d6ea';
+			f.tabs.Shifts.values[2][STATUS_COL - 1] = 'Went';
+			f.ctx.runEmails();
+			expect(f.tabs.People.values[2][FU_COL - 1]).toBe('2026-12-20');
+
+			// Editing a Follow up on cell on People clears the pink (via both onEditWelcome and onEditEmails).
+			f.ctx.onEditWelcome(f.editEvent('People', 3, FU_COL));
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#ffffff');
+			f.tabs.People.backgrounds![2][FU_COL - 1] = '#f3d6ea';
+			f.ctx.onEditEmails(f.editEvent('People', 3, FU_COL));
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#ffffff');
+
+			const log = f.logs.join('\n');
+			for (const s of SECRETS) expect(log).not.toContain(s);
+		});
+
+		test('no Follow up on header: no steps and one logged problem', () => {
+			const steps = stepsFor({
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: peopleGrid(),
+				now: now('2026-12-15', '15:00')
+			});
+			expect(steps).toEqual([]);
+
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: peopleGrid(),
+				now: '2026-12-15 15:00'
+			});
+			f.ctx.runEmails();
+			expect(f.logs.filter((l) => l.includes('Follow up on'))).toHaveLength(1);
+			expect(f.mailed).toEqual([]);
 		});
 	});
 });
