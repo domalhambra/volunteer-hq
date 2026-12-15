@@ -65,6 +65,8 @@
 - Modify: `apps-script/emails/Core.js` `emailsRender` → returns `{ subject, body, html }`: keep its line-dropping as is, then `emailFormat(kept template lines joined, value)`; `subject` through `emailStripMarks`.
 - Modify: `apps-script/welcome/Core.js` `fillWelcome` → same shape `{ subject, body, html }`.
 - Modify: `apps-script/emails/Main.js` `emailsDeliver_` and `apps-script/welcome/Main.js` send block: options become `{ htmlBody: mail.html }` plus `from` when set; plain `mail.body` stays the body argument.
+- Modify: `apps-script/emails/Core.js` `emailsReadTemplates` and `apps-script/welcome/Core.js` `readTemplateRows`: read a new optional `from name` row (key in column A, value in column C) as `fromName`; blank means none.
+- Modify: both send paths and the Test draft: when `fromName` is set, add `name: fromName` to the options, so every email shows that sender name whatever the Gmail alias settings say (the "looks spammy" fix, Dom 2026-12-15).
 - Modify: `src/lib/schedule/templates.ts`: export `stripMarks(text: string): string` (same rules as `emailStripMarks`); `renderTemplate` returns stripped text.
 - Modify: `docs/runbooks/workbook-email-sender.md`, `docs/handbook.md` (the marks Dennis can type), `docs/decisions.md` (one dated row).
 - Test: `tests/appsScript/emails.test.ts`, `tests/appsScript/welcome.test.ts`, `tests/appsScript/reassignedShiftEmails.test.ts`
@@ -73,7 +75,7 @@
 - Consumes: `emailFormat`, `emailStripMarks` (Task 1).
 - Produces: `emailsRender(subject, body, values) → { subject, body, html } | null`; `fillWelcome(subject, body, person) → { subject, body, html }`.
 
-- [ ] **Step 1: Failing tests:** `every default template renders the same plain text as before` (loop the existing default templates; `body` equals today's output); `html is present for every email`; `deliver passes htmlBody and from` (fake `GmailApp` records options for send and draft, both scripts); `app and script strip the same marks` (a template with marks: `renderTemplate` text equals script `body`).
+- [ ] **Step 1: Failing tests:** `every default template renders the same plain text as before` (loop the existing default templates; `body` equals today's output); `html is present for every email`; `deliver passes htmlBody and from` (fake `GmailApp` records options for send and draft, both scripts); `from name sets the sender name` (with `from name` = `Volunteer for Ankit`, options carry `name`; blank row or no row, no `name`); `app and script strip the same marks` (a template with marks: `renderTemplate` text equals script `body`).
 - [ ] **Step 2: Run** `npx vitest run tests/appsScript`. Expected: the new tests FAIL, the old ones pass.
 - [ ] **Step 3: Implement** the changes above.
 - [ ] **Step 4: Run** `npx vitest run tests/appsScript tests/app`. Expected: PASS.
@@ -110,5 +112,5 @@ Behaviour: on the `Email templates` tab, an edit that sets a cell in the column 
 
 - [ ] **Step 1:** Merge the branch to `main` (the app's mark stripping deploys with it).
 - [ ] **Step 2:** `clasp pull` in `~/Backups/volunteer-hq/script`, commit, copy in the script files, diff, `clasp push`. No manifest change. Email modes as they are.
-- [ ] **Step 3:** Through the Sheets connector: add the `Test draft` column and the mark-stripping preview formulas, as proven on the Sandbox.
+- [ ] **Step 3:** Through the Sheets connector: add the `Test draft` column and the mark-stripping preview formulas, as proven on the Sandbox; add the `from name` row with a readable label in column B and column C left blank for Dennis to fill.
 - [ ] **Step 4:** Confirm an edit trigger that calls the handler is installed on Live (`onEditWelcome` or `onEditEmails`). Tick Test draft on the Welcome row; the draft lands in the campaign Gmail. Tell Dennis where to look.
