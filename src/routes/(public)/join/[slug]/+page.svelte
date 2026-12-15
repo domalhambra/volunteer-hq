@@ -2,6 +2,9 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
+	// An outside sign-up form (the workbook's Google Form) opens in a new tab, so this page stays open
+	// to come back to (Dom, 2026-12-15). The moved group's own form, /join/<slug>/new, stays in this tab.
+	const newTab = (url: string) => (/^https?:\/\//i.test(url) ? { target: '_blank', rel: 'noopener noreferrer' } : {});
 	// The page has three screens after the find step, each from the find's answer (spec 5, mockup "Sign-up link").
 	const screen = $derived(form?.screen ?? 'find');
 	const problem = $derived(form && 'error' in form ? form.error : null);
@@ -41,7 +44,7 @@
 			<p><Button variant="primary">Try again</Button></p>
 		</form>
 		{#if form.setupUrl}
-			<p><a class="textlink" href={form.setupUrl}>Open the volunteer sign-up form</a></p>
+			<p><a class="textlink" href={form.setupUrl} {...newTab(form.setupUrl)}>Open the volunteer sign-up form</a></p>
 		{:else}
 			<p>Ask your organizer for the volunteer sign-up form.</p>
 		{/if}
@@ -57,7 +60,7 @@
 		</form>
 		<p class="quiet">Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		{#if data.setupUrl}
-			<p class="quiet">New here? <a class="textlink" href={data.setupUrl}>Open the volunteer sign-up form</a></p>
+			<p class="quiet">New here? <a class="textlink" href={data.setupUrl} {...newTab(data.setupUrl)}>Open the volunteer sign-up form</a></p>
 		{/if}
 	{/if}
 </main>
