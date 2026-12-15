@@ -15,7 +15,7 @@ import { googleCalendarUrl } from '../../../../lib/schedule/ics';
 import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
-import { holdsSheets, reportDue, reportEndInstant } from '../../../../lib/server/app/report';
+import { heldSheetsLine, holdsSheets, reportDue, reportEndInstant } from '../../../../lib/server/app/report';
 import { volunteerSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords, withScheduled } from '../../../../lib/schedule/sheetsTag';
 import { scheduledOnSheetLog } from '../../../../lib/server/app/sheetPlan';
@@ -75,10 +75,9 @@ export const load: PageServerLoad = async (event) => {
 	const today = todayIn(group.time_zone, now);
 	// B20 (2026-12-12): the reads that do not depend on each other go together; the wait was mostly one round trip after another.
 	const span = calendarSpan(today);
-	const [mine, { open, full }, holds] = await Promise.all([
+	const [mine, { open, full }] = await Promise.all([
 		myShifts(getDb(), group, person.source_key, now, { untilEnd: true }),
-		openAndFullSpots(getDb(), group, now, span, person.source_key),
-		group.petition_on ? holdsSheets(getDb(), group.id, person.source_key) : Promise.resolve(true)
+		openAndFullSpots(getDb(), group, now, span, person.source_key)
 	]);
 	const live = mine.filter((m) => m.state !== 'cancelled');
 	// A synced group: Confirmed waits for the check-in (D4). Since book-first
@@ -103,8 +102,8 @@ export const load: PageServerLoad = async (event) => {
 	const lastHourMinutes = lastHour ? inLastHour(lastHour.date, lastHour.start, group.time_zone, now)! : null;
 	const sized = asked.sheets && !asked.sheets.have && asked.sheets.count > MAX_SHEETS ? null : asked.sheets;
 	const counted = lastHour && sized && !sized.have ? null : sized;
-	// Sheets is skipped for a person with sheets on record and with the petition off. A change of shift asks it too (ruling, A4 fix round 1).
-	const needsSheets = group.petition_on && !holds;
+	// With the petition on, the Sheets step always shows (including for a person with sheets on record); with the petition off it is skipped. A change of shift asks it too (ruling, A4 fix round 1).
+	const needsSheets = group.petition_on;
 	const sheets = needsSheets ? counted : null;
 	let step = asked.step;
 	if (step === 'sheets' && !needsSheets) step = 'check';
@@ -194,6 +193,7 @@ export const load: PageServerLoad = async (event) => {
 		const tag = tagOf(bookingKey).tag;
 		return volunteerSheetLine(plan, shiftDate, { inHand: tag === 'in-hand', scheduled: tag === 'scheduled' });
 	};
+	const heldSheets = screen === 'sheets' && group.petition_on ? await heldSheetsLine(getDb(), group.id, person.source_key, sheetsComing) : null;
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';
 
 	return {
@@ -261,6 +261,7 @@ export const load: PageServerLoad = async (event) => {
 		want,
 		sheetsError,
 		countError,
+		heldSheets,
 		/** B2: the picked shift starts within the hour: the Sheets step offers a call or a text in place of "I need sheets". */
 		lastHour: lastHour && lastHourMinutes !== null
 			? { minutes: lastHourMinutes, start: timeWords(lastHour.start, ''), where: placeLine(lastHour).title, refused: q.get('late') === '1' }
@@ -790,7 +791,7 @@ export const actions: Actions = {
 		const [open, mineAll, holds] = await Promise.all([
 			openSpots(getDb(), group, now, span, person.source_key),
 			myShifts(getDb(), group, person.source_key, now),
-			group.petition_on ? holdsSheets(getDb(), group.id, person.source_key) : Promise.resolve(true)
+			group.petition_on ? holdsSheets(getDb(), group.id, person.source_key) : Promise.resolve(false)
 		]);
 		const openByKey = new Map(open.map((s) => [s.key, s]));
 		const mine = mineAll.filter((m) => m.state !== 'cancelled');
@@ -802,8 +803,8 @@ export const actions: Actions = {
 		const counted = sized && !sized.have && note ? { ...sized, instructions: note } : sized;
 		forgetDropOffNote(event.cookies, token);
 		if (!posted.length) redirect(303, `/v/${token}`);
-		const needsSheets = group.petition_on && !holds;
-		const openAsk = group.petition_on && !needsSheets ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
+		const needsSheets = group.petition_on;
+		const openAsk = group.petition_on && holds && counted?.have ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
 		// Each posted shift must still be one this person could take; one they hold already is said so.
 		const heldBefore = posted.filter((k) => mine.some((m) => m.shift.key === k));
 		// B2: no sheets request online for a shift that starts within the hour: back to the Sheets step, which says to call or text. Nothing is booked.
@@ -819,9 +820,8 @@ export const actions: Actions = {
 			personKey: person.source_key,
 			shiftKeys: asked,
 			swap,
-			// Someone who holds sheets is not asked: the new booking says Has sheets, so Shifts and their card agree (second fifteen-volunteer run, 2026-12-08).
-			// Not while their own ask for more is open: a fresh "have" would answer the ask and turn every booking to in hand (2026-12-09).
-			sheets: needsSheets ? counted : group.petition_on && !openAsk ? { have: true } : null,
+			// Pressing "I already have sheets" as a holder books as the skipped path did: Has sheets unless their own ask for more is open (2026-12-09).
+			sheets: !needsSheets ? null : counted?.have && openAsk ? null : counted,
 			wantsBuddy,
 			by: `volunteer:${person.source_key}`
 		});

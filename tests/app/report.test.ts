@@ -6,7 +6,7 @@ import { undo } from '../../src/lib/server/app/history';
 import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
-import { holdsSheets, nameCollector, reportDue, reportNoteOf, saveBlank, saveReport, saveWayBack, sendReport, type Collector, type WayBack } from '../../src/lib/server/app/report';
+import { heldSheetsLine, holdsSheets, nameCollector, reportDue, reportNoteOf, saveBlank, saveReport, saveWayBack, sendReport, type Collector, type WayBack } from '../../src/lib/server/app/report';
 import { newestOpenAsk } from '../../src/lib/server/app/moreSheets';
 import { placeOf, wentElsewhere, type FollowUp } from '../../src/lib/schedule/followUp';
 import { enterReport, reportFormFor } from '../../src/lib/server/app/reportEntry';
@@ -222,6 +222,40 @@ describe('saving a report (moved)', () => {
 		expect(await holdsSheets(db, orgId, FINLEY)).toBe(true);
 		await scoped().update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, BOOKING));
 		expect(await holdsSheets(db, orgId, FINLEY)).toBe(false);
+	});
+
+	test('heldSheetsLine describes handoffs, printing, assigned giver, or own sheets, and returns null for non-holders', async () => {
+		await moved();
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBeNull();
+
+		// Own sheets plan -> volunteerSheetLine wording
+		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBe('You have your own petition sheets. Bring them to your shift, with a pen.');
+
+		// Print own -> whatHappensNext('print') wording
+		await db.update(schema.org).set({ print_own: true }).where(eq(schema.org.id, orgId));
+		expect(await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'print', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW })).toMatchObject({ ok: true });
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBe('You print your own: bring them all back after, used or not.');
+
+		// Assigned drop spot
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		expect(await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'pickup', sheets: 5, deliverTo: null, wantBy: null, pickupAt: 'Office front desk' }, { now: NOW })).toMatchObject({ ok: true });
+		expect(await markAssigned(db, orgId, DANA, BOOKING, { kind: 'spot', who: 'Office front desk', day: '2026-12-15' }, { now: NOW })).toMatchObject({ ok: true });
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBe('Sheets are ready at Office front desk (Tue, Dec 15).');
+
+		// Assigned member
+		await scoped().insert(schema.member, { email: DANA, name: 'Dana Organizer', role: 'organizer' });
+		expect(await markAssigned(db, orgId, DANA, BOOKING, { kind: 'member', who: DANA, day: null }, { now: NOW })).toMatchObject({ ok: true });
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBe('Dana is bringing you sheets.');
+
+		// Delivery run via sheetsComing (moved group runner)
+		expect(await heldSheetsLine(db, orgId, FINLEY, [{ giver: 'Blake', notCome: false }])).toBe('Blake is bringing you sheets.');
+
+		// Handoffs out (5 sheets -> plural; 1 sheet -> singular)
+		await scoped().insert(schema.handoff, { source_key: 'h-drop-5', source_row: 0, person_key: FINLEY, date: '2026-12-15', what_happened: 'Blank sheets delivered', sheets: 5 });
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBe('You have 5 sheets from Tue, Dec 15.');
+		await scoped().insert(schema.handoff, { source_key: 'h-back-4', source_row: 0, person_key: FINLEY, date: '2026-12-16', what_happened: 'Filled sheets picked up', sheets: 4 });
+		expect(await heldSheetsLine(db, orgId, FINLEY)).toBe('You have 1 sheet from Tue, Dec 15.');
 	});
 
 	test('reaching the end marks the after-record done', async () => {

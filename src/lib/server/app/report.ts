@@ -5,9 +5,9 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn, type ReturnHow } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { pickupLink } from './pickupLink';
-import { shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { shortDateWords, shortName, shortWeekdayWords, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { isLiveRun, LATE, nothingToBring, reportLocked } from '../../schedule/custody';
-import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
+import { reportNext, returnLine, volunteerSheetLine, whatHappensNext, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { rowIdOf } from '../sync/shiftCells';
 import { syncStack } from '../sync/sheetLog';
@@ -18,7 +18,7 @@ import { flush } from './book';
 import { inGroup, insertTracked, logChange, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
-import { handoffEffect, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { handoffEffect, isDrop, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { myShifts, publicShift, type PublicShift } from './volunteer';
@@ -80,6 +80,17 @@ const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 const count = isCount;
 
+async function openLivePlans(db: Db, orgId: string, personKey: string) {
+	const scoped = forOrg(db, orgId);
+	const open = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, personKey), isNull(schema.sheet_stack.closed_at)));
+	if (open.length === 0) return [];
+	const plans = await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, open.map((s) => s.id)));
+	if (plans.length === 0) return [];
+	const bookings = await scoped.select(schema.booking, inArray(schema.booking.source_key, plans.map((p) => p.booking_key)));
+	const live = new Set(bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state)).map((b) => b.source_key));
+	return plans.filter((p) => live.has(p.booking_key));
+}
+
 /**
  * Whether the person holds sheets now (R4's "the record or the plan says the
  * volunteer holds sheets"): sheets out on their own ledger (a runner's stock,
@@ -90,14 +101,63 @@ export async function holdsSheets(db: Db, orgId: string, personKey: string): Pro
 	const scoped = forOrg(db, orgId);
 	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey));
 	if (sheetsOutFrom(handoffs) > 0) return true;
-	const st = schema.sheet_stack;
-	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
-	if (open.length === 0) return false;
-	const plans = await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, open.map((s) => s.id)));
-	if (plans.length === 0) return false;
-	const bookings = await scoped.select(schema.booking, inArray(schema.booking.source_key, plans.map((p) => p.booking_key)));
-	const live = new Set(bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state)).map((b) => b.source_key));
-	return plans.some((p) => live.has(p.booking_key) && (p.has === 'have' || p.has === 'print' || (p.assigned_at !== null && p.giver_kind !== null)));
+	const plans = await openLivePlans(db, orgId, personKey);
+	return plans.some((p) => p.has === 'have' || p.has === 'print' || (p.assigned_at !== null && p.giver_kind !== null));
+}
+
+/**
+ * One plain-English line for the Sheets step describing what sheets the
+ * volunteer holds (handoffs out, an assigned giver, printing their own, or
+ * their own sheets), or null when they hold none.
+ */
+export async function heldSheetsLine(
+	db: Db,
+	orgId: string,
+	personKey: string,
+	sheetsComing: { giver: string; notCome?: boolean }[] = []
+): Promise<string | null> {
+	const scoped = forOrg(db, orgId);
+	const [handoffs, livePlans] = await Promise.all([
+		scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey)),
+		openLivePlans(db, orgId, personKey)
+	]);
+	const out = sheetsOutFrom(handoffs);
+	if (out > 0) {
+		const lastDrop = ownRows(handoffs)
+			.filter((h) => isDrop(h.what_happened))
+			.sort((a, b) => a.date.localeCompare(b.date))
+			.at(-1);
+		const unit = out === 1 ? 'sheet' : 'sheets';
+		return lastDrop?.date
+			? `You have ${out} ${unit} from ${shortWeekdayWords(lastDrop.date)}, ${shortDateWords(lastDrop.date)}.`
+			: `You have ${out} ${unit}.`;
+	}
+	const activeRun = sheetsComing.find((x) => !x.notCome);
+	if (activeRun) return `${activeRun.giver} is bringing you sheets.`;
+	const sorted = [...livePlans].sort((a, b) => b.answered_at.getTime() - a.answered_at.getTime());
+	const assigned = sorted.find((p) => p.assigned_at !== null && p.giver_kind !== null && p.giver_kind !== 'own');
+	if (assigned) {
+		if (assigned.giver_kind === 'spot' && assigned.giver) {
+			return assigned.giver_day
+				? `Sheets are ready at ${assigned.giver} (${shortWeekdayWords(assigned.giver_day)}, ${shortDateWords(assigned.giver_day)}).`
+				: `Sheets are ready at ${assigned.giver}.`;
+		}
+		let name = 'Someone';
+		if (assigned.giver_kind === 'runner' && assigned.giver) {
+			const [runner] = await scoped.select(schema.person, eq(schema.person.source_key, assigned.giver));
+			if (runner?.name) name = firstOf(runner.name) || 'Someone';
+		} else if (assigned.giver_kind === 'member' && assigned.giver) {
+			const [member] = await scoped.select(schema.member, eq(schema.member.email, assigned.giver));
+			const raw = member?.name?.trim() || member?.email.split('@')[0];
+			if (raw) name = firstOf(raw) || 'Someone';
+		}
+		return `${name} is bringing you sheets.`;
+	}
+	const print = sorted.find((p) => p.has === 'print');
+	if (print) return whatHappensNext('print');
+	const have = sorted.find((p) => p.has === 'have' || p.giver_kind === 'own');
+	if (have) return volunteerSheetLine(have, '', { inHand: true, scheduled: false });
+	return null;
 }
 
 /**
