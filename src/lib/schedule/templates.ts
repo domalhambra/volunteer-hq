@@ -114,7 +114,19 @@ const BOLD_RE = /\*\*([^\s*](?:(?:[^*\n]|\*(?!\*))*?[^\s*])??)\*\*/g;
 const ITALIC_RE = /(^|[\s(])_([^\s_](?:[^\n]*?[^\s_])??)_(?=$|[\s.,;:!?)])/gm;
 const ADDR_RE = /[A-Za-z0-9][A-Za-z0-9._%*+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 
-function splitTrailingLinkPunct(url: string): { url: string; rest: string } {
+function hasOpenMarks(prefix: string): { bold: boolean; italic: boolean } {
+	if (!prefix) return { bold: false, italic: false };
+	const scratch = prefix.replace(/\\[*_]/g, 'xx');
+	const remBold = scratch.replace(new RegExp(BOLD_RE.source, 'g'), '');
+	const remItalic = scratch.replace(new RegExp(ITALIC_RE.source, 'gm'), '$1');
+	return {
+		bold: /\*\*(?:[^\s*]|$)/.test(remBold),
+		italic: /(?:^|[\s(])_(?:[^\s_]|$)/.test(remItalic)
+	};
+}
+
+function splitTrailingLinkPunct(url: string, prefix = ''): { url: string; rest: string } {
+	const open = hasOpenMarks(prefix);
 	let end = url.length;
 	while (end > 0) {
 		const ch = url.charAt(end - 1);
@@ -126,6 +138,12 @@ function splitTrailingLinkPunct(url: string): { url: string; rest: string } {
 			const closes = (sub.match(/\)/g) || []).length;
 			if (closes > opens) end--;
 			else break;
+		} else if (open.bold && end >= 2 && url.slice(end - 2, end) === '**') {
+			end -= 2;
+			open.bold = false;
+		} else if (open.italic && ch === '_') {
+			end--;
+			open.italic = false;
 		} else {
 			break;
 		}
@@ -153,8 +171,9 @@ export function stripMarks(text: string): string {
 	};
 	let work = src.replace(FILL, (raw) => stash(raw));
 	const linkRe = new RegExp(`https?:\\/\\/[^\\s<>"{}${openTok}${closeTok}]+`, 'gi');
-	work = work.replace(linkRe, (match) => {
-		const { url, rest } = splitTrailingLinkPunct(match);
+	work = work.replace(linkRe, (match, offset: number, str: string) => {
+		const lineStart = offset > 0 ? str.lastIndexOf('\n', offset - 1) + 1 : 0;
+		const { url, rest } = splitTrailingLinkPunct(match, str.slice(lineStart, offset));
 		return stash(url) + rest;
 	});
 	work = work.replace(new RegExp(ADDR_RE.source, 'g'), (match) => stash(match));

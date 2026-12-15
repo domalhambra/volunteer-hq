@@ -76,6 +76,50 @@ describe('emailFormat', () => {
 		});
 	});
 
+	test('bolded or italicised links keep closing marks outside the href and format the link', () => {
+		expect(core.emailFormat('Tap **https://forms.gle/abc_def** now', () => undefined)).toEqual({
+			text: 'Tap https://forms.gle/abc_def now',
+			html: '<p>Tap <strong><a href="https://forms.gle/abc_def">https://forms.gle/abc_def</a></strong> now</p>'
+		});
+		expect(core.emailFormat('See _https://x.com/a_ ok', () => undefined)).toEqual({
+			text: 'See https://x.com/a ok',
+			html: '<p>See <em><a href="https://x.com/a">https://x.com/a</a></em> ok</p>'
+		});
+		expect(core.emailFormat('(_https://x.com/a_) and **https://x.com/b**.', () => undefined)).toEqual({
+			text: '(https://x.com/a) and https://x.com/b.',
+			html:
+				'<p>(<em><a href="https://x.com/a">https://x.com/a</a></em>) and ' +
+				'<strong><a href="https://x.com/b">https://x.com/b</a></strong>.</p>'
+		});
+		expect(core.emailFormat('_**https://x.com/a**_', () => undefined)).toEqual({
+			text: 'https://x.com/a',
+			html: '<p><em><strong><a href="https://x.com/a">https://x.com/a</a></strong></em></p>'
+		});
+	});
+
+	test('link fill-ins starting with http:// or https:// become escaped anchors; other values stay escaped text', () => {
+		const vals: Record<string, string> = {
+			'your link': 'https://volunteer.example.org/v/abc_def',
+			'report link': 'http://volunteer.example.org/v/abc_def/report?x=1&y="2"',
+			'form link': 'volunteer.example.org/v/no_scheme_<tag>',
+			'first name': 'https://not-a-link-fill-in.example.org'
+		};
+		const out = core.emailFormat(
+			'Hi {first name}, tap {your link} or {report link} or {form link}.',
+			(n) => vals[n]
+		);
+		expect(out).toEqual({
+			text:
+				'Hi https://not-a-link-fill-in.example.org, tap https://volunteer.example.org/v/abc_def or ' +
+				'http://volunteer.example.org/v/abc_def/report?x=1&y="2" or volunteer.example.org/v/no_scheme_<tag>.',
+			html:
+				'<p>Hi https://not-a-link-fill-in.example.org, tap ' +
+				'<a href="https://volunteer.example.org/v/abc_def">https://volunteer.example.org/v/abc_def</a> or ' +
+				'<a href="http://volunteer.example.org/v/abc_def/report?x=1&amp;y=&quot;2&quot;">http://volunteer.example.org/v/abc_def/report?x=1&amp;y="2"</a> or ' +
+				'volunteer.example.org/v/no_scheme_&lt;tag&gt;.</p>'
+		});
+	});
+
 	test('email with underscores or stars stays unchanged and unformatted', () => {
 		const out = core.emailFormat('Write first_last@example.com or a*b@example.com.', () => undefined);
 		expect(out).toEqual({

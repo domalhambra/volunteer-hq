@@ -1842,7 +1842,7 @@ describe('Main.js', () => {
 		const rowOf = (grid: unknown[][], key: string) => grid.findIndex((r) => String(r[0]).trim().toLowerCase() === key) + 1;
 		const TEST_COL = 6;
 
-		test('EMAILS_EXAMPLE_VALUES has an entry for every fill-in in EMAILS_KINDS and WELCOME_FILL_INS', () => {
+		test('EMAILS_EXAMPLE_VALUES has an entry for every fill-in in EMAILS_KINDS and WELCOME_FILL_INS, with full https:// links', () => {
 			expect(core.EMAILS_EXAMPLE_VALUES).toBeDefined();
 			for (const kind of Object.values(core.EMAILS_KINDS) as { may: string[]; must: string[] }[]) {
 				for (const f of [...kind.may, ...kind.must]) {
@@ -1853,6 +1853,9 @@ describe('Main.js', () => {
 			for (const f of core.WELCOME_FILL_INS as string[]) {
 				expect(typeof core.EMAILS_EXAMPLE_VALUES[f], f).toBe('string');
 				expect(core.EMAILS_EXAMPLE_VALUES[f].length, f).toBeGreaterThan(0);
+			}
+			for (const f of core.EMAILS_LINK_FILL_INS as string[]) {
+				expect(core.EMAILS_EXAMPLE_VALUES[f], f).toMatch(/^https:\/\//);
 			}
 		});
 
@@ -1888,6 +1891,9 @@ describe('Main.js', () => {
 			expect(f.gmail[0].body).toContain('- Bring water');
 			expect(f.gmail[0].options?.htmlBody).toContain('<p>Hi <strong>Jordan</strong>.</p>');
 			expect(f.gmail[0].options?.htmlBody).toContain('<ul><li>Bring <em>water</em></li>');
+			expect(f.gmail[0].options?.htmlBody).toContain(
+				'<a href="https://volunteer.ankitdc.org/v/example">https://volunteer.ankitdc.org/v/example</a>'
+			);
 			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(false);
 
 			// Also works for Welcome via onEditWelcome.

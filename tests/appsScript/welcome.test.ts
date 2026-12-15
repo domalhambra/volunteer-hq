@@ -183,7 +183,7 @@ describe('fillWelcome', () => {
 		expect(out).toEqual({
 			subject: 'Welcome, Sam',
 			body: `Hi Sam.\n\nYour page: ${LINK}`,
-			html: `<p>Hi Sam.</p>\n<p>Your page: ${LINK}</p>`
+			html: `<p>Hi Sam.</p>\n<p>Your page: <a href="${LINK}">${LINK}</a></p>`
 		});
 	});
 
@@ -671,7 +671,7 @@ describe('Main.js', () => {
 				to: 'sam@example.com',
 				subject: 'Welcome, Sam',
 				body: `Hi Sam.\nYour page: ${LINK}`,
-				options: { htmlBody: `<p>Hi Sam.<br>Your page: ${LINK}</p>` }
+				options: { htmlBody: `<p>Hi Sam.<br>Your page: <a href="${LINK}">${LINK}</a></p>` }
 			}
 		]);
 		expect(f.writes).toEqual([
@@ -736,7 +736,7 @@ describe('Main.js', () => {
 	});
 
 	test('deliver passes htmlBody, from, and name when from name is set (blank leaves name out)', () => {
-		const expectedHtml = `<p>Hi Sam.<br>Your page: ${LINK}</p>`;
+		const expectedHtml = `<p>Hi Sam.<br>Your page: <a href="${LINK}">${LINK}</a></p>`;
 		const blank = fakes({ templates: templates('Send', { 'from address': '', 'from name': '' }), people: people() });
 		blank.ctx.runWelcome();
 		expect(blank.gmail).toHaveLength(1);

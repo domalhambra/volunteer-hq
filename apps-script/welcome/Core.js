@@ -216,7 +216,19 @@ function emailEscapeAttr_(s) {
 	return emailEscapeHtml_(s).replace(/"/g, '&quot;');
 }
 
-function emailSplitTrailingLinkPunct_(url) {
+function emailHasOpenMarks_(prefix) {
+	if (!prefix) return { bold: false, italic: false };
+	var scratch = String(prefix).replace(/\\[*_]/g, 'xx');
+	var remBold = scratch.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '');
+	var remItalic = scratch.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1');
+	return {
+		bold: /\*\*(?:[^\s*]|$)/.test(remBold),
+		italic: /(?:^|[\s(])_(?:[^\s_]|$)/.test(remItalic)
+	};
+}
+
+function emailSplitTrailingLinkPunct_(url, prefix) {
+	var open = emailHasOpenMarks_(prefix);
 	var end = url.length;
 	while (end > 0) {
 		var ch = url.charAt(end - 1);
@@ -228,6 +240,12 @@ function emailSplitTrailingLinkPunct_(url) {
 			var closes = (sub.match(/\)/g) || []).length;
 			if (closes > opens) end--;
 			else break;
+		} else if (open.bold && end >= 2 && url.slice(end - 2, end) === '**') {
+			end -= 2;
+			open.bold = false;
+		} else if (open.italic && ch === '_') {
+			end--;
+			open.italic = false;
 		} else {
 			break;
 		}
@@ -256,8 +274,9 @@ function emailFormatPrepare_(template) {
 		return tok('F', idx);
 	});
 	var linkRe = new RegExp('https?:\\/\\/[^\\s<>"{}' + openTok + closeTok + ']+', 'gi');
-	work = work.replace(linkRe, function (match) {
-		var split = emailSplitTrailingLinkPunct_(match);
+	work = work.replace(linkRe, function (match, offset, str) {
+		var lineStart = offset > 0 ? str.lastIndexOf('\n', offset - 1) + 1 : 0;
+		var split = emailSplitTrailingLinkPunct_(match, str.slice(lineStart, offset));
 		var idx = links.length;
 		links.push(split.url);
 		return tok('L', idx) + split.rest;
@@ -353,10 +372,19 @@ function emailFormat(template, valueOf) {
 	flushPara();
 	flushList();
 
+	var linkFillIns = typeof EMAILS_LINK_FILL_INS !== 'undefined'
+		? EMAILS_LINK_FILL_INS
+		: ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 	var html = emailRestoreTokens_(
 		blocks.join('\n'),
 		prep,
-		function (fill) { return emailEscapeHtml_(lookup(fill)).replace(/\n/g, '<br>'); },
+		function (fill) {
+			var v = lookup(fill);
+			if (linkFillIns.indexOf(fill.norm) >= 0 && /^https?:\/\//i.test(v)) {
+				return '<a href="' + emailEscapeAttr_(v) + '">' + emailEscapeHtml_(v) + '</a>';
+			}
+			return emailEscapeHtml_(v).replace(/\n/g, '<br>');
+		},
 		function (u) { return '<a href="' + emailEscapeAttr_(u) + '">' + emailEscapeHtml_(u) + '</a>'; },
 		function (e) { return emailEscapeHtml_(e); }
 	);

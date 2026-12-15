@@ -119,6 +119,12 @@ describe('renderTemplate', () => {
 		expect(
 			stripMarks('Hi **there**, _please_ read snake_case 5 \\* 3 \\_x\\_ https://forms.gle/a_b_c first_last@example.com')
 		).toBe('Hi there, please read snake_case 5 * 3 _x_ https://forms.gle/a_b_c first_last@example.com');
+		expect(stripMarks('Tap **https://forms.gle/abc_def** now and see _https://x.com/a_ ok')).toBe(
+			'Tap https://forms.gle/abc_def now and see https://x.com/a ok'
+		);
+		expect(stripMarks('(_https://x.com/a_) and _**https://x.com/b**_')).toBe(
+			'(https://x.com/a) and https://x.com/b'
+		);
 		const r = renderTemplate(
 			t('**Update**: {place}', 'Hi **{first name}**.\n\n- Bring _water_\n- Visit https://example.com/x?y=**z**\n\nWrite first_last@example.com.'),
 			{ 'first name': 'A*B <Co> & Sons', place: 'Fixture_Park' }
