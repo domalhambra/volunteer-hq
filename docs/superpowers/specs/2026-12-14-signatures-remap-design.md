@@ -37,7 +37,7 @@ For the counts: the collector's **Signatures counted** (Dom, 2026-12-14: "the un
 
 ## The changes (Live sheet)
 
-1. **Home headline**: Dennis's total through IMPORTRANGE, plus the sum of Sheet log P. His total is the **last number in his column K** (row 101 on 2026-12-14, an unlabeled totals row), read wherever it sits, so a row he adds above it does not move the headline onto the wrong cell. If the link is not allowed yet or breaks, the headline shows the Sheet log sum and the line below says the link needs attention, instead of an error.
+1. **Home headline**: Dennis's total through IMPORTRANGE, plus the sum of Sheet log P. His total is the **largest number in his column K** (the formula uses MAX, since the total is the biggest number there) (row 101 on 2026-12-14, an unlabeled totals row), read wherever it sits, so a row he adds above it does not move the headline onto the wrong cell. If the link is not allowed yet or breaks, the headline shows the Sheet log sum and the line below says the link needs attention, instead of an error.
 2. **Line under the headline**: "Includes 2,345 from Dennis's Petition Circulator Schedule and Tally." The number is live, from the same cell.
 3. **Home typed rows 206 to 215** (Online, paid circulators, Ankit's estimate, and the hand-copied per-person rows): every number set to 0, As of set to 2026-12-14. They are all inside K101. Their Notes read "Add only signatures since Dec 15. Earlier ones are in Dennis's total." The Online row is where new online signatures go once he leaves his sheet.
 4. **Home Shifts row (205)** and the signature table read Signatures counted.
