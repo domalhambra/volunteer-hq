@@ -200,6 +200,181 @@ function fillWelcome(subject, body, person) {
 	};
 }
 
+var EMAIL_BOLD_RE_ = /\*\*([^\s*](?:(?:[^*\n]|\*(?!\*))*?[^\s*])??)\*\*/g;
+var EMAIL_ITALIC_RE_ = /(^|[\s(])_([^\s_](?:[^\n]*?[^\s_])??)_(?=$|[\s.,;:!?)])/gm;
+var EMAIL_LINK_RE_ = /https?:\/\/[^\s<>"{}]+/gi;
+var EMAIL_ADDR_RE_ = /[A-Za-z0-9][A-Za-z0-9._%*+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+
+function emailEscapeHtml_(s) {
+	return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function emailEscapeAttr_(s) {
+	return emailEscapeHtml_(s).replace(/"/g, '&quot;');
+}
+
+function emailSplitTrailingLinkPunct_(url) {
+	var end = url.length;
+	while (end > 0) {
+		var ch = url.charAt(end - 1);
+		if (/[.,;:!?]/.test(ch)) {
+			end--;
+		} else if (ch === ')') {
+			var sub = url.slice(0, end);
+			var opens = (sub.match(/\(/g) || []).length;
+			var closes = (sub.match(/\)/g) || []).length;
+			if (closes > opens) end--;
+			else break;
+		} else {
+			break;
+		}
+	}
+	return { url: url.slice(0, end), rest: url.slice(end) };
+}
+
+function emailFormatPrepare_(template) {
+	var src = String(template == null ? '' : template).replace(/\r\n?/g, '\n');
+	var openTok = '\uE000';
+	var closeTok = '\uE001';
+	while (src.indexOf(openTok) >= 0 || src.indexOf(closeTok) >= 0) {
+		openTok += '\uE000';
+		closeTok += '\uE001';
+	}
+	var fills = [];
+	var links = [];
+	var emails = [];
+	var escapes = [];
+	function tok(kind, idx) {
+		return openTok + kind + idx + closeTok;
+	}
+	var work = src.replace(/\{([^{}]*)\}/g, function (raw, name) {
+		var idx = fills.length;
+		fills.push({ raw: raw, norm: welcomeNorm_(name) });
+		return tok('F', idx);
+	});
+	var linkRe = new RegExp('https?:\\/\\/[^\\s<>"{}' + openTok + closeTok + ']+', 'gi');
+	work = work.replace(linkRe, function (match) {
+		var split = emailSplitTrailingLinkPunct_(match);
+		var idx = links.length;
+		links.push(split.url);
+		return tok('L', idx) + split.rest;
+	});
+	work = work.replace(new RegExp(EMAIL_ADDR_RE_.source, 'g'), function (match) {
+		var idx = emails.length;
+		emails.push(match);
+		return tok('E', idx);
+	});
+	work = work.replace(/\\([*_])/g, function (_m, ch) {
+		var idx = escapes.length;
+		escapes.push(ch);
+		return tok('X', idx);
+	});
+	var tokRe = new RegExp(openTok + '([FLXE])(\\d+)' + closeTok, 'g');
+	return {
+		work: work,
+		fills: fills,
+		links: links,
+		emails: emails,
+		escapes: escapes,
+		tokRe: tokRe
+	};
+}
+
+function emailRestoreTokens_(str, prep, fillFn, linkFn, emailFn) {
+	return str.replace(new RegExp(prep.tokRe.source, 'g'), function (_m, kind, idxStr) {
+		var idx = Number(idxStr);
+		if (kind === 'X') return prep.escapes[idx];
+		if (kind === 'L') return linkFn(prep.links[idx]);
+		if (kind === 'E') return emailFn(prep.emails[idx]);
+		return fillFn(prep.fills[idx]);
+	});
+}
+
+/**
+ * Turns a template body (lines already dropped, fill-in tokens still in place)
+ * into { text, html }, filling in values last so volunteer data is never
+ * formatted and always HTML-escaped.
+ */
+function emailFormat(template, valueOf) {
+	var prep = emailFormatPrepare_(template);
+	var cache = {};
+	function lookup(fill) {
+		if (!Object.prototype.hasOwnProperty.call(cache, fill.norm)) {
+			var v = typeof valueOf === 'function' ? valueOf(fill.norm) : undefined;
+			cache[fill.norm] = v === undefined || v === null ? '' : String(v).replace(/\r\n?/g, '\n');
+		}
+		return cache[fill.norm];
+	}
+
+	var plainWork = prep.work
+		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '$1')
+		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1$2');
+	var text = emailRestoreTokens_(
+		plainWork,
+		prep,
+		lookup,
+		function (u) { return u; },
+		function (e) { return e; }
+	);
+
+	var htmlWork = emailEscapeHtml_(prep.work)
+		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '<strong>$1</strong>')
+		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1<em>$2</em>');
+	var lines = htmlWork.split('\n');
+	var blocks = [];
+	var para = [];
+	var list = [];
+	function flushPara() {
+		if (!para.length) return;
+		blocks.push('<p>' + para.join('<br>') + '</p>');
+		para = [];
+	}
+	function flushList() {
+		if (!list.length) return;
+		blocks.push('<ul>' + list.map(function (item) { return '<li>' + item + '</li>'; }).join('') + '</ul>');
+		list = [];
+	}
+	for (var i = 0; i < lines.length; i++) {
+		var line = lines[i];
+		if (line.trim() === '') {
+			flushPara();
+			flushList();
+		} else if (line.indexOf('- ') === 0) {
+			flushPara();
+			list.push(line.slice(2));
+		} else {
+			flushList();
+			para.push(line);
+		}
+	}
+	flushPara();
+	flushList();
+
+	var html = emailRestoreTokens_(
+		blocks.join('\n'),
+		prep,
+		function (fill) { return emailEscapeHtml_(lookup(fill)).replace(/\n/g, '<br>'); },
+		function (u) { return '<a href="' + emailEscapeAttr_(u) + '">' + emailEscapeHtml_(u) + '</a>'; },
+		function (e) { return emailEscapeHtml_(e); }
+	);
+	return { text: text, html: html };
+}
+
+/** Strips formatting marks from plain-text-only strings such as subjects. */
+function emailStripMarks(text) {
+	var prep = emailFormatPrepare_(text);
+	var plainWork = prep.work
+		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '$1')
+		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1$2');
+	return emailRestoreTokens_(
+		plainWork,
+		prep,
+		function (fill) { return fill.raw; },
+		function (u) { return u; },
+		function (e) { return e; }
+	);
+}
+
 /**
  * Where each column People needs is, by header text (trimmed, case ignored).
  * For `stamp`, accepts Email Status first, else Welcome email sent.
