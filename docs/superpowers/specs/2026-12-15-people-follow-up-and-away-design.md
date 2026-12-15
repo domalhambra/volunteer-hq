@@ -26,7 +26,7 @@ The aim is the way contact tools do it (VAN, NationBuilder, HubSpot): a dated fo
 
 ## Anti-goals
 
-- A follow-up that stays gold after it's done because someone forgot to untick it.
+- A follow-up that goes quiet before Dennis is done with it. An overdue one stays at the top of the call list until he clears it.
 - An away person who stays hidden after they're back because nobody changed a flag.
 - A header rename that breaks a reader for even one sync or one email run.
 
@@ -44,7 +44,7 @@ The contact story reads left to right: what happened, what's next, when.
 | new | Follow up on | Date. Blank means no follow-up |
 | new | Away until | Date. Blank means not away |
 
-- **Gold.** A conditional format turns the People row gold when Follow up on is today or earlier. Clearing or moving the date clears the gold. The gold must come from the palette canon; take the value from the workbook's existing priority or highlight colour, never a new hex.
+- **Gold.** A conditional format turns the People row gold when Follow up on is today or earlier. Only Dennis ends a follow-up, by clearing the date or moving it later; a new Last contact does not end it, because he often reconfirms after a first reply and asked for nothing more automated than the reminder (Dom, 2026-12-15). The gold must come from the palette canon; take the value from the workbook's existing priority or highlight colour, never a new hex.
 - **Online promotion.** One new Yes/No column beside Collect signatures, Fundraising, Petition verification and Can deliver, with the same dropdown and look. Blank means not asked. It is filled by hand; it stays off the onboarding form.
 - **Away counts as N.** While Away until is today or later, every reader of Volunteer prospect treats the person as N. Readers: Home sections 3, 4 (the "free that day" names) and 4b, and the app wherever it uses `volunteer_prospect` (the call list and the open spots board in `src/lib/server/app/callList.ts`). The app reads the Postgres person row, not the sheet, so Away until needs the header in `src/lib/workbook/shape.ts` and `src/lib/workbook/tabs/people.ts`, a column in `src/lib/server/db/schema.ts` with a migration, and the mapping in `src/lib/server/mirror/store.ts`; the Live Neon migration is its own step. Volunteer prospect itself is never written; N stays the staff marker.
 - **Category view.** People's existing basic filter (funnel on every header) is the view: Dennis filters a help column to Yes. Nothing to build. The filter's range must grow to cover every new column. The filter is shared by everyone looking at People.
