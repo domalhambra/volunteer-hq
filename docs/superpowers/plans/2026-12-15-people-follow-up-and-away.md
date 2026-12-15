@@ -45,7 +45,7 @@
 - Modify: `src/lib/server/app/callList.ts` (skip a person whose `away_until >= today`, next to the staff skip, comment "Away counts as staff until the date passes, as on the Home tab.")
 - Modify: `apps-script/audit-builder/Rows.js` (made-up People rows get the four new columns, some filled; Sheet log uses the two new header names)
 - Modify: `docs/handbook.md` (People columns; Sheet log headers), `docs/decisions.md` (one dated row: away read as N; Sheet log aliases; and a dated row noting the 2026-12-14 circulator checklist was built in #143, since its heading still says designed, not built)
-- Modify: `src/routes/(public)/v/[token]/report/+page.svelte` (the flagged-sheets thanks line: show the phone as plain text, no `tel:` link, as the contact line does since #150)
+- Modify: `src/routes/(public)/v/[token]/report/+page.svelte` (the flagged-sheets thanks line writes its own copy of the contact details with a `tel:` link; replace it with the shared contact piece from `src/lib/components/ContactFooter.svelte`, splitting out a small inline contact line there if the footer's layout doesn't fit, so the phone shows as plain text like everywhere else since #150). Search `src/routes` for any other page that builds `mailto:`, `tel:` or `sms:` contact links by hand and move it to the shared piece too.
 - Test: `tests/app/people.test.ts`, `tests/app/callList.test.ts`, `tests/app/scheduledOnSheetLog.test.ts`, `tests/appsScript/auditBuilder.test.ts`
 
 **Interfaces:**
@@ -63,7 +63,7 @@
 
 **Files:**
 - Modify: `apps-script/emails/Core.js` `EMAILS_HEADERS.sheetLog`: `sheets: ['Blank sheets needed', 'Sheets']`, `plan: ['Blank sheets handoff date', 'Drop-off/pickup scheduled']` (lists are supported: new name first).
-- Modify (not in this repo): Code.js in `~/Backups/volunteer-hq/script` and in the Sandbox copy-script folder: `vhqCol_(sh, 'Blank sheets handoff date') ||` before the old name in `sheetLogScheduled_`.
+- Modify (not in this repo): Code.js in `~/Backups/volunteer-hq/script` and in the Sandbox copy-script folder: `vhqCol_(sh, 'Blank sheets handoff date') ||` before the old name in `sheetLogScheduled_`; and remove the `'Lost link (personal)'` and `'Lost link'` entries from the Jump to map (the email was removed 2026-12-11; the Live dropdown option went 2026-12-15).
 - Test: `tests/appsScript/emails.test.ts`
 
 - [ ] **Step 1: Failing test** `sheet log with the new header names gives the same sheets line` (a made-up stack row under the new names renders the same `{sheets line}` as under the old).
