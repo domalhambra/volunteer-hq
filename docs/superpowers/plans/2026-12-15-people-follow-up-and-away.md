@@ -23,6 +23,7 @@
 - New Sheet log headers, exactly: D `Blank sheets needed` (was `Sheets`), E `Blank sheets handoff date` (was `Drop-off/pickup scheduled`). The Status word `Drop-off/pickup scheduled` does not change.
 - 4b heading, exactly: `4b  Volunteers to call: follow-ups, open shifts, away`.
 - A follow-up ends only when Follow up on is cleared or moved later. A new Last contact does not end it.
+- Unreported shift: held Status `Confirmed with sheets` or `Confirmed, sheets scheduled`, ended 2 or more days ago, not before the reports start date. Its flag chip on Shifts Emails sent is exactly `No report`.
 
 ## Review Focus
 
@@ -30,6 +31,8 @@
 - **Away until today:** still away today, back tomorrow (Task 1 test `away until today is still away`).
 - **Staff (N) with a follow-up date:** shows in band 1, never in bands 2 or 3 (Task 3 test).
 - **A Sheet log that has one new header and one old one** (rename half done): every reader still finds both columns (Task 1 test `mixed old and new Sheet log headers`).
+- **Dennis clears a script-set follow-up, the shift is still unreported:** it does not come back on the next run (Task 3a test `cleared flag stays cleared`).
+- **The volunteer already has a follow-up date Dennis set:** the script leaves it, adds the chip, paints nothing (Task 3a test `existing date untouched`).
 - **Online promotion typed as yes or YES, or with spaces:** counts as answered (Task 3 test; trim and ignore case, as the other Yes/No columns are read).
 
 ---
@@ -45,7 +48,6 @@
 - Modify: `src/lib/server/app/callList.ts` (skip a person whose `away_until >= today`, next to the staff skip, comment "Away counts as staff until the date passes, as on the Home tab.")
 - Modify: `apps-script/audit-builder/Rows.js` (made-up People rows get the four new columns, some filled; Sheet log uses the two new header names)
 - Modify: `docs/handbook.md` (People columns; Sheet log headers), `docs/decisions.md` (one dated row: away read as N; Sheet log aliases; and a dated row noting the 2026-12-14 circulator checklist was built in #143, since its heading still says designed, not built)
-- Modify: `src/routes/(public)/v/[token]/report/+page.svelte` (the flagged-sheets thanks line writes its own copy of the contact details with a `tel:` link; replace it with the shared contact piece from `src/lib/components/ContactFooter.svelte`, splitting out a small inline contact line there if the footer's layout doesn't fit, so the phone shows as plain text like everywhere else since #150). Search `src/routes` for any other page that builds `mailto:`, `tel:` or `sms:` contact links by hand and move it to the shared piece too.
 - Test: `tests/app/people.test.ts`, `tests/app/callList.test.ts`, `tests/app/scheduledOnSheetLog.test.ts`, `tests/appsScript/auditBuilder.test.ts`
 
 **Interfaces:**
@@ -79,7 +81,7 @@
 
 **What `--apply` does, by part:**
 - `people`: move Last contact to sit left of Next step; insert Interaction notes right of Last contact; insert Follow up on and Away until right of Next step; add Online promotion right of Can deliver with the same Yes/No dropdown, white body and dark blue header as the other hand-filled columns; date validation on Follow up on and Away until; a conditional format turning the whole row gold when Follow up on is a date on or before `TODAY()` (gold: the workbook's existing gold or priority fill, read from the sheet, no new hex); grow the basic filter to every column; extend the header row's warning protection; Developer Decoded rows for the four new columns. Use `moveDimension` and `insertDimension` so references follow.
-- `home`: rewrite 4b as three bands in one formula: band 1 follow-ups due (Follow up on ≤ today, most overdue first, best-spot column `Follow up: <Next step> (due <ddd, mmm d>)`, staff included); band 2 away and Online promotion blank (`Away until <ddd, mmm d>, ask about online promotion`, staff excluded); band 3 as today, excluding staff and anyone away. Still capped at 30 rows; bands 1 and 2 come first. Heading and its description line (`Follow-ups due first, then people away, then everyone else on People except staff (N people) · ...`). Sections 3 and 4 treat Away until ≥ today like Volunteer prospect N. Grey styling for band 2 rows, gold for band 1, by conditional format on the 4b range.
+- `home`: rewrite 4b as three bands in one formula: band 1 follow-ups due (Follow up on ≤ today, most overdue first, best-spot column `Follow up: <Next step> (due <ddd, mmm d>)`, or `No report: <place>, <ddd mmm d>` for the person's oldest unreported shift when they have one, staff included); band 2 away and Online promotion blank (`Away until <ddd, mmm d>, ask about online promotion`, staff excluded); band 3 as today, excluding staff and anyone away. Still capped at 30 rows; bands 1 and 2 come first. Heading and its description line (`Follow-ups due first, then people away, then everyone else on People except staff (N people) · ...`). Sections 3 and 4 treat Away until ≥ today like Volunteer prospect N. Grey styling for band 2 rows, gold for band 1, by conditional format on the 4b range.
 - `sheetlog`: rename D and E headers; Home C13's link text names `Blank sheets handoff date`; Developer Decoded rows for D and E.
 
 - [ ] **Step 1: Failing tests** in `test_apply_people_followup.py`: the plan refuses the Live ID; the `people` plan puts the five contact headers in the order Last contact, Interaction notes, Next step, Follow up on, Away until; the band formula, evaluated by the tool's own pure Python model of the rule against made-up rows with today `2026-12-15`, orders: overdue follow-up (12-10) before due-today follow-up (12-15) before away-unasked before others; away-answered (`yes`, `NO `) and away-with-past-date (12-14) are not in band 2; staff with a follow-up is in band 1; staff without one appears nowhere.
@@ -88,6 +90,24 @@
 - [ ] **Step 4: Run** the tests. Expected: PASS. `--dry-run` against the Sandbox prints the planned requests (read only; no lock needed).
 - [ ] **Step 5: Commit** in the worker's folder copy.
 
+### Task 3a: Unreported shifts start a follow-up (worker `contact-emails`, after formatted-emails Task 3, same branch)
+
+Same worker and branch as the formatted-emails plan, because it touches the same script files; never a second worker on them.
+
+**Files:**
+- Modify: `apps-script/emails/Core.js`: a pure `emailsNoReportSteps(ctx, people, now) → step[]` beside the run plan, using `emailsHeld_`, `emailsChipOn_` and `EMAILS_REPORTS_FROM`; a `noReport` entry in `EMAILS_KINDS` with `shiftChip: 'No report'` and no template; People read by header name `Follow up on` (missing header: no steps, one logged problem).
+- Modify: `apps-script/emails/Main.js`: carry out `flag` (write today's date, paint the pink, add the chip) and `unflag` (clear date and pink) steps on every timed run, whatever the email modes; the edit handler clears the pink when a person edits a `Follow up on` cell on People.
+- Test: `tests/appsScript/emails.test.ts`
+
+**Interfaces:**
+- Produces: steps `{ act: 'flag' | 'unflag' | 'chip', shiftRow, personRow, date }`.
+
+- [ ] **Step 1: Failing tests:** `confirmed shift ended 2 days ago flags a blank follow-up`; `ended 1 day ago does nothing`; `Tentative, Went, No-show or Cancelled does nothing`; `existing date untouched` (chip added, no flag); `cleared flag stays cleared` (chip present, blank cell, no flag); `report in clears a pink untouched date`; `report in leaves a date Dennis changed`; `before the reports start date does nothing`; `runs with every email mode Off`; `no Follow up on header: no steps`.
+- [ ] **Step 2: Run** `npx vitest run tests/appsScript/emails.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** again, then the full gate. Expected: PASS.
+- [ ] **Step 5: Commit** on `claude/agy-contact-emails`; report `RESULT: done`.
+
 ### Task 4: Sandbox end to end (worker `contact-sandbox`, under the lock)
 
 Starts after Tasks 1 to 3 are merged or ready. Follows `docs/runbooks/audit-copy.md` and the Sandbox deploy rules in `~/Backups/volunteer-hq/audit-builds.md`.
@@ -95,7 +115,7 @@ Starts after Tasks 1 to 3 are merged or ready. Follows `docs/runbooks/audit-copy
 - [ ] **Step 1:** Take the lock. Snapshot Sandbox People, Home, Sheet log (JSON next to the tool).
 - [ ] **Step 2:** Migrate the Sandbox Neon branch (0049), deploy the Task 1 branch to the Sandbox app from a clean copy, lock the deploy. Push the Task 2 script change to the Sandbox copy script only (confirm its script ID is not Live's). Email modes stay Off.
 - [ ] **Step 3:** `--apply --part people`, then `--part home`, then `--part sheetlog`; `--verify-only` after each. Expected: pass each time.
-- [ ] **Step 4:** Proof: fill made-up dates on three People rows (follow-up overdue, away unasked, away answered No) and read 4b back; Sandbox app sync shows no banner and the call list leaves the away row out; type a date in Blank sheets handoff date and check the edit handler still moves that stack's Tentative shift; put the rows back.
+- [ ] **Step 4:** Proof: fill made-up dates on three People rows (follow-up overdue, away unasked, away answered No) and read 4b back; give a made-up Confirmed shift an end 3 days ago, run the email script's timed function once with modes Off, and check that person's Follow up on is today and pink, the shift has the `No report` chip, and 4b band 1 shows `No report: ...`; set the shift to Went, run again, and check the date and pink are gone; Sandbox app sync shows no banner and the call list leaves the away row out; type a date in Blank sheets handoff date and check the edit handler still moves that stack's Tentative shift; put the rows back.
 - [ ] **Step 5:** Reset what Step 4 touched, return the lock with a History line, report with the proof lines.
 
 ### Task 5: Live (this session; Dom's go-ahead for the merge)
