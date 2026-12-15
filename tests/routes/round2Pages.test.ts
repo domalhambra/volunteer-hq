@@ -176,6 +176,22 @@ describe('B2 and C1: a shift within the hour', () => {
 		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
 	});
 
+	test('last-hour rule stays the same for a holder, with I already have sheets as primary', async () => {
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-last-hour', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 5 });
+		soon();
+		const token = await personToken(db, orgId, DEVON);
+		const body = await ownBody(token, `?pick=${enc(PLAZA_FRI)}&step=sheets`);
+		const t = text(body);
+		expect(t).toContain('You have 5 sheets from Thu, Nov 20.');
+		expect(t).toContain('Your shift at Test Plaza starts at 11 am, in 40 minutes.');
+		const haveBtn = controls(body).find((c) => c.text === 'I already have sheets');
+		expect(haveBtn?.attrs.class).toContain('key-primary');
+		expect(body.match(/class="[^"]*\bkey-primary\b/g)).toHaveLength(1);
+		const r = await outcome(async () => own.actions.book((await ev(token, `/v/${token}`, { pick: PLAZA_FRI, n: '3', how: 'pickup' })) as never));
+		expect(locationOf(r).searchParams.get('late')).toBe('1');
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
+	});
+
 	test('the server refuses a need answer from a stale page, and writes nothing', async () => {
 		soon();
 		const token = await personToken(db, orgId, DEVON);

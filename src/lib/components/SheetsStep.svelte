@@ -24,6 +24,7 @@
 		swap = null,
 		replaces = null,
 		want,
+		heldSheets = null,
 		buddy = null,
 		backHref,
 		typed,
@@ -40,6 +41,8 @@
 		/** Changing a shift: the one the booking replaces. */
 		replaces?: { day: string; where: string } | null;
 		want: 'need' | 'have' | null;
+		/** For someone who holds sheets, one plain line saying which sheets they hold. */
+		heldSheets?: string | null;
 		/** Want a buddy?, when this step books a shift; its answer so far. */
 		buddy?: { answer: 'yes' | 'no' | null } | null;
 		backHref: string;
@@ -52,9 +55,28 @@
 		lastHour?: { minutes: number; start: string; where: string; refused: boolean } | null;
 	} = $props();
 	const n = $derived(shifts.length);
+	const havePrimary = $derived(!!heldSheets && (want !== 'need' || !!lastHour));
+	const haveVariant = $derived(havePrimary ? 'primary' : 'action');
 </script>
 
+{#snippet haveButton()}
+	<button
+		class="key key-{haveVariant} big"
+		formmethod="POST"
+		formaction="?/book"
+		name="have"
+		value="1"
+		formnovalidate
+		aria-current={!havePrimary && want === 'have' ? 'true' : undefined}>I already have sheets</button
+	>
+{/snippet}
+
+{#snippet needButton()}
+	<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
+{/snippet}
+
 <h1>Petition sheets</h1>
+{#if heldSheets}<p class="held">{heldSheets}</p>{/if}
 <p>{SHEETS_INTRO}</p>
 <p class="quiet">Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap '{MORE_SHEETS_BUTTON}.'</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. Your old shift opens for someone else.</p>{/if}
@@ -80,12 +102,17 @@
 			<CallDennis />
 		</div>
 		<div class="choose" role="group" aria-labelledby="sheets-have">
-			<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate>I already have sheets</button>
+			{@render haveButton()}
 		</div>
 	{:else}
 		<div class="choose" role="group" aria-labelledby="sheets-have">
-			<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
-			<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
+			{#if heldSheets}
+				{@render haveButton()}
+				{@render needButton()}
+			{:else}
+				{@render needButton()}
+				{@render haveButton()}
+			{/if}
 		</div>
 	{/if}
 	<p class="quiet">Tapping 'I already have sheets' books your {n === 1 ? 'shift' : 'shifts'} right away.</p>
@@ -108,6 +135,14 @@
 	h2,
 	p {
 		margin: 0;
+	}
+	.held {
+		padding: var(--space-3);
+		border-radius: var(--radius);
+		background: var(--success-wash);
+		border-left: 6px solid var(--success-fill);
+		color: var(--text-strong);
+		font-weight: 700;
 	}
 	.sheets {
 		display: flex;

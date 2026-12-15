@@ -229,11 +229,12 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].requested_buddy).toBeNull();
 	});
 
-	test('with the petition off, or sheets on record, Check and book still asks it', async () => {
+	test('with the petition off, Check and book asks buddy; with the petition on, a holder sees it on the Sheets step', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h1', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
 		const held = await page(token, `?${q(PLAZA_FRI)}&step=check`);
-		expect(held.data.steps).toEqual(['pick', 'check']);
+		expect(held.data.steps).toEqual(['pick', 'sheets']);
+		expect(held.data.screen).toBe('sheets');
 		expect(held.body).toContain('id="buddy-yes"');
 		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
 		const off = await page(token, `?${q(PLAZA_FRI)}&step=check`);
