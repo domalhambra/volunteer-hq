@@ -39,7 +39,7 @@
 				data.done.startsWith('Sheet drop-off requested') ||
 				data.done.startsWith('Request received for '))
 	);
-	const coordinator: string = CONTACT.name || 'the coordinator';
+	const coordinator: string = $derived(contact.name || 'the coordinator');
 	const hasOtherPrimary = $derived(
 		!data.off &&
 			((!!data.report && data.reportPrimary) ||

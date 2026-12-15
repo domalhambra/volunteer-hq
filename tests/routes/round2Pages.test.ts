@@ -292,6 +292,7 @@ describe('C5: the footer and the call card', () => {
 		vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));
 		const dayBody = await ownBody(token, '?day=2025-12-05');
 		expect(text(dayBody)).toContain('Call or text Sam Example to book this shift.');
+		expect(text(dayBody)).toContain('Suggest a place and time. Sam Example will look at it and get back to you.');
 		expect(dayBody).toContain('href="tel:+12025550142"');
 		assertOnlyMadeUp(dayBody);
 
