@@ -44,7 +44,8 @@
 - Modify: `src/lib/server/mirror/store.ts` (map `away_until: p.awayUntil` beside `volunteer_prospect`)
 - Modify: `src/lib/server/app/callList.ts` (skip a person whose `away_until >= today`, next to the staff skip, comment "Away counts as staff until the date passes, as on the Home tab.")
 - Modify: `apps-script/audit-builder/Rows.js` (made-up People rows get the four new columns, some filled; Sheet log uses the two new header names)
-- Modify: `docs/handbook.md` (People columns; Sheet log headers), `docs/decisions.md` (one dated row: away read as N; Sheet log aliases)
+- Modify: `docs/handbook.md` (People columns; Sheet log headers), `docs/decisions.md` (one dated row: away read as N; Sheet log aliases; and a dated row noting the 2026-12-14 circulator checklist was built in #143, since its heading still says designed, not built)
+- Modify: `src/routes/(public)/v/[token]/report/+page.svelte` (the flagged-sheets thanks line: show the phone as plain text, no `tel:` link, as the contact line does since #150)
 - Test: `tests/app/people.test.ts`, `tests/app/callList.test.ts`, `tests/app/scheduledOnSheetLog.test.ts`, `tests/appsScript/auditBuilder.test.ts`
 
 **Interfaces:**
