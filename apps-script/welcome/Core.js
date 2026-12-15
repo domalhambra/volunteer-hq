@@ -115,7 +115,8 @@ function readTemplateRows(grid) {
 		body: welcomeText_(value('welcome email')),
 		mode: welcomeMode(value('welcome mode')),
 		sendAs: String(value('send as') == null ? '' : value('send as')).trim(),
-		fromAddress: String(value('from address') == null ? '' : value('from address')).trim()
+		fromAddress: String(value('from address') == null ? '' : value('from address')).trim(),
+		fromName: String(value('from name') == null ? '' : value('from name')).trim()
 	};
 }
 
@@ -188,15 +189,17 @@ function fillWelcome(subject, body, person) {
 	welcomeText_(body).split('\n').forEach(function (raw) {
 		if (WELCOME_BRACKETED.test(raw)) return;
 		if (welcomeFillNames_(raw).some(function (n) { return !has(n); })) return;
-		fill(raw).split('\n').forEach(function (line) {
-			if (line === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
-			kept.push(line);
-		});
+		if (raw === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
+		kept.push(raw);
 	});
 	while (kept.length && kept[kept.length - 1] === '') kept.pop();
+	var formatted = emailFormat(kept.join('\n'), function (n) {
+		return Object.prototype.hasOwnProperty.call(values, n) ? values[n] : undefined;
+	});
 	return {
-		subject: fill(welcomeText_(subject)).replace(/\s+/g, ' ').trim(),
-		body: kept.join('\n')
+		subject: fill(emailStripMarks(welcomeText_(subject))).replace(/\s+/g, ' ').trim(),
+		body: formatted.text,
+		html: formatted.html
 	};
 }
 

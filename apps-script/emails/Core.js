@@ -376,6 +376,7 @@ function emailsReadTemplates(grid) {
 	return {
 		sendAs: emailsTrim_(value('send as')),
 		fromAddress: emailsTrim_(value('from address')),
+		fromName: emailsTrim_(value('from name')),
 		reminderMinutes: reminder.minutes,
 		reminderTimeBad: reminder.bad,
 		reportMinutes: report.minutes,
@@ -459,13 +460,19 @@ function emailsRender(subject, body, values) {
 	emailsText_(body).split('\n').forEach(function (raw) {
 		if (EMAILS_BRACKETED.test(raw)) return;
 		if (emailsFillNames_(raw).some(function (n) { return !has(n); })) return;
-		fill(raw).split('\n').forEach(function (line) {
-			if (line === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
-			kept.push(line);
-		});
+		if (raw === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
+		kept.push(raw);
 	});
 	while (kept.length && kept[kept.length - 1] === '') kept.pop();
-	return { subject: fill(emailsText_(subject)).replace(/\s+/g, ' ').trim(), body: kept.join('\n') };
+	var formatted = emailFormat(kept.join('\n'), function (n) {
+		var v = value(n);
+		return v === undefined || v === null ? undefined : String(v);
+	});
+	return {
+		subject: fill(emailStripMarks(emailsText_(subject))).replace(/\s+/g, ' ').trim(),
+		body: formatted.text,
+		html: formatted.html
+	};
 }
 
 /* ---------- Reading the tabs ---------- */
@@ -1043,7 +1050,7 @@ function emailsPlan(input) {
 		var mail = emailsRender(t.emails[key].subject, t.emails[key].body, emailsValues(key, person, shift, ctx));
 		if (!mail) return hold(s, 'no-link');
 		s.act = 'email';
-		s.mail = { to: person.email, subject: mail.subject, body: mail.body };
+		s.mail = { to: person.email, subject: mail.subject, body: mail.body, html: mail.html };
 		return s;
 	}
 	function hold(s, why) {

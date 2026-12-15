@@ -73,6 +73,7 @@ A few more things to know:
 - A mirror group has no links yet, so an email that needs one is written in the app's own words. That is not a mistake and the app's Problems screen does not list it.
 - You can move, add or colour rows. Leave the hidden first column alone, because the app finds each email by it.
 - Settings no longer has Words in emails. The Before your shift list now lives in the emails on the tab, and Dennis adds the campaign contact line to the emails where it belongs.
+- Formatting in templates: type `**bold**`, `_italic_` (at word edges; underscores inside words such as `first_name` stay), lines starting with `- ` for bullet lists, and `\*` or `\_` when you want a literal star or underscore. Sent emails arrive with that formatting plus a plain-text copy; the app's copyable messages strip those marks, and links or volunteer names stay untouched.
 
 - **Write the week's email** (from the schedule) writes the week for your field director or candidate. Add them once; the app remembers.
 
@@ -265,7 +266,7 @@ The workbook's own guide is its **Developer Decoded** tab. The columns and rules
   - **How to clear a hold after an intentional edit**: only Dom releases sort-guard holds, after checking the workbook (Lea and Dennis do not). In the app on **Rows to fix**, Dom confirms **Keep People as it is**, **Keep Shifts as it is**, or **Keep Sheet log as it is**. In the Apps Script editor, Dom runs `acceptPeopleAsIs` for a `People` hold (updates the baseline for both email scripts), `acceptShiftsAsIs` for a `Shifts` hold (also drops any latched stale-chip holds), or `acceptSheetLogAsIs` for a `Sheet log` hold.
   - Never add a row above row 1, and keep every new column inside its tab's filter (Needs Attention flags any tab whose filter is narrower than its columns).
 - **Never delete a row others rely on** (audit, 2026-12-13): deleting a **People** row that Shifts or Sheet log names turns those names into unknown people, and the app stops reading their shifts and stacks. Deleting a booked **Shifts** row removes that booking and shrinks the shift's spots, with no notice. Both tabs show a **Heads up!** warning before a delete: stop there. To retire a person, change their People **Status** instead. To end a booking, set its Shifts **Status** to **Cancelled**, which reopens the spot cleanly.
-- **Email templates and scripts**: `Email templates` has an optional `from address` row for the campaign's Gmail alias (the `lost-link` template is gone). The workbook's `Volunteer HQ` menu was removed on 2026-12-11 to prevent accidental clicks; its maintenance tools remain runnable from the Apps Script editor.
+- **Email templates and scripts**: `Email templates` has optional `from address` and `from name` rows for the campaign's Gmail alias and sender display name (the `lost-link` template is gone). The workbook's `Volunteer HQ` menu was removed on 2026-12-11 to prevent accidental clicks; its maintenance tools remain runnable from the Apps Script editor.
 
 ### The Pipeline
 

@@ -29,10 +29,10 @@ type MigrationPlan = {
 };
 type Core = {
 	welcomeMode(text: unknown): 'off' | 'draft' | 'send';
-	readTemplateRows(grid: unknown[][]): { subject: string; body: string; mode: string; sendAs: string; fromAddress: string };
+	readTemplateRows(grid: unknown[][]): { subject: string; body: string; mode: string; sendAs: string; fromAddress: string; fromName: string };
 	welcomeFromOk(fromAddress: unknown, me: unknown, aliases: unknown[]): boolean;
 	checkTemplate(subject: string, body: string): { kind: string; fillIn?: string; words: string }[];
-	fillWelcome(subject: string, body: string, person: { name?: unknown; link?: unknown }): { subject: string; body: string };
+	fillWelcome(subject: string, body: string, person: { name?: unknown; link?: unknown }): { subject: string; body: string; html: string };
 	findColumns(header: unknown[]): Columns;
 	addEmailChip(cellText: unknown, chip: unknown): string;
 	addEmailNote(noteText: unknown, entry: unknown): string;
@@ -113,12 +113,18 @@ describe('readTemplateRows', () => {
 		expect(t.mode).toBe('draft');
 		expect(t.sendAs).toBe('organizer@example.com');
 		expect(t.fromAddress).toBe('');
+		expect(t.fromName).toBe('');
 		expect('from' in t).toBe(false);
 	});
 
 	test('missing rows read as blank and off', () => {
 		const t = core.readTemplateRows([['setup subject', '', 'x']]);
-		expect({ ...t }).toEqual({ subject: '', body: '', mode: 'off', sendAs: '', fromAddress: '' });
+		expect({ ...t }).toEqual({ subject: '', body: '', mode: 'off', sendAs: '', fromAddress: '', fromName: '' });
+	});
+
+	test('reads from name trimmed and blank when absent', () => {
+		expect(core.readTemplateRows([['from name', '', '  Volunteer for Ankit  ']]).fromName).toBe('Volunteer for Ankit');
+		expect(core.readTemplateRows([['from name', '', '   ']]).fromName).toBe('');
 	});
 
 	test('reads from address trimmed and checks alias or running account', () => {
@@ -174,7 +180,11 @@ describe('fillWelcome', () => {
 
 	test('fills first name and your link', () => {
 		const out = core.fillWelcome('Welcome, {first name}', 'Hi {First Name}.\n\nYour page: {your link}', sam);
-		expect(out).toEqual({ subject: 'Welcome, Sam', body: `Hi Sam.\n\nYour page: ${LINK}` });
+		expect(out).toEqual({
+			subject: 'Welcome, Sam',
+			body: `Hi Sam.\n\nYour page: ${LINK}`,
+			html: `<p>Hi Sam.</p>\n<p>Your page: ${LINK}</p>`
+		});
 	});
 
 	test('holds out [bracketed] lines and closes the gap they leave', () => {
@@ -186,16 +196,18 @@ describe('fillWelcome', () => {
 		expect(core.fillWelcome('Hi {first name}', '{your link}', { name: '  ', link: LINK }).subject).toBe('Hi there');
 	});
 
-	test('matches the app for the same words', () => {
+	test('matches the app for the same words and marks', () => {
 		const cases = [
 			{ subject: '  Welcome,   {first name} ', body: 'Hi {first name}.\n[held]\n\n\n{your link}\n\nThanks' },
 			{ subject: 'Your page', body: '\n\nHi.\n[a]\n[b]\n\nTap: {your link}\n\n\n' },
-			{ subject: 'X', body: 'Hi {first name}, {your link} [not a whole line held]\nNext' }
+			{ subject: 'X', body: 'Hi {first name}, {your link} [not a whole line held]\nNext' },
+			{ subject: '**Welcome**, _{first name}_', body: 'Hi **{first name}**.\n\n- _First_ step\n- Second: {your link}\n\n5 \\* 3' }
 		];
 		for (const t of cases) {
 			const app = renderTemplate(t, { 'first name': 'Sam', 'your link': LINK });
 			const mine = core.fillWelcome(t.subject, t.body, sam);
-			expect(mine).toEqual({ subject: app!.subject, body: app!.body });
+			expect({ subject: mine.subject, body: mine.body }).toEqual({ subject: app!.subject, body: app!.body });
+			expect(mine.html).toBeTruthy();
 		}
 	});
 });
@@ -498,7 +510,7 @@ describe('Main.js', () => {
 		const writes: { row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { row: number; col: number; note: string }[] = [];
 		const validations: { row: number; col: number; rows: number; values: string[]; showDropdown: boolean; allowInvalid: boolean }[] = [];
-		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string } }[] = [];
+		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string; name?: string; htmlBody?: string } }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const props: Record<string, string> = { liveSpreadsheetId: opts.liveId ?? 'made-up-live-id' };
@@ -593,12 +605,12 @@ describe('Main.js', () => {
 			},
 			GmailApp: {
 				getAliases: () => opts.aliases ?? [],
-				sendEmail: (to: string, subject: string, body: string, options?: { from?: string }) => {
+				sendEmail: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
 					if (to === opts.failOn) throw new Error(`bad address ${to}`);
 					quota--;
 					gmail.push(options !== undefined ? { kind: 'sent', to, subject, body, options } : { kind: 'sent', to, subject, body });
 				},
-				createDraft: (to: string, subject: string, body: string, options?: { from?: string }) =>
+				createDraft: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) =>
 					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body })
 			},
 			PropertiesService: {
@@ -654,7 +666,13 @@ describe('Main.js', () => {
 		const f = fakes({ templates: templates('Draft'), people: people() });
 		f.ctx.runWelcome();
 		expect(f.gmail).toEqual([
-			{ kind: 'draft', to: 'sam@example.com', subject: 'Welcome, Sam', body: `Hi Sam.\nYour page: ${LINK}` }
+			{
+				kind: 'draft',
+				to: 'sam@example.com',
+				subject: 'Welcome, Sam',
+				body: `Hi Sam.\nYour page: ${LINK}`,
+				options: { htmlBody: `<p>Hi Sam.<br>Your page: ${LINK}</p>` }
+			}
 		]);
 		expect(f.writes).toEqual([
 			{ row: 2, col: 6, value: 'Welcome' },
@@ -717,30 +735,38 @@ describe('Main.js', () => {
 		expect([f.gmail, f.writes]).toEqual([[], []]);
 	});
 
-	test('from address: blank passes no options; valid alias passes {from}; invalid alias sends nothing and reports without leaking the address', () => {
-		const blank = fakes({ templates: templates('Send', { 'from address': '' }), people: people() });
+	test('deliver passes htmlBody, from, and name when from name is set (blank leaves name out)', () => {
+		const expectedHtml = `<p>Hi Sam.<br>Your page: ${LINK}</p>`;
+		const blank = fakes({ templates: templates('Send', { 'from address': '', 'from name': '' }), people: people() });
 		blank.ctx.runWelcome();
 		expect(blank.gmail).toHaveLength(1);
-		expect('options' in blank.gmail[0]).toBe(false);
+		expect(blank.gmail[0].options).toEqual({ htmlBody: expectedHtml });
 
 		const aliasSend = fakes({
-			templates: templates('Send', { 'from address': 'volunteers@example.com' }),
+			templates: templates('Send', { 'from address': 'volunteers@example.com', 'from name': 'Volunteer for Ankit' }),
 			people: people(),
 			aliases: ['volunteers@example.com']
 		});
 		aliasSend.ctx.runWelcome();
 		expect(aliasSend.gmail).toHaveLength(1);
-		expect(aliasSend.gmail[0].options).toEqual({ from: 'volunteers@example.com' });
+		expect(aliasSend.gmail[0].options).toEqual({
+			htmlBody: expectedHtml,
+			from: 'volunteers@example.com',
+			name: 'Volunteer for Ankit'
+		});
 		expect(aliasSend.mailed).toEqual([]);
 
 		const aliasDraft = fakes({
-			templates: templates('Draft', { 'from address': 'volunteers@example.com' }),
+			templates: templates('Draft', { 'from address': 'volunteers@example.com', 'from name': 'Volunteer for Ankit' }),
 			people: people(),
 			aliases: ['volunteers@example.com']
 		});
 		aliasDraft.ctx.runWelcome();
 		expect(aliasDraft.gmail).toHaveLength(1);
-		expect(aliasDraft.gmail[0]).toMatchObject({ kind: 'draft', options: { from: 'volunteers@example.com' } });
+		expect(aliasDraft.gmail[0]).toMatchObject({
+			kind: 'draft',
+			options: { htmlBody: expectedHtml, from: 'volunteers@example.com', name: 'Volunteer for Ankit' }
+		});
 
 		const primary = fakes({
 			templates: templates('Send', { 'from address': 'organizer@example.com' }),
@@ -749,7 +775,7 @@ describe('Main.js', () => {
 		});
 		primary.ctx.runWelcome();
 		expect(primary.gmail).toHaveLength(1);
-		expect(primary.gmail[0].options).toEqual({ from: 'organizer@example.com' });
+		expect(primary.gmail[0].options).toEqual({ htmlBody: expectedHtml, from: 'organizer@example.com' });
 
 		const bad = fakes({
 			templates: templates('Send', { 'from address': 'secret-bad@example.com' }),

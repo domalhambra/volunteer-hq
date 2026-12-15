@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkTemplate, defaultTemplates, renderTemplate, usable, EMAILS, FILL_INS, MANY_LINE, LINK_FILL_INS } from '../../src/lib/schedule/templates';
+import { checkTemplate, defaultTemplates, renderTemplate, stripMarks, usable, EMAILS, FILL_INS, MANY_LINE, LINK_FILL_INS } from '../../src/lib/schedule/templates';
 
 const t = (subject: string, body: string) => ({ subject, body });
 
@@ -114,5 +114,18 @@ describe('renderTemplate', () => {
 	it('reads only values it was given, never inherited ones', () => {
 		const r = renderTemplate(t('Hi {constructor}', 'A\n{toString}\n{__proto__}\nB'), {});
 		expect(r).toEqual({ subject: 'Hi', body: 'A\nB' });
+	});
+	it('strips formatting marks while keeping snake_case, links, emails, bullets, and fill-in symbols', () => {
+		expect(
+			stripMarks('Hi **there**, _please_ read snake_case 5 \\* 3 \\_x\\_ https://forms.gle/a_b_c first_last@example.com')
+		).toBe('Hi there, please read snake_case 5 * 3 _x_ https://forms.gle/a_b_c first_last@example.com');
+		const r = renderTemplate(
+			t('**Update**: {place}', 'Hi **{first name}**.\n\n- Bring _water_\n- Visit https://example.com/x?y=**z**\n\nWrite first_last@example.com.'),
+			{ 'first name': 'A*B <Co> & Sons', place: 'Fixture_Park' }
+		);
+		expect(r).toEqual({
+			subject: 'Update: Fixture_Park',
+			body: 'Hi A*B <Co> & Sons.\n\n- Bring water\n- Visit https://example.com/x?y=**z**\n\nWrite first_last@example.com.'
+		});
 	});
 });

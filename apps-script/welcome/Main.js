@@ -265,16 +265,16 @@ function welcomeRun_() {
 			console.log('Welcome email: row ' + rowNumber + ' held: recipient not allowed on this copy.');
 			continue;
 		}
-		var options = t.fromAddress ? { from: t.fromAddress } : null;
+		var options = { htmlBody: mail.html };
+		if (t.fromAddress) options.from = t.fromAddress;
+		if (t.fromName) options.name = t.fromName;
 		try {
 			var outcome = t.mode === 'send' ? 'sent' : 'drafted';
 			if (outcome === 'sent') {
-				if (options) GmailApp.sendEmail(to, mail.subject, mail.body, options);
-				else GmailApp.sendEmail(to, mail.subject, mail.body);
+				GmailApp.sendEmail(to, mail.subject, mail.body, options);
 				counts.sent++;
 			} else {
-				if (options) GmailApp.createDraft(to, mail.subject, mail.body, options);
-				else GmailApp.createDraft(to, mail.subject, mail.body);
+				GmailApp.createDraft(to, mail.subject, mail.body, options);
 				counts.drafted++;
 			}
 			stampCell.setValue(addEmailChip(stampCell.getValue(), welcomeChipFor(outcome)));

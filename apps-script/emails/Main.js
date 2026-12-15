@@ -577,7 +577,7 @@ function emailsRun_(baseline, edit) {
 		}
 		var outcome;
 		try {
-			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress);
+			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress, t.fromName);
 		} catch (err) {
 			counts.failed++;
 			failedRows.push(s.shiftRow);
@@ -675,15 +675,19 @@ function emailsWriteSheetLogFp_(props, fp) {
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */
-function emailsDeliver_(mode, mail, gate, fromAddress) {
+function emailsDeliver_(mode, mail, gate, fromAddress, fromName) {
 	if (!mailAllowed(gate, mail.to)) throw new Error('not allowed');
-	var options = fromAddress ? { from: fromAddress } : null;
+	var options = {};
+	if (mail.html) options.htmlBody = mail.html;
+	if (fromAddress) options.from = fromAddress;
+	if (fromName) options.name = fromName;
+	var hasOptions = Object.keys(options).length > 0;
 	if (mode === 'send') {
-		if (options) GmailApp.sendEmail(mail.to, mail.subject, mail.body, options);
+		if (hasOptions) GmailApp.sendEmail(mail.to, mail.subject, mail.body, options);
 		else GmailApp.sendEmail(mail.to, mail.subject, mail.body);
 		return 'sent';
 	}
-	if (options) GmailApp.createDraft(mail.to, mail.subject, mail.body, options);
+	if (hasOptions) GmailApp.createDraft(mail.to, mail.subject, mail.body, options);
 	else GmailApp.createDraft(mail.to, mail.subject, mail.body);
 	return 'drafted';
 }

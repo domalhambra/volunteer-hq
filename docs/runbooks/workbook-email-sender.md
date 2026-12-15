@@ -49,8 +49,9 @@ The emails' subject and email rows are already on the tab. Add these rows below 
 | `reminder time` | `5 pm` |
 | `report time` | `9 am` |
 | `from address` | _(blank)_ |
+| `from name` | _(blank)_ |
 
-`send as` is already there from the Welcome script. Both scripts use it. `from address` is optional: leave it blank to send from the `send as` address, or set it to a verified Gmail "Send mail as" alias for that account (if it is not a verified alias, both scripts stop sending/drafting and email you about `from address`).
+`send as` is already there from the Welcome script. Both scripts use it. `from address` is optional: leave it blank to send from the `send as` address, or set it to a verified Gmail "Send mail as" alias for that account (if it is not a verified alias, both scripts stop sending/drafting and email you about `from address`). `from name` is optional too: when filled in, both scripts pass it as the sender display name (`name`) on every email and draft.
 
 Also add `booked-scheduled subject` and `booked-scheduled email` (for Confirmed, sheets scheduled; it shares `booked mode`, supports `{sheets line}`, and uses the `Confirmation` chip). The app's starting words are in `src/lib/schedule/templates.ts`. The old `link` ("Your scheduling link") menu email was retired (2026-12-10) and replaced on Email templates by a copy-paste `generic-link` ("Generic scheduling link") template carrying the generic `/join/...` URL.
 
@@ -62,6 +63,7 @@ About the words, the same as for every email on the tab:
 - There is one Day-before reminder, for confirmed bookings only (Tentative gets none, 2026-12-10). Its starting words end "Plans changed? Tap here: {your link}" and do not ask "Can you still make it?": a date on the Sheet log confirms a shift now. It may still use `{yes or no link}`; neither link is required.
 - `{your link}`, `{yes or no link}` and `{report link}` all become the volunteer's scheduling link (People, Web app link), which opens their Volunteer Scheduling Page. That page has their yes or no for the next shift and, once a shift ends, "Schedule sheet pickup and send report".
 - A whole line in [square brackets] is left out of the email.
+- Simple formatting marks turn into formatted HTML while keeping a clean plain-text copy: `**bold**`, `_italic_` (at word edges, so `snake_case` stays), lines starting with `- ` for bullet lists, and `\*` or `\_` for literal symbols. Links, email addresses, and fill-in values are kept untouched and unformatted.
 - If an email's words have a mistake the app would flag, the script sends none of that email and emails you about it. The other emails go on.
 - If a volunteer has no Web app link yet, an email that uses a link waits until the app fills it in.
 

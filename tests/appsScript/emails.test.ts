@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { describe, expect, test } from 'vitest';
-import { checkTemplate, renderTemplate, type FillIn, type TemplateKey } from '../../src/lib/schedule/templates';
+import { checkTemplate, defaultTemplates, renderTemplate, type FillIn, type TemplateKey } from '../../src/lib/schedule/templates';
 import { dateWords, shortDateWords, timeWords, weekdayWords } from '../../src/lib/schedule/dates';
 
 /* The workbook email sender, run in Node. Every row here is made up. */
@@ -176,7 +176,10 @@ describe('the template rows', () => {
 		expect(t.emails.reminder.mode).toBe('off');
 		expect(t.sendAs).toBe('organizer@example.com');
 		expect(t.fromAddress).toBe('');
+		expect(t.fromName).toBe('');
 		expect(core.emailsReadTemplates(templateGrid({}, { 'from address': '  volunteers@example.com  ' })).fromAddress).toBe('volunteers@example.com');
+		expect(core.emailsReadTemplates(templateGrid({}, { 'from name': '  Volunteer for Ankit  ' })).fromName).toBe('Volunteer for Ankit');
+		expect(core.emailsReadTemplates(templateGrid({}, { 'from name': '   ' })).fromName).toBe('');
 	});
 
 	test('the reminder time is 5 pm when blank, read when typed, and flagged when not a time', () => {
@@ -232,7 +235,8 @@ describe('the template rows', () => {
 		};
 		const app = renderTemplate({ subject, body }, values)!;
 		const ours = core.emailsRender(subject, body, values);
-		expect(ours).toEqual({ subject: app.subject, body: app.body });
+		expect({ subject: ours.subject, body: ours.body }).toEqual({ subject: app.subject, body: app.body });
+		expect(ours.html).toContain('<p>Hi Sam.</p>');
 		expect(ours.body).not.toContain('Lea');
 		expect(ours.body).not.toContain('[');
 	});
@@ -240,7 +244,68 @@ describe('the template rows', () => {
 	test('a link fill-in with no value holds the email back, as the app does', () => {
 		expect(core.emailsRender('Hi', 'Page: {your link}', { 'your link': '' })).toBeNull();
 		expect(renderTemplate({ subject: 'Hi', body: 'Page: {your link}' }, { 'your link': '' })).toBeNull();
-		expect(core.emailsRender('Hi', 'No link here', { 'your link': '' })).toEqual({ subject: 'Hi', body: 'No link here' });
+		expect(core.emailsRender('Hi', 'No link here', { 'your link': '' })).toEqual({
+			subject: 'Hi',
+			body: 'No link here',
+			html: '<p>No link here</p>'
+		});
+	});
+
+	test('every default template renders the same plain text as before and html is present for every email', () => {
+		const defaults = defaultTemplates('Made-up Group');
+		const values: Partial<Record<FillIn, string | null>> = {
+			'first name': 'Jordan',
+			shift: 'Saturday, December 12th\n1 to 3 pm\nFixture Park\n100 Example St NW',
+			place: 'Fixture Park',
+			date: 'December 12th',
+			day: 'Saturday',
+			time: '1 to 3 pm',
+			'start time': '1 pm',
+			when: 'on Saturday',
+			'your link': LINK,
+			'yes or no link': LINK,
+			'form link': `${LINK}/form`,
+			'sheets link': `${LINK}/sheets`,
+			'report link': `${LINK}/report`,
+			'sheets line': 'Kit drops off 5 sheets at the gate on Friday.',
+			'with line': "You'll be with Alex.",
+			'old shift': 'Fixture Park, December 12th, 1 to 3 pm',
+			'new shift': "Now you're at:\n\nSunday, December 13th\n1 to 3 pm\nFixture Park",
+			week: 'Dec 12 to Dec 18',
+			schedule: 'Saturday, December 12th\n  1 to 3 pm Fixture Park'
+		};
+		for (const [key, tpl] of Object.entries(defaults)) {
+			const app = renderTemplate(tpl, values)!;
+			const rendered =
+				key === 'welcome'
+					? core.fillWelcome(tpl.subject, tpl.body, { name: 'Jordan Lee', link: LINK })
+					: core.emailsRender(tpl.subject, tpl.body, values);
+			expect(rendered, key).not.toBeNull();
+			expect(rendered.subject, key).toBe(app.subject);
+			expect(rendered.body, key).toBe(app.body);
+			expect(typeof rendered.html, key).toBe('string');
+			expect(rendered.html.length, key).toBeGreaterThan(0);
+		}
+	});
+
+	test('app and script strip the same marks', () => {
+		const tpl = {
+			subject: '**Important**: _{place}_ 5 \\* 3',
+			body: 'Hi **{first name}**.\n\n- Bring _water_\n- Check snake_case and \\_keep\\_\n- Visit https://forms.gle/a_b_c\n\nWrite first_last@example.com.'
+		};
+		const values: Partial<Record<FillIn, string | null>> = {
+			'first name': 'A*B <Co> & Sons',
+			place: 'Fixture Park',
+			'your link': LINK
+		};
+		const app = renderTemplate(tpl, values)!;
+		const script = core.emailsRender(tpl.subject, tpl.body, values);
+		expect(app.subject).toBe(script.subject);
+		expect(app.body).toBe(script.body);
+		expect(script.html).toContain('<strong>A*B &lt;Co&gt; &amp; Sons</strong>');
+		expect(script.html).toContain('<ul><li>Bring <em>water</em></li>');
+		expect(script.html).toContain('<a href="https://forms.gle/a_b_c">https://forms.gle/a_b_c</a>');
+		expect(script.html).toContain('first_last@example.com');
 	});
 });
 
@@ -516,12 +581,13 @@ describe('emailsPlan', () => {
 		const p = plan({ shifts: r, now: now(TODAY, '18:00') });
 		const byKey = Object.fromEntries(p.steps.map((s: any) => [`${s.key}:${s.shiftRow}`, s]));
 		expect(Object.keys(byKey)).toEqual(['reminder:3', 'report:5']);
-		expect(byKey['reminder:3'].mail).toEqual({
+		expect(byKey['reminder:3'].mail).toMatchObject({
 			to: 'alex@example.com',
 			subject: 'See you tomorrow at Made-up Market',
 			body: `Hi Alex. See you tomorrow.\n\nFriday, December 11th\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYou'll be with Max.\n\nPlans changed? Tap here: ${LINK}-2`
 		});
-		expect(byKey['report:5'].mail).toEqual({
+		expect(byKey['reminder:3'].mail.html).toContain('<p>Hi Alex. See you tomorrow.</p>');
+		expect(byKey['report:5'].mail).toMatchObject({
 			to: 'sam@example.com',
 			subject: 'Signed sheets pickup and quick report: Made-up Market, Wednesday, December 9th',
 			body:
@@ -530,6 +596,7 @@ describe('emailsPlan', () => {
 				"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
 				'Thanks,\nMade-up Group'
 		});
+		expect(byKey['report:5'].mail.html).toContain('<p>Thanks,<br>Made-up Group</p>');
 	});
 
 	test('Confirmed, sheets scheduled sends booked-scheduled with sheets line, and Confirmation chip stops re-sending on Confirmed with sheets', () => {
@@ -551,11 +618,12 @@ describe('emailsPlan', () => {
 
 	test("You're booked leaves out [bracketed] lines", () => {
 		const p = plan({ shifts: confirmedLater(), now: now(TODAY, '09:00') });
-		expect(p.steps[0].mail).toEqual({
+		expect(p.steps[0].mail).toMatchObject({
 			to: 'sam@example.com',
 			subject: "You're booked: Made-up Market, December 12th",
 			body: `Hi Sam. You're booked.\n\nSaturday, December 12th\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYour shifts, any time: ${LINK}`
 		});
+		expect(p.steps[0].mail.html).toContain('<p>Hi Sam. You\'re booked.</p>');
 	});
 
 	test("a Tentative booking gets no You're booked", () => {
@@ -736,7 +804,7 @@ describe('Main.js', () => {
 		for (const name of o.dropTabs ?? []) delete tabs[name];
 		const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
-		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string } }[] = [];
+		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string; name?: string; htmlBody?: string } }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const alerts: string[] = [];
@@ -877,11 +945,11 @@ describe('Main.js', () => {
 			MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body }) },
 			GmailApp: {
 				getAliases: () => o.aliases ?? [],
-				sendEmail: (to: string, subject: string, body: string, options?: { from?: string }) => {
+				sendEmail: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
 					gmail.push(options !== undefined ? { kind: 'sent', to, subject, body, options } : { kind: 'sent', to, subject, body });
 				},
-				createDraft: (to: string, subject: string, body: string, options?: { from?: string }) => {
+				createDraft: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
 					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body });
 				}
@@ -1036,30 +1104,40 @@ describe('Main.js', () => {
 		expect(f.mailed[0].to).toBe('someone@example.org');
 	});
 
-	test('from address: blank passes no options; valid alias passes {from}; invalid alias sends nothing and reports without leaking the address', () => {
-		const blank = fakes({ templates: templateGrid({ booked: 'Send' }, { 'from address': '' }), shifts: booked() });
+	test('deliver passes htmlBody, from, and name when from name is set (blank leaves name out); invalid alias stops without leaking', () => {
+		const blank = fakes({ templates: templateGrid({ booked: 'Send' }, { 'from address': '', 'from name': '' }), shifts: booked() });
 		blank.ctx.runEmails();
 		expect(blank.gmail).toHaveLength(1);
-		expect('options' in blank.gmail[0]).toBe(false);
+		expect(blank.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
+		expect('from' in (blank.gmail[0].options ?? {})).toBe(false);
+		expect('name' in (blank.gmail[0].options ?? {})).toBe(false);
 
 		const aliasSend = fakes({
-			templates: templateGrid({ booked: 'Send' }, { 'from address': 'volunteers@example.com' }),
+			templates: templateGrid({ booked: 'Send' }, { 'from address': 'volunteers@example.com', 'from name': 'Volunteer for Ankit' }),
 			shifts: booked(),
 			aliases: ['volunteers@example.com']
 		});
 		aliasSend.ctx.runEmails();
 		expect(aliasSend.gmail).toHaveLength(1);
-		expect(aliasSend.gmail[0].options).toEqual({ from: 'volunteers@example.com' });
+		expect(aliasSend.gmail[0].options).toMatchObject({
+			from: 'volunteers@example.com',
+			name: 'Volunteer for Ankit'
+		});
+		expect(aliasSend.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
 		expect(aliasSend.mailed).toEqual([]);
 
 		const aliasDraft = fakes({
-			templates: templateGrid({ booked: 'Draft' }, { 'from address': 'volunteers@example.com' }),
+			templates: templateGrid({ booked: 'Draft' }, { 'from address': 'volunteers@example.com', 'from name': 'Volunteer for Ankit' }),
 			shifts: booked(),
 			aliases: ['volunteers@example.com']
 		});
 		aliasDraft.ctx.runEmails();
 		expect(aliasDraft.gmail).toHaveLength(1);
-		expect(aliasDraft.gmail[0]).toMatchObject({ kind: 'draft', options: { from: 'volunteers@example.com' } });
+		expect(aliasDraft.gmail[0]).toMatchObject({
+			kind: 'draft',
+			options: { from: 'volunteers@example.com', name: 'Volunteer for Ankit' }
+		});
+		expect(aliasDraft.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
 
 		const primary = fakes({
 			templates: templateGrid({ booked: 'Send' }, { 'from address': 'organizer@example.com' }),
@@ -1068,7 +1146,9 @@ describe('Main.js', () => {
 		});
 		primary.ctx.runEmails();
 		expect(primary.gmail).toHaveLength(1);
-		expect(primary.gmail[0].options).toEqual({ from: 'organizer@example.com' });
+		expect(primary.gmail[0].options?.from).toBe('organizer@example.com');
+		expect('name' in (primary.gmail[0].options ?? {})).toBe(false);
+		expect(primary.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
 
 		const bad = fakes({
 			templates: templateGrid({ booked: 'Send' }, { 'from address': 'secret-bad@example.com' }),

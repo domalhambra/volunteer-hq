@@ -110,6 +110,62 @@ export function checkTemplate(key: TemplateKey, t: Template | null): Check {
 
 const hasValue = (v: string | null | undefined): v is string => v != null && v !== '';
 
+const BOLD_RE = /\*\*([^\s*](?:(?:[^*\n]|\*(?!\*))*?[^\s*])??)\*\*/g;
+const ITALIC_RE = /(^|[\s(])_([^\s_](?:[^\n]*?[^\s_])??)_(?=$|[\s.,;:!?)])/gm;
+const ADDR_RE = /[A-Za-z0-9][A-Za-z0-9._%*+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+
+function splitTrailingLinkPunct(url: string): { url: string; rest: string } {
+	let end = url.length;
+	while (end > 0) {
+		const ch = url.charAt(end - 1);
+		if (/[.,;:!?]/.test(ch)) {
+			end--;
+		} else if (ch === ')') {
+			const sub = url.slice(0, end);
+			const opens = (sub.match(/\(/g) || []).length;
+			const closes = (sub.match(/\)/g) || []).length;
+			if (closes > opens) end--;
+			else break;
+		} else {
+			break;
+		}
+	}
+	return { url: url.slice(0, end), rest: url.slice(end) };
+}
+
+/**
+ * Strips template formatting marks (`**bold**`, word-edge `_italic_`, `\*`, `\_`)
+ * while leaving fill-in tokens, web links, email addresses, and snake_case intact.
+ */
+export function stripMarks(text: string): string {
+	const src = String(text ?? '').replace(/\r\n?/g, '\n');
+	let openTok = '\uE000';
+	let closeTok = '\uE001';
+	while (src.includes(openTok) || src.includes(closeTok)) {
+		openTok += '\uE000';
+		closeTok += '\uE001';
+	}
+	const saved: string[] = [];
+	const stash = (raw: string) => {
+		const idx = saved.length;
+		saved.push(raw);
+		return `${openTok}${idx}${closeTok}`;
+	};
+	let work = src.replace(FILL, (raw) => stash(raw));
+	const linkRe = new RegExp(`https?:\\/\\/[^\\s<>"{}${openTok}${closeTok}]+`, 'gi');
+	work = work.replace(linkRe, (match) => {
+		const { url, rest } = splitTrailingLinkPunct(match);
+		return stash(url) + rest;
+	});
+	work = work.replace(new RegExp(ADDR_RE.source, 'g'), (match) => stash(match));
+	work = work.replace(/\\([*_])/g, (_m, ch: string) => stash(ch));
+	work = work
+		.replace(new RegExp(BOLD_RE.source, 'g'), '$1')
+		.replace(new RegExp(ITALIC_RE.source, 'gm'), '$1$2');
+	const tokRe = new RegExp(`${openTok}(\\d+)${closeTok}`, 'g');
+	return work.replace(tokRe, (_m, idx) => saved[Number(idx)]);
+}
+
 /**
  * The email with its fill-ins put in, one pass, so a value is never read again.
  * A line whose fill-in has no value goes out whole; a [bracketed] line is held.
@@ -130,9 +186,9 @@ export function renderTemplate(
 	for (const raw of t.body.split('\n')) {
 		const held = BRACKETED.test(raw);
 		if (!held && names(raw).some((n) => !hasValue(value(n)))) continue;
-		for (const text of fill(raw).split('\n')) parts.push({ text, held });
+		for (const text of fill(stripMarks(raw)).split('\n')) parts.push({ text, held });
 	}
-	const subject = fill(t.subject).replace(/\s+/g, ' ').trim();
+	const subject = fill(stripMarks(t.subject)).replace(/\s+/g, ' ').trim();
 	return { subject, ...compose(parts) };
 }
 
