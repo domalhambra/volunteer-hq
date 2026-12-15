@@ -4,16 +4,20 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { undo } from '../../src/lib/server/app/history';
 import { saveSheetSettings } from '../../src/lib/server/app/settings';
-import { flush } from '../../src/lib/server/app/book';
+import { flush, takeSpots } from '../../src/lib/server/app/book';
+import { runRead } from '../../src/lib/server/mirror/run';
 import { undoWithSheetLog } from '../../src/lib/server/sync/sheetLog';
 import { petitionState } from '../../src/lib/server/app/petition';
 import { moveBookingKey } from '../../src/lib/server/app/bookingKey';
 import { confirmOwn, markAssigned, planFor, plansFor, saveReturn, saveSheetPlan, stackOf } from '../../src/lib/server/app/sheetPlan';
 import { sheetTag } from '../../src/lib/schedule/sheets';
+import { type Workbook } from '../../src/lib/workbook/shape';
+import { withExtraColumn } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding, shown } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
+import { token } from '../mirror/google';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -633,5 +637,128 @@ describe('drop spot settings', () => {
 		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
 		expect(g.drop_spots ?? []).toEqual([]);
 		expect(await saveSheetSettings(db, orgId, BY, { spots: [spots[0], { name: 'Sample Library', taker: null }], printOwn: false })).toMatchObject({ ok: true });
+	});
+});
+
+describe('synced drop-off note fills People Drop-off instructions (2026-12-14)', () => {
+	const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
+
+	function withPeopleIds(wb: Workbook): Workbook {
+		const people = wb['People'].map((row, i) => [...row, i === 0 ? 'ID' : `pid${i + 1}`]);
+		return { ...wb, People: people };
+	}
+
+	async function setupSynced(caseyDropOff: string | null = null) {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let wb = withPeopleIds(syncedWorkbook());
+		if (caseyDropOff !== null) {
+			const ph = wb['People'][0] as string[];
+			wb['People'].find((r) => r[ph.indexOf('Name')] === 'Casey Placeholder')![ph.indexOf('Drop-off instructions')] = caseyDropOff;
+		}
+		wb = withExtraColumn(wb, 'Sheet log', 'Delivery instructions', wb['Sheet log'][0].length);
+		const sh = wb['Sheet log'][0] as string[];
+		wb['Sheet log'] = wb['Sheet log'].filter((r) => r[sh.indexOf('Circulator')] !== 'Casey Placeholder');
+		wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0009' : null)));
+		await group('synced', shown(wb, syncedCompute));
+		return sheetsHolding(wb, syncedCompute);
+	}
+
+	const peopleCell = (g: ReturnType<typeof sheetsHolding>, name: string, header: string) => {
+		const grid = g.wb['People'];
+		const h = grid[0] as string[];
+		return grid.find((r) => r[h.indexOf('Name')] === name)?.[h.indexOf(header)] ?? null;
+	};
+	const logCell = (g: ReturnType<typeof sheetsHolding>, id: string, header: string) => {
+		const grid = g.wb['Sheet log'];
+		const h = grid[0] as string[];
+		return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)] ?? null;
+	};
+
+	test('booking with a note queues a People Drop-off instructions write when blank, and still writes the Sheet log', async () => {
+		const g = await setupSynced();
+		const taken = await takeSpots(db, orgId, 'America/New_York', {
+			personKey: CASEY,
+			shiftKeys: [PLAZA_EARLY],
+			sheets: { have: false, count: 4, how: 'dropoff', instructions: 'Ring bell twice' },
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect(taken.booked).toEqual([PLAZA_EARLY]);
+		const writes = await scoped().select(schema.sheet_write);
+		const peopleWrites = writes.filter((w) => w.tab === 'People');
+		expect(peopleWrites).toHaveLength(1);
+		expect(peopleWrites[0].cells).toEqual({ 'Drop-off instructions': 'Ring bell twice' });
+		expect(peopleWrites[0].expect).toMatchObject({ Name: 'Casey Placeholder', 'Drop-off instructions': '' });
+		expect(peopleWrites[0].written_at).not.toBeNull();
+		expect(peopleCell(g, 'Casey Placeholder', 'Drop-off instructions')).toBe('Ring bell twice');
+		expect(logCell(g, 'S0009', 'Delivery instructions')).toBe('Ring bell twice');
+		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBe('Ring bell twice');
+		expect((await runRead(db, orgId, new Date(NOW.getTime() + 60_000), g.fetch, { token })).ok).toBe(true);
+		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBe('Ring bell twice');
+	});
+
+	test('booking with a note does not queue or overwrite People when the cell already has text', async () => {
+		const g = await setupSynced('Leave on porch');
+		const taken = await takeSpots(db, orgId, 'America/New_York', {
+			personKey: CASEY,
+			shiftKeys: [PLAZA_EARLY],
+			sheets: { have: false, count: 4, how: 'dropoff', instructions: 'Use side gate' },
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect(taken.booked).toEqual([PLAZA_EARLY]);
+		const writes = await scoped().select(schema.sheet_write);
+		expect(writes.filter((w) => w.tab === 'People')).toEqual([]);
+		expect(peopleCell(g, 'Casey Placeholder', 'Drop-off instructions')).toBe('Leave on porch');
+		expect(logCell(g, 'S0009', 'Delivery instructions')).toBe('Use side gate');
+	});
+
+	test('booking with a note queues no People write and does not error when People has no Drop-off instructions column', async () => {
+		const g = await setupSynced();
+		const [run] = await scoped().select(schema.import_run);
+		const peopleCols = { ...run.columns!.People };
+		delete peopleCols['Drop-off instructions'];
+		await scoped().update(schema.import_run, { columns: { ...run.columns!, People: peopleCols } }, eq(schema.import_run.id, run.id));
+
+		const taken = await takeSpots(db, orgId, 'America/New_York', {
+			personKey: CASEY,
+			shiftKeys: [PLAZA_EARLY],
+			sheets: { have: false, count: 4, how: 'dropoff', instructions: 'Ring bell twice' },
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect(taken.booked).toEqual([PLAZA_EARLY]);
+		expect((await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'People')).toEqual([]);
+		expect(logCell(g, 'S0009', 'Delivery instructions')).toBe('Ring bell twice');
+		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBeNull();
+	});
+
+	test('booking with a note holds without overwriting when an organizer edited People after the last read, and never logs the note', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const g = await setupSynced();
+		const ph = g.wb['People'][0] as string[];
+		g.wb['People'].find((r) => r[ph.indexOf('Name')] === 'Casey Placeholder')![ph.indexOf('Drop-off instructions')] = 'Call from lobby';
+
+		const taken = await takeSpots(db, orgId, 'America/New_York', {
+			personKey: CASEY,
+			shiftKeys: [PLAZA_EARLY],
+			sheets: { have: false, count: 4, how: 'dropoff', instructions: 'Secret gate 9876' },
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect(taken.booked).toEqual([PLAZA_EARLY]);
+		expect(peopleCell(g, 'Casey Placeholder', 'Drop-off instructions')).toBe('Call from lobby');
+		const [pw] = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'People');
+		expect(pw.held_at).not.toBeNull();
+		expect(pw.written_at).toBeNull();
+		const logged = [...log.mock.calls, ...err.mock.calls].flat().join('\n');
+		expect(logged).not.toContain('Secret gate 9876');
+		expect(logged).not.toContain('Call from lobby');
 	});
 });

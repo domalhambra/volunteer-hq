@@ -5,7 +5,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { placePerson } from '../../src/lib/server/app/book';
 import { undo } from '../../src/lib/server/app/history';
 import { askMore, newestOpenAsk, openAsks } from '../../src/lib/server/app/moreSheets';
-import { FOR_SHIFT_HEADER } from '../../src/lib/workbook/shape';
+import { FOR_SHIFT_HEADER, type Workbook } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -295,7 +295,7 @@ describe('I need more sheets (D2, spec 4.5), synced', () => {
 		const before = await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
 		const peopleNote = (await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions;
 		await askMore(db, await theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff', deliveryInstructions: 'Ring bell twice' }, NOW, g.writer);
-		// A synced group reads People and never writes it: the typed note goes to the Sheet log only.
+		// Without a People ID column, People is not written; the typed note goes to the Sheet log only.
 		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBe(peopleNote);
 		expect(await runsOf(CASEY)).toEqual([]);
 		const [row] = await asks();
@@ -344,5 +344,74 @@ describe('I need more sheets (D2, spec 4.5), synced', () => {
 		await askMore(db, await theGroup(), CASEY, { bookingKey: CASEY_THU, count: 9, how: 'dropoff' }, new Date('2025-12-02T20:00:00Z'), g.writer);
 		expect(log()(id, 'Who delivers') ?? '').toBe('');
 		expect(log()(id, 'Handoff location')).toBe('300 Example St NE');
+	});
+
+	function withPeopleIds(wb: Workbook): Workbook {
+		const people = wb['People'].map((row, i) => [...row, i === 0 ? 'ID' : `pid${i + 1}`]);
+		return { ...wb, People: people };
+	}
+
+	async function setupSyncedWithIds() {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let wb = withPeopleIds(syncedWorkbook());
+		wb = withExtraColumn(wb, 'Sheet log', FOR_SHIFT_HEADER, wb['Sheet log'][0].length);
+		wb = withExtraColumn(wb, 'Sheet log', 'Delivery instructions', wb['Sheet log'][0].length);
+		await group('synced', shown(wb, syncedCompute));
+		return sheetsHolding(wb, syncedCompute);
+	}
+
+	const peopleCell = (g: ReturnType<typeof sheetsHolding>, name: string, header: string) => {
+		const grid = g.wb['People'];
+		const h = grid[0] as string[];
+		return grid.find((r) => r[h.indexOf('Name')] === name)?.[h.indexOf(header)] ?? null;
+	};
+
+	test('more sheets with a note queues a People Drop-off instructions write when blank, and still writes the Sheet log', async () => {
+		const g = await setupSyncedWithIds();
+		await askMore(db, await theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff', deliveryInstructions: 'Ring bell twice' }, NOW, g.writer);
+		const writes = await scoped().select(schema.sheet_write);
+		const peopleWrites = writes.filter((w) => w.tab === 'People');
+		expect(peopleWrites).toHaveLength(1);
+		expect(peopleWrites[0].cells).toEqual({ 'Drop-off instructions': 'Ring bell twice' });
+		expect(peopleWrites[0].expect).toMatchObject({ Name: 'Casey Placeholder', 'Drop-off instructions': '' });
+		expect(peopleWrites[0].written_at).not.toBeNull();
+		expect(peopleCell(g, 'Casey Placeholder', 'Drop-off instructions')).toBe('Ring bell twice');
+		const logWrites = writes.filter((w) => w.tab === 'Sheet log');
+		expect(logWrites).toHaveLength(1);
+		expect(logWrites[0].cells['Delivery instructions']).toBe('Ring bell twice');
+		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBe('Ring bell twice');
+	});
+
+	test('more sheets with a note does not queue or overwrite People when the cell already has text', async () => {
+		const g = await setupSyncedWithIds();
+		const ph = g.wb['People'][0] as string[];
+		g.wb['People'].find((r) => r[ph.indexOf('Name')] === 'Casey Placeholder')![ph.indexOf('Drop-off instructions')] = 'Leave on porch';
+		// Re-seed from the updated workbook so the last read has the organizer's text.
+		await group('synced', shown(g.wb, syncedCompute));
+		const g2 = sheetsHolding(g.wb, syncedCompute);
+		await askMore(db, await theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff', deliveryInstructions: 'Ring bell twice' }, NOW, g2.writer);
+		const writes = await scoped().select(schema.sheet_write);
+		expect(writes.filter((w) => w.tab === 'People')).toEqual([]);
+		expect(peopleCell(g2, 'Casey Placeholder', 'Drop-off instructions')).toBe('Leave on porch');
+		const logWrites = writes.filter((w) => w.tab === 'Sheet log');
+		expect(logWrites).toHaveLength(1);
+		expect(logWrites[0].cells['Delivery instructions']).toBe('Ring bell twice');
+	});
+
+	test('more sheets with a note queues no People write and does not error when People has no Drop-off instructions column', async () => {
+		const g = await setupSyncedWithIds();
+		const [run] = await scoped().select(schema.import_run);
+		const peopleCols = { ...run.columns!.People };
+		delete peopleCols['Drop-off instructions'];
+		await scoped().update(schema.import_run, { columns: { ...run.columns!, People: peopleCols } }, eq(schema.import_run.id, run.id));
+
+		await askMore(db, await theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff', deliveryInstructions: 'Ring bell twice' }, NOW, g.writer);
+		const writes = await scoped().select(schema.sheet_write);
+		expect(writes.filter((w) => w.tab === 'People')).toEqual([]);
+		const logWrites = writes.filter((w) => w.tab === 'Sheet log');
+		expect(logWrites).toHaveLength(1);
+		expect(logWrites[0].cells['Delivery instructions']).toBe('Ring bell twice');
+		expect((await scoped().select(schema.person, eq(schema.person.source_key, CASEY)))[0].drop_off_instructions).toBeNull();
 	});
 });
