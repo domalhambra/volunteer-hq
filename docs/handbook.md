@@ -227,7 +227,7 @@ A volunteer opens their scheduling link and sees a calendar, not a list of tabs.
 
 ### In a synced group: volunteer place suggestions
 
-- From their Volunteer Scheduling Page, a volunteer who sees no shift that fits can tap **Suggest a place and time** to propose a regular spot or a one-time event, the ward, days or event date, the day and times they could go, and a note.
+- From their Volunteer Scheduling Page, a volunteer who sees no shift that fits finds a **None of these work?** block with a **Suggest a place and time** button below each day's shift list (and below the calendar on a phone before picking a day, or directly in the empty state when a day or filter has no open shifts) to propose a regular spot or a one-time event, the ward, days or event date, the day and times they could go, and a note.
 - Each suggestion lands as a new row on the workbook's **Places** tab with **Status** `Suggested`, **Send volunteers** unticked, **Priority** blank, and **Notes** starting with `Suggested by <first name> on <date> for <day>, <from>–<to>.` followed by their note (find the full person on **People** by first name if needed). If the typed name matched a place or event already on **Places**, ` (suggested)` is appended so the two never collide.
 - A `Suggested` row cannot be booked by volunteers. Once Dennis vets it, adds any Shifts rows for it, and sets **Status** to `Active` with **Send volunteers** ticked, it appears on the schedule as normal.
 
