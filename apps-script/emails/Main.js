@@ -157,8 +157,22 @@ function emailsTestDraftEdit_(e) {
 	if (!target || target.tab !== EMAILS_TABS.templates) return false;
 	if (e && e.value !== undefined && !emailsIsTrueCheck_(e.value)) return false;
 	var sheet = e.range.getSheet();
+	var headerLimit = Math.min(target.row - 1, 5);
+	var headerCol = headerLimit > 0 ? sheet.getRange(1, target.col, headerLimit, 1).getValues() : [];
+	var isTestDraftCol = false;
+	for (var hr = 0; hr < headerCol.length; hr++) {
+		if (emailsNorm_((headerCol[hr] || [])[0]) === 'test draft') {
+			isTestDraftCol = true;
+			break;
+		}
+	}
+	if (!isTestDraftCol) return false;
 	var lock = LockService.getScriptLock();
-	if (!lock.tryLock(20000)) {
+	if (!lock.tryLock(5000)) {
+		var busyCell = sheet.getRange(target.row, target.col);
+		if (typeof busyCell.setNote === 'function') {
+			busyCell.setNote('Another run is going; test draft did not run. Tick again in a moment.');
+		}
 		console.log('Volunteer emails: another run is going; test draft skipped.');
 		return false;
 	}
@@ -166,16 +180,6 @@ function emailsTestDraftEdit_(e) {
 		var cell = sheet.getRange(target.row, target.col);
 		if (!emailsIsTrueCheck_(cell.getValue())) return false;
 		var values = sheet.getDataRange().getValues();
-		var colIdx = target.col - 1;
-		var isTestDraftCol = false;
-		var headerLimit = Math.min(values.length, target.row - 1, 5);
-		for (var hr = 0; hr < headerLimit; hr++) {
-			if (emailsNorm_((values[hr] || [])[colIdx]) === 'test draft') {
-				isTestDraftCol = true;
-				break;
-			}
-		}
-		if (!isTestDraftCol) return false;
 		var rowKey = emailsNorm_((values[target.row - 1] || [])[0]);
 		if (!/ subject$/.test(rowKey)) return false;
 		var kindKey = rowKey.slice(0, -' subject'.length).trim();
@@ -210,11 +214,24 @@ function emailsTestDraftEdit_(e) {
 			console.log('Volunteer emails: test draft held: recipient not allowed on this copy.');
 			return false;
 		}
+		var fromOk = emailsFromAddressOk_(et);
 		var options = { htmlBody: mail.html };
-		if (et.fromAddress) options.from = et.fromAddress;
+		if (et.fromAddress && fromOk) options.from = et.fromAddress;
 		if (et.fromName) options.name = et.fromName;
 		GmailApp.createDraft(to, 'Test: ' + mail.subject, mail.body, options);
 		cell.setValue(false);
+		if (!fromOk) {
+			if (typeof cell.setNote === 'function') {
+				cell.setNote('Drafted without from address: it is not a Gmail Send mail as alias for this account.');
+			}
+			emailsFail_(
+				'The from address on Email templates is not a Gmail Send mail as alias for this account. Test draft on row ' +
+					target.row +
+					' was drafted from the running account instead.'
+			);
+		} else if (typeof cell.getNote === 'function' && typeof cell.setNote === 'function' && cell.getNote()) {
+			cell.setNote('');
+		}
 		SpreadsheetApp.flush();
 		console.log('Volunteer emails: test draft created for template row ' + target.row + '.');
 		return true;

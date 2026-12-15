@@ -1956,6 +1956,67 @@ describe('Main.js', () => {
 			expect(f.ctx.emailsTestDraftEdit_(undefined)).toBe(false);
 			expect([f.gmail, f.writes]).toEqual([[], []]);
 		});
+
+		test('bad from address drafts without from, clears box, notes the check cell, and reports without logging the address', () => {
+			const grid = testDraftGrid({
+				'booked subject': "You're booked: {place}",
+				'booked email': 'Hi {first name}. {your link}',
+				'from address': 'bad-alias@example.com',
+				'from name': 'Volunteer for Ankit'
+			});
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({
+				templates: grid,
+				shifts: [],
+				me: 'organizer@example.com',
+				aliases: ['volunteers@example.com']
+			});
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(true);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0].options?.from).toBeUndefined();
+			expect(f.gmail[0].options?.name).toBe('Volunteer for Ankit');
+			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(false);
+			const cellNote = f.tabs['Email templates'].notes?.[bookedRow - 1]?.[TEST_COL - 1] ?? '';
+			expect(cellNote.length).toBeGreaterThan(0);
+			expect(cellNote).not.toContain('bad-alias@example.com');
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].body).not.toContain('bad-alias@example.com');
+			expect(f.logs.join('\n')).not.toContain('bad-alias@example.com');
+
+			// Subsequent clean tick clears the previous note on the check cell.
+			const fromRow = rowOf(grid, 'from address');
+			f.tabs['Email templates'].values[fromRow - 1][2] = 'volunteers@example.com';
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(true);
+			expect(f.gmail).toHaveLength(2);
+			expect(f.gmail[1].options?.from).toBe('volunteers@example.com');
+			expect(f.tabs['Email templates'].notes?.[bookedRow - 1]?.[TEST_COL - 1]).toBe('');
+		});
+
+		test('when busy, Test draft uses a short edit-safe lock wait, leaves the box ticked, and notes the cell', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({ templates: grid, shifts: [] });
+			const waits: number[] = [];
+			f.ctx.LockService = {
+				getScriptLock: () => ({
+					tryLock: (ms: number) => {
+						waits.push(ms);
+						return false;
+					},
+					releaseLock: () => {}
+				})
+			};
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(false);
+			expect(waits).toHaveLength(1);
+			expect(waits[0]).toBeLessThanOrEqual(5000);
+			expect(f.gmail).toEqual([]);
+			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(true);
+			const cellNote = f.tabs['Email templates'].notes?.[bookedRow - 1]?.[TEST_COL - 1] ?? '';
+			expect(cellNote.length).toBeGreaterThan(0);
+		});
 	});
 
 	describe('unreported shifts follow-up (Task 3a)', () => {
