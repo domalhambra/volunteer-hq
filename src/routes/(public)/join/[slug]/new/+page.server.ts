@@ -85,6 +85,7 @@ export const load: PageServerLoad = async (event) => {
 	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [], has: null, confirmAddress: false, buddy: null };
 	return {
 		group: group.name,
+		contact: groupContact(group),
 		areas: AREAS,
 		spots: shown,
 		total,

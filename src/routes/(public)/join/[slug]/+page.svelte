@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import ContactFooter from '../../../../lib/components/ContactFooter.svelte';
 	let { data, form }: PageProps = $props();
 	// An outside sign-up form (the workbook's Google Form) opens in a new tab, so this page stays open
 	// to come back to (Dom, 2026-12-15). The moved group's own form, /join/<slug>/new, stays in this tab.
@@ -16,15 +17,24 @@
 </svelte:head>
 
 <main class="wrap">
-	<p class="quiet">{data.group}</p>
+	{#snippet pageHead(title: string)}
+		<div class="page-head">
+			<div class="head-title">
+				<p class="quiet">{data.group}</p>
+				<h1>{title}</h1>
+			</div>
+			<ContactFooter contact={data.contact} place="head" />
+		</div>
+	{/snippet}
+
 	{#if screen === 'pending'}
-		<h1>Thanks, we have your details</h1>
+		{@render pageHead('Thanks, we have your details')}
 		<p role="status">Lea or Dennis looks at every new sign-up first, and may call you.</p>
 		<p>After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.</p>
 		<p class="quiet">Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		<p class="quiet">There is nothing else to do for now.</p>
 	{:else if screen === 'shared' && form && 'tried' in form}
-		<h1>More than one person uses this number</h1>
+		{@render pageHead('More than one person uses this number')}
 		<p role="status">Type your first name, so we open your page.</p>
 		{#if form.tried}<p class="attention" role="alert">That name is not one we have for this number. Type it the way you gave it to us, or use your email.</p>{/if}
 		<form method="POST" class="find">
@@ -35,7 +45,7 @@
 			<p><Button variant="primary">Continue</Button></p>
 		</form>
 	{:else if screen === 'notfound' && form && 'setupUrl' in form}
-		<h1>We couldn't find you</h1>
+		{@render pageHead("We couldn't find you")}
 		<p role="status">{typed} is not on our volunteer list.</p>
 		<p>Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your scheduling link.</p>
 		<form method="POST">
@@ -49,7 +59,7 @@
 			<p>Ask your organizer for the volunteer sign-up form.</p>
 		{/if}
 	{:else}
-		<h1>Book a shift</h1>
+		{@render pageHead('Book a shift')}
 		<p>Type the phone number or email you gave us when you signed up. This will take you to a page to see shifts to book and shifts you've already booked.</p>
 		{#if problem}<p class="attention" role="alert">{problem}</p>{/if}
 		<form method="POST" class="find">
@@ -69,6 +79,11 @@
 	h1,
 	p {
 		margin: 0;
+	}
+	.page-head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
 	}
 	.find {
 		display: flex;

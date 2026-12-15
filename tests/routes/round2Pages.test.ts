@@ -8,12 +8,13 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook } from '../fixtures/workbook';
-import { controls } from '../helpers/html';
+import { controls, elements } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
-import { personToken } from '../../src/lib/server/app/tokens';
+import { personToken, replacePersonToken } from '../../src/lib/server/app/tokens';
 import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
-import { groupContact } from '../../src/lib/schedule/contact';
+import { CONTACT, groupContact, type Contact } from '../../src/lib/schedule/contact';
+import { forOrg } from '../../src/lib/server/db/scope';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -26,8 +27,17 @@ import ownPage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server';
 import sheetsPage from '../../src/routes/(public)/v/[token]/sheets/+page.svelte';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
+import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
 import * as more from '../../src/routes/(public)/v/[token]/more/+page.server';
+import morePage from '../../src/routes/(public)/v/[token]/more/+page.svelte';
+import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
+import reportPage from '../../src/routes/(public)/v/[token]/report/+page.svelte';
+import * as suggest from '../../src/routes/(public)/v/[token]/suggest/+page.server';
+import suggestPage from '../../src/routes/(public)/v/[token]/suggest/+page.svelte';
+import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
+import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
 import * as signup from '../../src/routes/(public)/join/[slug]/new/+page.server';
+import signupPage from '../../src/routes/(public)/join/[slug]/new/+page.svelte';
 import ContactFooter from '../../src/lib/components/ContactFooter.svelte';
 import CallDennis from '../../src/lib/components/CallDennis.svelte';
 
@@ -233,14 +243,108 @@ describe('B2 and C1: a shift within the hour', () => {
 	});
 });
 
-describe('C5: the footer and the call card', () => {
-	test('the footer links the email and gives text or call as plain words', () => {
-		const body = render(ContactFooter as never, { props: {} as never }).body;
-		const flat = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-		expect(flat).toBe('Questions? Ask Dennis Jaffe, Volunteer Coordinator. Email Dennis@JainForDC.com. Text or call 202-905-1153.');
-		expect(body).toContain('href="mailto:Dennis@JainForDC.com"');
-		expect(body).not.toContain('href="sms:');
-		expect(body).not.toContain('href="tel:');
+describe('C5: the footer, the page-head contact card, and the call card', () => {
+	const flatten = (html: string) =>
+		html
+			.replace(/<style[\s\S]*?<\/style>/g, '')
+			.replace(/<!--[^>]*-->/g, '')
+			.replace(/<[^>]*>/g, '')
+			.replace(/\s+/g, ' ')
+			.trim();
+
+	test('ContactFooter renders all 5 fallback branches cleanly in both foot and head modes', () => {
+		const branches: { label: string; contact?: Contact; expected: string; hasEmail: boolean; hasReach: boolean }[] = [
+			{
+				label: '1a: default CONTACT (ask + email + phone)',
+				contact: undefined,
+				expected: 'Questions? Ask Dennis Jaffe, Volunteer Coordinator. Email Dennis@JainForDC.com. Text or call 202-905-1153.',
+				hasEmail: true,
+				hasReach: true
+			},
+			{
+				label: '1b: ask + email only',
+				contact: { name: 'Sam', fullName: 'Sam Example', title: null, email: 'sam@example.com', phone: null, dial: null },
+				expected: 'Questions? Ask Sam Example. Email sam@example.com.',
+				hasEmail: true,
+				hasReach: true
+			},
+			{
+				label: '1c: ask + phone only',
+				contact: { name: 'Sam', fullName: 'Sam Example', title: 'Lead', email: null, phone: '202-555-0142', dial: '+12025550142' },
+				expected: 'Questions? Ask Sam Example, Lead. Text or call 202-555-0142.',
+				hasEmail: false,
+				hasReach: true
+			},
+			{
+				label: '1d: ask only (no email, no phone)',
+				contact: { name: 'Sam', fullName: 'Sam Example', title: null, email: null, phone: null, dial: null },
+				expected: 'Questions? Ask Sam Example.',
+				hasEmail: false,
+				hasReach: false
+			},
+			{
+				label: '2: no ask, email + phone',
+				contact: { name: 'your organizer', fullName: null, title: null, email: 'sam@example.com', phone: '202-555-0142', dial: '+12025550142' },
+				expected: 'Questions? Email sam@example.com. Text or call 202-555-0142.',
+				hasEmail: true,
+				hasReach: false
+			},
+			{
+				label: '3: no ask, email only',
+				contact: { name: 'your organizer', fullName: null, title: null, email: 'sam@example.com', phone: null, dial: null },
+				expected: 'Questions? Email sam@example.com.',
+				hasEmail: true,
+				hasReach: false
+			},
+			{
+				label: '4: no ask, phone only',
+				contact: { name: 'your organizer', fullName: null, title: null, email: null, phone: '202-555-0142', dial: '+12025550142' },
+				expected: 'Questions? Text or call 202-555-0142.',
+				hasEmail: false,
+				hasReach: false
+			},
+			{
+				label: '5: no ask, neither email nor phone',
+				contact: { name: 'your organizer', fullName: null, title: null, email: null, phone: null, dial: null },
+				expected: 'Questions? Ask your organizer.',
+				hasEmail: false,
+				hasReach: false
+			}
+		];
+
+		for (const b of branches) {
+			for (const place of ['foot', 'head'] as const) {
+				const props = {
+					...(b.contact ? { contact: b.contact } : {}),
+					...(place === 'head' ? { place: 'head' as const } : {})
+				};
+				const body = render(ContactFooter as never, { props: props as never }).body;
+				expect(flatten(body), `${b.label} (${place})`).toBe(b.expected);
+				expect(body, `${b.label} (${place})`).not.toContain('href="sms:');
+				expect(body, `${b.label} (${place})`).not.toContain('href="tel:');
+				if (b.hasEmail) {
+					const email = (b.contact ?? CONTACT).email!;
+					expect(body, `${b.label} (${place})`).toContain(`href="mailto:${email}"`);
+				}
+				const hasReachEl = elements(body, 'span').some((s) => (s.attrs.class ?? '').split(/\s+/).includes('reach'));
+				expect(hasReachEl, `${b.label} (${place})`).toBe(b.hasReach);
+				if (place === 'foot') {
+					const footers = elements(body, 'footer');
+					expect(footers, `${b.label} (foot)`).toHaveLength(1);
+					expect(footers[0].attrs.class).toContain('contact');
+					expect(footers[0].attrs.class).not.toContain('contact-head');
+					expect(footers[0].attrs['aria-label']).toBeUndefined();
+					expect(elements(body, 'aside')).toHaveLength(0);
+				} else {
+					const asides = elements(body, 'aside');
+					expect(asides, `${b.label} (head)`).toHaveLength(1);
+					expect(asides[0].attrs.class).toContain('contact');
+					expect(asides[0].attrs.class).toContain('contact-head');
+					expect(asides[0].attrs['aria-label']).toBe('Contact');
+					expect(elements(body, 'footer')).toHaveLength(0);
+				}
+			}
+		}
 	});
 
 	test('the call card is two plain links, so it needs no script', () => {
@@ -252,7 +356,7 @@ describe('C5: the footer and the call card', () => {
 		expect(text(body)).toContain('Text Dennis');
 	});
 
-	test('with a made-up Settings contact, the footer, last-hour cards and each refusal show only that contact; with none set, they show the fallback', async () => {
+	test('public layout wraps in .public-frame with only the bottom footer; entry pages place the head contact card with Settings isolation', async () => {
 		const madeUp = { contact_name: 'Sam Example', contact_phone: '202-555-0142', contact_email: 'sam@example.com' };
 		const children = createRawSnippet(() => ({ render: () => '<main>page</main>' }));
 		const renderLayout = async (params: Record<string, string>, path: string) => {
@@ -266,20 +370,36 @@ describe('C5: the footer and the call card', () => {
 			expect(body).not.toContain('12029051153');
 			expect(body).not.toContain('JainForDC');
 		};
+		const contactAsidesOf = (body: string) =>
+			elements(body, 'aside').filter((a) => a.attrs['aria-label'] === 'Contact');
+		const expectHeadCardInPageHead = (body: string, label: string) => {
+			const heads = elements(body, 'div').filter((d) => (d.attrs.class ?? '').split(/\s+/).includes('page-head'));
+			expect(heads, `${label} .page-head count`).toHaveLength(1);
+			const asides = contactAsidesOf(heads[0].html);
+			expect(asides, `${label} contact aside in .page-head`).toHaveLength(1);
+			expect(asides[0].attrs.class).toContain('contact-head');
+			expect(asides[0].html).toContain('href="mailto:sam@example.com"');
+			expect(asides[0].text).toContain('Questions? Ask Sam Example.');
+			expect(asides[0].text).toContain('202-555-0142');
+			expect(asides[0].html).not.toContain('tel:');
+			expect(asides[0].html).not.toContain('sms:');
+			assertOnlyMadeUp(asides[0].html);
+			expect(contactAsidesOf(body), `${label} total contact asides`).toHaveLength(1);
+		};
 
-		// Fallback when Settings contact is unset: footer via layout load.
+		// Fallback when Settings contact is unset: layout wraps in .public-frame and renders ONLY the bottom <footer>.
 		const token = await personToken(db, orgId, DEVON);
 		await db.update(schema.org).set({ slug: 'made-up-group' }).where(eq(schema.org.id, orgId));
 		const fallbackLayout = await renderLayout({ token }, `/v/${token}`);
+		expect(fallbackLayout).toContain('class="public-frame');
 		expect(fallbackLayout).toContain('Questions? Ask Dennis Jaffe, Volunteer Coordinator.');
 		expect(fallbackLayout).toContain('Dennis@JainForDC.com');
 		expect(fallbackLayout).toContain('202-905-1153');
-		// The contact shows at the top of the page and again at the foot (Dom, 2026-12-15).
-		expect(fallbackLayout.split('href="mailto:Dennis@JainForDC.com"').length - 1).toBe(2);
-		expect(fallbackLayout.indexOf('<aside')).toBeLessThan(fallbackLayout.indexOf('<footer'));
-		expect(fallbackLayout.indexOf('href="mailto:Dennis@JainForDC.com"')).toBeLessThan(fallbackLayout.indexOf('<div class="public'));
+		expect(fallbackLayout.split('href="mailto:Dennis@JainForDC.com"').length - 1).toBe(1);
+		expect(fallbackLayout.slice(0, fallbackLayout.indexOf('<div class="public"'))).not.toContain('<aside');
+		expect(elements(fallbackLayout, 'footer')).toHaveLength(1);
 
-		// Made-up Settings contact: footer on token, join slug, and component renders.
+		// Made-up Settings contact: footer, layout, call card, and entry page-head cards.
 		await db.update(schema.org).set(madeUp).where(eq(schema.org.id, orgId));
 		const contact = groupContact(madeUp);
 		const footerBody = render(ContactFooter as never, { props: { contact } as never }).body;
@@ -305,8 +425,112 @@ describe('C5: the footer and the call card', () => {
 			expect(layoutBody).toContain('sam@example.com');
 			expect(layoutBody).toContain('202-555-0142');
 			expect(layoutBody).not.toContain('tel:');
+			expect(layoutBody.split('href="mailto:sam@example.com"').length - 1).toBe(1);
+			expect(contactAsidesOf(layoutBody)).toHaveLength(0);
 			assertOnlyMadeUp(layoutBody);
 		}
+
+		// Positive page-head: /v/[token] volunteer calendar (without and with ?first=1 welcome).
+		for (const query of ['', '?first=1']) {
+			const calBody = await ownBody(token, query);
+			expectHeadCardInPageHead(calBody, `/v/[token]${query}`);
+			if (query === '?first=1') expect(text(calBody)).toContain('This is your Volunteer Scheduling Page.');
+		}
+
+		// Positive page-head: /v/[token]?cal=runs runner Sheet runs view.
+		const runnerKey = 'email:casey@example.org';
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, runnerKey));
+		await forOrg(db, orgId).insert(schema.member, { email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
+		const runId = (
+			await forOrg(db, orgId).insert(schema.sheet_run, {
+				kind: 'delivery',
+				person_key: DEVON,
+				runner: 'Casey Placeholder',
+				runner_key: runnerKey,
+				date: '2025-12-04',
+				sheets: 20,
+				assigned_by: 'dana@example.org'
+			})
+		)[0].id;
+		const runnerToken = await personToken(db, orgId, runnerKey);
+		expectHeadCardInPageHead(await ownBody(runnerToken, '?cal=runs'), '/v/[token]?cal=runs');
+
+		// Positive page-head: /join/[slug] across all 4 screen states (find, pending, shared, notfound).
+		const joinData = await join.load((await eventFor(db, orgId, { params: { slug: 'made-up-group' }, path: '/join/made-up-group', signedOut: true })) as never);
+		expectHeadCardInPageHead(render(joinPage as never, { props: { data: joinData, form: null } as never }).body, '/join/[slug] find');
+		expectHeadCardInPageHead(
+			render(joinPage as never, { props: { data: joinData, form: { screen: 'pending' } } as never }).body,
+			'/join/[slug] pending'
+		);
+		expectHeadCardInPageHead(
+			render(joinPage as never, { props: { data: joinData, form: { screen: 'shared', who: '202-555-0100', tried: false } } as never }).body,
+			'/join/[slug] shared'
+		);
+		expectHeadCardInPageHead(
+			render(joinPage as never, { props: { data: joinData, form: { screen: 'notfound', who: 'nobody@example.com', setupUrl: null } } as never }).body,
+			'/join/[slug] notfound'
+		);
+
+		// Positive page-head: /join/[slug]/new across form, filtered POST, validation error, and done !== null.
+		const newData = await signup.load((await eventFor(db, orgId, { params: { slug: 'made-up-group' }, path: '/join/made-up-group/new', signedOut: true })) as never);
+		expectHeadCardInPageHead(render(signupPage as never, { props: { data: newData, form: null } as never }).body, '/join/[slug]/new form');
+		const filteredForm = (
+			await outcome(async () =>
+				signup.actions.default(
+					(await eventFor(db, orgId, {
+						params: { slug: 'made-up-group' },
+						path: '/join/made-up-group/new',
+						form: { name: 'Rowan Placeholder', email: 'rowan@example.com', filter: 'tod:morning' },
+						signedOut: true
+					})) as never
+				)
+			)
+		).returned;
+		expectHeadCardInPageHead(render(signupPage as never, { props: { data: newData, form: filteredForm } as never }).body, '/join/[slug]/new filtered');
+		const invalidForm = (
+			await outcome(async () =>
+				signup.actions.default(
+					(await eventFor(db, orgId, {
+						params: { slug: 'made-up-group' },
+						path: '/join/made-up-group/new',
+						form: { name: '', email: '' },
+						signedOut: true
+					})) as never
+				)
+			)
+		).returned as { data: unknown };
+		expectHeadCardInPageHead(render(signupPage as never, { props: { data: newData, form: invalidForm.data } as never }).body, '/join/[slug]/new error');
+		const doneData = await signup.load(
+			(await eventFor(db, orgId, { params: { slug: 'made-up-group' }, path: '/join/made-up-group/new?done=0', signedOut: true })) as never
+		);
+		expectHeadCardInPageHead(render(signupPage as never, { props: { data: doneData, form: null } as never }).body, '/join/[slug]/new done');
+
+		// Negative placement: booking steps, runs.finish, TurnedOff, and short sub-pages have NO contact aside.
+		const sheetsStepData = await ownLoad(token, `?pick=${enc(PLAZA_FRI)}&step=sheets`);
+		expect(sheetsStepData.screen).toBe('sheets');
+		expect(contactAsidesOf(render(ownPage as never, { props: { data: sheetsStepData, form: null } as never }).body)).toHaveLength(0);
+		const checkStepData = await ownLoad(token, `?pick=${enc(PLAZA_FRI)}&step=check&n=3&how=pickup`);
+		expect(checkStepData.screen).toBe('check');
+		expect(contactAsidesOf(render(ownPage as never, { props: { data: checkStepData, form: null } as never }).body)).toHaveLength(0);
+		const blakeToken = await personToken(db, orgId, BLAKE);
+		const doneDataView = await ownLoad(blakeToken, `?done=${enc(MARKET_THU)}`);
+		expect(doneDataView.screen).toBe('done');
+		expect(contactAsidesOf(render(ownPage as never, { props: { data: doneDataView, form: null } as never }).body)).toHaveLength(0);
+		expect(contactAsidesOf(await ownBody(runnerToken, `?cal=runs&finish=${runId}`))).toHaveLength(0);
+		const oldAveryToken = await personToken(db, orgId, 'email:avery@example.org');
+		await replacePersonToken(db, orgId, 'email:avery@example.org');
+		const offData = await ownLoad(oldAveryToken);
+		expect(offData).toMatchObject({ off: true });
+		expect(contactAsidesOf(render(ownPage as never, { props: { data: offData, form: null } as never }).body)).toHaveLength(0);
+
+		const blakeBookingKey = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const cantData = await cant.load((await ev(blakeToken, `/v/${blakeToken}/cant?booking=${enc(blakeBookingKey)}`)) as never);
+		expect(contactAsidesOf(render(cantPage as never, { props: { data: cantData, form: null } as never }).body)).toHaveLength(0);
+		await saveSheetPlan(db, orgId, 'x', [blakeBookingKey], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null });
+		const moreData = await more.load((await ev(blakeToken, `/v/${blakeToken}/more?shift=${enc(blakeBookingKey)}`)) as never);
+		expect(contactAsidesOf(render(morePage as never, { props: { data: moreData, form: null } as never }).body)).toHaveLength(0);
+		const suggestData = await suggest.load((await ev(blakeToken, `/v/${blakeToken}/suggest`)) as never);
+		expect(contactAsidesOf(render(suggestPage as never, { props: { data: suggestData, form: null } as never }).body)).toHaveLength(0);
 
 		// Last-hour day row card and Sheets step card on /v/[token].
 		vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));
@@ -342,13 +566,14 @@ describe('C5: the footer and the call card', () => {
 			data: { error: "This shift starts within the hour, so there isn't time to get sheets to you online. Call or text Sam Example at 202-555-0142 to book it. If you already have sheets, you can book it here." }
 		});
 
-		// Booked shift within the hour: /v/[token]/sheets card and ?/need refusal.
+		// Booked shift within the hour: /v/[token]/sheets card (also no contact aside) and ?/need refusal.
 		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
 		await outcome(async () => own.actions.book((await ev(token, `/v/${token}`, { pick: PLAZA_FRI, have: '1' })) as never));
 		const key = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
 		vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));
 		const sheetsData = await sheets.load((await ev(token, `/v/${token}/sheets?booking=${enc(key)}&want=need`)) as never);
 		const sheetsBody = render(sheetsPage as never, { props: { data: sheetsData, form: null } as never }).body;
+		expect(contactAsidesOf(sheetsBody)).toHaveLength(0);
 		expect(text(sheetsBody)).toContain('Call or text Sam Example.');
 		expect(sheetsBody).toContain('href="tel:+12025550142"');
 		assertOnlyMadeUp(sheetsBody);
@@ -358,5 +583,9 @@ describe('C5: the footer and the call card', () => {
 			status: 400,
 			data: { error: "This shift starts within the hour, so there isn't time to get sheets to you online. Call or text Sam Example at 202-555-0142." }
 		});
+
+		// Ended shift: /v/[token]/report has no contact aside.
+		const reportData = await report.load((await ev(blakeToken, `/v/${blakeToken}/report?booking=${enc(blakeBookingKey)}`)) as never);
+		expect(contactAsidesOf(render(reportPage as never, { props: { data: reportData, form: null } as never }).body)).toHaveLength(0);
 	});
 });
