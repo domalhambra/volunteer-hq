@@ -2,6 +2,7 @@ import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status }
 import { norm } from '../keys';
 import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase, type RowReader } from './common';
+import { clockOf } from './places';
 
 export type ShiftRow = RowBase & {
 	date: string;
@@ -59,9 +60,14 @@ export function parseShifts(grid: Grid, columns: Columns) {
 	const tab = TABS.shifts;
 	return readTab<ShiftRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const date = r.requiredDate('Date');
-		// The Time formula shows only the Start when End is blank: a start-only shift, its end ''.
-		const startOnly = parseStartOnly(r.cell('Time'));
-		const time = startOnly ? { start: startOnly, end: '' } : r.requiredTime('Time');
+		// Read Start and optional End first; fall back to Time (start-only or range).
+		const start = r.has('Start') ? clockOf(r.cell('Start')) : null;
+		const startOnly = start ? null : parseStartOnly(r.cell('Time'));
+		const time = start
+			? { start, end: (r.has('End') ? clockOf(r.cell('End')) : null) ?? '' }
+			: startOnly
+				? { start: startOnly, end: '' }
+				: r.requiredTime('Time');
 		const volunteer = r.text('Volunteer');
 		const statusCell = r.text('Status');
 		let status: Status | null = parseStatus(statusCell);

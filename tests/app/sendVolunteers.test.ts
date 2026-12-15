@@ -79,10 +79,14 @@ describe('Send volunteers is the on/off switch for a place', () => {
 	});
 
 	test("a place's spots come from its shifts, else 2, never from People wanted per shift", async () => {
-		const orgId = await seededGroup(db, withPlaces());
+		const wb = withPlaces();
+		const h = wb['Shifts'][0] as string[];
+		const extra = (loc: string) => h.map((col) => ({ Date: 45996, Time: '11am–2pm', Location: loc, Spots: '1 of 3' })[col] ?? null);
+		wb['Shifts'] = [...wb['Shifts'], extra('Test Plaza'), extra('Test Plaza'), extra('Test Plaza')];
+		const orgId = await seededGroup(db, wb);
 		const cards = await placesList(db, orgId, THU, ZONE);
 		const spots = Object.fromEntries(cards.filter((c) => c.kind === 'place').map((c) => [c.name, c.spots]));
-		// Spots on Shifts: Example Market "1 of 2", Test Plaza "1 of 3".
+		// Spots on Shifts: Example Market "1 of 2" (2 rows), Test Plaza "1 of 3" (3 rows).
 		expect(spots['Example Market']).toBe(2);
 		expect(spots['Test Plaza']).toBe(3);
 		await db

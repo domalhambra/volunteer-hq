@@ -211,6 +211,24 @@ describe('booking in a synced group', () => {
 		expect(v.calls[0].args[3]).toEqual({ Volunteer: 'Casey Placeholder', Status: 'Tentative' });
 	});
 
+	test('booking clears Stack ID on the row it fills when the column is present (S-7)', async () => {
+		const withStackId = synced();
+		const idCol = (withStackId['Shifts'][0] as string[]).indexOf('ID');
+		withStackId['Shifts'] = withStackId['Shifts'].map((r, i) => [
+			...r,
+			i === 0 ? 'Stack ID' : r[idCol] === 'open1' ? 'SL-old' : null
+		]);
+		db = await testDb();
+		orgId = await seededGroup(db, shown(withStackId, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const g = sheetsHolding(withStackId, compute);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		expect(cellOf(g, 'open1', 'Volunteer')).toBe('Casey Placeholder');
+		expect(cellOf(g, 'open1', 'Stack ID')).toBe('');
+		const [sent] = await writes();
+		expect(sent.cells).toEqual({ Volunteer: 'Casey Placeholder', Status: 'Tentative', 'Emails sent': '', 'Stack ID': '' });
+	});
+
 	test('book-first: a person on People with Onboarding form on file blank books Tentative', async () => {
 		expect((await openSpots(db, await group(), NOW, 14, DEVON)).map((s) => s.key)).toContain(PLAZA_LATE);
 		const w = scripted();

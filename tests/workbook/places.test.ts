@@ -127,16 +127,77 @@ describe('the Places tab', () => {
 		expect(result.problems).toEqual([]);
 	});
 
-	test('keys match even when two places share a name: the second still gets #2', () => {
+	test('Locations still allows two rows with the same name (#2), while Places flags same-name-twice and keeps only the first (PL-7)', () => {
 		const twice = (wb: Workbook, tab: string, row: Cell[]) => ({ ...wb, [tab]: [...wb[tab], row] });
 		const oldBook = makeWorkbook();
 		const locHeaders = oldBook['Locations'][0];
 		const old = read(
 			twice(oldBook, 'Locations', locHeaders.map((h) => (h === 'Location' ? 'Example Market' : h === 'Area' ? 'Second' : null)))
 		);
+		expect(old.places.at(-1)!.key).toBe(`${MARKET}#2`);
+
 		const now = read(withPlacesAdded([{ Name: 'Example Market', Type: 'Location', Area: 'Second' }]));
-		expect(now.places.map((p) => p.key)).toEqual(old.places.map((p) => p.key));
-		expect(now.places.at(-1)!.key).toBe(`${MARKET}#2`);
+		expect(now.places.map((p) => p.key)).toEqual([MARKET, 'place:sample library', 'place:test plaza']);
+		expect(now.problems).toEqual([{ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' }]);
+		expect(now.counts['Places']).toEqual({ rowsIn: 7, placed: 6, problems: 1 });
+	});
+
+	test('PL-7: copied Places row with trailing spaces or different case flags same-name-twice; copied Event also keeps only the first', () => {
+		const result = read(
+			withPlacesAdded([
+				{ Name: '  example  market ', Type: 'Location', Area: 'Duplicate' },
+				{ Name: 'Example Street Fair', Type: 'Event', 'Date (events)': 45997, Hours: '10am–4pm', 'Send volunteers': true }
+			])
+		);
+		expect(result.places).toHaveLength(3);
+		expect(result.events).toHaveLength(3);
+		expect(result.problems).toEqual([
+			{ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' },
+			{ tab: 'Places', row: 9, kind: 'same-name-twice', column: 'Name' }
+		]);
+		expect(result.counts['Places']).toEqual({ rowsIn: 8, placed: 6, problems: 2 });
+	});
+
+	test('PL-6: Places Hours broken to #REF! keeps reading, preserves Start/End events, and flags row 1 Hours as formula-spill', () => {
+		const headers = [...PLACES_HEADERS, 'Start time', 'End time'];
+		const base = withPlaces(undefined, headers);
+		const grid = base['Places'].map((r) => r.slice());
+		const hoursCol = headers.indexOf('Hours');
+		const startCol = headers.indexOf('Start time');
+		const endCol = headers.indexOf('End time');
+		grid[0][hoursCol] = '#REF! Array result was not expanded because it would overwrite data in K2.';
+		grid[1][hoursCol] = 'bad hours';
+		grid[4][startCol] = '10:00 AM';
+		grid[4][endCol] = '4:00 PM';
+		const result = read({ ...base, Places: grid });
+		expect(result.places).toHaveLength(3);
+		expect(result.events).toHaveLength(3);
+		expect(result.events[0]).toMatchObject({ event: 'Example Street Fair', start: '10:00', end: '16:00' });
+		expect(result.events[1]).toMatchObject({ event: 'Sample Festival', start: null, end: null });
+		expect(result.problems).toEqual([{ tab: 'Places', row: 1, kind: 'formula-spill', column: 'Hours' }]);
+		expect(result.counts['Places']).toEqual({ rowsIn: 6, placed: 6, problems: 0 });
+	});
+
+	test('PL-9: trailing and leading spaces on Places Name match 12 Shifts rows cleanly', () => {
+		let wb = withPlacesCell(2, 'Name', 'Example Market ');
+		wb = withPlacesCell(3, 'Name', '  Sample Library ', wb);
+		const shiftHeaders = wb['Shifts'][0];
+		const extraShifts = Array.from({ length: 12 }, (_, i) => {
+			const row: Record<string, Cell> = {
+				Date: 45999 + i,
+				Time: '10am–12pm',
+				Location: i % 2 === 0 ? 'Example Market' : ' example market  ',
+				Volunteer: 'Avery Example',
+				Status: 'Confirmed with sheets'
+			};
+			return shiftHeaders.map((h) => row[String(h)] ?? null);
+		});
+		wb = { ...wb, Shifts: [...wb['Shifts'], ...extraShifts] };
+		const result = read(wb);
+		expect(result.problems.filter((p) => p.kind === 'unknown-place')).toEqual([]);
+		expect(result.problems).toEqual([]);
+		expect(result.counts['Shifts']).toEqual({ rowsIn: 19, placed: 19, problems: 0 });
+		expect(result.bookings.filter((b) => b.shiftKey.includes(MARKET))).toHaveLength(14);
 	});
 
 	test('when the workbook has Places, Locations and Events are ignored, even if they are still there', () => {
