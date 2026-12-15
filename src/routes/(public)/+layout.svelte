@@ -14,11 +14,14 @@
 	const waiting = $derived(posting ? 'Saving. One moment…' : navigating.to ? 'Loading…' : '');
 </script>
 
-<!-- The frame a volunteer sees: one slim metal bar with the app's name, then the page.
+<!-- The frame a volunteer sees: one slim metal bar with the app's name, the contact line, then the page.
+     The contact line shows again at the foot (Dom, 2026-12-15).
      There is no organizer menu here. -->
 <header class="bar">
 	<div class="wrap narrow-public"><span class="brand-app">Volunteer HQ</span></div>
 </header>
+
+<ContactFooter contact={data?.contact} place="top" />
 
 <p class="waiting" class:on={waiting !== ''} role="status">{waiting}</p>
 

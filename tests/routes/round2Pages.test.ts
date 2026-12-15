@@ -234,13 +234,13 @@ describe('B2 and C1: a shift within the hour', () => {
 });
 
 describe('C5: the footer and the call card', () => {
-	test('the footer names the email, text and call links, each a real link', () => {
+	test('the footer links the email and gives text or call as plain words', () => {
 		const body = render(ContactFooter as never, { props: {} as never }).body;
 		const flat = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 		expect(flat).toBe('Questions? Ask Dennis Jaffe, Volunteer Coordinator. Email Dennis@JainForDC.com. Text or call 202-905-1153.');
 		expect(body).toContain('href="mailto:Dennis@JainForDC.com"');
-		expect(body).toContain('href="sms:+12029051153"');
-		expect(body).toContain('href="tel:+12029051153"');
+		expect(body).not.toContain('href="sms:');
+		expect(body).not.toContain('href="tel:');
 	});
 
 	test('the call card is two plain links, so it needs no script', () => {
@@ -274,6 +274,10 @@ describe('C5: the footer and the call card', () => {
 		expect(fallbackLayout).toContain('Questions? Ask Dennis Jaffe, Volunteer Coordinator.');
 		expect(fallbackLayout).toContain('Dennis@JainForDC.com');
 		expect(fallbackLayout).toContain('202-905-1153');
+		// The contact shows at the top of the page and again at the foot (Dom, 2026-12-15).
+		expect(fallbackLayout.split('href="mailto:Dennis@JainForDC.com"').length - 1).toBe(2);
+		expect(fallbackLayout.indexOf('<aside')).toBeLessThan(fallbackLayout.indexOf('<footer'));
+		expect(fallbackLayout.indexOf('href="mailto:Dennis@JainForDC.com"')).toBeLessThan(fallbackLayout.indexOf('<div class="public'));
 
 		// Made-up Settings contact: footer on token, join slug, and component renders.
 		await db.update(schema.org).set(madeUp).where(eq(schema.org.id, orgId));
@@ -281,8 +285,8 @@ describe('C5: the footer and the call card', () => {
 		const footerBody = render(ContactFooter as never, { props: { contact } as never }).body;
 		expect(footerBody).toContain('Questions? Ask Sam Example.');
 		expect(footerBody).toContain('mailto:sam@example.com');
-		expect(footerBody).toContain('sms:+12025550142');
-		expect(footerBody).toContain('tel:+12025550142');
+		expect(footerBody).not.toContain('sms:');
+		expect(footerBody).not.toContain('tel:');
 		expect(footerBody).toContain('202-555-0142');
 		assertOnlyMadeUp(footerBody);
 
@@ -300,7 +304,7 @@ describe('C5: the footer and the call card', () => {
 			const layoutBody = await renderLayout(params, path);
 			expect(layoutBody).toContain('sam@example.com');
 			expect(layoutBody).toContain('202-555-0142');
-			expect(layoutBody).toContain('href="tel:+12025550142"');
+			expect(layoutBody).not.toContain('tel:');
 			assertOnlyMadeUp(layoutBody);
 		}
 
