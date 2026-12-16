@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-15-people-follow-up-and-away-design.md`
 
-**Who does what:** Tasks 1 and 3 go to Gemini workers (parent name `contact`). Task 4 is a Gemini worker under the Sandbox lock. Tasks 2, 5 and 6 are this session's: they need the Live sheet, the Sheets connector, the Live script or a merge to main.
+**Who does what:** Tasks 1 and 3 go to workers (parent name `contact`). Task 4 is a worker under the Sandbox lock. Tasks 2, 5 and 6 are this session's: they need the Live sheet, the Sheets connector, the Live script or a merge to main.
 
 ## Global Constraints
 

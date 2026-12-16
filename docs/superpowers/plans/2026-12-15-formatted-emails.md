@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-15-formatted-emails-design.md`
 
-**Who does what:** Tasks 1 to 3 go to one Gemini worker in order (`contact-emails`; they share files). Task 4 is a Gemini worker under the Sandbox lock. Task 5 is this session's.
+**Who does what:** Tasks 1 to 3 go to one worker in order (`contact-emails`; they share files). Task 4 is a worker under the Sandbox lock. Task 5 is this session's.
 
 ## Global Constraints
 
