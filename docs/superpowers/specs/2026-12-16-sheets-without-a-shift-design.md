@@ -35,7 +35,7 @@ These would make it a failure even if it works:
 
 ## What the volunteer sees
 
-Right above the shift list (the "Book a shift" heading, filters and calendar), below Your shifts, a band: "Want to collect on your own time? Get sheets now. No shift or set hours needed." with the button **Get sheets without picking a shift**. On desktop the button sits on the right; on a phone the band stacks and the button runs full width. It shows only while the group's petition is on.
+At the top of the shift-picker column (the right-hand column beside the calendar on desktop; under the calendar on a phone), above the day's shift list or the "None of these work?" panel, a band: "Want to collect on your own time? Get sheets now. No shift or set hours needed." with a full-width button **Get sheets without picking a shift**. On a phone, when a day's shifts open in the day sheet, the band also sits at the top of that sheet, above the shift list (Claude's call). It shows only while the group's petition is on.
 
 ```
 Get sheets without picking a shift
