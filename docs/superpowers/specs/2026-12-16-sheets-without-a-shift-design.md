@@ -122,7 +122,7 @@ Removed, with its code, tests, fixtures, types and docs:
 **Reuse:** the table that held top-up asks (`sheet_ask`, already allowed to have no booking) becomes the store for this request:
 
 - **Dropped:** its booking link.
-- **Added:** return how, back-by date and time, and the plan text.
+- **Added:** return how, back-by date, and the plan text.
 
 The code that writes it moves from `src/lib/server/app/moreSheets.ts` to a request module. Before deploying, check the Live database for open top-up asks and close each by hand with Dennis.
 
