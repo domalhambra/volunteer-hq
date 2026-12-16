@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
-import { COLLECTED_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
+import { COLLECTED_HEADER, FOR_SHIFT_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 import type { Cells } from './sheets';
 import { columnOf, knownCell, lastAppValue, queueWrite, replaceUntried, same, SHEET_LOG_TAB } from './outbox';
@@ -96,11 +96,14 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 	const scoped = forOrg(t, orgId);
 	const st = schema.sheet_stack;
 	const sr = schema.sheet_request;
-	const [personRows, allLinkedStacks, requests] = await Promise.all([
+	const [personRows, allLinkedStacks, requests, asks] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.source_key, personKey)),
 		scoped.select(st, isNotNull(st.sheet_log_id)),
-		scoped.select(sr, and(eq(sr.person_key, personKey), isNotNull(sr.sheet_id)))
+		scoped.select(sr, and(eq(sr.person_key, personKey), isNotNull(sr.sheet_id))),
+		scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))
 	]);
+	const askStackIds = new Set(asks.map((a) => a.stack_id).filter((id): id is string => !!id));
+	const isNoShift = async (id: string) => (await knownCell(t, orgId, SHEET_LOG_TAB, id, FOR_SHIFT_HEADER)).trim() === 'No shift';
 	const personName = personRows[0]?.name?.trim() ?? '';
 	const stepKeys = requests.flatMap((r) => [`${r.source_key}:back`, `${r.source_key}:keeper`]);
 	const doneSteps =
@@ -127,7 +130,9 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 		const id = (r.sheet_id ?? '').trim();
 		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
 		const holder = holderBySheetId.get(id);
+		if (holder && askStackIds.has(holder.id)) continue;
 		if (holder && (holder.person_key !== personKey || holder.unlinked_at !== null)) continue;
+		if (await isNoShift(id)) continue;
 		if (holder && holder.closed_at !== null && (await stackHasRetriever(t, orgId, holder))) continue;
 		if (await isCollectedInKnown(id)) continue;
 		seen.add(id);
@@ -135,8 +140,10 @@ export async function openSheetLogRows(t: Db, orgId: string, personKey: string):
 		out.push({ sheetId: id, stackId: holder?.id ?? null, sheets });
 	}
 	for (const s of personStacks) {
+		if (askStackIds.has(s.id)) continue;
 		const id = (s.sheet_log_id ?? '').trim();
 		if (!id || seen.has(id) || finishedSheetIds.has(id)) continue;
+		if (await isNoShift(id)) continue;
 		if (await isCollectedInKnown(id)) continue;
 		if (s.closed_at !== null && (await stackHasRetriever(t, orgId, s))) continue;
 		if (s.closed_at !== null && !requestIds.has(id)) {
@@ -177,9 +184,17 @@ export async function linkToOpenStack(t: Db, orgId: string, bookingKey: string):
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
 	if (plan?.stack_id) return null;
 	const st = schema.sheet_stack;
-	const open = (
+	const askStackIds = new Set(
+		(await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, b.person_key))).map((a) => a.stack_id).filter((id): id is string => !!id)
+	);
+	const rawOpen = (
 		await scoped.select(st, and(eq(st.person_key, b.person_key), isNull(st.closed_at), isNull(st.unlinked_at), isNotNull(st.sheet_log_id)))
-	).filter((s) => (s.sheet_log_id ?? '').trim() !== '');
+	).filter((s) => (s.sheet_log_id ?? '').trim() !== '' && !askStackIds.has(s.id));
+	const open: typeof rawOpen = [];
+	for (const s of rawOpen) {
+		if ((await knownCell(t, orgId, SHEET_LOG_TAB, s.sheet_log_id!.trim(), FOR_SHIFT_HEADER)).trim() === 'No shift') continue;
+		open.push(s);
+	}
 	if (open.length !== 1) return null;
 	const stack = open[0];
 	const id = stack.sheet_log_id!.trim();

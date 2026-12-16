@@ -295,6 +295,12 @@ export async function applySheetOverrides(
 						{ count },
 						and(eq(schema.sheet_ask.stack_id, stack.id), isNull(schema.sheet_ask.closed_at))
 					);
+				} else if (count === 0) {
+					await scoped.update(
+						schema.sheet_ask,
+						{ closed_at: now },
+						and(eq(schema.sheet_ask.stack_id, stack.id), isNull(schema.sheet_ask.closed_at))
+					);
 				}
 			}
 		}
