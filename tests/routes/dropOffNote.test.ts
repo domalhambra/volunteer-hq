@@ -81,7 +81,9 @@ const addressesInData = (data: unknown): string[] => {
 const noNoteIn = (addresses: string[]) => {
 	for (const a of addresses) {
 		expect(a).not.toContain('instructions=');
+		expect(a).not.toContain('deliverTo=');
 		expect(decodeURIComponent(a.replace(/\+/g, ' '))).not.toContain(NOTE);
+		expect(decodeURIComponent(a.replace(/\+/g, ' '))).not.toContain('99 Cedar St');
 		expect(a).not.toContain('4417');
 	}
 };
@@ -99,13 +101,45 @@ describe('the drop-off note never rides in an address (2026-12-11)', () => {
 		const closed = await page(token, `/v/${token}?pick=${enc(PLAZA_FRI)}&step=sheets`);
 		// Before I need sheets is pressed there is no note box, and the form may stay a GET.
 		expect(closed.body).not.toContain('name="instructions"');
+		expect(closed.body).not.toContain('name="deliverTo"');
 		const open = await page(token, `/v/${token}?pick=${enc(PLAZA_FRI)}&step=sheets&want=need`);
 		const form = open.body.match(/<form[^>]*class="sheets[^"]*"[^>]*>[\s\S]*?<\/form>/)![0];
+		expect(form).toContain('name="deliverTo"');
+		expect(form).toContain('value="400 Example St SW, 20024"');
 		expect(form).toContain('name="instructions"');
 		expect(form).toMatch(/^<form[^>]*method="POST"/);
 		expect(form).toMatch(/^<form[^>]*action="\?\/sheets"/);
 		// No key in it turns the post back into a GET.
 		expect(form).not.toMatch(/formmethod="get"/i);
+	});
+
+	test('edited Drop-off address rides in the cookie and saves on Book without touching GET URLs', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const seen: string[] = [];
+		const toCheck = await press(token, 'sheets', {
+			step: 'check',
+			pick: [PLAZA_FRI],
+			want: 'need',
+			buddy: 'no',
+			n: '3',
+			how: 'dropoff',
+			deliverTo: ' 99 Cedar St ',
+			instructions: NOTE
+		});
+		seen.push(toCheck);
+		const check = await page(token, toCheck);
+		const fields = hiddenFields(check.body, '?/book');
+		expect(fields.deliverTo).toEqual(['99 Cedar St']);
+		expect(fields.instructions).toEqual([NOTE]);
+		seen.push(...addressesIn(check.body), ...addressesInData(check.data));
+		const sheets = await page(token, (check.data as { changeSheetsHref: string }).changeSheetsHref);
+		expect(sheets.body).toContain('value="99 Cedar St"');
+		seen.push(...addressesIn(sheets.body), ...addressesInData(sheets.data));
+		await press(token, 'book', fields);
+		const b = await bookingOf(DEVON, PLAZA_FRI);
+		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
+		expect(plan).toMatchObject({ has: 'dropoff', sheets: 3, deliver_to: '99 Cedar St', delivery_instructions: NOTE });
+		noNoteIn(seen);
 	});
 
 	test('Sheets, Check and book, Book and Booked: no address the flow makes carries the note, and the note is saved', async () => {

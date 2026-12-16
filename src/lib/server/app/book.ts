@@ -566,14 +566,15 @@ async function placeAndTime(t: Db, orgId: string, s: Shift) {
 /** A sheets pick as the answer the sheet-plan save takes. A drop-off saves with no address: the person's own is on People. */
 function answerOf(pick: SheetsPick): SheetAnswer {
 	if (pick.have) return { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null };
+	const deliverTo = pick.how === 'dropoff' ? (pick.deliverTo?.trim() || null) : null;
 	return {
 		has: pick.how,
 		sheets: pick.count,
-		deliverTo: null,
+		deliverTo,
 		deliveryInstructions: pick.how === 'dropoff' ? (pick.instructions ?? null) : null,
 		wantBy: null,
 		pickupAt: null,
-		...(pick.how === 'dropoff' ? { addressLater: true as const } : {})
+		...(pick.how === 'dropoff' && !deliverTo ? { addressLater: true as const } : {})
 	};
 }
 

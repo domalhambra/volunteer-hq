@@ -113,6 +113,10 @@ export const shortDateWords = (iso: string) => formatUtc(iso, { month: 'short', 
 export const shortDayWords = (iso: string) =>
 	`${formatUtc(iso, { weekday: 'short' })} ${shortDateWords(iso)}`;
 
+/** "Sat, Dec 19". */
+export const shortWeekdayDateWords = (iso: string) =>
+	`${formatUtc(iso, { weekday: 'short' })}, ${shortDateWords(iso)}`;
+
 function clock(time: string): { words: string; half: 'am' | 'pm' | null } {
 	const [h, m] = time.split(':').map(Number);
 	if (m === 0 && h === 12) return { words: 'noon', half: null };

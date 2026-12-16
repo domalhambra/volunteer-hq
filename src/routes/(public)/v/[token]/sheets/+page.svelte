@@ -8,17 +8,17 @@
 	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import CallDennis from '../../../../../lib/components/CallDennis.svelte';
-	import { MORE_SHEETS_BUTTON, SHEETS_INTRO } from '../../../../../lib/schedule/moreWords';
+	import { OWN_TIME_BUTTON, SHEETS_INTRO } from '../../../../../lib/schedule/moreWords';
 	import { CONTACT, reachAction } from '../../../../../lib/schedule/contact';
 	let { data, form }: PageProps = $props();
 	const contact = $derived(data.contact ?? CONTACT);
 	// A Save refused for a missing count or way keeps what was typed, with the questions open.
-	const sent = $derived<{ n: string; how: string; instructions?: string } | null>(form && 'typed' in form ? (form.typed as { n: string; how: string; instructions?: string }) : null);
+	const sent = $derived<{ n: string; how: string; deliverTo?: string; instructions?: string } | null>(form && 'typed' in form ? (form.typed as { n: string; how: string; deliverTo?: string; instructions?: string }) : null);
 	// B2: a shift within the hour never opens the questions; the call card stands in for them.
 	const lastHour = $derived(data.off ? null : data.lastHour);
 	const want = $derived(data.off || lastHour !== null ? null : sent ? 'need' : data.want);
 	const countError = $derived(form && 'countError' in form ? (form.countError as string) : null);
-	const typed = $derived<{ n: string; how: string; instructions?: string }>(sent ?? (data.off ? { n: '', how: '', instructions: '' } : data.typed));
+	const typed = $derived<{ n: string; how: string; deliverTo?: string; instructions?: string }>(sent ?? (data.off ? { n: '', how: '', instructions: '' } : data.typed));
 	const backHref = $derived(`/v/${data.token}`);
 </script>
 
@@ -33,8 +33,7 @@
 	<main class="wrap">
 		<h1>Petition sheets</h1>
 		<p>{SHEETS_INTRO}</p>
-		<!-- B18 (2026-12-12): the Sheets step's line about more sheets, in place of "This covers your shift...". -->
-		<p class="quiet">Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap '{MORE_SHEETS_BUTTON}.'</p>
+		<p class="quiet">Whenever you need more sheets, go to your Volunteer Scheduling Page and tap '{OWN_TIME_BUTTON}'.</p>
 		{#if form?.error && !sent}<p class="err" role="alert">{form.error}</p>{/if}
 		{#if lastHour !== null}
 			<div class="call-card">

@@ -22,7 +22,8 @@ import { scheduledOnSheetLog } from '../../../../lib/server/app/sheetPlan';
 import { inLastHour, startsInWords } from '../../../../lib/schedule/lastHour';
 import { groupContact } from '../../../../lib/schedule/contact';
 import { droppedSince } from '../../../../lib/schedule/handoffs';
-import { addressOnFileOf, newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
+import { addressOnFileOf } from '../../../../lib/schedule/address';
+import { newestOpenAsk, sheetsInHandSet } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
@@ -31,7 +32,7 @@ import { dayRows, shiftAt, shiftRow, trayItem } from '../../../../lib/schedule/o
 import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
-import { cleanNote, forgetDropOffNote, keepDropOffNote, keptDropOffNote } from '../../../../lib/server/app/dropOffNote';
+import { cleanNote, forgetDropOffNote, keepDropOffNote, keptDropOff } from '../../../../lib/server/app/dropOffNote';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -93,8 +94,9 @@ export const load: PageServerLoad = async (event) => {
 	const asked = readPicks(q, new Set(openByKey.keys()));
 	// The spot being swapped out: one of this person's own coming ones, moved groups only (13.4).
 	const swap = moved && asked.swap && live.some((m) => m.bookingKey === asked.swap) ? asked.swap : null;
-	// The drop-off note typed on the Sheets step, kept for this shift off the address (dropOffNote.ts).
-	const note = keptDropOffNote(event.cookies, asked.shifts[0] ?? null);
+	// The drop-off details typed on the Sheets step, kept for this shift off the address (dropOffNote.ts).
+	const kept = keptDropOff(event.cookies, asked.shifts[0] ?? null);
+	const note = kept?.note ?? null;
 	const day = asked.day && ISO_DAY.test(asked.day) ? asked.day : null;
 	// B2 (2026-12-12): a picked shift that starts within the hour takes no sheets request online, so a need answer is no answer.
 	// One shift is picked at a time (`readPicks`); with several, the first inside the hour rules for all.
@@ -270,9 +272,11 @@ export const load: PageServerLoad = async (event) => {
 		typed: {
 			n: sheets && !sheets.have ? String(sheets.count) : sent ? (q.get('n') ?? '') : '',
 			how: sheets && !sheets.have ? sheets.how : (q.get('how') ?? ''),
+			...(kept?.hasDeliverTo ? { deliverTo: kept.deliverTo ?? '' } : {}),
 			instructions: note ?? ''
 		},
-		/** The drop-off note for Check and book's POST form, never for a link. */
+		/** The drop-off address and note for Check and book's POST form, never for a link. */
+		dropOffTo: sheets && !sheets.have && sheets.how === 'dropoff' ? (kept?.deliverTo ?? null) : null,
 		dropOffNote: sheets && !sheets.have && sheets.how === 'dropoff' ? note : null,
 		title: swap ? 'Pick your new shift' : live.length ? 'Book an additional shift' : 'Book a shift',
 		swapping: swapping ? { day: dayMonthWords(swapping.shift.date), where: placeLine(swapping.shift).title } : null,
@@ -768,8 +772,16 @@ export const actions: Actions = {
 			redirect(303, `/v/${token}?${out}`);
 		}
 		for (const [k, v] of form) if (SHEETS_STEP_FIELDS.has(k) && typeof v === 'string') out.append(k, v);
-		const note = form.get('how') === 'dropoff' ? cleanNote(form.get('instructions')) : null;
-		keepDropOffNote(event.cookies, token, out.get('pick') || null, note);
+		if (form.get('how') === 'dropoff') {
+			const deliverTo = form.has('deliverTo') ? cleanNote(form.get('deliverTo')) : undefined;
+			const note = cleanNote(form.get('instructions'));
+			keepDropOffNote(event.cookies, token, out.get('pick') || null, {
+				...(deliverTo !== undefined ? { deliverTo } : {}),
+				note
+			});
+		} else {
+			keepDropOffNote(event.cookies, token, out.get('pick') || null, null);
+		}
 		redirect(303, `/v/${token}?${out}`);
 	},
 	/**
@@ -798,9 +810,13 @@ export const actions: Actions = {
 		const picks = readPicks(q, new Set(posted));
 		const swap = appEdits(group.mode) && picks.swap && mine.some((m) => m.bookingKey === picks.swap) ? picks.swap : null;
 		const sized = picks.sheets && !picks.sheets.have && picks.sheets.count > MAX_SHEETS ? null : picks.sheets;
-		// The drop-off note comes in this form's body only (dropOffNote.ts); once Book is pressed it is no longer kept.
+		// The drop-off address and note come in this form's body only (dropOffNote.ts); once Book is pressed they are no longer kept.
+		const deliverTo = sized && !sized.have && sized.how === 'dropoff' ? cleanNote(form.get('deliverTo')) : null;
 		const note = sized && !sized.have && sized.how === 'dropoff' ? cleanNote(form.get('instructions')) : null;
-		const counted = sized && !sized.have && note ? { ...sized, instructions: note } : sized;
+		const counted =
+			sized && !sized.have
+				? { ...sized, ...(deliverTo ? { deliverTo } : {}), ...(note ? { instructions: note } : {}) }
+				: sized;
 		forgetDropOffNote(event.cookies, token);
 		if (!posted.length) redirect(303, `/v/${token}`);
 		const needsSheets = group.petition_on;

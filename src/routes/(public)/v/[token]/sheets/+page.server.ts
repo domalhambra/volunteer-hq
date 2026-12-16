@@ -70,6 +70,7 @@ export const load: PageServerLoad = async (event) => {
 		typed: {
 			n: saved === 'need' && plan?.sheets ? String(plan.sheets) : '',
 			how: saved === 'need' ? String(plan?.has ?? '') : '',
+			deliverTo: saved === 'need' && plan?.deliver_to ? plan.deliver_to : undefined,
 			instructions: saved === 'need' ? (plan?.delivery_instructions ?? '') : ''
 		}
 	};
@@ -90,9 +91,18 @@ async function actionGround(event: Parameters<Actions[string]>[0]) {
 }
 
 /** Whether every one of these bookings already holds exactly this sheets answer: a repeated press changes nothing. */
-async function saidAlready(link: Link, keys: string[], has: 'have' | 'pickup' | 'dropoff', count: number | null, instructions: string | null = null): Promise<boolean> {
+async function saidAlready(link: Link, keys: string[], has: 'have' | 'pickup' | 'dropoff', count: number | null, deliverTo: string | null = null, instructions: string | null = null): Promise<boolean> {
 	const plans = await plansFor(getDb(), link.group.id, link.person.source_key);
-	return keys.every((k) => plans.some((p) => p.booking_key === k && p.has === has && p.sheets === count && (p.delivery_instructions ?? null) === instructions));
+	return keys.every((k) =>
+		plans.some(
+			(p) =>
+				p.booking_key === k &&
+				p.has === has &&
+				p.sheets === count &&
+				(p.deliver_to ?? null) === deliverTo &&
+				(p.delivery_instructions ?? null) === instructions
+		)
+	);
 }
 
 export const actions: Actions = {
@@ -117,6 +127,7 @@ export const actions: Actions = {
 		const typed = {
 			n: String(form.get('n') ?? '').trim(),
 			how: String(form.get('how') ?? ''),
+			...(form.has('deliverTo') ? { deliverTo: String(form.get('deliverTo') ?? '').trim().slice(0, 300) } : {}),
 			instructions: String(form.get('instructions') ?? '').trim().slice(0, 500)
 		};
 		// B2: no sheets request online for a shift that starts within the hour (a page left open past the cutoff). Nothing is saved.
@@ -126,18 +137,18 @@ export const actions: Actions = {
 		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { countError: COUNT_ERROR, typed });
 		if (typed.how !== 'pickup' && typed.how !== 'dropoff') return fail(400, { error: 'Pick how you want to get them.', typed });
 		const how = typed.how;
+		const deliverTo = how === 'dropoff' ? typed.deliverTo || null : null;
 		const deliveryInstructions = how === 'dropoff' ? typed.instructions || null : null;
-		// A second press (A7): the same count, way, and delivery instructions are already saved, so it lands on the same page and saves nothing.
-		if (await saidAlready(link, own.keys, how, n, deliveryInstructions)) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, own.keys.length))}`);
-		// No address is asked (Dec 7): a drop-off saves with none (and optional N7 delivery instructions), and the organizer calls.
+		// A second press (A7): the same count, way, address and delivery instructions are already saved, so it lands on the same page and saves nothing.
+		if (await saidAlready(link, own.keys, how, n, deliverTo, deliveryInstructions)) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, own.keys.length))}`);
 		const done = await saveSheetPlan(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, {
 			has: how,
 			sheets: n,
-			deliverTo: null,
+			deliverTo,
 			deliveryInstructions,
 			wantBy: null,
 			pickupAt: null,
-			...(how === 'dropoff' ? { addressLater: true as const } : {})
+			...(how === 'dropoff' && !deliverTo ? { addressLater: true as const } : {})
 		});
 		if (!done.ok) return fail(400, { error: done.why, typed });
 		// The thanks speaks only for the bookings this answer covers, never the person's other shifts (audit A2, 2026-12-09).

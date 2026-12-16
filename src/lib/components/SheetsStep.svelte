@@ -11,12 +11,11 @@
 	// card where "I need sheets" was; "I already have sheets" still books.
 	import Button from './Button.svelte';
 	import CallDennis from './CallDennis.svelte';
-	import { SHEETS_INTRO } from '../schedule/moreWords';
+	import { OWN_TIME_BUTTON, SHEETS_INTRO } from '../schedule/moreWords';
 	import { CONTACT, reachAction, type Contact } from '../schedule/contact';
 	import { lateSheets } from '../schedule/lastHour';
 	import BuddyQuestion from './BuddyQuestion.svelte';
 	import SheetsQuestions from './SheetsQuestions.svelte';
-	import { MORE_SHEETS_BUTTON } from '../schedule/moreWords';
 
 	let {
 		action,
@@ -47,7 +46,7 @@
 		/** Want a buddy?, when this step books a shift; its answer so far. */
 		buddy?: { answer: 'yes' | 'no' | null } | null;
 		backHref: string;
-		typed: { n: string; how: string; instructions?: string };
+		typed: { n: string; how: string; deliverTo?: string; instructions?: string };
 		addressOnFile?: string | null;
 		error?: string | null;
 		/** B4: under the count box, when Next was pressed with it empty or unusable. */
@@ -80,7 +79,7 @@
 <h1>Petition sheets</h1>
 {#if heldSheets}<p class="held">{heldSheets}</p>{/if}
 <p>{SHEETS_INTRO}</p>
-<p class="quiet">Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap '{MORE_SHEETS_BUTTON}.'</p>
+<p class="quiet">Whenever you need more sheets, go to your Volunteer Scheduling Page and tap '{OWN_TIME_BUTTON}'.</p>
 {#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. Your old shift opens for someone else.</p>{/if}
 <form method={want === 'need' ? 'POST' : 'GET'} action={want === 'need' ? '?/sheets' : action} class="sheets" novalidate>
 	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->

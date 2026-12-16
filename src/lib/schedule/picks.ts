@@ -3,10 +3,10 @@ import { narrowParams, narrowsNothing, parseSpotNarrow, type SpotNarrow } from '
 /**
  * The volunteer's picks, carried in the address until Book. Pure: the page
  * reads them from the query and writes them back with picksQuery.
- * A drop-off note (`instructions`) is never read from or written to the address:
- * it is typed personal detail, carried in POST bodies only (2026-12-11). Book sets it from its form.
+ * A drop-off address (`deliverTo`) and note (`instructions`) are never read from or written to the address:
+ * they are typed personal detail, carried in POST bodies only (2026-12-11). Book sets them from its form.
  */
-export type SheetsPick = { have: true } | { have: false; count: number; how: 'pickup' | 'dropoff'; instructions?: string | null };
+export type SheetsPick = { have: true } | { have: false; count: number; how: 'pickup' | 'dropoff'; deliverTo?: string | null; instructions?: string | null };
 export type Picks = {
 	shifts: string[];
 	step: 'pick' | 'sheets' | 'check';

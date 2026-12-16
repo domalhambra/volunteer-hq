@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addressOnFileOf } from '../../src/lib/server/app/moreSheets';
+import { addressOnFileOf } from '../../src/lib/schedule/address';
 
 // The address a volunteer reads on the sheets step (Dennis, 2026-12-12). People's Home address
 // holds "street, Washington, DC" and Unit a bare number; before this the page read "…, Washington, DC, 800".
