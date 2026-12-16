@@ -8,6 +8,7 @@ This page sets how VHQ 2.0 is built, so that no choice is improvised during the 
 Each rule says what to do and why. A rule changes only through a dated entry in the new repository's `docs/decisions.md`.
 `docs/primitives/development-system.md` says how work moves: Changes, the preview branch, releases. This page says what every Change must meet. Section 11 lists where this page changes that one.
 Change 1 sets all of this up, before any feature is built.
+The host moved from Netlify and Neon to Google Cloud on 2026-12-16 (Dom). The comparison is in the Plateworks session log for that date. Postgres, the database rules and GitHub did not change.
 A senior-engineer reviewer checked this page against current practice on 2026-12-15, and its findings are folded in.
 
 ## 2. The stack
@@ -15,9 +16,12 @@ A senior-engineer reviewer checked this page against current practice on 2026-12
 | Part | Choice | Why |
 |---|---|---|
 | App | SvelteKit 2 with Svelte 5, TypeScript | The current app proved it for this kind of work. A new stack adds learning and no benefit. |
-| Database | Postgres on Neon, through Neon's serverless driver with `Pool` over WebSockets | Postgres can keep the schedule's promises itself (section 3). Its HTTP mode cannot run a transaction where one step depends on the last, which booking needs. ([Neon driver](https://neon.com/docs/serverless/serverless-driver)) |
-| Migrations | One migration tool, chosen in Change 1. GitHub Actions runs migrations on merge, never a person by hand. | Every database is then in the state its branch says. |
-| Host | Netlify | Already in use, with its settings for secrets. |
+| Database | Cloud SQL for PostgreSQL, reached with `node-postgres` through the Cloud SQL Node.js Connector, signing in with the service's Google identity and no password | Postgres can keep the schedule's promises itself (section 3), and Cloud SQL supports the `btree_gist` extension they need. ([Cloud SQL extensions](https://docs.cloud.google.com/sql/docs/postgres/extensions), [Node.js connector](https://codelabs.developers.google.com/codelabs/cloud-sql-nodejs-connector)) |
+| Migrations | One migration tool, chosen in Change 1. A Cloud Run job runs them on each deploy, before the new version takes traffic. Never a person by hand. | Every database is then in the state its branch says. |
+| Host | Cloud Run, with SvelteKit's Node adapter, in `us-east4` (Virginia, nearest the campaign) | One container that runs the same on Local and on Google Cloud. ([SvelteKit on Cloud Run](https://docs.cloud.google.com/run/docs/quickstarts/frameworks/deploy-sveltekit-service)) |
+| Timed work | Cloud Scheduler calls one signed-in endpoint every few minutes, which sends what is due | Reminders run the same on the Sandbox as on Live. Section 3.3 stops a repeat call sending twice. |
+| Deploys | GitHub Actions signs in to Google Cloud with Workload Identity Federation, with no stored key | No service account key exists to leak, as one did on 2026-12-07. |
+| Places | Sandbox and Live are two separate Google Cloud projects, each with its own database, secrets and sender | They then cannot share a database, a key or a sender address by mistake. Plateworks Stats has its own third project (Dom, 2026-12-16). |
 | Email | Chosen in the Change that first sends. Until then nothing sends. | The first path needs only an allow-list on Local and the Sandbox. |
 | Versions | Node pinned in the repository. GitHub Actions pinned by commit hash. Dependabot proposes updates weekly. | The lock file does not cover Node or Actions. |
 
@@ -78,8 +82,8 @@ A release pull request adds the long random run and a walk of the changed pages 
 
 1. Real volunteer data never enters the repository, Local, the Sandbox, tests or logs.
 2. One script builds the made-up campaign. Tests, demos and the Sandbox all use it.
-3. Secrets live in Netlify's settings and the macOS login Keychain. The repository holds `.env.example`, with names only.
-4. Logs hold counts, record numbers, setting names and error kinds. They never hold a name, a phone number, an email, a link or a message.
+3. Secrets live in Google Secret Manager, one set for each project, and in the macOS login Keychain for Local. The repository holds `.env.example`, with names only.
+4. Logs go to Cloud Logging and hold counts, record numbers, setting names and error kinds. They never hold a name, a phone number, an email, a link or a message.
 
 ## 9. Documents
 
@@ -110,5 +114,5 @@ The repository meets the Medium level of Plateworks' documentation standard from
 ## 13. For Dom to decide
 
 1. **Protecting main and preview.** GitHub can stop direct pushes and require the checks, but on a private repository that needs a paid plan. Recommended: GitHub Pro, about 4 dollars a month (check the price on GitHub). Benefit: the rules in section 7 are enforced, not only promised. Cost: the fee. Risk of leaving it: work reaches main and Live without a check, as 131 pull requests did in 12 days in the current app. A public repository gets this free but shows the code to anyone.
-2. **The Sandbox as its own Netlify site.** Netlify does not run scheduled functions on branch deploys, so reminders would never send from a preview-branch Sandbox. ([Scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/)) Recommended: a second Netlify site that deploys from preview. Benefit: the Sandbox behaves like Live, reminders included. Cost: each deploy uses Netlify credits. ([Credits](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/)) Risk of leaving it: the reminder step can only be checked on Live.
+2. **The cost of two databases.** The smallest Cloud SQL instance is about 8 to 9 dollars a month, before storage, and is not covered by Google's uptime promise. ([Cloud SQL sizes](https://www.bytebase.com/dbcost/cloudsql/instance/db-f1-micro/), check the price in Google's calculator.) Recommended: the smallest size for both Sandbox and Live while building, a budget alert on each project, and a larger Live instance before a real campaign uses it. Benefit: Sandbox and Live stay fully apart. Cost: about 18 dollars a month for the pair. Risk of one shared instance: a Sandbox mistake can reach Live data.
 3. **Where the new repository lives on the Mac.** Recommended: `50-59 Properties, continued/52 VHQ 2.0`, the next free number, with its JDex row.
