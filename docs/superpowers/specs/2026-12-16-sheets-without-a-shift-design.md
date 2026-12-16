@@ -48,7 +48,7 @@ Get sheets without picking a shift
                                 [ Send request ]
 ```
 
-- **Count and getting them:** the shared sheets questions (`src/lib/components/SheetsQuestions.svelte`). The count and "How do you want to get them?" keep today's words. The drop-off details split into **Drop-off address** (filled in from People when there is one, editable) and **Delivery instructions** (optional), matching the Sheet log's Handoff location and Delivery instructions columns.
+- **Count and getting them:** the shared sheets questions (`src/lib/components/SheetsQuestions.svelte`). The count and "How do you want to get them?" keep today's words. The drop-off details split into **Drop-off address** (filled in from People when there is one, editable) and **Delivery instructions** (optional), matching the Sheet log's Handoff location and Delivery instructions columns. The split is made in the shared piece, so the booking Sheets step and the booked-shift Change screen get it too (Dom, 2026-12-16). The Sheet log already has both columns, so no column is added.
 - **Where you plan to collect:** free text, optional. It goes to Notes and is never counted.
 - **How they come back:** the two choices from the after-shift report, same words, both required. This becomes a shared piece. The report page uses it too, and what volunteers see on the report doesn't change.
 - **Where should we pick them up?** Shown for "Please pick them up from me", and required. Pickup is usually not at home (Dom, Dec 16), so it is always asked. Two choices work without JavaScript:
