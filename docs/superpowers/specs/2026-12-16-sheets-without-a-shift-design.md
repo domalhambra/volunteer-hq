@@ -1,6 +1,6 @@
 # Get sheets without picking a shift: design
 
-Status: draft for Dom's approval, 2026-12-16. Brainstormed with Dom, built on Lea's email of 2026-12-15.
+Status: approved by Dom, 2026-12-16. Brainstormed with Dom, built on Lea's email of 2026-12-15.
 
 ## Why
 
