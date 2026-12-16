@@ -492,6 +492,46 @@ describe('audit row 30: reassigned shift emails belong to the recipient', () => 
 		expect(report.sentNote(2)).toBe(`After-shift sent 2026-12-12 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
 	});
 
+	test('reassigning a past shift with a No report chip clears No report so the new volunteer is flagged', () => {
+		const note = `Confirmation sent 2026-12-11 09:00 ${SAM_TAG}\nNo report flagged 2026-12-14 ${SAM_TAG}`;
+		expect(core.emailsChipRecipients(note)['no report']).toEqual({ id: 'p-1', volHash: SAM_V });
+
+		const peopleWithFu = [
+			[...PEOPLE_HEADER, 'Follow up on'],
+			...peopleGrid().slice(1).map((r) => [...r, ''])
+		];
+		const stale = core.emailsStaleChipsForRow(
+			'Confirmation, No report',
+			note,
+			'Alex Kim',
+			core.emailsReadPeople(peopleWithFu)
+		);
+		expect(stale).toEqual({
+			clear: true,
+			settled: false,
+			cell: '',
+			note: '',
+			cleared: ['confirmation', 'no report']
+		});
+
+		const h = makeHarness({
+			people: peopleWithFu,
+			shifts: [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'Confirmation, No report', 'sh-1')],
+			shiftNotes: [note],
+			modes: { booked: 'Off', reminder: 'Off', report: 'Off' },
+			now: '2026-12-17 15:00'
+		});
+		// Single Volunteer edit clears stale Confirmation and No report chips/notes.
+		h.ctx.onEditEmails(h.editEvent('Shifts', 2, VOLUNTEER_COL));
+		expect(h.sentCell(2)).toBe('');
+		expect(h.sentNote(2)).toBe('');
+		// Next timed run flags Alex Kim (and stamps No report for Alex).
+		h.ctx.runEmails();
+		expect(h.tabs.People.values[2][PEOPLE_HEADER.length]).toBe('2026-12-17');
+		expect(h.sentCell(2)).toBe('No report');
+		expect(h.sentNote(2)).toBe(`No report flagged 2026-12-17 [id:p-2 v:${core.emailsShortHash_('alex kim')}]`);
+	});
+
 	test('a timed run that finds three or more future reassigned rows clears no chips, sends one daily alert naming rows, and sends no volunteer emails', () => {
 		const note = `Confirmation sent 2026-12-10 09:00 ${SAM_TAG}`;
 		const h = makeHarness({
