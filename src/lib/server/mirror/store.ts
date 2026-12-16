@@ -881,6 +881,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				next_step: p.nextStep,
 				ankits_category: p.ankitsCategory,
 				volunteer_prospect: p.volunteerProspect,
+				away_until: p.awayUntil,
 				wants_to_petition_near: p.wantsToPetitionNear,
 				home_quadrant: p.homeQuadrant,
 				home_address: p.homeAddress,

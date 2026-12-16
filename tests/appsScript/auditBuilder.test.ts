@@ -428,11 +428,24 @@ describe('madeUpRows (Rows.js)', () => {
 	const RECIPIENT = 'dom@hey.example';
 
 	const headers: Record<string, string[]> = {
-		People: [...PEOPLE_HEADERS, 'Onboarding form on file', 'ID', 'Web app link', 'Email Status', 'Buddy'],
+		People: [
+			...PEOPLE_HEADERS,
+			'Interaction notes',
+			'Follow up on',
+			'Away until',
+			'Online promotion',
+			'Onboarding form on file',
+			'ID',
+			'Web app link',
+			'Email Status',
+			'Buddy'
+		],
 		Shifts: [...SHIFTS_HEADERS, 'Start', 'End', 'ID', 'Stack ID', 'Buddy', 'Going with a friend', 'Worth going back', 'Report note'],
 		Places: [...PLACES_HEADERS, 'Start time', 'End time'],
 		Availability: [...TABS.availability.headers, 'ID'],
-		'Sheet log': [...SHEET_LOG_HEADERS]
+		'Sheet log': SHEET_LOG_HEADERS.map((h) =>
+			h === 'Sheets' ? 'Blank sheets needed' : h === 'Drop-off/pickup scheduled' ? 'Blank sheets handoff date' : h
+		)
 	};
 
 	let api: RowsApi;
@@ -653,5 +666,18 @@ describe('madeUpRows (Rows.js)', () => {
 		if (!res.ok) return;
 		const kinds = res.problems.map((p) => p.kind).sort();
 		expect(kinds).toEqual(['double-booked', 'double-booked', 'over-spots', 'same-name-twice']);
+	});
+
+	test('People rows include the four new columns and Sheet log uses the new blank-sheet headers', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		for (const h of ['Interaction notes', 'Follow up on', 'Away until', 'Online promotion']) {
+			const c = colIndex('People', h);
+			expect(out.People.some((r) => r[c] !== null && r[c] !== '')).toBe(true);
+			expect(out.People.some((r) => r[c] === null)).toBe(true);
+		}
+		const neededCol = colIndex('Sheet log', 'Blank sheets needed');
+		const handoffCol = colIndex('Sheet log', 'Blank sheets handoff date');
+		expect(out['Sheet log'].every((r) => typeof r[neededCol] === 'number' && (r[neededCol] as number) > 0)).toBe(true);
+		expect(out['Sheet log'].some((r) => typeof r[handoffCol] === 'number')).toBe(true);
 	});
 });

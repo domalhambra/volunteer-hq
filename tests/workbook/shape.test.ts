@@ -116,8 +116,13 @@ describe('workbook shape', () => {
 			['Shifts', 'With circulator', 'Signatures reported']
 		];
 
-		test('since the changeover cleanup (D9-36), HEADER_ALIASES holds no alias', () => {
-			expect(HEADER_ALIASES).toEqual({});
+		test('since the changeover cleanup (D9-36), HEADER_ALIASES holds none of the old D9-36 aliases', () => {
+			expect(HEADER_ALIASES).toEqual({
+				'Sheet log': {
+					'Blank sheets needed': ['Sheets'],
+					'Blank sheets handoff date': ['Drop-off/pickup scheduled']
+				}
+			});
 			const OLD: [string, string, string][] = [
 				['People', 'Wants to petition near', 'Preferred areas to volunteer'],
 				['Sheet log', 'Plan to deliver', 'Drop-off/pickup scheduled'],
@@ -128,7 +133,11 @@ describe('workbook shape', () => {
 				['Sheet log', 'Pick up at', 'Collect at']
 			];
 			for (const [tab, from, to] of [...RENAMES, ...OLD]) {
-				expect(headerNames(tab, to)).toEqual([to]);
+				if (to === 'Drop-off/pickup scheduled') {
+					expect(headerNames(tab, to)).toEqual(['Drop-off/pickup scheduled', 'Blank sheets handoff date']);
+				} else {
+					expect(headerNames(tab, to)).toEqual([to]);
+				}
 				expect(headerNames(tab, from)).toEqual([from]);
 			}
 		});

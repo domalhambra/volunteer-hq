@@ -24,6 +24,33 @@ var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule'];
 /** A link the volunteer taps: with no value, the email is held back. */
 var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 
+/** Example fill-in values matching Email templates' preview column, for Test draft. */
+var EMAILS_EXAMPLE_VALUES = {
+	'first name': 'Jordan',
+	shift: 'Saturday, December 12\n1 to 3 pm\nFixture Park\n100 Example St NW',
+	place: 'Fixture Park',
+	date: 'Sat Dec 12',
+	day: 'Saturday',
+	time: '1 to 3 pm',
+	'start time': '1 pm',
+	when: 'on Saturday',
+	'your link': 'https://volunteer.ankitdc.org/v/example',
+	'yes or no link': 'https://volunteer.ankitdc.org/v/example',
+	'form link': 'https://forms.gle/ExampleForm',
+	'sheets link': 'https://volunteer.ankitdc.org/v/example/sheets',
+	'report link': 'https://volunteer.ankitdc.org/v/example/report',
+	'sheets line': 'Pick up your sheets: Example Library, Friday.',
+	'with line': "You'll be with Sky and Robin.",
+	'old shift': 'Fixture Park, Saturday, December 12, 1 to 3 pm',
+	'new shift': "Now you're at:\n\nSaturday, December 12\n3 to 5 pm\nFixture Park\n100 Example St NW",
+	week: 'Dec 14 to Dec 20',
+	volunteer: 'Jordan',
+	runner: 'Sam',
+	'runs link': 'https://volunteer.ankitdc.org/v/r9Tp4w',
+	schedule: 'Here is who is out this week.\n\nMonday, December 14\n  Fixture Park, 1 to 3 pm: Jordan, Sky\nTuesday, December 15\n  Example Market, 10 am to 12 pm: Robin',
+	sheets: '40'
+};
+
 /**
  * The emails this script handles, by their Email templates key. `may` and
  * `must` are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the
@@ -54,6 +81,13 @@ var EMAILS_KINDS = {
 		may: ['first name', 'place', 'date', 'when', 'report link'],
 		must: ['report link'],
 		shiftChip: 'After-shift'
+	},
+	noReport: {
+		name: 'No report',
+		may: [],
+		must: [],
+		shiftChip: 'No report',
+		noTemplate: true
 	}
 };
 
@@ -62,6 +96,14 @@ var EMAILS_AUTO = ['booked', 'booked-scheduled', 'reminder', 'report'];
 
 /** How long after a shift How did it go? may still go, in days. */
 var EMAILS_REPORT_DAYS = 5;
+
+/** How long after a shift ended before an unreported shift starts a Follow up on. */
+var EMAILS_NO_REPORT_DAYS = 2;
+
+/** Workbook pink fill for automated Follow up on writes awaiting action (Developer Decoded). */
+var EMAILS_FOLLOW_UP_PINK = '#f3d6ea';
+
+var EMAILS_REPORTED_WORDS = ['went', 'no-show'];
 
 /**
  * The fresh start for after-shift reports (B16, the call of 2026-12-12): once
@@ -99,14 +141,15 @@ var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
  * the old names after it.
  */
 var EMAILS_HEADERS = {
-	people: { name: 'Name', email: 'Email', phone: 'Phone', link: 'Web app link', status: 'Status', id: 'ID' },
+	people: { name: 'Name', email: 'Email', phone: 'Phone', link: 'Web app link', status: 'Status', id: 'ID', followUp: 'Follow up on' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
 	sheetLog: {
 		id: 'ID',
 		circulator: 'Circulator',
-		sheets: 'Sheets',
-		plan: 'Drop-off/pickup scheduled',
+		// New name first; the old one is read until the Live rename (2026-12-15).
+		sheets: ['Blank sheets needed', 'Sheets'],
+		plan: ['Blank sheets handoff date', 'Drop-off/pickup scheduled'],
 		who: 'Who delivers',
 		to: 'Handoff location',
 		delivered: 'Delivered on'
@@ -353,6 +396,7 @@ function emailsReadTemplates(grid) {
 	}
 	var emails = {};
 	Object.keys(EMAILS_KINDS).forEach(function (k) {
+		if (EMAILS_KINDS[k].noTemplate) return;
 		var s = value(k + ' subject');
 		var b = value(k + ' email');
 		var modeCell = value(k + ' mode');
@@ -376,6 +420,7 @@ function emailsReadTemplates(grid) {
 	return {
 		sendAs: emailsTrim_(value('send as')),
 		fromAddress: emailsTrim_(value('from address')),
+		fromName: emailsTrim_(value('from name')),
 		reminderMinutes: reminder.minutes,
 		reminderTimeBad: reminder.bad,
 		reportMinutes: report.minutes,
@@ -459,13 +504,19 @@ function emailsRender(subject, body, values) {
 	emailsText_(body).split('\n').forEach(function (raw) {
 		if (EMAILS_BRACKETED.test(raw)) return;
 		if (emailsFillNames_(raw).some(function (n) { return !has(n); })) return;
-		fill(raw).split('\n').forEach(function (line) {
-			if (line === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
-			kept.push(line);
-		});
+		if (raw === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
+		kept.push(raw);
 	});
 	while (kept.length && kept[kept.length - 1] === '') kept.pop();
-	return { subject: fill(emailsText_(subject)).replace(/\s+/g, ' ').trim(), body: kept.join('\n') };
+	var formatted = emailFormat(kept.join('\n'), function (n) {
+		var v = value(n);
+		return v === undefined || v === null ? undefined : String(v);
+	});
+	return {
+		subject: fill(emailStripMarks(emailsText_(subject))).replace(/\s+/g, ' ').trim(),
+		body: formatted.text,
+		html: formatted.html
+	};
 }
 
 /* ---------- Reading the tabs ---------- */
@@ -555,13 +606,25 @@ function emailsReadShifts(tab) {
 			status: emailsKey_(d[c.status]),
 			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : '',
 			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null,
-			confirmedAt: c.sent >= 0 && n ? emailsConfirmedAt_(n[c.sent]) : null
+			confirmedAt: c.sent >= 0 && n ? emailsConfirmedAt_(n[c.sent]) : null,
+			noReportFlaggedDate: c.sent >= 0 && n ? emailsNoReportDate_(n[c.sent]) : null
 		});
 	}
 	return out;
 }
 
-var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+?)(?:\s+v:([0-9a-f]+))?\])?\s*$/i;
+/** Date written when an unreported shift flagged Follow up on ("No report flagged yyyy-MM-dd"), else null. */
+function emailsNoReportDate_(noteText) {
+	var lines = emailsText_(noteText).split('\n');
+	var found = null;
+	for (var i = 0; i < lines.length; i++) {
+		var m = /^\s*no\s+report\s+flagged\s+(\d{4}-\d{2}-\d{2})\b/i.exec(lines[i]);
+		if (m && emailsIsIso_(m[1])) found = m[1];
+	}
+	return found;
+}
+
+var EMAILS_NOTE_LINE_RE = /^\s*(confirmation|day-before|after-shift|no\s+report)\b.*?\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?(?:\s+\[id:([^\]\r\n]+?)(?:\s+v:([0-9a-f]+))?\])?\s*$/i;
 
 /**
  * When the last Confirmation line in Emails sent's cell note was written:
@@ -731,7 +794,7 @@ function emailsConfirmMoves(shifts, stacks, now) {
  * People by name: { byName: { <name key>: [row indexes] }, rows, columns }.
  * Names are matched trimmed, case ignored, inner spaces made one.
  */
-function emailsReadPeople(grid) {
+function emailsReadPeople(grid, backgrounds) {
 	var values = grid || [];
 	var columns = emailsPeopleColumns(values[0]);
 	var byName = {};
@@ -740,7 +803,7 @@ function emailsReadPeople(grid) {
 		if (!name) continue;
 		(byName[name] = byName[name] || []).push(i);
 	}
-	return { values: values, columns: columns, byName: byName };
+	return { values: values, columns: columns, byName: byName, backgrounds: backgrounds || null };
 }
 
 /**
@@ -1043,7 +1106,7 @@ function emailsPlan(input) {
 		var mail = emailsRender(t.emails[key].subject, t.emails[key].body, emailsValues(key, person, shift, ctx));
 		if (!mail) return hold(s, 'no-link');
 		s.act = 'email';
-		s.mail = { to: person.email, subject: mail.subject, body: mail.body };
+		s.mail = { to: person.email, subject: mail.subject, body: mail.body, html: mail.html };
 		return s;
 	}
 	function hold(s, why) {
@@ -1087,6 +1150,81 @@ function emailsPlan(input) {
 			.concat(timeProblems)
 			.concat(recordProblems)
 	};
+}
+
+function emailsNoReportEnded_(shift, now) {
+	if (!shift || !now) return false;
+	var ago = emailsDaysBetween(shift.date, now.date);
+	return ago > EMAILS_NO_REPORT_DAYS || (ago === EMAILS_NO_REPORT_DAYS && now.minutes >= emailsReportEndMinutes_(shift));
+}
+
+function emailsFollowUpCell_(people, person) {
+	var fuCol = people.columns.followUp;
+	var raw = (people.values[person.index] || [])[fuCol];
+	var val;
+	if (emailsBlank_(raw)) {
+		val = '';
+	} else if (emailsIsIso_(raw)) {
+		val = raw;
+	} else if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+		val = raw.toISOString().slice(0, 10);
+	} else {
+		val = emailsTextDate_(raw) || emailsTrim_(raw);
+	}
+	var bg = people.backgrounds && people.backgrounds[person.index] ? people.backgrounds[person.index][fuCol] : '';
+	return { value: val, isPink: emailsNorm_(bg) === emailsNorm_(EMAILS_FOLLOW_UP_PINK) };
+}
+
+/**
+ * Pure planner for unreported-shift follow-ups: flags blank Follow up on cells
+ * for confirmed shifts that ended 2+ days ago (on or after EMAILS_REPORTS_FROM),
+ * adds chip-only when a date already exists, and unflags when Status becomes
+ * Went or No-show while Follow up on is still pink and still holds the script's date.
+ */
+function emailsNoReportSteps(ctx, people, now) {
+	if (!people || !people.columns || people.columns.followUp < 0) return [];
+	var shifts = ((ctx && ctx.shifts) || []).filter(Boolean);
+	var staleRows = (ctx && ctx.staleRows) || {};
+	var steps = [];
+	var planned = {};
+	var confirmedUnreported = {};
+
+	for (var i = 0; i < shifts.length; i++) {
+		var shift = shifts[i];
+		if (shift.sent === null || staleRows[shift.row] || !shift.volunteer) continue;
+		if (!emailsConfirmed_(shift)) continue;
+		if (shift.date < EMAILS_REPORTS_FROM) continue;
+		if (!emailsNoReportEnded_(shift, now)) continue;
+		var person = emailsFindPerson(people, shift.volunteer);
+		if (!person.ok) continue;
+		confirmedUnreported[person.row] = true;
+		if (emailsChipOn_(shift, 'noReport')) continue;
+		var cell = Object.prototype.hasOwnProperty.call(planned, person.row)
+			? planned[person.row]
+			: emailsFollowUpCell_(people, person);
+		if (cell.value) {
+			steps.push({ act: 'chip', shiftRow: shift.row, personRow: person.row, date: now.date });
+		} else {
+			planned[person.row] = { value: now.date, isPink: true };
+			steps.push({ act: 'flag', shiftRow: shift.row, personRow: person.row, date: now.date });
+		}
+	}
+
+	var unflagged = {};
+	for (var j = 0; j < shifts.length; j++) {
+		var doneShift = shifts[j];
+		if (doneShift.sent === null || staleRows[doneShift.row] || !doneShift.volunteer) continue;
+		if (emailsHeld_(doneShift) || EMAILS_REPORTED_WORDS.indexOf(doneShift.status) < 0) continue;
+		if (!emailsChipOn_(doneShift, 'noReport') || !doneShift.noReportFlaggedDate) continue;
+		var p = emailsFindPerson(people, doneShift.volunteer);
+		if (!p.ok || confirmedUnreported[p.row] || unflagged[p.row]) continue;
+		var fu = emailsFollowUpCell_(people, p);
+		if (fu.isPink && fu.value === doneShift.noReportFlaggedDate) {
+			unflagged[p.row] = true;
+			steps.push({ act: 'unflag', shiftRow: doneShift.row, personRow: p.row, date: fu.value });
+		}
+	}
+	return steps;
 }
 
 /** The words for a hold or skip reason, for logs. */

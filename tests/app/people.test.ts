@@ -5,6 +5,9 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as schema from '../../src/lib/server/db/schema';
+import { locate } from '../../src/lib/workbook/shape';
+import { parsePeople } from '../../src/lib/workbook/tabs/people';
+import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
 import { contactFirst, peopleList, personDetail, personLine, tomorrowGroups } from '../../src/lib/server/app/people';
 import * as people from '../../src/routes/(app)/people/+page.server';
 import * as bookRoute from '../../src/routes/(app)/book/+page.server';
@@ -730,5 +733,28 @@ describe('Reviewed: a new sign-up is held until an organizer looks at it', () =>
 		const event = await eventFor(db, orgId, { path: '/people/x', params: { key: 'email:t1@example.org' }, form: {} });
 		expect((await outcome(() => personRoute.actions.reviewed(event as never))).thrown).toMatchObject({ status: 303 });
 		expect(await html()).not.toContain('Mark reviewed');
+	});
+});
+
+describe('Away until on People', () => {
+	const serialOf = (iso: string) => (Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000;
+
+	test('a People grid with Away until = 2026-12-20 gives awayUntil: "2026-12-20"', () => {
+		const wb = withExtraColumn(makeWorkbook(), 'People', 'Away until', 6);
+		wb['People'][1][6] = serialOf('2026-12-20');
+		const located = locate(wb);
+		expect(located.ok).toBe(true);
+		if (!located.ok) return;
+		const { rows } = parsePeople(wb['People'], located.columns.people);
+		expect(rows[0].awayUntil).toBe('2026-12-20');
+	});
+
+	test('a People grid without Away until gives awayUntil: null', () => {
+		const wb = makeWorkbook();
+		const located = locate(wb);
+		expect(located.ok).toBe(true);
+		if (!located.ok) return;
+		const { rows } = parsePeople(wb['People'], located.columns.people);
+		expect(rows[0].awayUntil).toBeNull();
 	});
 });

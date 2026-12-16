@@ -62,7 +62,7 @@ _Historical record (2026-12-11): later on 2026-12-11 the workbook `Problems` tab
 
 ## Who does what
 
-- **Tasks 1 to 3 (the guard):** one worker on Gemini 4 Hydrogen at high effort, doing the tasks in order. It touches only the `apps-script/welcome` and `apps-script/emails` files and their tests.
+- **Tasks 1 to 3 (the guard):** one worker on 4 Hydrogen at high effort, doing the tasks in order. It touches only the `apps-script/welcome` and `apps-script/emails` files and their tests.
 - **Tasks 4 to 7 (the builder):** a second worker, running at the same time. All its files are new.
 - **Task 8 (docs):** this session, after both workers are reviewed.
 - **Tasks 9 to 11 (the first copy):** this session, with Chrome, clasp and secrets. Dom clicks Allow in Tasks 9 and 10.

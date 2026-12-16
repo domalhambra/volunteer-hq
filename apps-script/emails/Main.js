@@ -13,16 +13,19 @@
  * `onEditWelcome`) via `emailsRunLocked_(fromEdit)`. When `emailsBaselineDone`
  * is unset, the first run auto-baselines before sending anything.
  *
- * It reads People, Shifts, Places, Sheet log and Email templates. It writes only
+ * It reads People, Shifts, Places, Sheet log and Email templates. It writes
  * Shifts' Emails sent cells (the no-repeat record: a chip and a dated note line
- * per email, sent or not), Shifts' Status cells moved by the confirmation move,
- * and its own hidden Address check tab. It never writes to People: People's
- * Email Status records the Welcome email only (2026-12-10), which the Welcome
- * script writes. Script Properties hold only the baseline date, the failure
- * email's date, the hashed fingerprints, latched stale-chip Shifts IDs and the
- * address check's cache. The address check reads People's Home address and never
- * writes to People. Logs carry row numbers and counts, never a name, an email,
- * an address or a link.
+ * per email, sent or not, plus the No report chip), Shifts' Status cells moved
+ * by the confirmation move, People's Follow up on cells for unreported shifts
+ * (writing today's date in pink when blank, clearing untouched pink dates once
+ * reported, and clearing pink when a person edits Follow up on), Test draft
+ * checkbox resets on Email templates, and its own hidden Address check tab.
+ * People's Email Status records the Welcome email only (2026-12-10), which the
+ * Welcome script writes. Script Properties hold only the baseline date, the
+ * failure email's date, the hashed fingerprints, latched stale-chip Shifts IDs
+ * and the address check's cache. The address check reads People's Home address
+ * and never writes to People. Logs carry row numbers and counts, never a name,
+ * an email, an address or a link.
  */
 
 var EMAILS_TABS = {
@@ -74,7 +77,7 @@ function emailsRunLocked_(fromEdit, edit) {
 	var ok = true;
 	try {
 		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-		ok = emailsRun_(false, edit) !== false;
+		ok = emailsRun_(false, edit, fromEdit) !== false;
 	} catch (err) {
 		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
 	}
@@ -117,10 +120,13 @@ function runEmails() {
 }
 
 /**
- * Standalone edit trigger: acts only on edits to Shifts and the Sheet log.
- * Runs the confirmation move first, then the emails, without the address check.
+ * Standalone edit trigger: handles Test draft on Email templates, otherwise acts
+ * only on edits to Shifts and the Sheet log. Runs the confirmation move first,
+ * then the emails, without the address check.
  */
 function onEditEmails(e) {
+	if (emailsTestDraftEdit_(e)) return;
+	if (emailsFollowUpEdit_(e)) return;
 	var sheet = e && e.range && e.range.getSheet();
 	var name = sheet && sheet.getName();
 	if (name !== EMAILS_TABS.shifts && name !== EMAILS_TABS.sheetLog) return;
@@ -132,6 +138,133 @@ function onEditEmails(e) {
 	}
 	try {
 		emailsRunLocked_(true, edit);
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+function emailsIsTrueCheck_(v) {
+	return v === true || String(v == null ? '' : v).trim().toUpperCase() === 'TRUE';
+}
+
+/**
+ * Handles a Test draft checkbox tick on Email templates: builds the row's
+ * email with EMAILS_EXAMPLE_VALUES, creates a draft to the running user's
+ * address (through mailAllowed), clears the box to FALSE, and returns true.
+ */
+function emailsTestDraftEdit_(e) {
+	var target = emailsEditTarget_(e);
+	if (!target || target.tab !== EMAILS_TABS.templates) return false;
+	if (e && e.value !== undefined && !emailsIsTrueCheck_(e.value)) return false;
+	var sheet = e.range.getSheet();
+	var headerLimit = Math.min(target.row - 1, 5);
+	var headerCol = headerLimit > 0 ? sheet.getRange(1, target.col, headerLimit, 1).getValues() : [];
+	var isTestDraftCol = false;
+	for (var hr = 0; hr < headerCol.length; hr++) {
+		if (emailsNorm_((headerCol[hr] || [])[0]) === 'test draft') {
+			isTestDraftCol = true;
+			break;
+		}
+	}
+	if (!isTestDraftCol) return false;
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(5000)) {
+		var busyCell = sheet.getRange(target.row, target.col);
+		if (typeof busyCell.setNote === 'function') {
+			busyCell.setNote('Another run is going; test draft did not run. Tick again in a moment.');
+		}
+		console.log('Volunteer emails: another run is going; test draft skipped.');
+		return false;
+	}
+	try {
+		var cell = sheet.getRange(target.row, target.col);
+		if (!emailsIsTrueCheck_(cell.getValue())) return false;
+		var values = sheet.getDataRange().getValues();
+		var rowKey = emailsNorm_((values[target.row - 1] || [])[0]);
+		if (!/ subject$/.test(rowKey)) return false;
+		var kindKey = rowKey.slice(0, -' subject'.length).trim();
+		if (!kindKey) return false;
+		var et = emailsReadTemplates(values);
+		var mail = null;
+		if (kindKey === 'welcome') {
+			var wt = typeof readTemplateRows === 'function' ? readTemplateRows(values) : null;
+			if (!wt || (!wt.subject.trim() && !wt.body.trim())) return false;
+			mail = fillWelcome(wt.subject, wt.body, {
+				name: EMAILS_EXAMPLE_VALUES['first name'],
+				link: EMAILS_EXAMPLE_VALUES['your link']
+			});
+		} else {
+			var tpl = Object.prototype.hasOwnProperty.call(et.emails, kindKey) ? et.emails[kindKey] : null;
+			var subj = tpl ? tpl.subject : '';
+			var body = tpl ? tpl.body : '';
+			if (!tpl || !tpl.found) {
+				for (var r = 0; r < values.length; r++) {
+					var rk = emailsNorm_((values[r] || [])[0]);
+					if (!subj && rk === kindKey + ' subject') subj = emailsText_(values[r][2]);
+					if (!body && rk === kindKey + ' email') body = emailsText_(values[r][2]);
+				}
+			}
+			if (!subj.trim() && !body.trim()) return false;
+			mail = emailsRender(subj, body, EMAILS_EXAMPLE_VALUES);
+		}
+		if (!mail) return false;
+		var to = String(Session.getEffectiveUser().getEmail() || '').trim();
+		var gate = emailsMailGate_();
+		if (!mailAllowed(gate, to)) {
+			console.log('Volunteer emails: test draft held: recipient not allowed on this copy.');
+			return false;
+		}
+		var fromOk = emailsFromAddressOk_(et);
+		var options = { htmlBody: mail.html };
+		if (et.fromAddress && fromOk) options.from = et.fromAddress;
+		if (et.fromName) options.name = et.fromName;
+		GmailApp.createDraft(to, 'Test: ' + mail.subject, mail.body, options);
+		cell.setValue(false);
+		if (!fromOk) {
+			if (typeof cell.setNote === 'function') {
+				cell.setNote('Drafted without from address: it is not a Gmail Send mail as alias for this account.');
+			}
+			emailsFail_(
+				'The from address on Email templates is not a Gmail Send mail as alias for this account. Test draft on row ' +
+					target.row +
+					' was drafted from the running account instead.'
+			);
+		} else if (typeof cell.getNote === 'function' && typeof cell.setNote === 'function' && cell.getNote()) {
+			cell.setNote('');
+		}
+		SpreadsheetApp.flush();
+		console.log('Volunteer emails: test draft created for template row ' + target.row + '.');
+		return true;
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+/**
+ * Clears the automated pink fill when a person edits a cell in People's
+ * Follow up on column, making the date theirs so a later report leaves it alone.
+ */
+function emailsFollowUpEdit_(e) {
+	var target = emailsEditTarget_(e);
+	if (!target || target.tab !== EMAILS_TABS.people) return false;
+	var sheet = e.range.getSheet();
+	var headerRow =
+		typeof sheet.getLastColumn === 'function'
+			? sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), target.col)).getValues()[0]
+			: (sheet.getDataRange().getValues()[0] || []);
+	var cols = emailsPeopleColumns(headerRow);
+	if (cols.followUp < 0 || target.col !== cols.followUp + 1) return false;
+	var cell = sheet.getRange(target.row, target.col);
+	if (typeof cell.getBackground !== 'function' || typeof cell.setBackground !== 'function') return false;
+	var pinkNorm = emailsNorm_(EMAILS_FOLLOW_UP_PINK);
+	if (emailsNorm_(cell.getBackground()) !== pinkNorm) return false;
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) return false;
+	try {
+		if (emailsNorm_(cell.getBackground()) !== pinkNorm) return false;
+		cell.setBackground(null);
+		SpreadsheetApp.flush();
+		return true;
 	} finally {
 		lock.releaseLock();
 	}
@@ -381,7 +514,27 @@ function emailsLoad_(ss) {
 	var templates = emailsReadTemplates(values);
 	var peopleSheet = ss.getSheetByName(EMAILS_TABS.people);
 	if (!peopleSheet) return { error: 'The People tab is missing.' };
-	var people = emailsReadPeople(peopleSheet.getDataRange().getValues());
+	var peopleRange = peopleSheet.getDataRange();
+	var peopleValues = peopleRange.getValues();
+	var zone = ss.getSpreadsheetTimeZone();
+	var peopleHeader = emailsPeopleColumns(peopleValues[0]);
+	var peopleBackgrounds = null;
+	if (peopleHeader.followUp >= 0) {
+		var fuCol = peopleHeader.followUp;
+		for (var pr = 1; pr < peopleValues.length; pr++) {
+			var fv = peopleValues[pr] && peopleValues[pr][fuCol];
+			if (Object.prototype.toString.call(fv) === '[object Date]') {
+				peopleValues[pr][fuCol] = Utilities.formatDate(fv, zone, 'yyyy-MM-dd');
+			} else {
+				var iso = emailsTextDate_(fv);
+				if (iso) peopleValues[pr][fuCol] = iso;
+			}
+		}
+		if (typeof peopleRange.getBackgrounds === 'function') {
+			peopleBackgrounds = peopleRange.getBackgrounds();
+		}
+	}
+	var people = emailsReadPeople(peopleValues, peopleBackgrounds);
 	if (people.columns.missing.length) return { error: 'People is missing these columns: ' + people.columns.missing.join(', ') + '.' };
 	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, true);
 	if (!shiftsGrid) return { error: 'The Shifts tab is missing.' };
@@ -412,7 +565,7 @@ function emailsSafeError_(words) {
  * emailed, whatever the modes say; it throws a tagged error when a tab cannot
  * be read, Shifts has no Emails sent column, or the time zones differ.
  */
-function emailsRun_(baseline, edit) {
+function emailsRun_(baseline, edit, fromEdit) {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var data = emailsLoad_(ss);
 	if (!data.error && baseline && data.shiftColumns.sent < 0) data.error = 'Shifts is missing the Emails sent column.';
@@ -577,7 +730,7 @@ function emailsRun_(baseline, edit) {
 		}
 		var outcome;
 		try {
-			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress);
+			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress, t.fromName);
 		} catch (err) {
 			counts.failed++;
 			failedRows.push(s.shiftRow);
@@ -611,14 +764,119 @@ function emailsRun_(baseline, edit) {
 	if (failedRows.length) report.push('Gmail refused emails for Shifts rows ' + failedRows.join(', ') + '. Check the email address of the volunteer on those rows.');
 	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
 	if (report.length) emailsFail_(report.join('\n'));
+	var noReportShiftsChanged = false;
+	if (!baseline && !fromEdit) {
+		noReportShiftsChanged = emailsApplyNoReport_(ss, data, now, staleRows, patchSent);
+	}
 	if (Object.keys(currentFp).length > 0) emailsWritePeopleFp_(props, currentFp);
 	var finalShiftsFp =
-		clearedRows.length || counts.sent || counts.drafted || counts.marked
+		clearedRows.length || counts.sent || counts.drafted || counts.marked || noReportShiftsChanged
 			? emailsShiftsFingerprint(data.shiftsGrid)
 			: currentShiftsFp;
 	if (Object.keys(finalShiftsFp).length > 0) emailsWriteShiftsFp_(props, finalShiftsFp);
 	if (currentSheetLogFp && Object.keys(currentSheetLogFp).length > 0) emailsWriteSheetLogFp_(props, currentSheetLogFp);
 	return true;
+}
+
+function emailsFollowUpLiveValue_(raw, zone) {
+	if (emailsBlank_(raw)) return '';
+	if (Object.prototype.toString.call(raw) === '[object Date]' && !isNaN(raw.getTime())) {
+		return Utilities.formatDate(raw, zone, 'yyyy-MM-dd');
+	}
+	if (emailsIsIso_(raw)) return raw;
+	return emailsTextDate_(String(raw)) || emailsTrim_(raw);
+}
+
+function emailsPersonRowMatches_(peopleSheet, rowNum, idColIdx, nameColIdx, personId, volunteerName) {
+	if (idColIdx >= 0) {
+		var liveId = emailsTrim_(peopleSheet.getRange(rowNum, idColIdx + 1).getValue());
+		if (personId) return liveId === personId;
+		if (liveId) return false;
+	}
+	if (nameColIdx >= 0) {
+		var liveName = emailsKey_(peopleSheet.getRange(rowNum, nameColIdx + 1).getValue());
+		return liveName === emailsKey_(volunteerName);
+	}
+	return false;
+}
+
+/**
+ * Runs unreported-shift follow-up steps on a timed run, whatever the email
+ * modes: writes today's date and pink fill to Follow up on, adds the No report
+ * chip to Shifts, and clears untouched pink dates once a shift is reported.
+ */
+function emailsApplyNoReport_(ss, data, now, staleRows, patchSent) {
+	if (data.people.columns.followUp < 0) {
+		console.log('Volunteer emails: People has no Follow up on column; unreported follow-ups skipped.');
+		return false;
+	}
+	var steps = emailsNoReportSteps({ today: now.date, shifts: data.shifts, staleRows: staleRows }, data.people, now);
+	if (!steps.length) return false;
+	var peopleSheet = ss.getSheetByName(EMAILS_TABS.people);
+	if (!peopleSheet) return false;
+	var fuColIdx = data.people.columns.followUp;
+	var fuCol = fuColIdx + 1;
+	var idColIdx = data.people.columns.id;
+	var nameColIdx = data.people.columns.name;
+	var sentColIdx = data.shiftColumns.sent;
+	var sentCol = sentColIdx + 1;
+	var zone = ss.getSpreadsheetTimeZone();
+	var pinkNorm = emailsNorm_(EMAILS_FOLLOW_UP_PINK);
+	var shiftByRow = {};
+	data.shifts.forEach(function (sh) {
+		if (sh) shiftByRow[sh.row] = sh;
+	});
+	var flagged = 0;
+	var chipped = 0;
+	var unflagged = 0;
+	var changedShifts = false;
+	for (var i = 0; i < steps.length; i++) {
+		var s = steps[i];
+		try {
+			var sh = shiftByRow[s.shiftRow];
+			if (!sh) continue;
+			var person = emailsFindPerson(data.people, sh.volunteer);
+			var personId = person.ok ? person.id : '';
+			if (s.act === 'flag') {
+				var recCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+				if (String(recCell.getFormula() || '').trim() !== '') continue;
+				emailsRecord_(recCell, 'noReport', 'flagged', s.date, personId, sh.volunteer);
+				patchSent(s.shiftRow, 'noReport', 'flagged', personId, sh.volunteer);
+				changedShifts = true;
+				var fuCell = peopleSheet.getRange(s.personRow, fuCol);
+				if (String(fuCell.getFormula() || '').trim() !== '') continue;
+				if (!emailsPersonRowMatches_(peopleSheet, s.personRow, idColIdx, nameColIdx, personId, sh.volunteer)) continue;
+				if (emailsFollowUpLiveValue_(fuCell.getValue(), zone) !== '') continue;
+				fuCell.setValue(s.date);
+				if (typeof fuCell.setBackground === 'function') fuCell.setBackground(EMAILS_FOLLOW_UP_PINK);
+				flagged++;
+			} else if (s.act === 'chip') {
+				var chipCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+				if (String(chipCell.getFormula() || '').trim() !== '') continue;
+				emailsRecord_(chipCell, 'noReport', 'not flagged', s.date, personId, sh.volunteer);
+				patchSent(s.shiftRow, 'noReport', 'not flagged', personId, sh.volunteer);
+				chipped++;
+				changedShifts = true;
+			} else if (s.act === 'unflag') {
+				var clearCell = peopleSheet.getRange(s.personRow, fuCol);
+				if (String(clearCell.getFormula() || '').trim() !== '') continue;
+				if (!emailsPersonRowMatches_(peopleSheet, s.personRow, idColIdx, nameColIdx, personId, sh.volunteer)) continue;
+				var liveDate = emailsFollowUpLiveValue_(clearCell.getValue(), zone);
+				var liveBg = typeof clearCell.getBackground === 'function' ? emailsNorm_(clearCell.getBackground()) : '';
+				if (liveDate !== s.date || liveBg !== pinkNorm) continue;
+				clearCell.setValue('');
+				if (typeof clearCell.setBackground === 'function') clearCell.setBackground(null);
+				unflagged++;
+			}
+		} catch (err) {
+			console.log('Volunteer emails: unreported follow-up step for Shifts row ' + s.shiftRow + ' failed: ' + emailsErrorKind_(err) + '.');
+		}
+	}
+	if (changedShifts || flagged || chipped || unflagged) {
+		SpreadsheetApp.flush();
+		console.log('Volunteer emails: unreported follow-up: ' + flagged + ' flagged, ' + chipped + ' chipped, ' + unflagged + ' unflagged.');
+	}
+	return changedShifts;
 }
 
 /** Reads the stored People fingerprint from Script Properties, or null on the first run. */
@@ -675,15 +933,19 @@ function emailsWriteSheetLogFp_(props, fp) {
 }
 
 /** Drafts or sends one email by the mode: 'sent' or 'drafted'. */
-function emailsDeliver_(mode, mail, gate, fromAddress) {
+function emailsDeliver_(mode, mail, gate, fromAddress, fromName) {
 	if (!mailAllowed(gate, mail.to)) throw new Error('not allowed');
-	var options = fromAddress ? { from: fromAddress } : null;
+	var options = {};
+	if (mail.html) options.htmlBody = mail.html;
+	if (fromAddress) options.from = fromAddress;
+	if (fromName) options.name = fromName;
+	var hasOptions = Object.keys(options).length > 0;
 	if (mode === 'send') {
-		if (options) GmailApp.sendEmail(mail.to, mail.subject, mail.body, options);
+		if (hasOptions) GmailApp.sendEmail(mail.to, mail.subject, mail.body, options);
 		else GmailApp.sendEmail(mail.to, mail.subject, mail.body);
 		return 'sent';
 	}
-	if (options) GmailApp.createDraft(mail.to, mail.subject, mail.body, options);
+	if (hasOptions) GmailApp.createDraft(mail.to, mail.subject, mail.body, options);
 	else GmailApp.createDraft(mail.to, mail.subject, mail.body);
 	return 'drafted';
 }
@@ -902,6 +1164,7 @@ function emailsClearStaleChips_(data, onlyRow, now, baseline, props) {
 		emailsPatchShiftsSent_(data.shiftsGrid, shift.row, sentColIdx, res.cell, res.note);
 		shift.sent = emailsChips_(res.cell);
 		shift.confirmedAt = emailsConfirmedAt_(res.note);
+		shift.noReportFlaggedDate = emailsNoReportDate_(res.note);
 		clearedRows.push(shift.row);
 		clearedSet[shift.row] = true;
 		settledAfterClear[shift.row] = emailsStaleChipsForRow(res.cell, res.note, shift.volunteer, data.people).settled;

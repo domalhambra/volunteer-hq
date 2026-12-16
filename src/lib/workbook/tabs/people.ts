@@ -13,6 +13,7 @@ export type PersonRow = RowBase & {
 	status: string | null;
 	lastContact: string | null;
 	nextStep: string | null;
+	awayUntil: string | null;
 	ankitsCategory: string | null;
 	volunteerProspect: boolean | null;
 	wantsToPetitionNear: string | null;
@@ -63,6 +64,7 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			status: r.text('Status'),
 			lastContact: r.quietDate('Last contact'),
 			nextStep: r.text('Next step'),
+			awayUntil: r.quietDate('Away until'),
 			ankitsCategory: r.text("Ankit's category"),
 			volunteerProspect: r.yes('Volunteer prospect'),
 			wantsToPetitionNear: r.text('Preferred areas to volunteer'),

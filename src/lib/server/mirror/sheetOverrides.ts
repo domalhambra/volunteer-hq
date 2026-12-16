@@ -265,7 +265,7 @@ export async function applySheetOverrides(
 					);
 				}
 			}
-		} else if (o.tab === SHEET_LOG_TAB && o.column === 'Sheets' && o.stackId && !o.delivered) {
+		} else if (o.tab === SHEET_LOG_TAB && headerNames(SHEET_LOG_TAB, 'Sheets').includes(o.column) && o.stackId && !o.delivered) {
 			const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, o.stackId));
 			if (stack && stack.sheet_log_id === o.sheetId && !stack.closed_at && !stack.unlinked_at) {
 				const count = o.sheetsCount ?? null;

@@ -68,6 +68,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 | Confirmation | You're booked (`booked` for Confirmed with sheets, or `booked-scheduled` for Confirmed, sheets scheduled) is done. | The script, or Lea by hand | A confirmed value, on a shift that has not started |
 | Day-before | The day-before reminder is done. | The script, or Lea by hand | A confirmed value (Tentative gets none, 2026-12-10), the day before, from the reminder time, when booked at least 24 hours before the shift starts (late bookings get the chip with `Day-before not sent, booked late`) |
 | After-shift | How did it go? is done. | The script, or Lea by hand | Any held value, once the shift ends on its own day (start plus 3 hours if no End time), and from the report time on days 2 to 5 |
+| No report | Unreported shift follow-up is recorded (writes today's date in pink to People's Follow up on if blank). | The script, or Lea by hand | A confirmed value (`Confirmed, sheets scheduled` or `Confirmed with sheets`), on or after 2026-12-11, ended 2 or more days ago |
 
 - **To send a Shifts email by hand:** clear its chip in the row's Emails sent cell. The next script run sends it if it is still due. If it is no longer due (for example, the shift has started), nothing goes.
 - Each chip the script adds also adds a dated line to the cell's note, such as "Confirmation sent 2026-12-10".

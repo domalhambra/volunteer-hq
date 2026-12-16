@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { describe, expect, test } from 'vitest';
-import { checkTemplate, renderTemplate, type FillIn, type TemplateKey } from '../../src/lib/schedule/templates';
+import { checkTemplate, defaultTemplates, renderTemplate, type FillIn, type TemplateKey } from '../../src/lib/schedule/templates';
 import { dateWords, shortDateWords, timeWords, weekdayWords } from '../../src/lib/schedule/dates';
 
 /* The workbook email sender, run in Node. Every row here is made up. */
@@ -176,7 +176,10 @@ describe('the template rows', () => {
 		expect(t.emails.reminder.mode).toBe('off');
 		expect(t.sendAs).toBe('organizer@example.com');
 		expect(t.fromAddress).toBe('');
+		expect(t.fromName).toBe('');
 		expect(core.emailsReadTemplates(templateGrid({}, { 'from address': '  volunteers@example.com  ' })).fromAddress).toBe('volunteers@example.com');
+		expect(core.emailsReadTemplates(templateGrid({}, { 'from name': '  Volunteer for Ankit  ' })).fromName).toBe('Volunteer for Ankit');
+		expect(core.emailsReadTemplates(templateGrid({}, { 'from name': '   ' })).fromName).toBe('');
 	});
 
 	test('the reminder time is 5 pm when blank, read when typed, and flagged when not a time', () => {
@@ -232,7 +235,8 @@ describe('the template rows', () => {
 		};
 		const app = renderTemplate({ subject, body }, values)!;
 		const ours = core.emailsRender(subject, body, values);
-		expect(ours).toEqual({ subject: app.subject, body: app.body });
+		expect({ subject: ours.subject, body: ours.body }).toEqual({ subject: app.subject, body: app.body });
+		expect(ours.html).toContain('<p>Hi Sam.</p>');
 		expect(ours.body).not.toContain('Lea');
 		expect(ours.body).not.toContain('[');
 	});
@@ -240,7 +244,68 @@ describe('the template rows', () => {
 	test('a link fill-in with no value holds the email back, as the app does', () => {
 		expect(core.emailsRender('Hi', 'Page: {your link}', { 'your link': '' })).toBeNull();
 		expect(renderTemplate({ subject: 'Hi', body: 'Page: {your link}' }, { 'your link': '' })).toBeNull();
-		expect(core.emailsRender('Hi', 'No link here', { 'your link': '' })).toEqual({ subject: 'Hi', body: 'No link here' });
+		expect(core.emailsRender('Hi', 'No link here', { 'your link': '' })).toEqual({
+			subject: 'Hi',
+			body: 'No link here',
+			html: '<p>No link here</p>'
+		});
+	});
+
+	test('every default template renders the same plain text as before and html is present for every email', () => {
+		const defaults = defaultTemplates('Made-up Group');
+		const values: Partial<Record<FillIn, string | null>> = {
+			'first name': 'Jordan',
+			shift: 'Saturday, December 12th\n1 to 3 pm\nFixture Park\n100 Example St NW',
+			place: 'Fixture Park',
+			date: 'December 12th',
+			day: 'Saturday',
+			time: '1 to 3 pm',
+			'start time': '1 pm',
+			when: 'on Saturday',
+			'your link': LINK,
+			'yes or no link': LINK,
+			'form link': `${LINK}/form`,
+			'sheets link': `${LINK}/sheets`,
+			'report link': `${LINK}/report`,
+			'sheets line': 'Kit drops off 5 sheets at the gate on Friday.',
+			'with line': "You'll be with Alex.",
+			'old shift': 'Fixture Park, December 12th, 1 to 3 pm',
+			'new shift': "Now you're at:\n\nSunday, December 13th\n1 to 3 pm\nFixture Park",
+			week: 'Dec 12 to Dec 18',
+			schedule: 'Saturday, December 12th\n  1 to 3 pm Fixture Park'
+		};
+		for (const [key, tpl] of Object.entries(defaults)) {
+			const app = renderTemplate(tpl, values)!;
+			const rendered =
+				key === 'welcome'
+					? core.fillWelcome(tpl.subject, tpl.body, { name: 'Jordan Lee', link: LINK })
+					: core.emailsRender(tpl.subject, tpl.body, values);
+			expect(rendered, key).not.toBeNull();
+			expect(rendered.subject, key).toBe(app.subject);
+			expect(rendered.body, key).toBe(app.body);
+			expect(typeof rendered.html, key).toBe('string');
+			expect(rendered.html.length, key).toBeGreaterThan(0);
+		}
+	});
+
+	test('app and script strip the same marks', () => {
+		const tpl = {
+			subject: '**Important**: _{place}_ 5 \\* 3',
+			body: 'Hi **{first name}**.\n\n- Bring _water_\n- Check snake_case and \\_keep\\_\n- Visit https://forms.gle/a_b_c\n\nWrite first_last@example.com.'
+		};
+		const values: Partial<Record<FillIn, string | null>> = {
+			'first name': 'A*B <Co> & Sons',
+			place: 'Fixture Park',
+			'your link': LINK
+		};
+		const app = renderTemplate(tpl, values)!;
+		const script = core.emailsRender(tpl.subject, tpl.body, values);
+		expect(app.subject).toBe(script.subject);
+		expect(app.body).toBe(script.body);
+		expect(script.html).toContain('<strong>A*B &lt;Co&gt; &amp; Sons</strong>');
+		expect(script.html).toContain('<ul><li>Bring <em>water</em></li>');
+		expect(script.html).toContain('<a href="https://forms.gle/a_b_c">https://forms.gle/a_b_c</a>');
+		expect(script.html).toContain('first_last@example.com');
 	});
 });
 
@@ -474,6 +539,24 @@ describe('the confirmation move', () => {
 		expect(core.emailsConfirmMoves(read(rows), zero, now(TODAY, '09:00'))).toEqual([]);
 	});
 
+	test('sheet log with the new header names reads the same as the old', () => {
+		const rows = [
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1'),
+			shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Tentative', 'S-2')
+		];
+		const body = [
+			['S-1', '20', '2026-12-11', 'Kit Runner', 'the market gate', ''],
+			['S-2', '0', '2026-12-11', '', '', '']
+		];
+		const tail = ['Who delivers', 'Handoff location', 'Delivered on'];
+		const oldNames = core.emailsReadStacks({ values: [['ID', 'Sheets', 'Drop-off/pickup scheduled', ...tail], ...body] });
+		const newNames = core.emailsReadStacks({ values: [['ID', 'Blank sheets needed', 'Blank sheets handoff date', ...tail], ...body] });
+		const mixed = core.emailsReadStacks({ values: [['ID', 'Blank sheets needed', 'Drop-off/pickup scheduled', ...tail], ...body] });
+		expect(newNames).toEqual(oldNames);
+		expect(mixed).toEqual(oldNames);
+		expect(core.emailsConfirmMoves(read(rows), newNames, now(TODAY, '09:00'))).toEqual([2]);
+	});
+
 	test('the old header Plan to deliver no longer reads (changeover over, D9-36)', () => {
 		const old = core.emailsReadStacks({ values: [['ID', 'Plan to deliver'], ['S-1', '2026-12-11']] });
 		const rows = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1')];
@@ -516,12 +599,13 @@ describe('emailsPlan', () => {
 		const p = plan({ shifts: r, now: now(TODAY, '18:00') });
 		const byKey = Object.fromEntries(p.steps.map((s: any) => [`${s.key}:${s.shiftRow}`, s]));
 		expect(Object.keys(byKey)).toEqual(['reminder:3', 'report:5']);
-		expect(byKey['reminder:3'].mail).toEqual({
+		expect(byKey['reminder:3'].mail).toMatchObject({
 			to: 'alex@example.com',
 			subject: 'See you tomorrow at Made-up Market',
 			body: `Hi Alex. See you tomorrow.\n\nFriday, December 11th\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYou'll be with Max.\n\nPlans changed? Tap here: ${LINK}-2`
 		});
-		expect(byKey['report:5'].mail).toEqual({
+		expect(byKey['reminder:3'].mail.html).toContain('<p>Hi Alex. See you tomorrow.</p>');
+		expect(byKey['report:5'].mail).toMatchObject({
 			to: 'sam@example.com',
 			subject: 'Signed sheets pickup and quick report: Made-up Market, Wednesday, December 9th',
 			body:
@@ -530,6 +614,7 @@ describe('emailsPlan', () => {
 				"We'll ask whether you made it to your shift, about how many signatures you collected, and how we should get your signed sheets back.\n\n" +
 				'Thanks,\nMade-up Group'
 		});
+		expect(byKey['report:5'].mail.html).toContain('<p>Thanks,<br>Made-up Group</p>');
 	});
 
 	test('Confirmed, sheets scheduled sends booked-scheduled with sheets line, and Confirmation chip stops re-sending on Confirmed with sheets', () => {
@@ -551,11 +636,12 @@ describe('emailsPlan', () => {
 
 	test("You're booked leaves out [bracketed] lines", () => {
 		const p = plan({ shifts: confirmedLater(), now: now(TODAY, '09:00') });
-		expect(p.steps[0].mail).toEqual({
+		expect(p.steps[0].mail).toMatchObject({
 			to: 'sam@example.com',
 			subject: "You're booked: Made-up Market, December 12th",
 			body: `Hi Sam. You're booked.\n\nSaturday, December 12th\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYour shifts, any time: ${LINK}`
 		});
+		expect(p.steps[0].mail.html).toContain('<p>Hi Sam. You\'re booked.</p>');
 	});
 
 	test("a Tentative booking gets no You're booked", () => {
@@ -698,7 +784,7 @@ describe('retired menu emails', () => {
 
 /* Main.js against fake Google services. */
 describe('Main.js', () => {
-	type Tab = { values: unknown[][]; display?: string[][]; notes?: string[][]; formulas?: string[][] };
+	type Tab = { values: unknown[][]; display?: string[][]; notes?: string[][]; formulas?: string[][]; backgrounds?: string[][] };
 
 	function fakes(o: {
 		templates: unknown[][];
@@ -736,7 +822,7 @@ describe('Main.js', () => {
 		for (const name of o.dropTabs ?? []) delete tabs[name];
 		const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
-		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string } }[] = [];
+		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string; name?: string; htmlBody?: string } }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const alerts: string[] = [];
@@ -751,21 +837,25 @@ describe('Main.js', () => {
 		let lockCalls = 0;
 		let lockBlocked = 0;
 		const notesOf = (t: Tab) => (t.notes ??= t.values.map((r) => r.map(() => '')));
+		const bgsOf = (t: Tab) => (t.backgrounds ??= t.values.map((r) => r.map(() => '#ffffff')));
 		const sheet = (name: string) => {
 			const t = tabs[name];
 			return {
 				getName: () => name,
 				getLastRow: () => t.values.length,
+				getLastColumn: () => Math.max(0, ...t.values.map((r) => r.length)),
 				hideSheet: () => {},
 				getDataRange: () => ({
 					getValues: () => t.values.map((r) => [...r]),
 					getDisplayValues: () => (t.display ?? t.values.map((r) => r.map((c) => String(c ?? '')))).map((r) => [...r]),
-					getNotes: () => notesOf(t).map((r) => [...r])
+					getNotes: () => notesOf(t).map((r) => [...r]),
+					getBackgrounds: () => bgsOf(t).map((r) => [...r])
 				}),
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 					getValue: () => t.values[row - 1]?.[col - 1] ?? '',
+					getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (__, j) => t.values[row - 1 + i]?.[col - 1 + j] ?? '')),
 					setValue: (value: unknown) => {
-						if (name !== 'People' && name !== 'Shifts') throw new Error('writes only People and Shifts');
+						if (name !== 'People' && name !== 'Shifts' && name !== 'Email templates') throw new Error('writes only People, Shifts, and Email templates');
 						if (o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) {
 							throw new RangeError('rejected cell value Secret Value XYZ');
 						}
@@ -781,6 +871,11 @@ describe('Main.js', () => {
 					clearContent: () => {
 						for (let i = 0; i < rows; i++) if (t.values[row - 1 + i]) t.values[row - 1 + i] = Array(cols).fill('');
 						while (t.values.length && t.values[t.values.length - 1].every((c) => c === '')) t.values.pop();
+					},
+					getBackground: () => bgsOf(t)[row - 1]?.[col - 1] ?? '#ffffff',
+					setBackground: (color: string | null) => {
+						if (name !== 'People') throw new Error('background writes only People');
+						bgsOf(t)[row - 1][col - 1] = color ?? '#ffffff';
 					},
 					getFormula: () => t.formulas?.[row - 1]?.[col - 1] ?? '',
 					getFormulas: () => Array.from({ length: rows }, (_, i) => [t.formulas?.[row - 1 + i]?.[col - 1] ?? '']),
@@ -877,11 +972,11 @@ describe('Main.js', () => {
 			MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body }) },
 			GmailApp: {
 				getAliases: () => o.aliases ?? [],
-				sendEmail: (to: string, subject: string, body: string, options?: { from?: string }) => {
+				sendEmail: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
 					gmail.push(options !== undefined ? { kind: 'sent', to, subject, body, options } : { kind: 'sent', to, subject, body });
 				},
-				createDraft: (to: string, subject: string, body: string, options?: { from?: string }) => {
+				createDraft: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
 					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body });
 				}
@@ -917,7 +1012,19 @@ describe('Main.js', () => {
 		const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
 		const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
 		const lockStats = () => ({ lockCalls, lockBlocked, lockHeld });
-		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, geocoded, sentCell, sentNote, lockStats };
+		const editEvent = (tabName: string, row: number, col: number, value?: unknown) => ({
+			...(value !== undefined ? { value } : {}),
+			range: {
+				getSheet: () => (tabs[tabName] ? sheet(tabName) : null),
+				getRow: () => row,
+				getLastRow: () => row,
+				getColumn: () => col,
+				getLastColumn: () => col,
+				getValue: () => tabs[tabName]?.values[row - 1]?.[col - 1] ?? '',
+				setValue: (v: unknown) => sheet(tabName).getRange(row, col).setValue(v)
+			}
+		});
+		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, geocoded, sentCell, sentNote, lockStats, editEvent };
 	}
 
 	const booked = (status = WITH_SHEETS) => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', status)];
@@ -1036,30 +1143,40 @@ describe('Main.js', () => {
 		expect(f.mailed[0].to).toBe('someone@example.org');
 	});
 
-	test('from address: blank passes no options; valid alias passes {from}; invalid alias sends nothing and reports without leaking the address', () => {
-		const blank = fakes({ templates: templateGrid({ booked: 'Send' }, { 'from address': '' }), shifts: booked() });
+	test('deliver passes htmlBody, from, and name when from name is set (blank leaves name out); invalid alias stops without leaking', () => {
+		const blank = fakes({ templates: templateGrid({ booked: 'Send' }, { 'from address': '', 'from name': '' }), shifts: booked() });
 		blank.ctx.runEmails();
 		expect(blank.gmail).toHaveLength(1);
-		expect('options' in blank.gmail[0]).toBe(false);
+		expect(blank.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
+		expect('from' in (blank.gmail[0].options ?? {})).toBe(false);
+		expect('name' in (blank.gmail[0].options ?? {})).toBe(false);
 
 		const aliasSend = fakes({
-			templates: templateGrid({ booked: 'Send' }, { 'from address': 'volunteers@example.com' }),
+			templates: templateGrid({ booked: 'Send' }, { 'from address': 'volunteers@example.com', 'from name': 'Volunteer for Ankit' }),
 			shifts: booked(),
 			aliases: ['volunteers@example.com']
 		});
 		aliasSend.ctx.runEmails();
 		expect(aliasSend.gmail).toHaveLength(1);
-		expect(aliasSend.gmail[0].options).toEqual({ from: 'volunteers@example.com' });
+		expect(aliasSend.gmail[0].options).toMatchObject({
+			from: 'volunteers@example.com',
+			name: 'Volunteer for Ankit'
+		});
+		expect(aliasSend.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
 		expect(aliasSend.mailed).toEqual([]);
 
 		const aliasDraft = fakes({
-			templates: templateGrid({ booked: 'Draft' }, { 'from address': 'volunteers@example.com' }),
+			templates: templateGrid({ booked: 'Draft' }, { 'from address': 'volunteers@example.com', 'from name': 'Volunteer for Ankit' }),
 			shifts: booked(),
 			aliases: ['volunteers@example.com']
 		});
 		aliasDraft.ctx.runEmails();
 		expect(aliasDraft.gmail).toHaveLength(1);
-		expect(aliasDraft.gmail[0]).toMatchObject({ kind: 'draft', options: { from: 'volunteers@example.com' } });
+		expect(aliasDraft.gmail[0]).toMatchObject({
+			kind: 'draft',
+			options: { from: 'volunteers@example.com', name: 'Volunteer for Ankit' }
+		});
+		expect(aliasDraft.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
 
 		const primary = fakes({
 			templates: templateGrid({ booked: 'Send' }, { 'from address': 'organizer@example.com' }),
@@ -1068,7 +1185,9 @@ describe('Main.js', () => {
 		});
 		primary.ctx.runEmails();
 		expect(primary.gmail).toHaveLength(1);
-		expect(primary.gmail[0].options).toEqual({ from: 'organizer@example.com' });
+		expect(primary.gmail[0].options?.from).toBe('organizer@example.com');
+		expect('name' in (primary.gmail[0].options ?? {})).toBe(false);
+		expect(primary.gmail[0].options?.htmlBody).toContain('<p>Hi Alex.');
 
 		const bad = fakes({
 			templates: templateGrid({ booked: 'Send' }, { 'from address': 'secret-bad@example.com' }),
@@ -1726,6 +1845,627 @@ describe('Main.js', () => {
 				f.ctx.emailsDeliver_('send', { to: 'alex@example.com', subject: 'Hi', body: 'Body' }, gate)
 			).toThrow('not allowed');
 			expect(f.gmail).toEqual([]);
+		});
+	});
+
+	describe('Test draft tick box', () => {
+		function testDraftGrid(over: Record<string, unknown> = {}) {
+			const base = templateGrid({ booked: 'Off', welcome: 'Off' }, over);
+			return base.map((row, idx) =>
+				idx === 0
+					? ['Key', 'What it is', 'Words', 'Preview', 'Fill-ins', 'Test draft']
+					: [row[0], row[1], row[2], '', '', false]
+			);
+		}
+		const rowOf = (grid: unknown[][], key: string) => grid.findIndex((r) => String(r[0]).trim().toLowerCase() === key) + 1;
+		const TEST_COL = 6;
+
+		test('EMAILS_EXAMPLE_VALUES has an entry for every fill-in in EMAILS_KINDS and WELCOME_FILL_INS, with full https:// links', () => {
+			expect(core.EMAILS_EXAMPLE_VALUES).toBeDefined();
+			for (const kind of Object.values(core.EMAILS_KINDS) as { may: string[]; must: string[] }[]) {
+				for (const f of [...kind.may, ...kind.must]) {
+					expect(typeof core.EMAILS_EXAMPLE_VALUES[f], f).toBe('string');
+					expect(core.EMAILS_EXAMPLE_VALUES[f].length, f).toBeGreaterThan(0);
+				}
+			}
+			for (const f of core.WELCOME_FILL_INS as string[]) {
+				expect(typeof core.EMAILS_EXAMPLE_VALUES[f], f).toBe('string');
+				expect(core.EMAILS_EXAMPLE_VALUES[f].length, f).toBeGreaterThan(0);
+			}
+			for (const f of core.EMAILS_LINK_FILL_INS as string[]) {
+				expect(core.EMAILS_EXAMPLE_VALUES[f], f).toMatch(/^https:\/\//);
+			}
+		});
+
+		test('ticking Test draft on a subject row makes one draft and clears the box', () => {
+			const grid = testDraftGrid({
+				'booked subject': "You're booked: **{place}**, {date}",
+				'booked email': 'Hi **{first name}**.\n\n- Bring _water_\n- {shift}\n\nLink: {your link}',
+				'from address': 'volunteers@example.com',
+				'from name': 'Volunteer for Ankit'
+			});
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({
+				templates: grid,
+				shifts: [],
+				me: 'organizer@example.com',
+				aliases: ['volunteers@example.com']
+			});
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(true);
+			// Calling a second time (e.g. a second installed edit trigger) sees the box already cleared and drafts nothing more.
+			f.ctx.onEditWelcome(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'));
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0]).toMatchObject({
+				kind: 'draft',
+				to: 'organizer@example.com',
+				subject: "Test: You're booked: Fixture Park, Sat Dec 12",
+				options: {
+					from: 'volunteers@example.com',
+					name: 'Volunteer for Ankit'
+				}
+			});
+			expect(f.gmail[0].body).toContain('Hi Jordan.');
+			expect(f.gmail[0].body).toContain('- Bring water');
+			expect(f.gmail[0].options?.htmlBody).toContain('<p>Hi <strong>Jordan</strong>.</p>');
+			expect(f.gmail[0].options?.htmlBody).toContain('<ul><li>Bring <em>water</em></li>');
+			expect(f.gmail[0].options?.htmlBody).toContain(
+				'<a href="https://volunteer.ankitdc.org/v/example">https://volunteer.ankitdc.org/v/example</a>'
+			);
+			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(false);
+
+			// Also works for Welcome via onEditWelcome.
+			const welcomeRow = rowOf(grid, 'welcome subject');
+			f.tabs['Email templates'].values[welcomeRow - 1][TEST_COL - 1] = true;
+			f.ctx.onEditWelcome(f.editEvent('Email templates', welcomeRow, TEST_COL, 'TRUE'));
+			expect(f.gmail).toHaveLength(2);
+			expect(f.gmail[1]).toMatchObject({
+				kind: 'draft',
+				to: 'organizer@example.com',
+				subject: 'Test: Welcome, Jordan'
+			});
+			expect(f.gmail[1].body).toContain(core.EMAILS_EXAMPLE_VALUES['your link']);
+			expect(f.tabs['Email templates'].values[welcomeRow - 1][TEST_COL - 1]).toBe(false);
+		});
+
+		test('unticking does nothing', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({ templates: grid, shifts: [] });
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = false;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'FALSE'))).toBe(false);
+			f.ctx.onEditEmails(f.editEvent('Email templates', bookedRow, TEST_COL, 'FALSE'));
+			expect([f.gmail, f.writes]).toEqual([[], []]);
+		});
+
+		test('ticking on a body row does nothing', () => {
+			const grid = testDraftGrid();
+			const bodyRow = rowOf(grid, 'booked email');
+			const f = fakes({ templates: grid, shifts: [] });
+			f.tabs['Email templates'].values[bodyRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bodyRow, TEST_COL, 'TRUE'))).toBe(false);
+			f.ctx.onEditEmails(f.editEvent('Email templates', bodyRow, TEST_COL, 'TRUE'));
+			expect([f.gmail, f.writes]).toEqual([[], []]);
+			expect(f.tabs['Email templates'].values[bodyRow - 1][TEST_COL - 1]).toBe(true);
+		});
+
+		test('a recipient the gate refuses gets no draft', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({
+				templates: grid,
+				shifts: [],
+				spreadsheetId: 'copy-id',
+				liveId: '',
+				me: 'runner@example.com',
+				auditSettings: [['Allowed recipient'], ['alex@example.com']]
+			});
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(false);
+			expect(f.gmail).toEqual([]);
+		});
+
+		test('other tabs and non-Test-draft columns are untouched', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({ templates: grid, shifts: [] });
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('People', 2, 1, 'TRUE'))).toBe(false);
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, 3, 'TRUE'))).toBe(false);
+			expect(f.ctx.emailsTestDraftEdit_(undefined)).toBe(false);
+			expect([f.gmail, f.writes]).toEqual([[], []]);
+		});
+
+		test('bad from address drafts without from, clears box, notes the check cell, and reports without logging the address', () => {
+			const grid = testDraftGrid({
+				'booked subject': "You're booked: {place}",
+				'booked email': 'Hi {first name}. {your link}',
+				'from address': 'bad-alias@example.com',
+				'from name': 'Volunteer for Ankit'
+			});
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({
+				templates: grid,
+				shifts: [],
+				me: 'organizer@example.com',
+				aliases: ['volunteers@example.com']
+			});
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(true);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0].options?.from).toBeUndefined();
+			expect(f.gmail[0].options?.name).toBe('Volunteer for Ankit');
+			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(false);
+			const cellNote = f.tabs['Email templates'].notes?.[bookedRow - 1]?.[TEST_COL - 1] ?? '';
+			expect(cellNote.length).toBeGreaterThan(0);
+			expect(cellNote).not.toContain('bad-alias@example.com');
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].body).not.toContain('bad-alias@example.com');
+			expect(f.logs.join('\n')).not.toContain('bad-alias@example.com');
+
+			// Subsequent clean tick clears the previous note on the check cell.
+			const fromRow = rowOf(grid, 'from address');
+			f.tabs['Email templates'].values[fromRow - 1][2] = 'volunteers@example.com';
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(true);
+			expect(f.gmail).toHaveLength(2);
+			expect(f.gmail[1].options?.from).toBe('volunteers@example.com');
+			expect(f.tabs['Email templates'].notes?.[bookedRow - 1]?.[TEST_COL - 1]).toBe('');
+		});
+
+		test('when busy, Test draft uses a short edit-safe lock wait, leaves the box ticked, and notes the cell', () => {
+			const grid = testDraftGrid();
+			const bookedRow = rowOf(grid, 'booked subject');
+			const f = fakes({ templates: grid, shifts: [] });
+			const waits: number[] = [];
+			f.ctx.LockService = {
+				getScriptLock: () => ({
+					tryLock: (ms: number) => {
+						waits.push(ms);
+						return false;
+					},
+					releaseLock: () => {}
+				})
+			};
+			f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1] = true;
+			expect(f.ctx.emailsTestDraftEdit_(f.editEvent('Email templates', bookedRow, TEST_COL, 'TRUE'))).toBe(false);
+			expect(waits).toHaveLength(1);
+			expect(waits[0]).toBeLessThanOrEqual(5000);
+			expect(f.gmail).toEqual([]);
+			expect(f.tabs['Email templates'].values[bookedRow - 1][TEST_COL - 1]).toBe(true);
+			const cellNote = f.tabs['Email templates'].notes?.[bookedRow - 1]?.[TEST_COL - 1] ?? '';
+			expect(cellNote.length).toBeGreaterThan(0);
+		});
+	});
+
+	describe('unreported shifts follow-up (Task 3a)', () => {
+		const FU_PEOPLE_HEADER = [...PEOPLE_HEADER, 'Follow up on'];
+		const FU_COL = FU_PEOPLE_HEADER.length; // 1-based column 7
+		const fuPeopleGrid = (followUps: string[] = []) => [
+			FU_PEOPLE_HEADER,
+			['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', 'p-1', followUps[0] ?? ''],
+			['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '', 'p-2', followUps[1] ?? ''],
+			['Max Ortiz', 'Onboarding call done', 'max@example.com', `${LINK}-5`, '', 'p-5', followUps[2] ?? '']
+		];
+		const stepsFor = (o: {
+			shifts: unknown[][];
+			shiftNotes?: string[];
+			people?: unknown[][];
+			backgrounds?: string[][];
+			now: { date: string; minutes: number };
+		}) => {
+			const shiftGrid = [SHIFTS_HEADER, ...o.shifts];
+			const shifts = core.emailsReadShifts({
+				values: shiftGrid,
+				display: shiftGrid.map((r) => r.map(String)),
+				notes: o.shiftNotes ? [SHIFTS_HEADER.map(() => ''), ...o.shiftNotes.map((note) => SHIFTS_HEADER.map((_, idx) => (idx === SENT_COL - 1 ? note : '')))] : undefined
+			});
+			const people = core.emailsReadPeople(o.people ?? fuPeopleGrid(), o.backgrounds);
+			return core.emailsNoReportSteps({ today: o.now.date, shifts }, people, o.now);
+		};
+
+		test('EMAILS_KINDS has noReport with shiftChip No report and no template', () => {
+			expect(core.EMAILS_KINDS.noReport.shiftChip).toBe('No report');
+			expect(core.EMAILS_KINDS.noReport.noTemplate).toBe(true);
+		});
+
+		test('confirmed shift ended 2 days ago flags a blank follow-up', () => {
+			const steps = stepsFor({
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', SCHEDULED, '', 'Confirmation')
+				],
+				now: now('2026-12-15', '15:00')
+			});
+			expect(steps).toEqual([
+				{ act: 'flag', shiftRow: 2, personRow: 2, date: '2026-12-15' },
+				{ act: 'flag', shiftRow: 3, personRow: 3, date: '2026-12-15' }
+			]);
+		});
+
+		test('ended 1 day ago (or 2 calendar days ago before end time) does nothing', () => {
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-14', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+					now: now('2026-12-15', '15:00')
+				})
+			).toEqual([]);
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+					now: now('2026-12-15', '11:59')
+				})
+			).toEqual([]);
+		});
+
+		test('Tentative, Went, No-show or Cancelled does nothing', () => {
+			expect(
+				stepsFor({
+					shifts: [
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative'),
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Went'),
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Max Ortiz', 'No-show'),
+						shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Cancelled')
+					],
+					now: now('2026-12-15', '15:00')
+				})
+			).toEqual([]);
+		});
+
+		test('existing date untouched (chip added, no flag)', () => {
+			const steps = stepsFor({
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: fuPeopleGrid(['2026-12-18']),
+				now: now('2026-12-15', '15:00')
+			});
+			expect(steps).toEqual([{ act: 'chip', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+		});
+
+		test('cleared flag stays cleared (chip present, blank cell, no flag)', () => {
+			const steps = stepsFor({
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, No report')],
+				people: fuPeopleGrid(['']),
+				now: now('2026-12-16', '15:00')
+			});
+			expect(steps).toEqual([]);
+		});
+
+		test('report in clears a pink untouched date', () => {
+			const people = fuPeopleGrid(['2026-12-15']);
+			const backgrounds = people.map((r, i) => r.map((_, c) => (i === 1 && c === FU_COL - 1 ? '#f3d6ea' : '#ffffff')));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['Confirmation sent 2026-12-11 09:00 [id:p-1]\nNo report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([{ act: 'unflag', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'No-show', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([{ act: 'unflag', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+		});
+
+		test('report in leaves a date Dennis changed', () => {
+			const people = fuPeopleGrid(['2026-12-18']);
+			const pinkBgs = people.map((r, i) => r.map((_, c) => (i === 1 && c === FU_COL - 1 ? '#f3d6ea' : '#ffffff')));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds: pinkBgs,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([]);
+
+			const sameDateClearedPink = fuPeopleGrid(['2026-12-15']);
+			const whiteBgs = sameDateClearedPink.map((r) => r.map(() => '#ffffff'));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people: sameDateClearedPink,
+					backgrounds: whiteBgs,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([]);
+		});
+
+		test('before the reports start date does nothing', () => {
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-10', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+					now: now('2026-12-15', '15:00')
+				})
+			).toEqual([]);
+		});
+
+		test('runs with every email mode Off, carries out flag/unflag, and edit on Follow up on clears pink', () => {
+			const f = fakes({
+				templates: templateGrid({ welcome: 'Off', booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, After-shift'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation, After-shift')
+				],
+				people: fuPeopleGrid(['', '2026-12-20']),
+				now: '2026-12-15 15:00',
+				withWelcomeMain: true
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			// Sam had blank Follow up on -> flagged with today's date, painted pink, No report chip + flagged note.
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('2026-12-15');
+			expect(f.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#f3d6ea');
+			expect(f.sentCell(2)).toContain('No report');
+			expect(f.sentNote(2)).toContain('No report flagged 2026-12-15');
+			// Alex already had a Follow up on date -> left untouched, No report chip added.
+			expect(f.tabs.People.values[2][FU_COL - 1]).toBe('2026-12-20');
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#ffffff');
+			expect(f.sentCell(3)).toContain('No report');
+			expect(f.sentNote(3)).toContain('No report not flagged 2026-12-15');
+
+			// Second run: even if Sam's Follow up on is cleared, the No report chip keeps it cleared.
+			f.tabs.People.values[1][FU_COL - 1] = '';
+			f.tabs.People.backgrounds![1][FU_COL - 1] = '#ffffff';
+			f.ctx.runEmails();
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('');
+
+			// Re-flag Sam by restoring date+pink and switching shift to Went -> next timed run unflags Sam.
+			f.tabs.People.values[1][FU_COL - 1] = '2026-12-15';
+			f.tabs.People.backgrounds![1][FU_COL - 1] = '#f3d6ea';
+			f.tabs.Shifts.values[1][STATUS_COL - 1] = 'Went';
+			f.ctx.runEmails();
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('');
+			expect(f.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#ffffff');
+
+			// Re-set Alex's shift to Went after painting pink manually -> Alex's date stays because note was not flagged.
+			f.tabs.People.backgrounds![2][FU_COL - 1] = '#f3d6ea';
+			f.tabs.Shifts.values[2][STATUS_COL - 1] = 'Went';
+			f.ctx.runEmails();
+			expect(f.tabs.People.values[2][FU_COL - 1]).toBe('2026-12-20');
+
+			// Editing a Follow up on cell on People clears the pink (via both onEditWelcome and onEditEmails).
+			f.ctx.onEditWelcome(f.editEvent('People', 3, FU_COL));
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#ffffff');
+			f.tabs.People.backgrounds![2][FU_COL - 1] = '#f3d6ea';
+			f.ctx.onEditEmails(f.editEvent('People', 3, FU_COL));
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#ffffff');
+
+			const log = f.logs.join('\n');
+			for (const s of SECRETS) expect(log).not.toContain(s);
+		});
+
+		test('no Follow up on header: no steps and one logged problem', () => {
+			const steps = stepsFor({
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: peopleGrid(),
+				now: now('2026-12-15', '15:00')
+			});
+			expect(steps).toEqual([]);
+
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: peopleGrid(),
+				now: '2026-12-15 15:00'
+			});
+			f.ctx.runEmails();
+			expect(f.logs.filter((l) => l.includes('Follow up on'))).toHaveLength(1);
+			expect(f.mailed).toEqual([]);
+		});
+
+		test('flag writes Shifts No report chip before People Follow up on date and pink', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, After-shift')],
+				people: fuPeopleGrid(['']),
+				now: '2026-12-15 15:00'
+			});
+			f.ctx.runEmails();
+			expect(f.events).toEqual([
+				`write Shifts 2,${SENT_COL}`,
+				`write People 2,${FU_COL}`,
+				'flush',
+				'property emailsPeopleFp:0'
+			]);
+		});
+
+		test('flag and unflag re-read People ID (or Name without ID) and Follow up on cell right before writing', () => {
+			// Concurrent edit fills Follow up on while Shifts chip is written -> People write skipped.
+			const fFilled = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: fuPeopleGrid(['']),
+				now: '2026-12-15 15:00'
+			});
+			const ss1 = fFilled.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet1 = ss1.getSheetByName;
+			ss1.getSheetByName = (name: string) => {
+				const sh = origGetSheet1(name);
+				if (name !== 'Shifts' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						return {
+							...rng,
+							setNote: (note: string) => {
+								rng.setNote(note);
+								// Simulate organizer typing a date on People right after Shifts write.
+								fFilled.tabs.People.values[1][FU_COL - 1] = '2026-12-22';
+							}
+						};
+					}
+				};
+			};
+			fFilled.ctx.runEmails();
+			expect(fFilled.sentCell(2)).toContain('No report');
+			expect(fFilled.tabs.People.values[1][FU_COL - 1]).toBe('2026-12-22');
+			expect(fFilled.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#ffffff');
+
+			// Concurrent row move (ID changed on row 2) -> People write skipped.
+			const fMovedId = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation')],
+				people: fuPeopleGrid(['']),
+				now: '2026-12-15 15:00'
+			});
+			const ss2 = fMovedId.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet2 = ss2.getSheetByName;
+			ss2.getSheetByName = (name: string) => {
+				const sh = origGetSheet2(name);
+				if (name !== 'Shifts' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						return {
+							...rng,
+							setNote: (note: string) => {
+								rng.setNote(note);
+								fMovedId.tabs.People.values[1][5] = 'p-999';
+							}
+						};
+					}
+				};
+			};
+			fMovedId.ctx.runEmails();
+			expect(fMovedId.sentCell(2)).toContain('No report');
+			expect(fMovedId.tabs.People.values[1][FU_COL - 1]).toBe('');
+
+			// Without ID column, Name is re-read before unflagging: if Name changed, unflag skips.
+			const noIdHeader = FU_PEOPLE_HEADER.filter((h) => h !== 'ID');
+			const noIdFuCol = noIdHeader.length;
+			const noIdPeople = [
+				noIdHeader,
+				['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', '2026-12-15']
+			];
+			const fNoId = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+				people: noIdPeople,
+				now: '2026-12-16 10:00'
+			});
+			fNoId.tabs.Shifts.notes = [SHIFTS_HEADER.map(() => ''), SHIFTS_HEADER.map((_, idx) => (idx === SENT_COL - 1 ? 'No report flagged 2026-12-15' : ''))];
+			fNoId.tabs.People.backgrounds = [noIdHeader.map(() => '#ffffff'), noIdHeader.map((_, idx) => (idx === noIdFuCol - 1 ? '#F3D6EA' : '#ffffff'))];
+			const ss3 = fNoId.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet3 = ss3.getSheetByName;
+			let nameReads = 0;
+			ss3.getSheetByName = (name: string) => {
+				const sh = origGetSheet3(name);
+				if (name !== 'People' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						if (row === 2 && col === 1) {
+							return {
+								...rng,
+								getValue: () => {
+									nameReads++;
+									return nameReads >= 1 ? 'Other Person' : rng.getValue();
+								}
+							};
+						}
+						return rng;
+					}
+				};
+			};
+			fNoId.ctx.runEmails();
+			expect(nameReads).toBeGreaterThanOrEqual(1);
+			expect(fNoId.tabs.People.values[1][noIdFuCol - 1]).toBe('2026-12-15');
+			expect(fNoId.tabs.People.backgrounds![1][noIdFuCol - 1]).toBe('#F3D6EA');
+
+			// Unflag re-reads Follow up on cell: if background is no longer pink, unflag skips.
+			const fNotPink = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+				people: fuPeopleGrid(['2026-12-15']),
+				now: '2026-12-16 10:00'
+			});
+			fNotPink.tabs.Shifts.notes = [SHIFTS_HEADER.map(() => ''), SHIFTS_HEADER.map((_, idx) => (idx === SENT_COL - 1 ? 'No report flagged 2026-12-15 [id:p-1]' : ''))];
+			fNotPink.tabs.People.backgrounds = [FU_PEOPLE_HEADER.map(() => '#ffffff'), ...fuPeopleGrid(['2026-12-15']).slice(1).map((r, idx) => r.map((_, c) => (idx === 0 && c === FU_COL - 1 ? '#F3D6EA' : '#ffffff')))];
+			const ss4 = fNotPink.ctx.SpreadsheetApp.getActiveSpreadsheet();
+			const origGetSheet4 = ss4.getSheetByName;
+			ss4.getSheetByName = (name: string) => {
+				const sh = origGetSheet4(name);
+				if (name !== 'People' || !sh) return sh;
+				const origGetRange = sh.getRange;
+				return {
+					...sh,
+					getRange: (row: number, col: number, r?: number, c?: number) => {
+						const rng = origGetRange(row, col, r, c);
+						if (row === 2 && col === FU_COL) {
+							return {
+								...rng,
+								getBackground: () => '#ffffff'
+							};
+						}
+						return rng;
+					}
+				};
+			};
+			fNotPink.ctx.runEmails();
+			expect(fNotPink.tabs.People.values[1][FU_COL - 1]).toBe('2026-12-15');
+		});
+
+		test('pink colour comparison is case-insensitive (#F3D6EA matches #f3d6ea)', () => {
+			const people = fuPeopleGrid(['2026-12-15']);
+			const upperPinkBgs = people.map((r, i) => r.map((_, c) => (i === 1 && c === FU_COL - 1 ? '#F3D6EA' : '#ffffff')));
+			expect(
+				stepsFor({
+					shifts: [shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Went', '', 'Confirmation, No report')],
+					shiftNotes: ['No report flagged 2026-12-15 [id:p-1]'],
+					people,
+					backgrounds: upperPinkBgs,
+					now: now('2026-12-16', '10:00')
+				})
+			).toEqual([{ act: 'unflag', shiftRow: 2, personRow: 2, date: '2026-12-15' }]);
+
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [],
+				people: fuPeopleGrid(['2026-12-15']),
+				now: '2026-12-16 10:00'
+			});
+			f.tabs.People.backgrounds = upperPinkBgs;
+			expect(f.ctx.onEditEmails(f.editEvent('People', 2, FU_COL))).toBeUndefined();
+			expect(f.tabs.People.backgrounds![1][FU_COL - 1]).toBe('#ffffff');
+		});
+
+		test('one failing No report step logs only the error kind and lets later steps succeed', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [
+					shiftRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, '', 'Confirmation, After-shift'),
+					shiftRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '', 'Confirmation, After-shift')
+				],
+				people: fuPeopleGrid(['', '']),
+				failWriteOnRow: 2,
+				now: '2026-12-15 15:00'
+			});
+			f.ctx.runEmails();
+			// Row 2 threw RangeError('rejected cell value Secret Value XYZ') on Shifts write:
+			// People row 2 was NOT flagged, error kind was logged without cell value, and row 3 succeeded.
+			expect(f.tabs.People.values[1][FU_COL - 1]).toBe('');
+			expect(f.tabs.People.values[2][FU_COL - 1]).toBe('2026-12-15');
+			expect(f.tabs.People.backgrounds![2][FU_COL - 1]).toBe('#f3d6ea');
+			expect(f.sentCell(3)).toContain('No report');
+			const log = f.logs.join('\n');
+			expect(log).toContain('RangeError');
+			expect(log).toContain('Shifts row 2');
+			expect(log).not.toContain('Secret Value XYZ');
+			for (const s of SECRETS) expect(log).not.toContain(s);
 		});
 	});
 });
