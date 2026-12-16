@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 
 /**
- * Moves a booking's plan, report, and open top-up asks to its new key, in the
+ * Moves a booking's plan and report to its new key, in the
  * caller's transaction, as a re-key moves the rest of the booking (11). System
  * state, not tracked. A plan or report already under the new key is left as it
  * is, so nothing is copied over it.
@@ -18,7 +18,6 @@ export async function moveBookingKey(t: Db, orgId: string, from: string, to: str
 		if (there.length > 0) continue;
 		await scoped.update(table, { booking_key: to }, eq(table.booking_key, from));
 	}
-	await scoped.update(schema.sheet_ask, { booking_key: to }, and(eq(schema.sheet_ask.booking_key, from), isNull(schema.sheet_ask.closed_at)));
 }
 
 /**

@@ -387,42 +387,6 @@ const sameSlot = (a: Shift, b: Shift) =>
 	(a.event_key ?? null) === (b.event_key ?? null);
 
 /**
- * Moves any open top-up ask (`sheet_ask` with no `closed_at`) whose cancelled
- * booking has the same date, start, end and place as one of the person's
- * freshly booked shifts to that new booking. Answers the stack IDs to re-sync.
- */
-async function followCancelledAsks(
-	t: Db,
-	orgId: string,
-	personKey: string,
-	booked: { bookingKey: string; shift: Shift }[]
-): Promise<string[]> {
-	const scoped = forOrg(t, orgId);
-	const openAsks = (await scoped.select(schema.sheet_ask, and(eq(schema.sheet_ask.person_key, personKey), isNull(schema.sheet_ask.closed_at)))).filter(
-		(a) => !!a.booking_key
-	);
-	if (openAsks.length === 0) return [];
-	const askBookingKeys = [...new Set(openAsks.map((a) => a.booking_key!))];
-	const askBookings = await scoped.select(schema.booking, inArray(schema.booking.source_key, askBookingKeys));
-	const cancelled = new Map(askBookings.filter((b) => !HOLDS_SPOT.includes(b.state)).map((b) => [b.source_key, b]));
-	if (cancelled.size === 0) return [];
-	const shiftKeys = [...new Set([...cancelled.values()].map((b) => b.shift_key))];
-	const askShifts = new Map((await scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys))).map((s) => [s.source_key, s]));
-	const stacks: string[] = [];
-	for (const ask of openAsks) {
-		const cb = cancelled.get(ask.booking_key!);
-		if (!cb) continue;
-		const cs = askShifts.get(cb.shift_key);
-		if (!cs) continue;
-		const match = booked.find((x) => sameSlot(x.shift, cs));
-		if (!match) continue;
-		await scoped.update(schema.sheet_ask, { booking_key: match.bookingKey }, eq(schema.sheet_ask.id, ask.id));
-		if (ask.stack_id) stacks.push(ask.stack_id);
-	}
-	return [...new Set(stacks)];
-}
-
-/**
  * Sends what was queued, after the transaction committed, so the row lands right
  * away. A write that fails stays queued for the next try; the booking stands.
  */
@@ -673,17 +637,10 @@ export async function takeSpots(
 					});
 					out.swapped = true;
 				}
-				const movedAskStacks = bookedPairs.length ? await followCancelledAsks(t, orgId, p.personKey, bookedPairs) : [];
 				if (p.sheets && bookingKeys.length) {
 					const saved = await saveSheetPlanIn(t, orgId, p.by, bookingKeys, answerOf(p.sheets), now, sent, batch);
 					// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
 					if (!saved.ok) out.planError = saved.why;
-				}
-				if (movedAskStacks.length && (await writes(t, orgId))) {
-					for (const stackId of movedAskStacks) {
-						const r = await syncStack(t, orgId, stackId);
-						if (r && r.queued.length > 0) sent.queued = true;
-					}
 				}
 				// Buddy preference lives on People (2026-12-10); save on person and write People Buddy when present (or when no legacy Shifts Buddy column exists), else fall back to Shifts Buddy.
 				if (bookingKeys.length && p.wantsBuddy !== null && p.wantsBuddy !== undefined) {
@@ -869,17 +826,10 @@ export async function answer(
 						source: b.source,
 						changed_by: who.as
 					});
-					// The old booking's plan, report and open top-up asks move to the new key, stack link and all; it is never copied (11).
+					// The old booking's plan and report move to the new key, stack link and all; it is never copied (11).
 					// Re-read the old booking: a row it held may have just given its key up.
 					const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
 					await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
-					const movedAsks = await scoped.select(
-						schema.sheet_ask,
-						and(eq(schema.sheet_ask.booking_key, filled.key), isNull(schema.sheet_ask.closed_at))
-					);
-					for (const ask of movedAsks) {
-						if (ask.stack_id) await syncStack(t, orgId, ask.stack_id);
-					}
 					await queueWrite(t, orgId, filled.write);
 					// The new row carries the plan's Stack ID, as the cancelled row did.
 					await queuePlanCells(t, orgId, filled.key);

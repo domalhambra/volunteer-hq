@@ -4,7 +4,7 @@ import { getDb } from '../../../../../lib/server/db/client';
 import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
 import { fromPersonLink, linkProblem, myShifts, startedBooking, STARTED_NOTICE } from '../../../../../lib/server/app/volunteer';
 import { plansFor, saveSheetPlan } from '../../../../../lib/server/app/sheetPlan';
-import { addressOnFileOf } from '../../../../../lib/server/app/moreSheets';
+import { addressOnFileOf } from '../../../../../lib/schedule/address';
 import { COUNT_ERROR, MAX_ASK, moreThanks } from '../../../../../lib/schedule/moreWords';
 import { inLastHour, lateSheetsBooked } from '../../../../../lib/schedule/lastHour';
 import { groupContact } from '../../../../../lib/schedule/contact';

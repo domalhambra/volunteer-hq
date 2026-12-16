@@ -28,8 +28,6 @@ import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server
 import sheetsPage from '../../src/routes/(public)/v/[token]/sheets/+page.svelte';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
-import * as more from '../../src/routes/(public)/v/[token]/more/+page.server';
-import morePage from '../../src/routes/(public)/v/[token]/more/+page.svelte';
 import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
 import reportPage from '../../src/routes/(public)/v/[token]/report/+page.svelte';
 import * as suggest from '../../src/routes/(public)/v/[token]/suggest/+page.server';
@@ -97,7 +95,7 @@ describe('B1: a started shift goes back to the page with the notice, and nothing
 		return { token, key };
 	};
 
-	test('the sheets page, its have and need saves, the cant page and its actions, the more page and send, and I\'ll be there', async () => {
+	test('the sheets page, its have and need saves, the cant page and its actions, and I\'ll be there', async () => {
 		const { token, key } = await blakeOnThursday();
 		const before = await counts();
 		const qs = `?booking=${enc(key)}`;
@@ -108,15 +106,6 @@ describe('B1: a started shift goes back to the page with the notice, and nothing
 		for (const action of ['cancel', 'putback', 'why'] as const)
 			startedNotice(await outcome(async () => cant.actions[action]((await ev(token, `/v/${token}/cant${qs}`, { why: 'other' })) as never)));
 		startedNotice(await outcome(async () => own.actions.confirm((await ev(token, `/v/${token}`, { booking: key })) as never)));
-		// I need more sheets stays open until the shift ends, by design (D2a: a top-up mid-shift); once it no longer
-		// takes an ask, the volunteer's own booking goes back with the notice instead of not found.
-		const during = (await more.load((await ev(token, `/v/${token}/more?shift=${enc(key)}`)) as never)) as { shiftKey: string };
-		expect(during.shiftKey).toBe(key);
-		vi.setSystemTime(new Date('2025-12-04T17:01:00Z'));
-		const before2 = await counts();
-		startedNotice(await outcome(async () => more.load((await ev(token, `/v/${token}/more?shift=${enc(key)}`)) as never)));
-		startedNotice(await outcome(async () => more.actions.send((await ev(token, `/v/${token}/more?shift=${enc(key)}`, { n: '3', how: 'pickup' })) as never)));
-		expect(await counts()).toEqual(before2);
 		// Never cancelled, never changed (C2).
 		expect(await counts()).toEqual(before);
 		expect((await bookingOf(BLAKE, MARKET_THU)).state).not.toBe('cancelled');
@@ -527,8 +516,6 @@ describe('C5: the footer, the page-head contact card, and the call card', () => 
 		const cantData = await cant.load((await ev(blakeToken, `/v/${blakeToken}/cant?booking=${enc(blakeBookingKey)}`)) as never);
 		expect(contactAsidesOf(render(cantPage as never, { props: { data: cantData, form: null } as never }).body)).toHaveLength(0);
 		await saveSheetPlan(db, orgId, 'x', [blakeBookingKey], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null });
-		const moreData = await more.load((await ev(blakeToken, `/v/${blakeToken}/more?shift=${enc(blakeBookingKey)}`)) as never);
-		expect(contactAsidesOf(render(morePage as never, { props: { data: moreData, form: null } as never }).body)).toHaveLength(0);
 		const suggestData = await suggest.load((await ev(blakeToken, `/v/${blakeToken}/suggest`)) as never);
 		expect(contactAsidesOf(render(suggestPage as never, { props: { data: suggestData, form: null } as never }).body)).toHaveLength(0);
 

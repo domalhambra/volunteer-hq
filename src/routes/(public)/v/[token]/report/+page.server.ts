@@ -8,12 +8,11 @@ import { forOrg } from '../../../../../lib/server/db/scope';
 import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
 import { lockedWords, saveReport, sendReport } from '../../../../../lib/server/app/report';
-import { sheetsInHandSet } from '../../../../../lib/server/app/moreSheets';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
 import { followBookingKey } from '../../../../../lib/workbook/keys';
 import { groupContact } from '../../../../../lib/schedule/contact';
-import { dayMonthWords, monthDayOrdinal, shortDayWords, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
+import { dayMonthWords, monthDayOrdinal, timeWords, weekdayWords } from '../../../../../lib/schedule/dates';
 import {
 	applySet,
 	draftQuery,
@@ -162,14 +161,8 @@ export const load: PageServerLoad = async (event) => {
 	const scoped = forOrg(db, group.id);
 	const [report] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, booking.source_key));
 	if (report?.finished_at) {
-		const sa = schema.sheet_ask;
-		// The blank sheets this Send asked for: the ask stamped with the report's finish.
-		const ask = (await scoped.select(sa, and(eq(sa.person_key, person.source_key), eq(sa.asked_at, report.finished_at))))[0] ?? null;
-		const askedFor = ask?.booking_key ? ahead.find((m) => m.bookingKey === ask.booking_key) : undefined;
 		const sig = report.went === 'yes' && group.petition_on ? report.signatures : null;
 		const flagged = sig !== null && sig > 0 && hasFlaggedSheets(report);
-		const shows = ahead.length > 1 ? "Your shifts won't" : "Your shift won't";
-		const way = ask ? (ask.how === 'pickup' ? 'pickup' : 'drop-off') : 'pickup or drop-off';
 		const lines =
 			report.went === 'no'
 				? ['Thanks for telling us.', group.petition_on ? 'Keep any blank sheets for your next shift.' : null]
@@ -177,30 +170,14 @@ export const load: PageServerLoad = async (event) => {
 						// The mockup's count line; a count of 0 leaves it out (D1 fix round 1).
 						sig !== null && sig > 0 ? `We have you down for ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
 						sig !== null && sig > 0 ? "You'll hear from the team soon to schedule getting your signed sheets back." : null,
-						ask
-							? `We'll get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone contacts you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
-							: null,
 						!wentElsewhere(report) && report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];
-		let moreHref: string | null = null;
-		let moreLabel: string | null = null;
-		const nextShift = ahead[0];
-		if (group.petition_on && !ask && nextShift) {
-			const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, person.source_key));
-			const { inHand } = await sheetsInHandSet(db, group, person.source_key, bookings, now);
-			const nextKey = nextShift.bookingKey;
-			moreHref = inHand.has(nextKey) ? `/v/${token}/more?shift=${encodeURIComponent(nextKey)}` : `/v/${token}#shift-${encodeURIComponent(nextKey)}`;
-			moreLabel = `More sheets for ${shortDayWords(nextShift.shift.date)}`;
-		}
 		return {
 			...base,
 			step: 'thanks' as const,
 			lines: lines.filter((l): l is string => !!l),
 			hasSignedSheets: sig !== null && sig > 0,
 			flagged,
-			// 1.6 & P-9: names and opens the volunteer's next booked shift (top-up page if delivered, else their page at that shift).
-			moreHref,
-			moreLabel,
 			places: report.places ?? '',
 			saved: q.get('saved') === '1'
 		};

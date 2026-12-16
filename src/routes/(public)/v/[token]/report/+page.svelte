@@ -7,7 +7,6 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
-	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
 	import ReturnQuestion from '../../../../../lib/components/ReturnQuestion.svelte';
 	import CirculatorChecklist from '../../../../../lib/components/CirculatorChecklist.svelte';
 	import { CONTACT } from '../../../../../lib/schedule/contact';
@@ -27,10 +26,6 @@
 		['good', 'Busy. Worth going back.'],
 		['time', 'Worth going back, at a different time'],
 		['no', 'Not worth going back']
-	] as const;
-	const BLANK = [
-		['enough', 'Yes, I have enough'],
-		['more', 'No, I need more']
 	] as const;
 </script>
 
@@ -99,14 +94,10 @@
 						<li>Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.</li>
 					{/if}
 					<li>Book your next shift when you are ready.</li>
-					{#if data.moreHref}
-						<li>Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.</li>
-					{/if}
 				</ul>
 			</section>
 			<div class="row">
 				<Button variant="primary" href={`/v/${data.token}`}>Book your next shift</Button>
-				{#if data.moreHref && data.moreLabel}<Button variant="row" href={data.moreHref}>{data.moreLabel}</Button>{/if}
 			</div>
 			<form method="POST" action={thanksAction('places')} class="field more-place">
 				<label for="places">Know a good place to petition? <span class="quiet">(you can skip this)</span></label>
@@ -188,17 +179,6 @@
 									<input id="sig" name="sig" type="number" inputmode="numeric" min="0" max="10000" value={data.draft.sig ?? ''} />
 								</div>
 								<ReturnQuestion back={data.draft.back ?? ''} />
-								{#if data.nextDay}
-									<div class="rq field">
-										<p id="q-blank"><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
-										{@render choices('blank', BLANK, data.draft.blank, 'q-blank')}
-									</div>
-									{#if data.draft.blank === 'more'}
-										<div class="asks">
-											<SheetsQuestions typed={{ n: data.draft.n === null ? '' : String(data.draft.n), how: data.draft.how ?? '' }} />
-										</div>
-									{/if}
-								{/if}
 							</div>
 						{/if}
 						<div class="end">{@render foot()}</div>
@@ -387,12 +367,6 @@
 		color: var(--danger);
 		font-weight: 700;
 	}
-	/* The count and how questions open under "No, I need more", in the flow as the mockup has them. */
-	.asks {
-		display: flex;
-		flex-direction: column;
-		margin-inline: calc(-1 * var(--pad-card));
-	}
 	.more-place {
 		padding-top: var(--space-4);
 		border-top: 1px solid var(--rule);
@@ -469,9 +443,6 @@
 	.if {
 		font-weight: 700;
 		color: var(--text-muted);
-	}
-	.panel .asks {
-		margin-inline: 0;
 	}
 	.end {
 		display: flex;

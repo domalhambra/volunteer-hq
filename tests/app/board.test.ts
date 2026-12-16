@@ -9,7 +9,7 @@ import { makeOrg, testDb } from '../helpers/db';
 import { planRun } from '../../src/lib/server/app/petition';
 import { cantDo, openRunsNear } from '../../src/lib/server/app/runner';
 import { stillOut } from '../../src/lib/server/app/homeNumbers';
-import { askMore } from '../../src/lib/server/app/moreSheets';
+import { requestSheets } from '../../src/lib/server/app/sheetRequest';
 import { undo } from '../../src/lib/server/app/history';
 import { BRING_THEM, cardsFor, doItMyself, fetchBlank, giveTo, gotThemFor, hasThem, keepBlank, keepNote, markDone, whenWhereFor } from '../../src/lib/server/app/board';
 import type { Card } from '../../src/lib/schedule/boardCards';
@@ -192,39 +192,12 @@ describe('cards from runs (spec 8.2)', () => {
 	});
 });
 
-describe('asks for more sheets (B1 carry)', () => {
-	test('a pick-up ask is Blank sheets to collect; once answered it never shows, though the ask stays open', async () => {
-		await shift('app:s-avery', '2026-12-17', 'app:place-union');
-		await book('app:b-avery', K.avery, 'app:s-avery');
-		at(NOW.toISOString());
-		await askMore(db, await group(), K.avery, { bookingKey: 'app:b-avery', count: 3, how: 'pickup' }, NOW);
-		const c = await card((x) => x.kind === 'collect');
-		expect(c).toMatchObject({ column: 'need', stop: 2, title: '3 blank sheets for Avery E. to pick up', why: 'Avery E. asked today, on their Volunteer Scheduling Page. Picks them up from someone.' });
-		const give = c!.actions.find((a) => a.kind === 'give');
-		expect(give?.kind === 'give' && give.choices.map((x) => x.label)).toEqual(expect.arrayContaining(['Lea · 0 runs', 'Rowan · 0 runs']));
-		// Blank sheets reach Avery after the ask: answered (moreSheets' rule), so no card; the ask row stays open.
-		await scoped().insert(schema.handoff, {
-			source_key: 'app:h-avery',
-			source_row: 0,
-			person_key: K.avery,
-			date: '2026-12-14',
-			what_happened: 'Blank sheets delivered',
-			volunteer: 'Avery Example',
-			sheets: 3
-		});
-		const later = new Date('2026-12-14T20:00:00Z');
-		expect(await card((x) => x.kind === 'collect', LEA, later)).toBeUndefined();
-		expect((await scoped().select(schema.sheet_ask)).every((a) => a.closed_at === null)).toBe(true);
-	});
-
-	test('a drop-off ask in a moved group is its run, with the ask as its reason', async () => {
-		await shift('app:s-avery', '2026-12-17', 'app:place-union');
-		await book('app:b-avery', K.avery, 'app:s-avery');
-		at(NOW.toISOString());
-		await askMore(db, await group(), K.avery, { bookingKey: 'app:b-avery', count: 3, how: 'dropoff' }, NOW);
-		const c = await card((x) => x.kind === 'drop');
-		expect(c).toMatchObject({ id: expect.stringMatching(/^run:/), stop: 2, why: 'Avery E. asked today, on their Volunteer Scheduling Page.', place: { name: 'Union Market' } });
-		expect((await cards()).filter((x) => x.who === 'Avery E.')).toHaveLength(1);
+describe('own-time requests never create board cards', () => {
+	test('an open own-time request does not appear on the organizer Pipeline board', async () => {
+		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+		const made = await requestSheets(db, await group(), K.avery, { count: 5, how: 'dropoff', returnHow: 'bring', backBy: '2026-12-20' }, NOW);
+		expect(made.ok).toBe(true);
+		expect((await cards()).filter((c) => c.who === 'Avery E.')).toEqual([]);
 	});
 });
 
@@ -510,75 +483,6 @@ describe('fix round 1: more card actions (M5)', () => {
 		expect((await scoped().select(schema.sheet_plan))[0]).toMatchObject({ giver_kind: 'member', giver: LEA, giver_day: '2026-12-17' });
 	});
 
-	test('synced: a drop-off ask is given on the ask itself, never on the booking\'s plan (final review C1); with no stack of its own it is read only', async () => {
-		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
-		await avery('dropoff');
-		const made = await askMore(db, await group(), K.avery, { bookingKey: 'app:b-avery', count: 3, how: 'dropoff' }, new Date('2026-12-13T15:00:00Z'));
-		const c = await card((x) => x.kind === 'drop');
-		expect(c).toMatchObject({ id: `ask:${made.id}`, stop: 2 });
-		expect(c!.actions.map((a) => a.label)).toEqual(['Give it to']);
-		const offered = c!.actions[0].kind === 'give' ? c!.actions[0].choices.map((x) => x.label) : [];
-		expect(offered).toContain(BRING_THEM);
-		expect((await cards()).filter((x) => x.who === 'Avery E.')).toHaveLength(1);
-		const [planBefore] = await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'app:b-avery'));
-		// This group has no workbook to send to, so the Sheet log write cannot land, and the words say so.
-		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({
-			ok: true,
-			words: `Saved in the app. Rowan Example hands Avery the sheets. ${NOT_IN_WORKBOOK_WORDS}`
-		});
-		expect(await card((x) => x.id === c!.id)).toBeUndefined();
-		const [a] = await scoped().select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		expect(a).toMatchObject({ giver_kind: 'runner', giver: K.rowan, assigned_by: LEA });
-		expect((await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'app:b-avery')))[0]).toEqual(planBefore);
-		await shift('app:s-kai', '2026-12-18');
-		await book('app:b-kai', K.kai, 'app:s-kai');
-		await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai', count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
-		expect((await card((x) => x.who === 'Kai F.'))!.actions.map((x) => x.label)).toEqual(['Give it to']);
-		// An ask with no stack (none is made outside askMore) is read only.
-		await scoped().insert(schema.sheet_ask, { person_key: K.theo, count: 2, how: 'pickup', asked_at: new Date('2026-12-13T16:00:00Z') });
-		expect((await card((x) => x.who === 'Theo F.'))!.actions).toEqual([]);
-	});
-
-	test('a handoff dated the ask\'s own day never hides it: it may be the morning\'s drop; one dated after its day does (fix round 2, N3)', async () => {
-		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
-		await shift('app:s-kai', '2026-12-18');
-		await book('app:b-kai', K.kai, 'app:s-kai');
-		// Kai got sheets this morning (a handoff dated today), runs short, and asks for 2 more in the afternoon.
-		await scoped().insert(schema.handoff, { source_key: 'h-kai-morning', source_row: 2, person_key: K.kai, date: '2026-12-13', what_happened: 'Blank sheets delivered', sheets: 5 });
-		const made = await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai', count: 2, how: 'pickup' }, new Date('2026-12-13T19:00:00Z'));
-		const c = await card((x) => x.id === `ask:${made.id}`);
-		expect(c).toBeDefined();
-		expect(c!.actions.map((a) => a.label)).toContain('Give it to');
-		// The next day's drop answers it.
-		await scoped().insert(schema.handoff, { source_key: 'h-kai-next', source_row: 3, person_key: K.kai, date: '2026-12-14', what_happened: 'Blank sheets delivered', sheets: 2 });
-		expect(await card((x) => x.id === `ask:${made.id}`, LEA, new Date('2026-12-14T15:00:00Z'))).toBeUndefined();
-	});
-
-	test('synced: an ask follows the person off a cancelled shift, and with no shift left offers no At the shift (walkthrough 2026-12-07)', async () => {
-		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
-		await shift('app:s-kai-1', '2026-12-15');
-		await shift('app:s-kai-2', '2026-12-19', 'app:place-union');
-		await book('app:b-kai-1', K.kai, 'app:s-kai-1');
-		await book('app:b-kai-2', K.kai, 'app:s-kai-2');
-		const made = await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai-1', count: 2, how: 'pickup' }, new Date('2026-12-13T16:00:00Z'));
-		const labels = (c: Card | undefined) => {
-			const g = c?.actions.find((a) => a.kind === 'give');
-			return g && g.kind === 'give' ? g.choices.map((x) => x.label) : [];
-		};
-		expect((await card((x) => x.id === `ask:${made.id}`))!.day).toBe('2026-12-15');
-		// Kai can't make the first shift: the ask moves to the next one.
-		await scoped().update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, 'app:b-kai-1'));
-		const moved = await card((x) => x.id === `ask:${made.id}`);
-		expect(moved!.day).toBe('2026-12-19');
-		expect(labels(moved)).toContain('At the shift');
-		// And off the second: no shift left, so no At the shift, and giving it there is refused.
-		await scoped().update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, 'app:b-kai-2'));
-		const none = await card((x) => x.id === `ask:${made.id}`);
-		expect(none!.place?.name).toBe('No shift booked yet');
-		expect(labels(none)).not.toContain('At the shift');
-		expect(await giveTo(db, await group(), LEA, `ask:${made.id}`, { kind: 'member', who: LEA }, NOW)).toMatchObject({ ok: false });
-	});
-
 	test('synced: with no runners marked, a drop-off still has Give it to, and the organizer can bring them (walkthrough 2026-12-07)', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		await scoped().update(schema.person, { can_run_sheets: false }, eq(schema.person.org_id, orgId));
@@ -588,11 +492,6 @@ describe('fix round 1: more card actions (M5)', () => {
 		expect(give && give.kind === 'give' ? give.choices : []).toEqual([{ kind: 'member', who: LEA, label: BRING_THEM }]);
 		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'member', who: LEA }, NOW)).toMatchObject({ ok: true });
 		expect(await card((x) => x.id === 'plan:app:b-avery')).toBeUndefined();
-		await shift('app:s-kai', '2026-12-18');
-		await book('app:b-kai', K.kai, 'app:s-kai');
-		const made = await askMore(db, await group(), K.kai, { bookingKey: 'app:b-kai', count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
-		expect(await giveTo(db, await group(), LEA, `ask:${made.id}`, { kind: 'spot', who: 'Anywhere' }, NOW)).toMatchObject({ ok: false });
-		expect(await giveTo(db, await group(), LEA, `ask:${made.id}`, { kind: 'member', who: LEA }, NOW)).toMatchObject({ ok: true });
 	});
 
 	test('synced: a drop-off plan from booking is a card a runner can be named on', async () => {

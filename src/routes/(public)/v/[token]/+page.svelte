@@ -14,7 +14,6 @@
 	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	import { dayGroups } from '../../../../lib/schedule/dayGroups';
-	import { MORE_SHEETS_BUTTON } from '../../../../lib/schedule/moreWords';
 	import { CONTACT, reachAction } from '../../../../lib/schedule/contact';
 	import CallDennis from '../../../../lib/components/CallDennis.svelte';
 	import ContactFooter from '../../../../lib/components/ContactFooter.svelte';
@@ -622,7 +621,6 @@
 											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
 										{/if}
 									{/if}
-									{#if m.moreHref}<Button variant="row" href={m.moreHref}>{MORE_SHEETS_BUTTON}</Button>{/if}
 								</div>
 							{/if}
 						</div>

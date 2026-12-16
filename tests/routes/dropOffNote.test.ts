@@ -16,7 +16,6 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import * as own from '../../src/routes/(public)/v/[token]/+page.server';
 import ownPage from '../../src/routes/(public)/v/[token]/+page.svelte';
-import * as more from '../../src/routes/(public)/v/[token]/more/+page.server';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 const DEVON = 'email:devon@example.org';
@@ -265,19 +264,6 @@ describe('the Booked screen says only what is true now (2026-12-11)', () => {
 		await press(token, 'book', { pick: [MARKET_NEXT], n: '2', how: 'dropoff' });
 		const t = await bookedScreen(token, MARKET_NEXT);
 		expect(t).toContain('Booked, sheets in hand');
-		expect(t).not.toContain(STALE);
-	});
-
-	test('after a top-up ask, the first answer is not shown as if it were the current one', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		await press(token, 'book', { pick: [PLAZA_FRI], n: '3', how: 'dropoff' });
-		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-03', sheets: 3, done_at: new Date('2025-12-03T15:00:00Z') });
-		vi.setSystemTime(new Date('2025-12-03T16:00:00Z'));
-		const key = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
-		const sent = await outcome(async () => more.actions.send(await ev(token, `/v/${token}/more?shift=${encodeURIComponent(key)}`, { n: '2', how: 'dropoff' })));
-		expect(sent.thrown).toMatchObject({ status: 303 });
-		const t = await bookedScreen(token, PLAZA_FRI);
-		expect(t).not.toContain('3 sheets, you will need them dropped off');
 		expect(t).not.toContain(STALE);
 	});
 });

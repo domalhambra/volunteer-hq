@@ -1,4 +1,4 @@
-import { monthDayOrdinal, shortWeekdayDateWords } from './dates';
+import { shortWeekdayDateWords } from './dates';
 
 /** The most sheets one ask takes, as the count question on booking (A1 carry). */
 export const MAX_ASK = 500;
@@ -11,9 +11,6 @@ export const COUNT_ERROR = 'How many sheets? Type a number.';
 
 /** Button label for getting sheets without picking a shift. */
 export const OWN_TIME_BUTTON = 'Get sheets without picking a shift';
-
-/** Button label on each booked shift card once sheets are in hand, also quoted on the Sheets step. */
-export const MORE_SHEETS_BUTTON = 'I need more sheets for this shift';
 
 /**
  * The thanks after initial sheet selection on a booking (W10):
@@ -62,19 +59,3 @@ export function ownTimeCancelDone(n: number): string {
 }
 
 export const OWN_TIME_CANCEL_HELD = "Someone has already updated that request. Contact us if you don't need those sheets anymore.";
-
-/**
- * The thanks after a top-up request for a specific shift (D2c):
- * never tells the volunteer their shift is unconfirmed, because sheets are already delivered.
- */
-export function topUpThanks(n: number, how: 'pickup' | 'dropoff', shift: { place: string; date: string; sameDay: boolean }): string {
-	const unit = n === 1 ? 'sheet' : 'sheets';
-	const way = how === 'pickup' ? 'pickup' : 'drop-off';
-	if (shift.sameDay) {
-		return `Request received for ${n} more ${unit} for your shift today at ${shift.place}. Because your shift is today, we'll do our best and reach out as soon as we can about ${way}.`;
-	}
-	if (how === 'pickup') {
-		return `Request received for ${n} more ${unit} for ${shift.place} on ${monthDayOrdinal(shift.date)}. You chose pickup. We'll reach out soon to set a pickup time and place.`;
-	}
-	return `Request received for ${n} more ${unit} for ${shift.place} on ${monthDayOrdinal(shift.date)}. You chose drop-off. We'll reach out soon to set a drop-off time.`;
-}

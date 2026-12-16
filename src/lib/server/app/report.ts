@@ -24,7 +24,7 @@ import { firstOf } from './signupNote';
 import { myShifts, publicShift, type PublicShift } from './volunteer';
 import { isCount } from '../../schedule/counts';
 import { beforeReportsFrom, ELSEWHERE_NOTE, FLAG_NOTE, MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
-import { addressOnFileOf, askMoreIn } from './moreSheets';
+import { addressOnFileOf } from '../../schedule/address';
 import { MAX_ASK } from '../../schedule/moreWords';
 
 type Group = typeof schema.org.$inferSelect;
@@ -925,11 +925,10 @@ export function placeCells(r: FollowUp): { 'Worth going back'?: 'Yes' | 'No'; 'R
  * petition on: the count as a report step saves it (`putCount`); "Please pick
  * them up from me" is today's pickup (the People address when there is one, no
  * address otherwise: the organizer messages to set where) and "I'll bring them
- * to you" today's handover with nobody named; "No, I need more" asks for more
- * sheets (`askMoreIn`) in this same transaction. The place: good is go back
+ * to you" today's handover with nobody named. The place: good is go back
  * yes and busy, a different time is go back yes with "Better time: ..." in the
  * note, not worth it is no; a synced group also queues Shifts Worth going back
- * and Report note (`placeCells`) with Status and the count. The report then finishes, its line and the ask's
+ * and Report note (`placeCells`) with Status and the count. The report then finishes, its
  * lines in one batch, so one Undo takes back the Send. A report already
  * finished (Send pressed twice, or Back then Send) writes nothing and answers
  * thanks. The same refusals as a report step (`opened`), then the answers'
@@ -1014,11 +1013,6 @@ export async function sendReport(
 			await putPickupRun(t, g, booking, null, now, track);
 		}
 
-		if (sheets && r.blank !== null && typeof r.blank === 'object') {
-			const next = (await myShifts(t, g, booking.person_key, now)).find((m) => m.state !== 'cancelled' && m.bookingKey !== bookingKey);
-			const asked = await askMoreIn(t, g, booking.person_key, { ...r.blank, bookingKey: next?.bookingKey ?? bookingKey }, now, { by, batch });
-			if (asked.queued) sent.queued = true;
-		}
 		await finishReport(t, orgId, by, (await reportFor(t, orgId, bookingKey))!, now, batch);
 		return { ok: true, next: 'thanks' };
 	});

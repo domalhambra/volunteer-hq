@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { takeSpots } from '../../src/lib/server/app/book';
-import { askMore } from '../../src/lib/server/app/moreSheets';
+import { requestSheets } from '../../src/lib/server/app/sheetRequest';
 import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { saveWayBack, sendReport } from '../../src/lib/server/app/report';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
@@ -110,12 +110,12 @@ describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, Si
 			at(TUE, 2)
 		);
 
-		// I need more sheets: a drop-off, then the same day as a pickup.
+		// Own-time sheet requests: a drop-off and a pickup.
 		await step(
-			'more sheets',
+			'own-time requests',
 			async () => {
-				await askMore(t.db, await t.theGroup(), CASEY, { bookingKey: CASEY_THU, count: 7, how: 'dropoff' }, at(TUE, 3), t.g.writer);
-				await askMore(t.db, await t.theGroup(), CASEY, { bookingKey: CASEY_THU, count: 9, how: 'pickup' }, at(TUE, 4), t.g.writer);
+				await requestSheets(t.db, await t.theGroup(), CASEY, { count: 7, how: 'dropoff', returnHow: 'bring', backBy: '2025-12-19' }, at(TUE, 3), t.g.writer);
+				await requestSheets(t.db, await t.theGroup(), DEVON, { count: 9, how: 'pickup', returnHow: 'bring', backBy: '2025-12-19' }, at(TUE, 4), t.g.writer);
 			},
 			at(TUE, 5)
 		);
@@ -147,7 +147,7 @@ describe.each(WORKBOOKS)('no volunteer path writes Drop-off/pickup scheduled, Si
 		);
 
 		// Each path wrote to the Sheet log, so the guard is not vacuous.
-		expect(seen).toEqual({ booking: expect.any(Number), 'more sheets': expect.any(Number), change: expect.any(Number), report: expect.any(Number) });
+		expect(seen).toEqual({ booking: expect.any(Number), 'own-time requests': expect.any(Number), change: expect.any(Number), report: expect.any(Number) });
 		for (const [path, n] of Object.entries(seen)) expect(n, path).toBeGreaterThan(0);
 
 		// No write names the column, under any of its names, and its cells are as they were.

@@ -243,7 +243,7 @@ describe('the own link: steps', () => {
 		const t = text(body);
 		expect(t).toContain('Use only the official sheets we give you, or use a printer that can print 8½ × 14.');
 		expect(t).not.toContain('Signatures are collected on official petition sheets');
-		expect(t).toContain("Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap 'I need more sheets for this shift.'");
+		expect(t).toContain("Whenever you need more sheets, go to your Volunteer Scheduling Page and tap 'Get sheets without picking a shift'.");
 		expect(t).toContain('Do you have petition sheets?');
 		expect(body).toMatch(/<h2 id="sheets-have"[^>]*>Do you have petition sheets\?<\/h2>/);
 		expect(body).toMatch(/role="group" aria-labelledby="sheets-have"/);
@@ -254,7 +254,7 @@ describe('the own link: steps', () => {
 		expect(t).not.toContain('Each sheet has 10 signature rows');
 	});
 
-	test('P-7 & P-8: SheetsStep uses plural copy for several shifts and quotes the live Volunteer Scheduling Page button word for word', async () => {
+	test('P-7 & P-8: SheetsStep uses plural copy for several shifts and quotes the own-time button word for word', async () => {
 		const multi = render(SheetsStep as never, {
 			props: {
 				action: '/v/test',
@@ -266,17 +266,8 @@ describe('the own link: steps', () => {
 			} as never
 		}).body;
 		const multiText = text(multi);
-		expect(multiText).toContain("Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap 'I need more sheets for this shift.'");
+		expect(multiText).toContain("Whenever you need more sheets, go to your Volunteer Scheduling Page and tap 'Get sheets without picking a shift'.");
 		expect(multiText).toContain("Tapping 'I already have sheets' books your shifts right away.");
-		// Drift guard: extract the quoted button text from SheetsStep and compare with the live button on +page.svelte.
-		const quoted = multiText.match(/tap '([^']+)\.'/)?.[1];
-		expect(quoted).toBeTruthy();
-		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
-		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Casey Placeholder', date: '2025-12-02', sheets: 3, done_at: new Date() });
-		const live = await page(token);
-		const liveBtn = controls(live.body).find((c) => c.attrs.href?.includes('/more?shift='));
-		expect(liveBtn?.text).toBe(quoted);
 	});
 
 	test('I need sheets asks the count and how, with 4 in grey', async () => {
@@ -538,24 +529,6 @@ describe('the own link: Book', () => {
 		expect(writes[0].cells.Status).toBe('Confirmed with sheets');
 	});
 
-	test('someone who holds sheets and has an open ask is not stamped Has sheets: every booking reads on the way', async () => {
-		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
-		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI], have: '1' });
-		// They run low and ask for more (4.5), then book again pressing "I already have sheets":
-		// the new booking must not answer "have" over the ask (end-to-end run, 2026-12-09).
-		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'pickup', asked_at: new Date() });
-		const r = await book(token, { pick: [MARKET_NEXT], have: '1' });
-		expect(locationOf(r).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
-		const b = await bookingOf(DEVON, MARKET_NEXT);
-		const plans = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
-		expect(plans.filter((p) => p.has === 'have')).toHaveLength(0);
-		const t = text((await page(token)).body);
-		expect(t.match(/We will contact you to make sure you have sheets\./g)).toHaveLength(2);
-		expect(t).not.toContain('Tentative');
-		expect(t).not.toContain('sheets in hand');
-	});
-
 	test('a double press says the shifts are already booked, never not open', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI] });
@@ -677,17 +650,6 @@ describe('the status tag (A5)', () => {
 		expect(t).not.toContain('We will contact you to make sure you have sheets');
 	});
 
-	test('a "have" answer followed by an open ask reads on the way for every booking', async () => {
-		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
-		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI], have: '1' });
-		await book(token, { pick: [MARKET_NEXT], have: '1' });
-		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'dropoff', asked_at: new Date(Date.now() + 60_000) });
-		const t = text((await page(token)).body);
-		expect(t.match(/We will contact you to make sure you have sheets\./g)).toHaveLength(2);
-		expect(t).not.toContain('sheets in hand');
-	});
-
 	test('one done delivery turns both coming bookings to in hand', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
@@ -747,17 +709,17 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		expect(text(sheetsNoAddr.body)).toContain('Most people take 3 to 5 sheets.');
 		expect(sheetsNoAddr.body).not.toMatch(/<input[^>]*name="n"[^>]*placeholder=/);
 		expect(sheetsNoAddr.body).not.toMatch(/<input[^>]*name="n"[^>]*value="[45]"/);
-		expect(text(sheetsNoAddr.body)).toContain("We don't have an address on file for you yet. Type your drop-off address below, or we'll ask for it when we call to schedule drop-off.");
-		expect(text(sheetsNoAddr.body)).toContain('Anything we should know to drop them off? (you can skip this)');
-		expect(sheetsNoAddr.body).toContain('placeholder="Gate code, unit number, where to leave them, or a different drop-off address"');
+		expect(text(sheetsNoAddr.body)).toContain('Drop-off address');
+		expect(sheetsNoAddr.body).toContain('name="deliverTo"');
+		expect(text(sheetsNoAddr.body)).toContain('Delivery instructions (optional)');
+		expect(sheetsNoAddr.body).toContain('placeholder="Gate code, unit number, or where to leave them"');
 
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
 		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone contacts you to schedule the sheet drop-off.");
 		expect(text(none.body)).not.toContain("We don't have your address yet.");
 		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
 		const sheetsWithAddr = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
-		expect(text(sheetsWithAddr.body)).toContain('Address we have on file: 12 Sample St NE, Apt 2');
-		expect(text(sheetsWithAddr.body)).toContain('If this address changed, let us know in the box below.');
+		expect(sheetsWithAddr.body).toContain('value="12 Sample St NE, Apt 2, 20024"');
 
 		// The note itself never rides in the address (tests/routes/dropOffNote.test.ts): Book takes it from its POST body.
 		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);

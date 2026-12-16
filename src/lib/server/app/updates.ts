@@ -108,10 +108,6 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date, v
 			href = `/people/${encodeURIComponent(r.person_key)}`;
 			const first = (people.get(r.person_key)?.name ?? '').trim().split(/\s+/)[0] || 'Someone';
 			const sh = shifts.get(r.shift_key);
-			const sa = schema.sheet_ask;
-			const [ask] = await scoped.select(sa, and(eq(sa.person_key, r.person_key), eq(sa.asked_at, r.finished_at)));
-			const askShift = ask?.booking_key ? (await scoped.select(schema.booking, eq(schema.booking.source_key, ask.booking_key)))[0] : undefined;
-			const nextDate = askShift ? shifts.get(askShift.shift_key)?.date : undefined;
 			const way =
 				r.return_how === 'pickup' ? `pick up from ${first}` : r.return_how === 'handover' && !r.return_who_key && !r.return_where ? `${first} brings them` : wayBackPart(r, null);
 			words = organizerLine({
@@ -122,7 +118,7 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date, v
 				signatures: group.petition_on ? r.signatures : null,
 				way,
 				place: placeOf(r),
-				ask: ask ? { count: ask.count, how: ask.how, nextDay: nextDate ? dayMonthWords(nextDate) : null } : null
+				ask: null
 			});
 		} else if (r?.finished_at) {
 			href = `/people/${encodeURIComponent(r.person_key)}`;
