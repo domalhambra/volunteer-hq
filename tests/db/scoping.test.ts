@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
-import { handoff, org, person, run_suggestion, sheet_log_open, sheet_plan, sheet_run, sheet_stack, shift_report } from '../../src/lib/server/db/schema';
+import { handoff, org, person, run_suggestion, sheet_ask, sheet_log_open, sheet_plan, sheet_run, sheet_stack, shift_report } from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { makeOrg, testDb } from '../helpers/db';
 
@@ -113,7 +113,20 @@ describe('group scoping', () => {
 		await forOrg(db, a).insert(sheet_stack, { person_key: 'p', opened_at: new Date() });
 		await forOrg(db, a).insert(sheet_log_open, { sheet_id: 'x1', row: 4 });
 		await forOrg(db, a).insert(run_suggestion, { run_id: run.id, by: 'p', created_at: new Date() });
-		for (const t of [sheet_plan, shift_report, sheet_stack, sheet_log_open, run_suggestion]) {
+		await forOrg(db, a).insert(sheet_ask, {
+			person_key: 'p',
+			count: 5,
+			how: 'dropoff',
+			deliver_to: '12 Oak St',
+			delivery_instructions: 'Side porch',
+			plan_text: 'Farmers market',
+			return_how: 'pickup',
+			return_where: 'My address: 12 Oak St',
+			back_by: '2026-12-19',
+			anything_else: 'Afternoon works',
+			asked_at: new Date()
+		});
+		for (const t of [sheet_plan, shift_report, sheet_stack, sheet_log_open, run_suggestion, sheet_ask]) {
 			expect(await forOrg(db, a).select(t)).toHaveLength(1);
 			expect(await forOrg(db, b).select(t)).toEqual([]);
 		}

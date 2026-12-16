@@ -862,29 +862,39 @@ export const run_suggestion = pgTable('run_suggestion', {
 });
 
 /**
- * "I need more sheets" (spec 4.5): one row per ask. A second ask the same day
- * changes the open row (Review Focus 4). Open until `closed_at`.
+ * Own-time sheet requests ("Get sheets without picking a shift"): one row per request.
+ * Each request stands alone and never links to a shift. Open until `closed_at`.
  */
 export const sheet_ask = pgTable('sheet_ask', {
 	...own(),
 	person_key: text('person_key').notNull(),
 	count: integer('count').notNull(),
 	how: text('how', { enum: ['pickup', 'dropoff'] }).notNull(),
+	deliver_to: text('deliver_to'),
 	delivery_instructions: text('delivery_instructions'),
+	plan_text: text('plan_text'),
+	return_how: text('return_how', { enum: ['pickup', 'bring'] }),
+	return_where: text('return_where'),
+	back_by: date('back_by', { mode: 'string' }),
+	anything_else: text('anything_else'),
 	asked_at: timestamp('asked_at', { withTimezone: true }).notNull(),
-	// The person's next booked shift when they asked, if any.
-	booking_key: text('booking_key'),
-	// The unassigned delivery run a drop-off opened (moved groups).
-	run_id: uuid('run_id'),
-	// The new lot of paper, so the ask reaches the Sheet log the way an answer does (synced groups, 13.5).
+	// The new lot of paper, so the request reaches the Sheet log and waits there until collected.
 	stack_id: uuid('stack_id'),
-	// Who gets the person the asked-for sheets, in a synced group, as a plan names a giver (G8): the ask's stack writes it to the Sheet log (C1).
+	closed_at: timestamp('closed_at', { withTimezone: true }),
+	// @deprecated Retired top-up fields left temporarily for safe rolling deploy; dropped in a follow-up migration.
+	booking_key: text('booking_key'),
+	// @deprecated
+	run_id: uuid('run_id'),
+	// @deprecated
 	giver_kind: text('giver_kind').$type<GiverKind>(),
+	// @deprecated
 	giver: text('giver'),
+	// @deprecated
 	giver_day: date('giver_day', { mode: 'string' }),
+	// @deprecated
 	assigned_at: timestamp('assigned_at', { withTimezone: true }),
-	assigned_by: text('assigned_by'),
-	closed_at: timestamp('closed_at', { withTimezone: true })
+	// @deprecated
+	assigned_by: text('assigned_by')
 });
 
 /** Pre-stamped Sheet log rows with an ID and nothing else typed; replaced on each good synced read. */
