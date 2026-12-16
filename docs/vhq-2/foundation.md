@@ -19,11 +19,20 @@ A senior-engineer reviewer checked this page against current practice on 2026-12
 | Database | Cloud SQL for PostgreSQL, reached with `node-postgres` through the Cloud SQL Node.js Connector, signing in with the service's Google identity and no password | Postgres can keep the schedule's promises itself (section 3), and Cloud SQL supports the `btree_gist` extension they need. ([Cloud SQL extensions](https://docs.cloud.google.com/sql/docs/postgres/extensions), [Node.js connector](https://codelabs.developers.google.com/codelabs/cloud-sql-nodejs-connector)) |
 | Migrations | One migration tool, chosen in Change 1. A Cloud Run job runs them on each deploy, before the new version takes traffic. Never a person by hand. | Every database is then in the state its branch says. |
 | Host | Cloud Run, with SvelteKit's Node adapter, in `us-east4` (Virginia, nearest the campaign) | One container that runs the same on Local and on Google Cloud. ([SvelteKit on Cloud Run](https://docs.cloud.google.com/run/docs/quickstarts/frameworks/deploy-sveltekit-service)) |
-| Timed work | Cloud Scheduler calls one signed-in endpoint every few minutes, which sends what is due | Reminders run the same on the Sandbox as on Live. Section 3.3 stops a repeat call sending twice. |
-| Deploys | GitHub Actions signs in to Google Cloud with Workload Identity Federation, with no stored key | No service account key exists to leak, as one did on 2026-12-07. |
+| Timed work | Cloud Scheduler starts a Cloud Run job every few minutes, which sends what is due. The job has no web address. | Reminders run the same on the Sandbox as on Live. The public app needs no secret endpoint. Section 3.3 stops a repeat run sending twice. ([Scheduler](https://docs.cloud.google.com/run/docs/triggering/using-scheduler)) |
+| Deploys | GitHub Actions signs in to Google Cloud with Workload Identity Federation, with no stored key. The provider accepts only this repository, by an attribute condition. | No service account key exists to leak, as one did on 2026-12-07. ([Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)) |
+| Infrastructure | Every Google Cloud setting is written as code in the repository, chosen in Change 1. Nobody sets anything by hand in the console. | Settings that matter, such as the database edition in section 2a, are then pinned and reviewed like code. |
 | Places | Sandbox and Live are two separate Google Cloud projects, each with its own database, secrets and sender | They then cannot share a database, a key or a sender address by mistake. Plateworks Stats has its own third project (Dom, 2026-12-16). |
 | Email | Chosen in the Change that first sends. Until then nothing sends. | The first path needs only an allow-list on Local and the Sandbox. |
 | Versions | Node pinned in the repository. GitHub Actions pinned by commit hash. Dependabot proposes updates weekly. | The lock file does not cover Node or Actions. |
+
+### 2a. Google Cloud settings that must be pinned
+
+1. **Database edition and size.** Cloud SQL defaults new PostgreSQL 16 and later instances to Enterprise Plus, which costs many times more. Pin the Enterprise edition and the smallest shared-core size in code. ([Editions](https://docs.cloud.google.com/sql/docs/postgres/editions-intro))
+2. **Connections.** The smallest size allows 25 connections. Cap Cloud Run at 3 copies and each copy's pool at 5. ([Flags](https://docs.cloud.google.com/sql/docs/postgres/flags))
+3. **Live's database** has deletion protection and point-in-time recovery from Change 1.
+4. **Old container images** are removed by a cleanup policy in Artifact Registry.
+5. **A budget alert** on each project. An alert warns but does not stop spending.
 
 Add a dependency only when writing it ourselves would take longer than a day, and say why in the pull request.
 
@@ -35,7 +44,7 @@ The rules that must never break live in the database, not only in app code. App 
 2. **No overfilling.** Booking locks the Opening's row, counts, then inserts, in one transaction. A second booking waits its turn.
 3. **Each message goes once.** The message log has a unique key on the Commitment, the message kind and what it said. A retried function or a form posted twice cannot send it again.
 4. **Links hold.** Every reference is a foreign key. Every count is checked to be zero or more. Every name is checked to be not blank.
-5. **Every campaign is walled off.** Every table carries the campaign, and Postgres row-level security lets a request see only its own campaign's rows.
+5. **Every campaign is walled off.** Every table carries the campaign, and Postgres row-level security lets a request see only its own campaign's rows. The migration job's sign-in owns the tables, and the app's sign-in does not, because Postgres skips these rules for a table's owner. Every table also sets `FORCE ROW LEVEL SECURITY`.
 6. **Undo knows what to undo.** Every save carries an action number, and every record a version number. Undo reverses one action, and refuses if the version has moved on.
 7. **Migrations add first and remove later.** A release never removes or renames what the release before it still reads, so going back is always safe.
 8. **The app reads the error code,** not the message, to tell a volunteer the spot has gone.
@@ -114,5 +123,6 @@ The repository meets the Medium level of Plateworks' documentation standard from
 ## 13. For Dom to decide
 
 1. **Protecting main and preview.** GitHub can stop direct pushes and require the checks, but on a private repository that needs a paid plan. Recommended: GitHub Pro, about 4 dollars a month (check the price on GitHub). Benefit: the rules in section 7 are enforced, not only promised. Cost: the fee. Risk of leaving it: work reaches main and Live without a check, as 131 pull requests did in 12 days in the current app. A public repository gets this free but shows the code to anyone.
-2. **The cost of two databases.** The smallest Cloud SQL instance is about 8 to 9 dollars a month, before storage, and is not covered by Google's uptime promise. ([Cloud SQL sizes](https://www.bytebase.com/dbcost/cloudsql/instance/db-f1-micro/), check the price in Google's calculator.) Recommended: the smallest size for both Sandbox and Live while building, a budget alert on each project, and a larger Live instance before a real campaign uses it. Benefit: Sandbox and Live stay fully apart. Cost: about 18 dollars a month for the pair. Risk of one shared instance: a Sandbox mistake can reach Live data.
-3. **Where the new repository lives on the Mac.** Recommended: `50-59 Properties, continued/52 VHQ 2.0`, the next free number, with its JDex row.
+2. **The monthly cost.** Each project's smallest database is about 12 to 18 dollars a month once storage, backups and its public address are added. Two projects come to about 25 to 36 dollars. ([Cloud SQL pricing](https://cloud.google.com/sql/pricing), check us-east4 in Google's calculator.) Recommended: accept it. Benefit: Sandbox and Live stay fully apart. Cost: the fee. Risk of one shared database: a Sandbox mistake can reach Live data.
+3. **The web address.** Every volunteer link carries it, and a link already sent cannot change, so it is set before the first link goes out. Cloud Run's own domain mapping is a preview feature that Google advises against for live use, and a load balancer adds about 18 dollars a month for each project. ([Custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains)) Recommended: Firebase Hosting in front of Cloud Run, which gives a custom address at little or no cost, confirmed in Change 1. Dom chooses the address.
+4. **Where the new repository lives on the Mac.** Recommended: `50-59 Properties, continued/52 VHQ 2.0`, the next free number, with its JDex row.
