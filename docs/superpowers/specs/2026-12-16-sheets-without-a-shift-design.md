@@ -11,7 +11,7 @@ Lea asked for a button on the Volunteer Scheduling Page that asks for sheets wit
 ## Goals
 
 - **The request:** a volunteer with a Volunteer Scheduling Page can ask for blank sheets without picking a shift.
-- **The return plan:** how the signed sheets come back, plus a back-by date and time, both required.
+- **The return plan:** how the signed sheets come back, plus a back-by date, required.
 - **The Sheet log row:** the request becomes one Sheet log row, written by the existing Sheet log path, which Dennis and Lea work like any other row.
 - **Somewhere else:** signatures from any Sheet log row that no shift points to are credited to a new Places row, **Somewhere else**. That covers these requests and rows typed by hand.
 - **Went instead to:** a shift with Went instead to credits that place when it's on Places, and Somewhere else when it isn't.
@@ -35,7 +35,7 @@ These would make it a failure even if it works:
 
 ## What the volunteer sees
 
-At the top of the Volunteer Scheduling Page, under the greeting and above every shift list (Your shifts and the calendar), a band: "Want to collect on your own time? Get sheets now. No shift or set hours needed." with the button **Get sheets without picking a shift**. On desktop the band runs full width with the button on the right; on a phone it stacks. It shows only while the group's petition is on.
+Right above the shift list (the "Book a shift" heading, filters and calendar), below Your shifts, a band: "Want to collect on your own time? Get sheets now. No shift or set hours needed." with the button **Get sheets without picking a shift**. On desktop the button sits on the right; on a phone the band stacks and the button runs full width. It shows only while the group's petition is on.
 
 ```
 Get sheets without picking a shift
@@ -43,12 +43,12 @@ Get sheets without picking a shift
   Getting them:                 (•) Drop them off   ( ) I'll pick up
   Where you plan to collect:    [ Columbia Heights, weekends       ]
   How they come back:           (•) Please pick them up from me   ( ) I'll bring them to you
-  Back by:                      [ Sat, Dec 19 ]   [ 6:00 pm ]
+  Back by:                      [ Sat, Dec 19 ]
   Anything else?                [                                  ]
                                 [ Send request ]
 ```
 
-- **Count and getting them:** the existing shared sheets questions (`src/lib/components/SheetsQuestions.svelte`), unchanged. They include the drop-off address and the drop-off instructions box.
+- **Count and getting them:** the shared sheets questions (`src/lib/components/SheetsQuestions.svelte`). The count and "How do you want to get them?" keep today's words. The drop-off details split into **Drop-off address** (filled in from People when there is one, editable) and **Delivery instructions** (optional), matching the Sheet log's Handoff location and Delivery instructions columns.
 - **Where you plan to collect:** free text, optional. It goes to Notes and is never counted.
 - **How they come back:** the two choices from the after-shift report, same words, both required. This becomes a shared piece. The report page uses it too, and what volunteers see on the report doesn't change.
 - **Where should we pick them up?** Shown for "Please pick them up from me", and required. Pickup is usually not at home (Dom, Dec 16), so it is always asked. Two choices work without JavaScript:
@@ -56,17 +56,19 @@ Get sheets without picking a shift
   - "Somewhere else", with a text box.
 
   On the request page this is part of the shared return piece. The report page doesn't show it, so it stays unchanged.
-- **Back by:** date and time, both required. The date must be today or later.
+- **Back by:** a date, required. It must be today or later.
 - **Anything else:** optional. It goes to Notes.
 - **More than one request:** a volunteer may have several open requests. Each gets its own Sheet log row and its own card.
 - **Cancel:** until Delivered on is filled, the card offers **I don't need these anymore**. It puts 0 in Blank sheets needed, so the row's Status reads Cancelled, the way the Sheet log already handles a cancel. A typed count is still never overwritten: if Dennis typed one, the cancel says so and leaves it.
 - **After sending:**
+  - "Somewhere else" under Where should we pick them up? reads "(please contact us if this changes, and we'll confirm with you before picking them up)".
+  - Back by is a date only, no time (Dom, 2026-12-16, replacing the earlier "time required").
   - Optional questions are labelled "(optional)", not "(you can skip this)": where you plan to collect, and anything else.
-  - The count and "How do you want to get them?" are the shared sheets questions as they are today, word for word. "I can pick them up" already says "We'll message you soon with where and when." Drop-off shows the address on file and the optional box for a different address or drop-off notes.
+  - The count and "How do you want to get them?" are the shared sheets questions as they are today, word for word. "I can pick them up" already says "We'll message you soon with where and when." For drop-off, the request page splits the details the way the Sheet log does: **Drop-off address** (filled in from People when there is one, editable, goes to Handoff location) and **Delivery instructions** (optional, goes to Delivery instructions).
   - Just above **Send request**, the circulator checklist from the after-shift report ("Before you hand in your signed sheets, check each one:" and its four points), as reading only: no "Did you check every sheet?" question, since nothing is collected yet.
-  - Under the band and above Your shifts, a **Your own-time sheets** card, tagged No shift. It never borrows another shift's day or place. It reads, for example:
+  - Above Your shifts, a **Your own-time sheets** card, tagged No shift. It never borrows another shift's day or place. It reads, for example:
     - "We'll be in contact to schedule a drop-off of 8 sheets." For a pickup it says "We'll be in contact to schedule your pickup of 8 sheets."
-    - "When you're done: we'll pick them up at Columbia Heights Metro, 14th St exit, by Sat, Dec 19, 6:00 pm." For "I'll bring them to you" it says "bring them to us by …".
+    - "When you're done: we'll pick them up at Columbia Heights Metro, 14th St exit, by Sat, Dec 19." For "I'll bring them to you" it says "bring them to us by …".
   - A request in progress doesn't change any booked shift's sheets tag.
 - **No JavaScript:** the form works without it, like every page.
 
@@ -79,9 +81,9 @@ One row, through the existing Sheet log path, which either uses the person's ope
 | Circulator | the volunteer's name |
 | Blank sheets needed | the count |
 | Who delivers | "Volunteer picks up" for a pickup; blank for a drop-off |
-| Handoff location, Delivery instructions | as the sheets questions write them today |
-| Collect at | for "Please pick them up from me": the pickup place they gave, then "by Sat, Dec 19, 6:00 pm" |
-| Notes | "Own time. Plans to collect: Columbia Heights, weekends. Back by Sat, Dec 19, 6:00 pm (bringing them)." plus anything else they typed |
+| Handoff location, Delivery instructions | Drop-off address and Delivery instructions, each in its own column |
+| Collect at | for "Please pick them up from me": the pickup place they gave, then "by Sat, Dec 19" |
+| Notes | "Own time. Plans to collect: Columbia Heights, weekends. Back by Sat, Dec 19 (bringing them)." plus anything else they typed |
 | For shift | `No shift` |
 
 - **Typed cells win:** anything Dennis or Lea type is never overwritten.
@@ -150,7 +152,7 @@ The code that writes it moves from `src/lib/server/app/moreSheets.ts` to a reque
 - `No shift` is allowed in For shift for this request, which replaces part of the 2026-12-11 rule that every app row names a shift.
 - The top-up is retired, and its table is reused.
 - Went instead to credits its place if that place is listed, else Somewhere else.
-- Back-by time is required.
+- Back by is a date only, required (Dom changed this on 2026-12-16 from date and time).
 - A volunteer can have several open requests, each cancellable before delivery.
 - The pickup place is always asked and required; the address on file is only one choice.
 
