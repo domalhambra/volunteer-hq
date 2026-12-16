@@ -91,3 +91,10 @@ Every behaviour it tested is a case in `docs/vhq-2/day-one.md`.
 5. **Host and database.** `docs/primitives/development-system.md` leaves them open. The first Change picks them and records why.
 6. **The other cases.** `docs/vhq-2/cases.md` stays as it is. Build only from `docs/vhq-2/day-one.md` until Dom decides what happens to the rest.
 
+## 9. How the build runs
+
+1. Dom approved creating the new repository on 2026-12-15. It is `domalhambra/vhq-2`, private.
+2. Work follows `docs/primitives/development-system.md`: Change numbers, a preview branch, and the Sandbox before Live.
+3. Every Change meets `docs/vhq-2/foundation.md`: the stack, the database rules, the tests and the checks. Change 1 sets that up before any feature.
+4. A fresh session builds. It reads this page, `docs/vhq-2/foundation.md`, `docs/vhq-2/day-one.md`, `docs/primitives/model.md` section 4 and `docs/vhq-2/principles.md`.
+5. It reads no code from the current app.
