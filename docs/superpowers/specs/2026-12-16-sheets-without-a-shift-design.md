@@ -35,7 +35,7 @@ These would make it a failure even if it works:
 
 ## What the volunteer sees
 
-At the top of the Volunteer Scheduling Page, above the calendar, a button: **Get sheets without picking a shift**. It shows only while the group's petition is on.
+At the top of the Volunteer Scheduling Page, under the greeting and above every shift list (Your shifts and the calendar), a band: "Want to collect on your own time? Get sheets now. No shift or set hours needed." with the button **Get sheets without picking a shift**. On desktop the band runs full width with the button on the right; on a phone it stacks. It shows only while the group's petition is on.
 
 ```
 Get sheets without picking a shift
@@ -61,7 +61,9 @@ Get sheets without picking a shift
 - **More than one request:** a volunteer may have several open requests. Each gets its own Sheet log row and its own card.
 - **Cancel:** until Delivered on is filled, the card offers **I don't need these anymore**. It puts 0 in Blank sheets needed, so the row's Status reads Cancelled, the way the Sheet log already handles a cancel. A typed count is still never overwritten: if Dennis typed one, the cancel says so and leaves it.
 - **After sending:**
-  - The page shows a card: "8 sheets, no shift. Back by Sat, Dec 19, 6:00 pm." It never borrows another shift's day or place.
+  - Under the band and above Your shifts, a **Your own-time sheets** card, tagged No shift. It never borrows another shift's day or place. It reads, for example:
+    - "We'll be in contact to schedule a drop-off of 8 sheets." For a pickup it says "a pickup of 8 sheets".
+    - "When you're done: we'll pick them up at Columbia Heights Metro, 14th St exit, by Sat, Dec 19, 6:00 pm." For "I'll bring them to you" it says "bring them to us by …".
   - A request in progress doesn't change any booked shift's sheets tag.
 - **No JavaScript:** the form works without it, like every page.
 
