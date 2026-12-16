@@ -5,7 +5,7 @@
 These are the cases the first version of VHQ 2.0 needs. Each one becomes a test.
 The cases marked **Slice** make up the first build: one path, described in `docs/vhq-2/brief.md`. Build those first.
 
-The list was chosen on 2026-12-15. Two readers, working separately, rated all 472 cases in `docs/vhq-2/cases.md` without knowing the purpose. These are the 59 that either reader called needed on day one, plus the behaviours a throwaway proof found on its own.
+The list was chosen on 2026-12-15. Two readers, working separately, rated all 472 cases in `docs/vhq-2/cases.md` without knowing the purpose. Either reader called 59 of them needed on day one. Each of those 59 is below, or in section 10 with the reason it is left out. The other cases came from a throwaway proof.
 The words follow `docs/primitives/model.md`. Where a case conflicts with a decision in that page, the decision wins, and the case says so.
 
 Source column: a number is a case in `docs/vhq-2/cases.md`. "Proof" means the 2026-12-15 proof found it. "Model" means `docs/primitives/model.md`.
@@ -36,7 +36,7 @@ Source column: a number is a case in `docs/vhq-2/cases.md`. "Proof" means the 20
 
 | # | Case | Slice | Source |
 |---|---|---|---|
-| 13 | When two people go for the last spot at the same moment, one gets it and the other is told it has gone. This holds across separate servers. | Slice | 22, proof |
+| 13 | When two people go for the last spot at the same moment, one gets it and the other is told it has gone. This holds across separate server processes sharing one database. | Slice | 22, proof |
 | 14 | Booking an Opening that overlaps one the person holds is refused, and the refusal names the clash. Back to back is allowed. | Slice | 23, proof |
 | 15 | Booking the same Opening twice is refused. An archived Person cannot book. | | 24 |
 | 16 | An organizer can book anyone onto any Opening, including one that has started. A volunteer cannot book one that has started. | | 39, proof |
@@ -51,8 +51,8 @@ Source column: a number is a case in `docs/vhq-2/cases.md`. "Proof" means the 20
 
 | # | Case | Slice | Source |
 |---|---|---|---|
-| 23 | A booked Person with no sheets and none planned puts "Get sheets to" them on the list. Sheets left from an earlier shift cover the next one. | Slice | Proof |
-| 24 | Sheets always sit under a named person until they come back. Sheets given to a group sit with its contact. | Slice | Proof |
+| 23 | A booked Person with no sheets and none planned puts "Get sheets to" them on the list. Sheets the person still holds from an earlier shift cover the next one. No sheet count per shift is needed. | Slice | Proof |
+| 24 | Sheets always sit under a named person until they come back. Sheets given out for a group sit with the named person who took them. | Slice | Proof |
 | 25 | An organizer can plan a Hand-off out and its return for a volunteer. A planned Hand-off puts "Hand over" on the list on its day. | Slice | 49, proof |
 | 26 | A volunteer can ask for sheets with a count and a choice of pickup or drop-off. A drop-off shows the address on file and waits for an organizer. | | 32, 45, 46 |
 | 27 | A planned drop-off lets the volunteer confirm it came, or say it has not. How strict this is is a campaign switch. | | 61, model decision 1 |
@@ -63,12 +63,12 @@ Source column: a number is a case in `docs/vhq-2/cases.md`. "Proof" means the 20
 
 | # | Case | Slice | Source |
 |---|---|---|---|
-| 30 | The booked message, the reminder and the report request each go once. Opening a page never sends anything. | Slice | Proof |
+| 30 | The booked message, the reminder and the report request each go once. The reminder is due from 24 hours before the start. Opening a page never sends anything. | Slice | Proof |
 | 31 | A change of time or place after a message has gone sends one "changed" message, even after the reminder. | Slice | Proof |
-| 32 | No placeholder, bracket or staff status word ever reaches a volunteer. A line with nothing to fill in drops out. | Slice | Proof, model 4.3 |
+| 32 | No placeholder, bracket or staff status word ever reaches a volunteer. A message line with nothing to fill in drops out. | Slice | Proof, model 4.3 |
 | 33 | On Local and the Sandbox, messages go only to addresses on an allow-list. An empty list sends nothing. | Slice | 144 |
 | 34 | A late booking gets one message, not a booked message and a reminder together. | | Proof |
-| 35 | A person with no email turns a due message into a "Phone them" line on the list. | | Proof |
+| 35 | A person with no email turns a due message into a "Phone them" line on the list. | Slice | Proof |
 | 36 | Marking a reminder sent never confirms a Commitment. | | 269 |
 
 ## 7. Report and return
@@ -88,8 +88,8 @@ Source column: a number is a case in `docs/vhq-2/cases.md`. "Proof" means the 20
 | # | Case | Slice | Source |
 |---|---|---|---|
 | 44 | Sheets count as received only when the receiver records it. A second receipt is refused. | Slice | 89, 298 |
-| 45 | Reported, counted and verified stay three separate totals. Counted beats reported, and verified beats counted, for each batch, counted once across all its shifts. | Slice | 94, 97, model 4.5 |
-| 46 | Every total opens the exact records behind it. | Slice | Proof, model 4.5 |
+| 45 | Reported, counted and verified stay three separate totals. Counted beats reported, and verified beats counted, for each Hand-off, counted once across all its shifts. | Slice | 94, 97, model 4.5 |
+| 46 | Every total can list the exact records behind it. | Slice | Proof, model 4.5 |
 | 47 | Part of a Hand-off can come back. The rest stays under the person's name. | | 93, proof |
 | 48 | Zero is a count and blank is not. A total of only blanks shows blank. | | 303 |
 | 49 | A misdated sheet goes back for correction and leaves the counted total until it returns. | | Proof |

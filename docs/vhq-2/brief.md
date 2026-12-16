@@ -18,7 +18,11 @@ This page replaces the order of work in `docs/primitives/next-session.md` sectio
 
 ## 3. The first slice: one path
 
-One made-up volunteer in one made-up petition campaign, first on Local, then on the Sandbox:
+One made-up volunteer in one made-up petition campaign, first on Local, then on the Sandbox.
+The campaign's settings: screening on, paper on, verify on, every message sent automatically, and the campaign's own timezone for days and times.
+Sign-up asks for a name, a phone number, an email and an area.
+
+The path:
 
 1. They sign up.
 2. An organizer calls them and clears them to book.
@@ -28,6 +32,8 @@ One made-up volunteer in one made-up petition campaign, first on Local, then on 
 6. The shift ends, and they report their signature count.
 7. The sheets come back. An organizer counts them, then verifies them.
 8. The organizer's list is empty, and the three totals (reported, counted, verified) are right. Each total opens its records.
+
+The slice needs plain working pages only. Screen design comes after it.
 
 The slice is done when every case marked **Slice** in `docs/vhq-2/day-one.md` passes as a test, and a person walks the path on the Sandbox.
 
@@ -39,12 +45,13 @@ Count the lines of code that had to change, and time the fitting. The aim is zer
 ## 5. What to store, and what to work out
 
 Store six things: Person, Place, Opening, Commitment, Hand-off, and the history of every change and message.
+A Commitment usually sits on an Opening. It may hold a day with no place yet (day-one case 17).
 Each campaign's steps, switches, words and goal live in one settings file.
 
 Work out, and never store: a Commitment's status, whose move it is, the organizer's list, the messages that are due, and the totals.
 Then nothing on screen can disagree with the records.
 
-This is a proposal. Dom has not decided it. It changes `docs/primitives/model.md` in two ways:
+Build the slice this way. It is a proposal, and Dom has not decided it. It changes `docs/primitives/model.md` in two ways:
 
 1. Step, Goal and Workspace become settings, not stored records.
 2. Status words are worked out from what happened, not set by hand. Staff still see the same words.
@@ -60,8 +67,9 @@ The full rule set is `docs/primitives/model.md` section 4. These are the ones a 
 3. Each message goes once. A change of time or place after a message sends one "changed" message. Opening a page never sends anything.
 4. A person with no email turns a due message into a "phone them" line. Nobody is skipped in silence.
 5. A volunteer never writes over what staff recorded.
-6. Undo puts back exactly one save, and refuses if the record changed since.
-7. Real volunteer data never enters Local, the Sandbox, tests or logs. Logs hold counts, record numbers and error kinds only.
+7. There are no runners. Staff dropped the role on 2026-12-09, though `docs/primitives/model.md` 4.6.6 and decision 9 still name it.
+6. Undo puts back exactly one save, meaning everything one action changed. It refuses if the record changed since.
+8. Real volunteer data never enters Local, the Sandbox, tests or logs. Logs hold counts, record numbers and error kinds only.
 
 ## 7. What a throwaway proof showed (2026-12-15)
 
@@ -79,11 +87,7 @@ Every behaviour it tested is a case in `docs/vhq-2/day-one.md`.
 1. **Staff sign-in.** Use a stand-in on Local until Dom chooses the method.
 2. **The fitting target.** Dom sets how fast a new campaign must be fitted.
 3. **The second campaign.** It could be made-up, or the current candidate's campaign after 6 January.
-4. **The other cases.** `docs/vhq-2/cases.md` stays as it is. Build only from `docs/vhq-2/day-one.md` until Dom decides what happens to the rest.
+4. **Storing or working out status.** Section 5 is the starting point, not a decision.
+5. **Host and database.** `docs/primitives/development-system.md` leaves them open. The first Change picks them and records why.
+6. **The other cases.** `docs/vhq-2/cases.md` stays as it is. Build only from `docs/vhq-2/day-one.md` until Dom decides what happens to the rest.
 
-## 9. How the build runs
-
-1. Dom approves the new repository before anyone creates it.
-2. Work follows `docs/primitives/development-system.md`: Change numbers, a preview branch, and the Sandbox before Live.
-3. A fresh session builds. It reads this page, `docs/vhq-2/day-one.md`, `docs/primitives/model.md` section 4 and `docs/vhq-2/principles.md`.
-4. It reads no code from the current app.
