@@ -1,0 +1,89 @@
+# VHQ 2.0: the brief for the first build
+
+## 1. What this is
+
+VHQ 2.0 schedules volunteers for a small campaign team, with no spreadsheet.
+A campaign brings its own steps. Plateworks fits the app to those steps once, at set-up, and the organizers learn it once.
+The aim is that a new campaign runs in the app quickly, with as little to learn as possible.
+
+The first build is one working path, not a set of panel parts (Dom, 2026-12-15).
+Panel contracts come later, taken from what the path and a second campaign both used.
+This page replaces the order of work in `docs/primitives/next-session.md` section 5.
+
+## 2. Who it is for
+
+1. **The organizer.** One list each morning. Each line is one thing to do, and it goes away when that thing is done.
+2. **The volunteer.** No login. A personal link, plain sentences, one shift at a time, readable on a phone.
+3. **Whoever reports the totals.** Numbers they can trust, each one opening the records behind it.
+
+## 3. The first slice: one path
+
+One made-up volunteer in one made-up petition campaign, first on Local, then on the Sandbox:
+
+1. They sign up.
+2. An organizer calls them and clears them to book.
+3. They book a shift.
+4. They get blank sheets.
+5. A booked message and a reminder go out, to allow-listed addresses only.
+6. The shift ends, and they report their signature count.
+7. The sheets come back. An organizer counts them, then verifies them.
+8. The organizer's list is empty, and the three totals (reported, counted, verified) are right. Each total opens its records.
+
+The slice is done when every case marked **Slice** in `docs/vhq-2/day-one.md` passes as a test, and a person walks the path on the Sandbox.
+
+## 4. The second milestone: a second campaign
+
+Fit a second made-up campaign, a phone bank with no paper, by changing its settings and words only.
+Count the lines of code that had to change, and time the fitting. The aim is zero lines. Dom sets the time target.
+
+## 5. What to store, and what to work out
+
+Store six things: Person, Place, Opening, Commitment, Hand-off, and the history of every change and message.
+Each campaign's steps, switches, words and goal live in one settings file.
+
+Work out, and never store: a Commitment's status, whose move it is, the organizer's list, the messages that are due, and the totals.
+Then nothing on screen can disagree with the records.
+
+This is a proposal. Dom has not decided it. It changes `docs/primitives/model.md` in two ways:
+
+1. Step, Goal and Workspace become settings, not stored records.
+2. Status words are worked out from what happened, not set by hand. Staff still see the same words.
+
+If the slice shows that something must be stored, store it and record why in the new repository's decisions.
+
+## 6. Rules the slice must keep
+
+The full rule set is `docs/primitives/model.md` section 4. These are the ones a first build most often breaks:
+
+1. An Opening never holds more Commitments than spots. A person never holds two Commitments that overlap. Check both on every save, undo included.
+2. Every line on the organizer's list names the one action that clears it.
+3. Each message goes once. A change of time or place after a message sends one "changed" message. Opening a page never sends anything.
+4. A person with no email turns a due message into a "phone them" line. Nobody is skipped in silence.
+5. A volunteer never writes over what staff recorded.
+6. Undo puts back exactly one save, and refuses if the record changed since.
+7. Real volunteer data never enters Local, the Sandbox, tests or logs. Logs hold counts, record numbers and error kinds only.
+
+## 7. What a throwaway proof showed (2026-12-15)
+
+A small core with no screens tested this model: about 260 lines and 35 tests.
+It kept the spot limit while 20 separate programs raced for one last spot, five times over.
+It ran 10,000 random actions without breaking a rule, and every line on the list could be cleared.
+It ran the phone-bank campaign on changed settings and words alone.
+When 10 rules were broken on purpose, the tests failed all 10 times.
+
+The session that wrote it had seen the old app, so the proof stays out of the new repository. Do not ask for it.
+Every behaviour it tested is a case in `docs/vhq-2/day-one.md`.
+
+## 8. Still open: do not decide these in code
+
+1. **Staff sign-in.** Use a stand-in on Local until Dom chooses the method.
+2. **The fitting target.** Dom sets how fast a new campaign must be fitted.
+3. **The second campaign.** It could be made-up, or the current candidate's campaign after 6 January.
+4. **The other cases.** `docs/vhq-2/cases.md` stays as it is. Build only from `docs/vhq-2/day-one.md` until Dom decides what happens to the rest.
+
+## 9. How the build runs
+
+1. Dom approves the new repository before anyone creates it.
+2. Work follows `docs/primitives/development-system.md`: Change numbers, a preview branch, and the Sandbox before Live.
+3. A fresh session builds. It reads this page, `docs/vhq-2/day-one.md`, `docs/primitives/model.md` section 4 and `docs/vhq-2/principles.md`.
+4. It reads no code from the current app.

@@ -63,6 +63,8 @@ Known faults in the documents, not yet fixed:
 
 ## 5. What comes next
 
+Changed 2026-12-15 (Dom): build one working path first, before any panel contract. The brief is `docs/vhq-2/brief.md`, and the cases are `docs/vhq-2/day-one.md`. The order below is kept as history.
+
 In this order:
 
 1. Done 2026-12-14: the open decisions went to the owner as one list, and `docs/primitives/model.md` holds the answers.
