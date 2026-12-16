@@ -61,8 +61,11 @@ Get sheets without picking a shift
 - **More than one request:** a volunteer may have several open requests. Each gets its own Sheet log row and its own card.
 - **Cancel:** until Delivered on is filled, the card offers **I don't need these anymore**. It puts 0 in Blank sheets needed, so the row's Status reads Cancelled, the way the Sheet log already handles a cancel. A typed count is still never overwritten: if Dennis typed one, the cancel says so and leaves it.
 - **After sending:**
+  - Optional questions are labelled "(optional)", not "(you can skip this)": where you plan to collect, and anything else.
+  - The count and "How do you want to get them?" are the shared sheets questions as they are today, word for word. "I can pick them up" already says "We'll message you soon with where and when." Drop-off shows the address on file and the optional box for a different address or drop-off notes.
+  - Just above **Send request**, the circulator checklist from the after-shift report ("Before you hand in your signed sheets, check each one:" and its four points), as reading only: no "Did you check every sheet?" question, since nothing is collected yet.
   - Under the band and above Your shifts, a **Your own-time sheets** card, tagged No shift. It never borrows another shift's day or place. It reads, for example:
-    - "We'll be in contact to schedule a drop-off of 8 sheets." For a pickup it says "a pickup of 8 sheets".
+    - "We'll be in contact to schedule a drop-off of 8 sheets." For a pickup it says "We'll be in contact to schedule your pickup of 8 sheets."
     - "When you're done: we'll pick them up at Columbia Heights Metro, 14th St exit, by Sat, Dec 19, 6:00 pm." For "I'll bring them to you" it says "bring them to us by …".
   - A request in progress doesn't change any booked shift's sheets tag.
 - **No JavaScript:** the form works without it, like every page.
