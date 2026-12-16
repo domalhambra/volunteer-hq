@@ -268,6 +268,14 @@ describe('the own link: steps', () => {
 		const multiText = text(multi);
 		expect(multiText).toContain("Whenever you need more sheets, go to your Volunteer Scheduling Page and tap 'Get sheets without picking a shift'.");
 		expect(multiText).toContain("Tapping 'I already have sheets' books your shifts right away.");
+		// Drift guard: compare the quoted button text from SheetsStep against the live button on +page.svelte.
+		const quoted = multiText.match(/tap '([^']+)'\./)?.[1];
+		expect(quoted).toBe('Get sheets without picking a shift');
+		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		const live = await page(token);
+		const liveBtn = controls(live.body).find((c) => c.attrs.href === `/v/${token}/request`);
+		expect(liveBtn?.text).toBe(quoted);
 	});
 
 	test('I need sheets asks the count and how, with 4 in grey', async () => {

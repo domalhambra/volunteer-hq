@@ -19,6 +19,8 @@ import { heldSheetsLine, reportDue } from '../../../../lib/server/app/report';
 import { volunteerSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords, withScheduled } from '../../../../lib/schedule/sheetsTag';
 import { scheduledOnSheetLog, sheetsInHandSet } from '../../../../lib/server/app/sheetPlan';
+import { cancelSheetRequest, ownTimeRequestsFor } from '../../../../lib/server/app/sheetRequest';
+import { ownTimeCancelDone } from '../../../../lib/schedule/moreWords';
 import { inLastHour, startsInWords } from '../../../../lib/schedule/lastHour';
 import { groupContact } from '../../../../lib/schedule/contact';
 import { droppedSince } from '../../../../lib/schedule/handoffs';
@@ -164,12 +166,13 @@ export const load: PageServerLoad = async (event) => {
 	const isRunner = runsSheets(group, person);
 	const runsView = isRunner && q.get('cal') === 'runs';
 	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on). B20: these reads go together.
-	const [dueList, runner, sheetsComing, bookings, droppedNotices] = await Promise.all([
+	const [dueList, runner, sheetsComing, bookings, droppedNotices, ownTimeRequests] = await Promise.all([
 		canChange(group.mode) ? reportDue(getDb(), group, person.source_key, now) : Promise.resolve([]),
 		isRunner ? runnerView(group, person.source_key, token, today, q, runsView) : Promise.resolve(null),
 		moved && group.petition_on ? yourSheets(getDb(), group.id, person.source_key, today) : Promise.resolve([]),
 		group.petition_on ? forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key)) : Promise.resolve([]),
-		synced ? volunteerNotices(getDb(), group.id, person.source_key) : Promise.resolve([])
+		synced ? volunteerNotices(getDb(), group.id, person.source_key) : Promise.resolve([]),
+		synced && group.petition_on ? ownTimeRequestsFor(getDb(), group, person.source_key) : Promise.resolve([])
 	]);
 	const due = dueList[0];
 	// G21 & P-5: one filled key: a picked shift in the tray leads while picking, else a report due, then "I got them" due today or past, then the open spots.
@@ -199,6 +202,8 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		droppedNotices,
+		ownTimeHref: synced && group.petition_on ? `/v/${token}/request` : null,
+		ownTimeRequests,
 		// My usual days (2026-12-08): the chips People H and I hold, read from what is on file.
 		usual: usualView(person.usual_days, person.usual_times),
 		runner,
@@ -734,6 +739,15 @@ export const actions: Actions = {
 		const writeId = String(form.get('write') ?? '') || undefined;
 		await dismissVolunteerNotice(getDb(), group.id, person.source_key, writeId);
 		redirect(303, `/v/${event.params.token}`);
+	},
+	cancelrequest: async (event) => {
+		const { group, person } = await who(event.params.token);
+		if (!writesWorkbook(group.mode)) error(404, 'Not found');
+		const form = await event.request.formData();
+		const askId = String(form.get('ask') ?? '').trim();
+		const done = await cancelSheetRequest(getDb(), group, person.source_key, askId, new Date());
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, back(event.params.token, ownTimeCancelDone(done.count)));
 	},
 	/**
 	 * A shift posted from elsewhere (the free page's Take this spot, the report's Go again):

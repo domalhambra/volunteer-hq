@@ -18,6 +18,7 @@ import * as signup from '../../src/routes/(public)/join/[slug]/new/+page.server'
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server';
 import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
+import * as request from '../../src/routes/(public)/v/[token]/request/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import * as suggest from '../../src/routes/(public)/v/[token]/suggest/+page.server';
 
@@ -173,6 +174,20 @@ describe('the public link actions, pressed twice (A7)', () => {
 		const base = `/v/${token}/report?booking=${encodeURIComponent(key)}`;
 		await twice(async () => press(report, 'send', token, `${base}&went=yes&sig=34&back=pickup&checked=ok&place=good&step=check`));
 		await twice(async () => press(report, 'places', token, base, { places: 'Library steps' }));
+	});
+
+	test('own-time sheet request: Send request twice creates one request', async () => {
+		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await twice(async () =>
+			press(request, 'default', token, `/v/${token}/request`, {
+				n: '5',
+				how: 'pickup',
+				back: 'bring',
+				backBy: '2025-12-19'
+			})
+		);
+		expect(await db.select().from(schema.sheet_ask)).toHaveLength(1);
 	});
 
 	test('suggest a place and time: Send twice adds one Places row', async () => {

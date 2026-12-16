@@ -28,6 +28,8 @@ import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server
 import sheetsPage from '../../src/routes/(public)/v/[token]/sheets/+page.svelte';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
+import * as request from '../../src/routes/(public)/v/[token]/request/+page.server';
+import requestPage from '../../src/routes/(public)/v/[token]/request/+page.svelte';
 import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
 import reportPage from '../../src/routes/(public)/v/[token]/report/+page.svelte';
 import * as suggest from '../../src/routes/(public)/v/[token]/suggest/+page.server';
@@ -518,6 +520,10 @@ describe('C5: the footer, the page-head contact card, and the call card', () => 
 		await saveSheetPlan(db, orgId, 'x', [blakeBookingKey], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null });
 		const suggestData = await suggest.load((await ev(blakeToken, `/v/${blakeToken}/suggest`)) as never);
 		expect(contactAsidesOf(render(suggestPage as never, { props: { data: suggestData, form: null } as never }).body)).toHaveLength(0);
+		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+		const reqData = await request.load((await ev(blakeToken, `/v/${blakeToken}/request`)) as never);
+		expect(contactAsidesOf(render(requestPage as never, { props: { data: reqData, form: null } as never }).body)).toHaveLength(0);
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 
 		// Last-hour day row card and Sheets step card on /v/[token].
 		vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));

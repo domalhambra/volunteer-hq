@@ -11,12 +11,14 @@
 	let {
 		typed,
 		addressOnFile = null,
-		countError = null
+		countError = null,
+		howError = null
 	}: {
 		typed: { n: string; how: string; deliverTo?: string; instructions?: string };
 		addressOnFile?: string | null;
 		/** B4: the server's message for an empty or unusable count, shown under the box. */
 		countError?: string | null;
+		howError?: string | null;
 	} = $props();
 </script>
 
@@ -39,6 +41,7 @@
 </div>
 <fieldset class="q">
 	<legend class="l">How do you want to get them?</legend>
+	{#if howError}<p class="err" role="alert">{howError}</p>{/if}
 	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll message you soon with where and when.</small></span></label>
 	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off <small>We'll message you soon.</small></span></label>
 	<div class="dropoff-details">

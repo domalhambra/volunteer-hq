@@ -14,6 +14,7 @@
 	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	import { dayGroups } from '../../../../lib/schedule/dayGroups';
+	import { OWN_TIME_BUTTON, ownTimeCardLine, ownTimeReturnLine } from '../../../../lib/schedule/moreWords';
 	import { CONTACT, reachAction } from '../../../../lib/schedule/contact';
 	import CallDennis from '../../../../lib/components/CallDennis.svelte';
 	import ContactFooter from '../../../../lib/components/ContactFooter.svelte';
@@ -586,6 +587,41 @@
 	{/if}
 
 
+	{#snippet ownTimeBand(headingId: string)}
+		<section class="paper panel own-time-band" aria-labelledby={headingId}>
+			<div class="suggest-box">
+				<h2 id={headingId} class="suggest-head">Want to collect on your own time?</h2>
+				<p class="suggest-copy">Get sheets now. No shift or set hours needed.</p>
+				<div class="own-time-act"><Button variant="action" href={data.ownTimeHref!}>{OWN_TIME_BUTTON}</Button></div>
+			</div>
+		</section>
+	{/snippet}
+
+	{#if data.ownTimeRequests.length > 0}
+		<section class="paper panel" id="own-time-sheets" aria-labelledby="h-own-time">
+			<div class="plate band"><h2 id="h-own-time">Your own-time sheets</h2><span class="label">{data.ownTimeRequests.length} {data.ownTimeRequests.length === 1 ? 'request' : 'requests'}</span></div>
+			<ul class="shift-rows mine">
+				{#each data.ownTimeRequests as r (r.id)}
+					<li>
+						<div class="t"><span class="tag sheets" class:hand={r.delivered} class:way={!r.delivered}>No shift</span></div>
+						<div class="what">
+							<p class="sheets-line">{ownTimeCardLine(r.count, r.how, r.delivered)}</p>
+							<p class="quiet">{ownTimeReturnLine(r.returnHow, r.returnWhere, r.backBy)}</p>
+							{#if r.canCancel}
+								<div class="buttons">
+									<form method="POST" action="?/cancelrequest">
+										<input type="hidden" name="ask" value={r.id} />
+										<Button variant="row">I don't need these anymore</Button>
+									</form>
+								</div>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	{#if showMine}
 		<section class="paper panel" id="your-shifts">
 			<div class="plate band"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
@@ -655,6 +691,7 @@
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
 				<div class="side" class:under-sheet={data.sheetOpen && !!data.selected}>
+					{#if data.ownTimeHref}<div class="own-time-side">{@render ownTimeBand('own-time-side-h')}</div>{/if}
 					<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 					{#if data.selected}
 						<div class="day-side">{@render dayPanel('side')}</div>
@@ -675,6 +712,9 @@
 					{/if}
 				</div>
 			</div>
+			{#if data.ownTimeHref && (!data.sheetOpen || !data.selected)}
+				<div class="own-time-phone">{@render ownTimeBand('own-time-phone-h')}</div>
+			{/if}
 			{#if data.selected && !data.sheetOpen}
 				<section class="paper panel suggest-phone" aria-labelledby="suggest-phone-h">
 					{@render suggestBlock({
@@ -688,6 +728,7 @@
 		</section>
 		{#if data.sheetOpen && data.selected}
 			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
+				{#if data.ownTimeHref}<div class="own-time-sheet">{@render ownTimeBand('own-time-sheet-h')}</div>{/if}
 				{#if data.swapping}<p class="swap">Pick the new shift to replace your {data.swapping.day} shift.</p>{/if}
 				{@render dayPanel('sheet')}
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} pinned />
@@ -840,8 +881,15 @@
 		margin: 0;
 		color: var(--text);
 	}
-	.suggest-act {
+	.suggest-act,
+	.own-time-act {
 		margin-top: var(--space-1);
+	}
+	.own-time-act :global(.key) {
+		width: 100%;
+	}
+	.own-time-band {
+		overflow: hidden;
 	}
 	.suggest-none,
 	.suggest-phone {
@@ -851,13 +899,17 @@
 		border-top: 0;
 	}
 	@media (max-width: 767px) {
+		.own-time-side {
+			display: none;
+		}
 		.suggest-act,
 		.suggest-act :global(.key) {
 			width: 100%;
 		}
 	}
 	@media (min-width: 768px) {
-		.suggest-phone {
+		.suggest-phone,
+		.own-time-phone {
 			display: none;
 		}
 	}
