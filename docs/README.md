@@ -29,6 +29,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `primitives/nuance-ledger.md` | You are checking what a leaner workflow loses, or want the lists of set-up switches, exceptions and overrides the future app must handle. |
 | `primitives/case-sources.md` | You need to know where a VHQ 2.0 case came from in the old app. |
 | `vhq-2/brief.md` | You are starting the VHQ 2.0 build. One page: what it is for, the first slice, what to store and what to work out, the rules a first build breaks, and what is still open. Read it first. |
+| `vhq-2/foundation.md` | You are setting up or building VHQ 2.0 and need what every Change must meet: the stack, the database rules, types, tests, checks, documents, and what done means. |
 | `vhq-2/day-one.md` | You are building or testing VHQ 2.0's first version. The 62 cases it needs, with the first slice marked. |
 | `vhq-2/cases.md` | You are building or checking VHQ 2.0 and need what the app must do, case by case, with no reference to the old code. |
 | `vhq-2/principles.md` | You are designing or building VHQ 2.0 and need why the campaign's staff work the way they do, and what any design must respect. |
