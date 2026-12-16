@@ -147,8 +147,9 @@ var EMAILS_HEADERS = {
 	sheetLog: {
 		id: 'ID',
 		circulator: 'Circulator',
-		sheets: 'Sheets',
-		plan: 'Drop-off/pickup scheduled',
+		// New name first; the old one is read until the Live rename (2026-12-15).
+		sheets: ['Blank sheets needed', 'Sheets'],
+		plan: ['Blank sheets handoff date', 'Drop-off/pickup scheduled'],
 		who: 'Who delivers',
 		to: 'Handoff location',
 		delivered: 'Delivered on'
