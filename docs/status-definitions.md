@@ -37,7 +37,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 - The report writes Went or No-show only over Tentative or either confirmed value. A word Lea typed stays.
 - A shift with no Stack ID is never moved by the script. Lea sets its status by hand.
 - To undo a move to Confirmed, sheets scheduled, clear Sheet log E and set the status back.
-- "I need more sheets" on a confirmed shift leaves the status alone.
+- An own-time request on **Get sheets without picking a shift** (`For shift` = `No shift`) has no shift and never touches a shift's status.
 - Asked and plain Confirmed are gone from the list. Since the changeover cleanup (2026-12-10) the app lists a row that still holds one as a status it does not know, and does not place it.
 
 ## 3. Sheet log steps (Sheet log column B)
@@ -57,7 +57,7 @@ The formula picks the furthest step reached. Listed here from the furthest back.
 
 Email: none of these steps sends one by itself. Column E sends one indirectly, through the confirmation (section 2).
 
-- **Delivery instructions** (column H, after G Handoff location) comes from the drop-off note typed on the sheets question or top-up form, or People's Drop-off instructions. **For shift** holds the Shifts row ID that a top-up row serves (or `No shift` for a manual row outside a shift).
+- **Delivery instructions** (column H, after G Handoff location) comes from the delivery instructions typed on the sheets question or own-time request form, or People's Drop-off instructions. **For shift** holds `No shift` for an own-time request or a manual row outside a shift (or a legacy top-up Shifts row ID).
 
 ## 4. Emails sent chips (Shifts column I)
 
