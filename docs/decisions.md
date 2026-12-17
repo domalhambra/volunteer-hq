@@ -1754,3 +1754,12 @@ Workbook only, on Live and the Sandbox.
 |---|---|---|
 | `Needs Attention` lists each shift from today on that has a volunteer, isn't `Cancelled`, `Rescheduled` or `No-show`, and is at a place or event with **Send volunteers** unticked. Nothing is cancelled for the organizer. | Dom asked whether those shifts should be cancelled. Unticking can also mean "send no one else", a slip would cancel real bookings that ticking again would not restore, and no workbook email tells a volunteer their shift was cancelled. | A place unticked on purpose while its booked volunteer still goes keeps its line until the shift has passed. |
 | The `1 High` and `2 Medium` fills on People `Name` and `Next step` are removed. Priority still orders Home section 4b. | Dom: priority should affect only Home. | None: the column still says who is High. |
+
+## 2026-12-17, the color key on Developer Decoded shows the colors
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The text color key in row 8 of `Developer Decoded` is replaced by a table in rows 10 to 32: cell colors first, then heading colors. Each color is a filled cell, with where it appears and what it means. The sort warning moves up to row 8, and everything from the pipeline down moves 23 rows. | Dom: Dennis should see what the colors mean. The old key named colors in a paragraph without showing any, and called the `Needs Attention` tab red when it is yellow. | The fills are set by hand, so a changed color rule needs its row changed too. |
+| The note on Sheet log `Circulator` names the rows it points to instead of numbering them. | It said rows 157 and 158, and the rows had already moved to 160 and 161. | None. |
