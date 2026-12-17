@@ -22,7 +22,6 @@ var AUDIT_CLEAN_TABS = [
 
 var AUDIT_KEEP_TABS = [
 	'Home',
-	'Highlights',
 	'Problems',
 	'Email templates',
 	'Audit settings',

@@ -148,7 +148,7 @@ Do these in order, all of them, before any audit case.
     2. Name a version: File, then Version history, then Name current version, `clean + app <date>`.
     3. Write the time in the build log. Every reset restores Neon's `audit` branch to this time.
 18. **Check chips by eye.** Chip and multiple-selection settings on dropdowns can't be read by a script. Compare a few dropdown columns on People and Shifts with live.
-19. **Check the formula tabs by eye.** Home, Highlights, Needs Attention (Problems in copies built before 2026-12-11) and Priority data should show the made-up edge cases: the double booking, the over-full shift, the shared name, and the two people with no Onboarding form on file.
+19. **Check the formula tabs by eye.** Home, Needs Attention (Problems in copies built before 2026-12-11) and Priority data should show the made-up edge cases: the double booking, the over-full shift, the shared name, and the two people with no Onboarding form on file.
 
 ### Prove the guard
 

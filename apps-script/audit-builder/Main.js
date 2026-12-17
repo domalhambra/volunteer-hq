@@ -22,7 +22,7 @@ var AUDIT_PROP_LIVE_MARKERS = 'liveMarkers';
 var AUDIT_COPY_NAME = 'Volunteer HQ (audit)';
 var AUDIT_FORM_NAME = 'Onboarding form (audit)';
 var AUDIT_TIMEZONE = 'America/New_York';
-var AUDIT_FORMULA_ALL_TABS_ = ['Home', 'Highlights', 'Problems'];
+var AUDIT_FORMULA_ALL_TABS_ = ['Home', 'Problems'];
 
 function auditProp_(key, required) {
 	var val = PropertiesService.getScriptProperties().getProperty(key);

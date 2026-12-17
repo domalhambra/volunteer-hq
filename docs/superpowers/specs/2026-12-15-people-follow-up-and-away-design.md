@@ -52,6 +52,8 @@ The contact story reads left to right: what happened, what's next, when.
 
 ### Home section 4b
 
+These bands were replaced on 2026-12-17 by `docs/superpowers/specs/2026-12-17-home-call-list-design.md`.
+
 Heading becomes "Volunteers to call: follow-ups, open shifts, away". Nothing in the app or the scripts reads that heading (checked on 2026-12-15).
 
 The list has three bands, in this order, above the 30-row cutoff so the first two always show:

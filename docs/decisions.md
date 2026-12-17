@@ -1713,3 +1713,71 @@ Dennis's "Scheduler Annotated Feedback" (CIRCULATOR INSTRUCTIONS) lists four che
 | Retire `"I need more sheets for this shift"` completely (deleting the retired top-up route and server module, `"More sheets for <day>"` on report thanks, `askToJoin` / `giveAsk`, and top-up `sheetsTag.ts` overrides) while keeping **I actually need sheets** on booked shift cards. Reuse the `sheet_ask` table via additive migration `drizzle/0050_pale_nuke.sql` (`deliver_to`, `plan_text`, `return_how`, `return_where`, `back_by`, `anything_else`), keeping retired top-up columns (`booking_key`, `run_id`, `giver_kind`, `giver`, `giver_day`, `assigned_at`, `assigned_by`) nullable and marked `@deprecated` in `src/lib/server/db/schema.ts` for a follow-up drop migration after deploy (`scripts/migrate.mjs` runs before Vite build). | **Get sheets without picking a shift** covers every top-up need without cluttering booked shift cards or tying blank sheet lots to unrelated shifts; additive migration preserves safe zero-downtime builds while the previous code finishes draining. | A follow-up migration is still needed after deploy to drop the seven `@deprecated` nullable columns from `sheet_ask`; until then `schema.ts` retains them as nullable fields. |
 | The seven retired `sheet_ask` columns go in two deploys: first `src/lib/server/db/schema.ts` stops naming them (no migration), then a later migration drops them. (2026-12-16) | The live code selects whole `sheet_ask` rows, and `scripts/migrate.mjs` runs before the new build is live, so a drop in the same deploy would break every page that reads the table until the build finishes. | Two small deploys instead of one; the columns stay in the database, empty, between them. |
 | On a phone, the Volunteer Scheduling Page shows the first open day's shifts under the calendar from the start (`.day-phone` in `src/routes/(public)/v/[token]/+page.svelte`), replacing the phone-only "None of these work?" block and the lighter auto-day highlight; tapping a day still opens the day sheet. It reuses the sheet's copy of the day panel (`sheet-pick-` ids), which is never on the page at the same time. (Dom, 2026-12-17) | A volunteer opening the link on a phone saw only the calendar and had to guess a day to tap, while a computer showed the first open day's shifts beside it. | The page on a phone is longer before My usual days; the request page's date label also changed ("Pick a date to have the signed sheets back to us:"). |
+
+## 2026-12-17, Show on Home, Highlights settings retired, follow-up colours removed
+
+Workbook and bound script only, on Live and the Sandbox. The app is unchanged. Dom asked for these during the structure lock.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Home's Settings hold eight **Show on Home** checkboxes, one for each section (1 to 7, and 4b). Simple `onEdit` (`homeSectionsToggled_` in `~/Backups/volunteer-hq/script/Code.js`) hides or shows the section's rows. The checkbox is the named range `VHQ_Show_<key>` and the rows are `VHQ_Rows_<key>`, with keys `Signatures`, `ToDo`, `Onboarding`, `OpenShifts`, `CallList`, `Sheets`, `ThisWeek` and `AllShifts`. Signature counts and Settings have no checkbox, because Settings holds the checkboxes. | Dom: sections of Home should be easy to remove. Hiding rows keeps every formula working. | Hiding is for everyone. A row inserted at the very edge of a section stays visible until its range is widened. `applyHomeSections`, run from the script editor, makes Home match the checkboxes again. |
+| The jump links on Home read the same checkboxes: a link in row 1 goes blank when its section is hidden, and a To do box links to the source tab instead. | A link to a hidden row goes nowhere. | None known. |
+| The Highlights tab is retired (Dom). Home's Show and Order settings for it, the seven `VHQ_HL_*` named ranges, its script and its tests are deleted, and so is the tab itself on Live and the Sandbox. This ends the Show and Order controls from 2026-12-11. | No one uses the tab. | Restoring it means bringing back the tab from the 2026-12-17 snapshot and the script from commit `410a845` of the script's local git history. |
+| People **Follow up on** no longer turns yellow the day before or orange from the day itself. The pink fill on a date the script wrote stays. | Dom asked for the colours to go. The emails script reads that pink to know the date is its own and to clear it once the shift is reported. | An overdue follow-up shows only at the top of Home section 4b. |
+
+## 2026-12-17, Home section 4b is a call list, not a shift matcher
+
+Workbook only, on Live and the Sandbox. The app and the bound script are unchanged. Design: `docs/superpowers/specs/2026-12-17-home-call-list-design.md`. Dom approved it during the structure lock.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| 4b says why to call each person and what to do next, and no longer suggests a shift. | It gave everyone free on the same day the same top shift. Section 4 already names people for each open spot. | The old formula is in the 2026-12-17 snapshot taken before the change. |
+| What to do next is People's **Next step** as written. The sheet suggests one only when it is blank. | Most people already had one, and 4b hid it. | Old notes look old. They are fixed by rewriting them on People. |
+| A future **Follow up on** takes someone off 4b until that day. | A list that never shrinks isn't worked. | If nobody sets dates, the same people stay at the top. |
+| First calls are their own group, at most 4. | Their reason is the same for all of them, so the heading says it once. | None. |
+| A High person's name gets a ★ and no fill. The orange fill it was built with was removed the same day. | Dom: it made the section look too busy. Most of Live's list is High, so most names were filled. | None. Yellow still marks a follow-up due or a shift with no report, and grey marks people away or booked. |
+| Next steps starting PRIORITY or TIMELY were copied once into **Priority** as 1 High or 2 Medium. The notes were left alone. | The marks were in the notes, where nothing could sort by them. | Writing PRIORITY in a note does nothing. Priority is set in its own column. |
+
+## 2026-12-17, Sheet log handoff pink clears once collection is under way
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The pink on `Sheet log` E (`Blank sheets handoff date`) and G (`Handoff location`) also clears once `Collection scheduled` (J) or `Collected on` (N) is filled: `=AND($C2<>"",$E2="",$I2="",$J2="",$N2="")`, and the same with `$G2` for G. Before, only a handoff date or `Delivered on` (I) cleared it. This narrows "pink until a person acts" (2026-12-11) and uses the same two cells as `Who collects` and `Collect at`. | Dom: a row already on to collection is past the handoff, so its blank date needs no one. | A row with a collection date typed early no longer shows that its handoff date is missing. |
+
+## 2026-12-17, unticking a place flags its bookings, and People has no Priority colors
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Needs Attention` lists each shift from today on that has a volunteer, isn't `Cancelled`, `Rescheduled` or `No-show`, and is at a place or event with **Send volunteers** unticked. Nothing is cancelled for the organizer. | Dom asked whether those shifts should be cancelled. Unticking can also mean "send no one else", a slip would cancel real bookings that ticking again would not restore, and no workbook email tells a volunteer their shift was cancelled. | A place unticked on purpose while its booked volunteer still goes keeps its line until the shift has passed. |
+| The `1 High` and `2 Medium` fills on People `Name` and `Next step` are removed. Priority still orders Home section 4b. | Dom: priority should affect only Home. | None: the column still says who is High. |
+
+## 2026-12-17, the color key on Developer Decoded shows the colors
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The text color key in row 8 of `Developer Decoded` is replaced by a table in rows 10 to 32: cell colors first, then heading colors. Each color is a filled cell, with where it appears and what it means. The sort warning moves up to row 8, and everything from the pipeline down moves 23 rows. | Dom: Dennis should see what the colors mean. The old key named colors in a paragraph without showing any, and called the `Needs Attention` tab red when it is yellow. | The fills are set by hand, so a changed color rule needs its row changed too. |
+| The note on Sheet log `Circulator` names the rows it points to instead of numbering them. | It said rows 157 and 158, and the rows had already moved to 160 and 161. | None. |
+
+## 2026-12-17, Home section 5 turns red again, and a filter view for scheduling blasts
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Home section 5 turns red at `Not assigned` (Who), `No address on People` (Where) and `No phone on People` (Phone). The three rules come first, so red wins over the status fills. The old red rules, a `Today` rule and a duplicate stripe rule are dropped. | The old rules watched columns from before section 5 became one list, and sat below the status fills, so nothing turned red. | None. |
+| Home notes below Signature counts name places instead of row numbers. | Inserting a row in Signature counts moves every row below it, so numbers there go stale. | A note names a place that later gets renamed. |
+| People has a filter view, `Scheduling email`, for copy-paste blasts with the Generic scheduling link: email present, Status `Onboarding call done` or `Onboarded already, no Welcome email`, Volunteer prospect not `N`, not away, Collect signatures not `No`. People already booked ahead stay in. | Dennis wanted to tell people to go schedule without knowing who had which email. The generic link opens each person's own page from the email or phone they gave, so it works whether or not they got the Welcome email. A filter view changes nothing for Lea and nothing in the layout. | Nothing records who got a blast; Gmail's Sent folder is the only record. |
+
+## 2026-12-17, Sheet log gets a shared filter
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Sheet log` has a shared filter over every row and column, with no criteria, like `People`, `Shifts` and `Places`. Its three filter views stay. | The handbook (2026-12-11) and the script's filter-coverage check already treated `Sheet log` as one of the four filtered tabs, but no saved copy of the tab ever had a filter: it was never built, not removed. Without one, the only way to sort it was Data > Sort range, where a partial selection breaks rows. A sort from the arrow on the Sandbox kept every row's 19 cells together by ID, including the formula-filled Status. | A filter set by one person hides rows for everyone until cleared. |
