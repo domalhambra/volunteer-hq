@@ -753,7 +753,6 @@ describe('keeping a person when their email changes on People', () => {
 			count: 5,
 			how: 'dropoff',
 			asked_at: NOW,
-			booking_key: oldBookingKey,
 			stack_id: stack.id
 		});
 		const [run] = await scopedA.insert(schema.sheet_run, { kind: 'delivery', person_key: AVERY, runner_key: AVERY, date: '2025-12-05' });
