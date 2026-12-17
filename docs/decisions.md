@@ -1763,3 +1763,13 @@ Workbook only, on Live and the Sandbox.
 |---|---|---|
 | The text color key in row 8 of `Developer Decoded` is replaced by a table in rows 10 to 32: cell colors first, then heading colors. Each color is a filled cell, with where it appears and what it means. The sort warning moves up to row 8, and everything from the pipeline down moves 23 rows. | Dom: Dennis should see what the colors mean. The old key named colors in a paragraph without showing any, and called the `Needs Attention` tab red when it is yellow. | The fills are set by hand, so a changed color rule needs its row changed too. |
 | The note on Sheet log `Circulator` names the rows it points to instead of numbering them. | It said rows 157 and 158, and the rows had already moved to 160 and 161. | None. |
+
+## 2026-12-17, Home section 5 turns red again, and a filter view for scheduling blasts
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Home section 5 turns red at `Not assigned` (Who), `No address on People` (Where) and `No phone on People` (Phone). The three rules come first, so red wins over the status fills. The old red rules, a `Today` rule and a duplicate stripe rule are dropped. | The old rules watched columns from before section 5 became one list, and sat below the status fills, so nothing turned red. | None. |
+| Home notes below Signature counts name places instead of row numbers. | Inserting a row in Signature counts moves every row below it, so numbers there go stale. | A note names a place that later gets renamed. |
+| People has a filter view, `Scheduling email`, for copy-paste blasts with the Generic scheduling link: email present, Status `Onboarding call done` or `Onboarded already, no Welcome email`, Volunteer prospect not `N`, not away, Collect signatures not `No`. People already booked ahead stay in. | Dennis wanted to tell people to go schedule without knowing who had which email. The generic link opens each person's own page from the email or phone they gave, so it works whether or not they got the Welcome email. A filter view changes nothing for Lea and nothing in the layout. | Nothing records who got a blast; Gmail's Sent folder is the only record. |
