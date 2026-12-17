@@ -1781,3 +1781,11 @@ Workbook only, on Live and the Sandbox.
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | `Sheet log` has a shared filter over every row and column, with no criteria, like `People`, `Shifts` and `Places`. Its three filter views stay. | The handbook (2026-12-11) and the script's filter-coverage check already treated `Sheet log` as one of the four filtered tabs, but no saved copy of the tab ever had a filter: it was never built, not removed. Without one, the only way to sort it was Data > Sort range, where a partial selection breaks rows. A sort from the arrow on the Sandbox kept every row's 19 cells together by ID, including the formula-filled Status. | A filter set by one person hides rows for everyone until cleared. |
+
+## 2026-12-17, the repo's copy builder matches the deployed one
+
+Code only (`apps-script/audit-builder`, its tests). The builder project is pushed from this folder.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `apps-script/audit-builder` is a three-way merge of main and the builder deployed with clasp (from the claude/audit-builder-tabs branch, 6319826e, plus fixes made in the clasp folder on 12-12 and 12-13), with that branch's builder tests. Main's newer People columns and Sheet log names win; the deployed side's typed-cell check, public DC addresses, wider tab lists and title-row handling come in. `Going with a friend` stays in the made-up Shifts rows because live still has the column. | The deployed builder had drifted ahead of the repo, and main had drifted ahead of it: pushing either one alone would have undone the other's fixes. | A push from the repo could again undo a fix made only in the clasp folder. Push the builder from this folder. |
