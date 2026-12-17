@@ -11,12 +11,14 @@
 	let {
 		typed,
 		addressOnFile = null,
-		countError = null
+		countError = null,
+		howError = null
 	}: {
-		typed: { n: string; how: string; instructions?: string };
+		typed: { n: string; how: string; deliverTo?: string; instructions?: string };
 		addressOnFile?: string | null;
 		/** B4: the server's message for an empty or unusable count, shown under the box. */
 		countError?: string | null;
+		howError?: string | null;
 	} = $props();
 </script>
 
@@ -39,23 +41,29 @@
 </div>
 <fieldset class="q">
 	<legend class="l">How do you want to get them?</legend>
+	{#if howError}<p class="err" role="alert">{howError}</p>{/if}
 	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll message you soon with where and when.</small></span></label>
 	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off <small>We'll message you soon.</small></span></label>
 	<div class="dropoff-details">
-		{#if addressOnFile}
-			<p class="quiet">Address we have on file: {addressOnFile}</p>
-			<p class="quiet">If this address changed, let us know in the box below.</p>
-		{:else}
-			<p class="quiet">We don't have an address on file for you yet. Type your drop-off address below, or we'll ask for it when we call to schedule drop-off.</p>
-		{/if}
 		<div class="dropoff-note">
-			<label class="l" for="drop-instructions">Anything we should know to drop them off? (you can skip this)</label>
+			<label class="l" for="drop-to">Drop-off address</label>
+			<input
+				id="drop-to"
+				name="deliverTo"
+				type="text"
+				maxlength="300"
+				value={typed.deliverTo ?? addressOnFile ?? ''}
+				placeholder={addressOnFile ? undefined : 'Street, unit, city, ZIP (or leave blank and we will ask)'}
+			/>
+		</div>
+		<div class="dropoff-note">
+			<label class="l" for="drop-instructions">Delivery instructions <span class="quiet">(optional)</span></label>
 			<textarea
 				id="drop-instructions"
 				name="instructions"
 				rows="2"
 				maxlength="500"
-				placeholder="Gate code, unit number, where to leave them, or a different drop-off address"
+				placeholder="Gate code, unit number, or where to leave them"
 			>{typed.instructions ?? ''}</textarea>
 		</div>
 	</div>
@@ -118,8 +126,11 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
+	.dropoff-note input[type='text'],
 	.dropoff-note textarea {
 		max-width: 28rem;
+		width: 100%;
+		box-sizing: border-box;
 	}
 	@supports selector(:has(*)) {
 		.q:not(:has(input[value='dropoff']:checked)) .dropoff-details {

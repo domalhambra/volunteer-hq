@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { answer, takeSpots } from '../../src/lib/server/app/book';
-import { askMore } from '../../src/lib/server/app/moreSheets';
 import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
@@ -132,92 +131,6 @@ describe('A: Undo takes its own reopened Shifts row', () => {
 		expect(back).toMatchObject({ ok: true, bookingKey: 'row:open3' });
 		expect(cellOf('Shifts', 'open3', 'Volunteer')).toBe('Casey Placeholder');
 		expect(cellOf('Shifts', reopenedId, 'Volunteer')).toBe('Avery Example');
-	});
-});
-
-describe('B: An open top-up ask follows the volunteer', () => {
-	test('putback moves an open top-up ask to the new booking and rewrites For shift and Notes', async () => {
-		const { db, orgId, group, scoped, g, read, drain, cellOf } = await setupSynced();
-		const made = await askMore(db, group, CASEY, { bookingKey: 'row:id4', count: 6, how: 'pickup' }, NOW, g.writer);
-		await drain(1);
-		expect((await read(2)).ok).toBe(true);
-		const [askBefore] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, askBefore.stack_id!));
-		const logId = stack.sheet_log_id!;
-		expect(cellOf(LOG, logId, FOR_SHIFT_HEADER)).toBe('id4');
-		expect(cellOf(LOG, logId, 'Notes')).toBe('Top-up for Thu Dec 4, Sample Library');
-
-		// Cancel id4, then putback -> new booking on reopened row.
-		expect((await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, at(3), g.writer)).ok).toBe(true);
-		const back = await answer(db, orgId, ZONE, 'row:id4', 'putback', { by: `volunteer:${CASEY}`, as: 'volunteer' }, at(4), g.writer);
-		expect(back.ok).toBe(true);
-		if (!back.ok) throw new Error(back.why);
-		const newRowId = back.bookingKey.replace(/^row:/, '');
-		expect(newRowId).not.toBe('id4');
-
-		const [askAfter] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		expect(askAfter.booking_key).toBe(back.bookingKey);
-		expect(cellOf(LOG, logId, FOR_SHIFT_HEADER)).toBe(newRowId);
-		expect(cellOf(LOG, logId, 'Notes')).toBe('Top-up for Thu Dec 4, Sample Library');
-	});
-
-	test('a fresh booking of the same date, start, end and place moves an open ask whose booking is cancelled', async () => {
-		const { db, orgId, group, scoped, g, read, drain, cellOf } = await setupSynced();
-		const made = await askMore(db, group, CASEY, { bookingKey: 'row:id4', count: 4, how: 'dropoff' }, NOW, g.writer);
-		await drain(1);
-		expect((await read(2)).ok).toBe(true);
-		const [askBefore] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, askBefore.stack_id!));
-		const logId = stack.sheet_log_id!;
-		expect(cellOf(LOG, logId, FOR_SHIFT_HEADER)).toBe('id4');
-
-		// Cancel id4, read, then takeSpots on the same shift (reopened row).
-		expect((await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, at(3), g.writer)).ok).toBe(true);
-		expect((await read(4)).ok).toBe(true);
-		const rebook = await takeSpots(db, orgId, ZONE, {
-			personKey: CASEY,
-			shiftKeys: [LIBRARY],
-			sheets: { have: true },
-			by: `volunteer:${CASEY}`,
-			now: at(5),
-			writer: g.writer
-		});
-		expect(rebook.booked).toEqual([LIBRARY]);
-		await drain(6);
-		const live = (await scoped.select(schema.booking, and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, LIBRARY)))).find((b) =>
-			schema.HOLDS_SPOT.includes(b.state)
-		)!;
-		expect(live.source_key).not.toBe('row:id4');
-		const [askAfter] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		expect(askAfter.booking_key).toBe(live.source_key);
-		expect(cellOf(LOG, logId, FOR_SHIFT_HEADER)).toBe(live.sheet_id);
-		expect(cellOf(LOG, logId, 'Notes')).toBe('Top-up for Thu Dec 4, Sample Library');
-	});
-
-	test('a fresh booking of a different slot leaves the open ask alone', async () => {
-		const { db, orgId, group, scoped, g, read, drain, cellOf } = await setupSynced();
-		const made = await askMore(db, group, CASEY, { bookingKey: 'row:id4', count: 4, how: 'dropoff' }, NOW, g.writer);
-		await drain(1);
-		expect((await read(2)).ok).toBe(true);
-		const [askBefore] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, askBefore.stack_id!));
-		const logId = stack.sheet_log_id!;
-
-		expect((await answer(db, orgId, ZONE, 'row:id4', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, at(3), g.writer)).ok).toBe(true);
-		expect((await read(4)).ok).toBe(true);
-		const other = await takeSpots(db, orgId, ZONE, {
-			personKey: CASEY,
-			shiftKeys: [PLAZA_LATE],
-			sheets: { have: true },
-			by: `volunteer:${CASEY}`,
-			now: at(5),
-			writer: g.writer
-		});
-		expect(other.booked).toEqual([PLAZA_LATE]);
-		await drain(6);
-		const [askAfter] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
-		expect(askAfter.booking_key).toBe('row:id4');
-		expect(cellOf(LOG, logId, FOR_SHIFT_HEADER)).toBe('id4');
 	});
 });
 

@@ -6,6 +6,7 @@ import {
 	mondayOf,
 	monthDayOrdinal,
 	shortName,
+	shortWeekdayDateWords,
 	timeWords,
 	todayIn,
 	whenPhrase,
@@ -47,6 +48,8 @@ describe('words', () => {
 	test('a date and a short day', () => {
 		expect(dateWords('2025-12-04')).toBe('Thursday, December 4');
 		expect(dayWords('2025-12-04')).toBe('Thu 4');
+		expect(shortWeekdayDateWords('2025-12-19')).toBe('Fri, Dec 19');
+		expect(shortWeekdayDateWords('2026-12-19')).toBe('Sat, Dec 19');
 	});
 
 	test('month and ordinal day handles st, nd, rd, and teens', () => {

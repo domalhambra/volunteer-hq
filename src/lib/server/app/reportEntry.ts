@@ -8,7 +8,7 @@ import { count } from './forms';
 import { firstName } from './petition';
 import { flush } from './book';
 import { inGroup } from './history';
-import { addressOnFileOf } from './moreSheets';
+import { addressOnFileOf } from '../../schedule/address';
 import { lockedWords, readWayBack, saveBlank, saveReport, saveWayBack, type ReportResult, type Within } from './report';
 
 type Group = typeof schema.org.$inferSelect;

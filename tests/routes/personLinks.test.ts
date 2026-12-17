@@ -670,7 +670,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		// B3 and B18 (2026-12-12): the Sheets step's own lines, not "This covers your shifts...".
 		const both = text((await view(token, [key, key2], 'has')).body);
 		expect(both).toContain('Use only the official sheets we give you, or use a printer that can print 8½ × 14.');
-		expect(both).toContain("Whenever you need more sheets, please tell us! You can go to your Volunteer Scheduling Page and tap 'I need more sheets for this shift.'");
+		expect(both).toContain("Whenever you need more sheets, go to your Volunteer Scheduling Page and tap 'Get sheets without picking a shift'.");
 		expect(both).not.toContain('This covers your');
 		expect(doneOf(await post(token, [key, key2], 'has', 'have', {}))).toBe('Thanks. Your shifts show sheets in hand.');
 		expect((await plan(key2)).has).toBe('have');
@@ -1211,30 +1211,6 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(await db.select().from(schema.sheet_ask)).toEqual([]);
 			const [r] = await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key));
 			expect(r).toMatchObject({ went: 'yes', signatures: 4, return_how: 'pickup' });
-		});
-
-		test('1.6 & P-9: Thanks screen More sheets button names next booked shift (top-up if delivered, else scheduling page anchor) and hides with none', async () => {
-			await setup();
-			const { token, key } = await devon();
-			// Cancel Devon's pre-existing Monday shift so Devon has no next booked shift first.
-			await db.update(schema.booking).set({ state: 'cancelled' }).where(and(eq(schema.booking.person_key, DEVON), eq(schema.booking.shift_key, 'shift:place:test plaza:2025-12-08:11:00-14:00')));
-			dayAfter();
-			await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`);
-			let thanks = await go(token, rbase(token, key));
-			expect(text(thanks.body)).not.toContain('More sheets for');
-
-			// Book a next shift without sheets delivered -> button names the shift and links to volunteer page at that shift.
-			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
-			const nextKey = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
-			thanks = await go(token, rbase(token, key));
-			expect(text(thanks.body)).toContain('More sheets for Thu Dec 11');
-			expect(thanks.body).toContain(`href="/v/${token}#shift-${encodeURIComponent(nextKey)}"`);
-
-			// Once sheets are delivered for that next shift -> button links to its top-up request page.
-			await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-06', sheets: 4, done_at: new Date('2025-12-06T12:00:00Z') });
-			thanks = await go(token, rbase(token, key));
-			expect(text(thanks.body)).toContain('More sheets for Thu Dec 11');
-			expect(thanks.body).toContain(`href="/v/${token}/more?shift=${encodeURIComponent(nextKey)}"`);
 		});
 
 		test('Send pressed twice saves once, and Back after Send shows Thanks again', async () => {

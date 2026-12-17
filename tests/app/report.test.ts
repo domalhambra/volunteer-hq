@@ -7,7 +7,6 @@ import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/hom
 import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
 import { heldSheetsLine, holdsSheets, nameCollector, reportDue, reportNoteOf, saveBlank, saveReport, saveWayBack, sendReport, type Collector, type WayBack } from '../../src/lib/server/app/report';
-import { newestOpenAsk } from '../../src/lib/server/app/moreSheets';
 import { placeOf, wentElsewhere, type FollowUp } from '../../src/lib/schedule/followUp';
 import { enterReport, reportFormFor } from '../../src/lib/server/app/reportEntry';
 import { stopMove, stopNow } from '../../src/lib/server/app/pipeline';
@@ -1146,52 +1145,18 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(await reportOf()).toMatchObject({ signatures: 0, return_how: null });
 	});
 
-	test('No, I need more asks for more sheets in the same Send: the ask, its run, and every coming booking on the way', async () => {
-		await moved();
-		await finleyShift(NEXT, '2025-12-13');
-		await send({ blank: { count: 3, how: 'dropoff' } });
-		const asks = await scoped().select(schema.sheet_ask);
-		expect(asks).toMatchObject([{ person_key: FINLEY, count: 3, how: 'dropoff', booking_key: NEXT, asked_at: NOW, closed_at: null }]);
-		const delivery = (await scoped().select(schema.sheet_run)).find((r) => r.kind === 'delivery');
-		expect(delivery).toMatchObject({ id: asks[0].run_id, sheets: 3, date: '2025-12-13' });
-		expect((await newestOpenAsk(db, (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0], FINLEY, NOW))?.id).toBe(asks[0].id);
-	});
-
-	test('Yes, I have enough asks for nothing', async () => {
-		await moved();
-		await finleyShift(NEXT, '2025-12-13');
-		await send({ blank: 'enough' });
-		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
-	});
-
-	test('one Send is one batch: one Undo takes back the report and the ask together', async () => {
-		await moved();
-		await finleyShift(NEXT, '2025-12-13');
-		await send({ blank: { count: 3, how: 'pickup' } });
-		const lines = await scoped().select(schema.change);
-		expect(lines.length).toBeGreaterThan(1);
-		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
-		expect(lines[0].batch).not.toBeNull();
-		expect((await undo(db, orgId, lines[0].id, DANA)).ok).toBe(true);
-		expect(await reportOf()).toBeUndefined();
-		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
-	});
-
 	test('Send pressed twice saves once: the second changes nothing and still lands on thanks', async () => {
 		await moved();
-		await finleyShift(NEXT, '2025-12-13');
-		await send({ blank: { count: 3, how: 'dropoff' } });
+		await send({});
 		const after = await counts();
-		expect(await send({ signatures: 99, blank: { count: 7, how: 'pickup' } })).toEqual({ ok: true, next: 'thanks' });
+		expect(await send({ signatures: 99 })).toEqual({ ok: true, next: 'thanks' });
 		expect(await counts()).toEqual(after);
 		expect(await reportOf()).toMatchObject({ signatures: 34 });
 		// Two at once: the group lock lets one through, the other sees it finished.
 		await moved();
-		await finleyShift(NEXT, '2025-12-13');
-		const both = await Promise.all([send({ blank: { count: 3, how: 'dropoff' } }), send({ blank: { count: 3, how: 'dropoff' } })]);
+		const both = await Promise.all([send({}), send({})]);
 		expect(both).toEqual([{ ok: true, next: 'thanks' }, { ok: true, next: 'thanks' }]);
 		expect(await scoped().select(schema.shift_report)).toHaveLength(1);
-		expect(await scoped().select(schema.sheet_ask)).toHaveLength(1);
 	});
 
 	test('a report saved part way by the old steps is finished by Send', async () => {
@@ -1355,39 +1320,19 @@ describe('the follow-up: fix round 1 (D1)', () => {
 			expect((await scoped().select(schema.sheet_run))[0].flag).toBeNull();
 		}
 	});
-
-	test('synced: No, I need more opens a stack, queues its Sheet log write, all in one batch', async () => {
-		const { g } = await synced();
-		const stacksBefore = (await scoped().select(schema.sheet_stack)).length;
-		const r = await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, back: 'bring', blank: { count: 4, how: 'pickup' } }, FRI, { writer: g.writer });
-		expect(r).toEqual({ ok: true, next: 'thanks' });
-		const [ask] = await scoped().select(schema.sheet_ask);
-		expect(ask).toMatchObject({ person_key: CASEY, count: 4, how: 'pickup' });
-		const stacks = await scoped().select(schema.sheet_stack);
-		expect(stacks.length).toBe(stacksBefore + 1);
-		expect(stacks.find((s) => s.id === ask.stack_id)).toMatchObject({ person_key: CASEY, sheets: 4 });
-		// The report's count went to Shifts; the Sheet log was written through syncStack.
-		expect((await scoped().select(schema.sheet_write)).length).toBeGreaterThan(0);
-		const lines = (await scoped().select(schema.change)).filter((l) => l.by === `volunteer:${CASEY}`);
-		// "I'll bring them to you" is also the plan's way back (Return plan), in the same batch.
-		expect(lines.map((l) => l.table_name).sort()).toEqual(['sheet_ask', 'sheet_plan', 'sheet_stack', 'shift_report']);
-		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
-	});
 });
 
 describe('the follow-up on Updates (spec 6, What organizers see)', () => {
-	const NEXT = 'app:booking-finley-next';
 	const ANSWERED: FollowUp = { went: 'yes', signatures: 34, back: 'pickup', blank: null, place: 'good', time: null, note: null };
 	const SINCE = new Date('2025-12-05T00:00:00Z');
 	const linesAt = async (now: Date) => (await updatesFor(db, await group(), SINCE, now)).days.flatMap((d) => d.lines);
 
-	test('one line per Send, in the mockup words, the ask and the pickup folded into it', async () => {
+	test('one line per Send, in the mockup words, with the pickup folded into it', async () => {
 		await moved();
-		await finleyShift(NEXT, '2025-12-13');
-		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, blank: { count: 3, how: 'dropoff' } }, NOW);
+		await sendReport(db, await group(), FINLEY, BOOKING, ANSWERED, NOW);
 		const lines = (await linesAt(NOW)).filter((l) => l.kind === 'change');
 		expect(lines.map((l) => l.words)).toEqual([
-			'Finley: Saturday, Dec 6th at Sample Farmers Market done. 34 signatures. Signed sheets: pick up from Finley; message to set a time. Place: Busy. Worth going back. Needs 3 blank sheets before Saturday, Dec 13th: drop off.'
+			'Finley: Saturday, Dec 6th at Sample Farmers Market done. 34 signatures. Signed sheets: pick up from Finley; message to set a time. Place: Busy. Worth going back.'
 		]);
 		expect(lines[0].canUndo).toBe(true);
 	});

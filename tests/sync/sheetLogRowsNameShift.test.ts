@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { takeSpots } from '../../src/lib/server/app/book';
-import { askMore } from '../../src/lib/server/app/moreSheets';
+import { requestSheets } from '../../src/lib/server/app/sheetRequest';
 import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { saveReport, sendReport } from '../../src/lib/server/app/report';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
@@ -63,8 +63,8 @@ function setupWorkbook(): Workbook {
 	return wb;
 }
 
-describe('guard: every Sheet log row the app creates names its shift (D3)', () => {
-	test('booking pickup/drop-off, Change, top-up pickup/drop-off, and own-sheets report every Sheet log row to a shift', async () => {
+describe('guard: every Sheet log row the app creates names its shift or reads No shift only for own-time requests (D3)', () => {
+	test('booking pickup/drop-off, Change, own-time request pickup/drop-off, and own-sheets report follow the For shift invariant', async () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -119,42 +119,34 @@ describe('guard: every Sheet log row the app creates names its shift (D3)', () =
 			{ now: NOW, writer: g.writer }
 		);
 
-		// 4. Top-up requests (both drop-off and pickup) for booked shifts keep Stack ID on the original stack and fill For shift.
-		const [averyBooking] = await scoped.select(
-			schema.booking,
-			and(eq(schema.booking.person_key, AVERY), eq(schema.booking.shift_key, PLAZA_LATE))
-		);
-		const averyShiftId = averyBooking.source_key.replace(/^row:/, '');
-		const shiftsBefore = g.wb['Shifts'];
-		const shHBefore = shiftsBefore[0] as string[];
-		const averyOriginalStack = String(
-			shiftsBefore.find((r, i) => i > 0 && String(r[shHBefore.indexOf('ID')] ?? '').trim() === averyShiftId)?.[
-				shHBefore.indexOf('Stack ID')
-			] ?? ''
-		).trim();
-		expect(averyOriginalStack).not.toBe('');
-
-		const [caseyBooking] = await scoped.select(
-			schema.booking,
-			and(eq(schema.booking.person_key, CASEY), eq(schema.booking.state, 'booked'))
-		);
-
-		await askMore(
+		// 4. Own-time sheet requests (both drop-off and pickup) write standalone rows with For shift = "No shift" and no Shifts.Stack ID.
+		const averyOwnTime = await requestSheets(
 			db,
 			group,
 			AVERY,
-			{ bookingKey: averyBooking.source_key, count: 8, how: 'dropoff', deliveryInstructions: 'Leave on bench' },
+			{ count: 8, how: 'dropoff', deliverTo: '100 Main St', deliveryInstructions: 'Leave on bench', returnHow: 'bring', backBy: '2025-12-19' },
 			NOW,
 			g.writer
 		);
-		await askMore(
+		const caseyOwnTime = await requestSheets(
 			db,
 			group,
 			CASEY,
-			{ bookingKey: caseyBooking.source_key, count: 4, how: 'pickup' },
+			{ count: 4, how: 'pickup', returnHow: 'pickup', returnWhere: '200 Elm St', backBy: '2025-12-20' },
 			NOW,
 			g.writer
 		);
+		expect(averyOwnTime.ok).toBe(true);
+		expect(caseyOwnTime.ok).toBe(true);
+		const requestStackIds = new Set(
+			[averyOwnTime.ok ? averyOwnTime.stackId : null, caseyOwnTime.ok ? caseyOwnTime.stackId : null].filter(Boolean)
+		);
+		const requestSheetIds = new Set(
+			(await scoped.select(schema.sheet_stack))
+				.filter((s) => requestStackIds.has(s.id) && s.sheet_log_id)
+				.map((s) => s.sheet_log_id!)
+		);
+		expect(requestSheetIds.size).toBe(2);
 
 		// 5. Booking with "I already have sheets" then reporting signatures opens a stack linked via Stack ID.
 		const bHave = await takeSpots(db, orgId, ZONE, {
@@ -195,26 +187,22 @@ describe('guard: every Sheet log row the app creates names its shift (D3)', () =
 		const logH = logGrid[0] as string[];
 		const logIdIdx = logH.indexOf('ID');
 		const forShiftIdx = logH.indexOf(FOR_SHIFT_HEADER);
-		const notesIdx = logH.indexOf('Notes');
 
 		for (const w of sheetLogWrites) {
 			const row = logGrid.find((r, i) => i > 0 && String(r[logIdIdx] ?? '').trim() === w.sheet_id);
 			expect(row, `Sheet log row ${w.sheet_id} should exist in workbook`).toBeDefined();
 			const hasShiftPointer = pointedStackIds.has(w.sheet_id);
 			const forShift = String(row![forShiftIdx] ?? '').trim();
-			expect(
-				hasShiftPointer || forShift !== '',
-				`Sheet log row ${w.sheet_id} must either be pointed at by a Shifts Stack ID or have "${FOR_SHIFT_HEADER}" filled`
-			).toBe(true);
+			if (requestSheetIds.has(w.sheet_id)) {
+				expect(hasShiftPointer).toBe(false);
+				expect(forShift).toBe('No shift');
+			} else {
+				expect(forShift).not.toBe('No shift');
+				expect(
+					hasShiftPointer || forShift !== '',
+					`Sheet log row ${w.sheet_id} must either be pointed at by a Shifts Stack ID or have "${FOR_SHIFT_HEADER}" filled`
+				).toBe(true);
+			}
 		}
-
-		// Verify top-up rows specifically did NOT hijack Avery's Shifts Stack ID and have Notes = Top-up for ...
-		const averyShiftRow = shiftsGrid.find((r, i) => i > 0 && String(r[shiftIdIdx] ?? '').trim() === averyBooking.source_key.replace(/^row:/, ''));
-		expect(averyShiftRow?.[stackIdIdx]).toBe(averyOriginalStack);
-		const averyTopUpRow = logGrid.find(
-			(r, i) => i > 0 && String(r[forShiftIdx] ?? '').trim() === averyBooking.source_key.replace(/^row:/, '')
-		);
-		expect(averyTopUpRow).toBeDefined();
-		expect(String(averyTopUpRow?.[notesIdx] ?? '')).toBe('Top-up for Fri Dec 5, Test Plaza');
 	});
 });

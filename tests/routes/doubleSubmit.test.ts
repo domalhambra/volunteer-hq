@@ -17,8 +17,8 @@ import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
 import * as signup from '../../src/routes/(public)/join/[slug]/new/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server';
-import * as more from '../../src/routes/(public)/v/[token]/more/+page.server';
 import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
+import * as request from '../../src/routes/(public)/v/[token]/request/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import * as suggest from '../../src/routes/(public)/v/[token]/suggest/+page.server';
 
@@ -167,23 +167,6 @@ describe('the public link actions, pressed twice (A7)', () => {
 		await twice(async () => press(sheets, 'need', token, path, { n: '7', how: 'dropoff' }));
 	});
 
-	test('I need more sheets: Send twice makes one ask, and a later different answer still changes it', async () => {
-		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x', hasSheets: true });
-		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-02', sheets: 5, done_at: new Date() });
-		const key = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, DEVON), eq(schema.booking.shift_key, PLAZA_FRI))))[0].source_key;
-		const token = await personToken(db, orgId, DEVON);
-		const path = `/v/${token}/more?shift=${encodeURIComponent(key)}`;
-		const send = (n: string, how = 'pickup', instructions?: string) => press(more, 'send', token, path, { n, how, ...(instructions ? { instructions } : {}) });
-		await twice(() => send('5'));
-		await twice(() => send('5', 'dropoff', 'Side gate'), { sameLocation: false });
-		const asks = await db.select().from(schema.sheet_ask);
-		expect(asks).toHaveLength(1);
-		expect(asks[0]).toMatchObject({ count: 5, how: 'dropoff', booking_key: key, delivery_instructions: 'Side gate' });
-		// A different count is a real change: it updates the same open ask.
-		await send('8', 'dropoff', 'Side gate');
-		expect((await db.select().from(schema.sheet_ask)).map((a) => a.count)).toEqual([8]);
-	});
-
 	test('after-shift report: Send twice, and the places note twice', async () => {
 		const key = await book(DEVON, PLAZA_FRI);
 		const token = await personToken(db, orgId, DEVON);
@@ -191,6 +174,20 @@ describe('the public link actions, pressed twice (A7)', () => {
 		const base = `/v/${token}/report?booking=${encodeURIComponent(key)}`;
 		await twice(async () => press(report, 'send', token, `${base}&went=yes&sig=34&back=pickup&checked=ok&place=good&step=check`));
 		await twice(async () => press(report, 'places', token, base, { places: 'Library steps' }));
+	});
+
+	test('own-time sheet request: Send request twice creates one request', async () => {
+		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await twice(async () =>
+			press(request, 'default', token, `/v/${token}/request`, {
+				n: '5',
+				how: 'pickup',
+				back: 'bring',
+				backBy: '2025-12-19'
+			})
+		);
+		expect(await db.select().from(schema.sheet_ask)).toHaveLength(1);
 	});
 
 	test('suggest a place and time: Send twice adds one Places row', async () => {

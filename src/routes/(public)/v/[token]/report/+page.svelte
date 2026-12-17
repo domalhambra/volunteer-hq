@@ -7,7 +7,8 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
-	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
+	import ReturnQuestion from '../../../../../lib/components/ReturnQuestion.svelte';
+	import CirculatorChecklist from '../../../../../lib/components/CirculatorChecklist.svelte';
 	import { CONTACT } from '../../../../../lib/schedule/contact';
 	let { data, form }: PageProps = $props();
 	const contact = $derived(data.contact ?? CONTACT);
@@ -25,10 +26,6 @@
 		['good', 'Busy. Worth going back.'],
 		['time', 'Worth going back, at a different time'],
 		['no', 'Not worth going back']
-	] as const;
-	const BLANK = [
-		['enough', 'Yes, I have enough'],
-		['more', 'No, I need more']
 	] as const;
 </script>
 
@@ -97,14 +94,10 @@
 						<li>Schedule your signed sheets back: you'll hear from the team soon to set up pickup or drop-off.</li>
 					{/if}
 					<li>Book your next shift when you are ready.</li>
-					{#if data.moreHref}
-						<li>Need more blank sheets? Ask for more sheets below or from an upcoming shift on your Volunteer Scheduling Page.</li>
-					{/if}
 				</ul>
 			</section>
 			<div class="row">
 				<Button variant="primary" href={`/v/${data.token}`}>Book your next shift</Button>
-				{#if data.moreHref && data.moreLabel}<Button variant="row" href={data.moreHref}>{data.moreLabel}</Button>{/if}
 			</div>
 			<form method="POST" action={thanksAction('places')} class="field more-place">
 				<label for="places">Know a good place to petition? <span class="quiet">(you can skip this)</span></label>
@@ -185,23 +178,7 @@
 									<label for="sig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine. (Each sheet holds up to 10 signatures.)</span></label>
 									<input id="sig" name="sig" type="number" inputmode="numeric" min="0" max="10000" value={data.draft.sig ?? ''} />
 								</div>
-								<fieldset class="rq field">
-									<legend><strong>Signed sheets are precious. How should they get back to us?</strong></legend>
-									<label class="choice"><input type="radio" name="back" value="pickup" checked={data.draft.back === 'pickup'} />Please pick them up from me</label>
-									<label class="choice"><input type="radio" name="back" value="bring" checked={data.draft.back === 'bring'} />I'll bring them to you</label>
-									<p class="quiet">You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets.</p>
-								</fieldset>
-								{#if data.nextDay}
-									<div class="rq field">
-										<p id="q-blank"><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
-										{@render choices('blank', BLANK, data.draft.blank, 'q-blank')}
-									</div>
-									{#if data.draft.blank === 'more'}
-										<div class="asks">
-											<SheetsQuestions typed={{ n: data.draft.n === null ? '' : String(data.draft.n), how: data.draft.how ?? '' }} />
-										</div>
-									{/if}
-								{/if}
+								<ReturnQuestion back={data.draft.back ?? ''} />
 							</div>
 						{/if}
 						<div class="end">{@render foot()}</div>
@@ -211,18 +188,7 @@
 					<!-- Circulator checklist (2026-12-14): shown when petition is on, went is yes or place, and sig > 0.
 					     What couldn't you fix? is always in the page; CSS :has() reveals it when the second radio is checked. -->
 					<section class="paper panel">
-						<div class="rq">
-							<p>Before you hand in your signed sheets, check each one:</p>
-							<ul class="checklist">
-								<li>
-									Your name and full address, with unit number and zip code, are clearly printed in the circulator affidavit.
-									<span class="quiet">Best done before anyone signs. If they're missing and the sheet leaves your hands, no one else can fill them in.</span>
-								</li>
-								<li>Every signer's row has a month and day. If one is missing or wrong, flag it below.</li>
-								<li>You signed the affidavit clearly.</li>
-								<li>You dated it with 26 or 2026, on or after the latest date a signer wrote on that sheet. You may correct your own date if you initial it.</li>
-							</ul>
-						</div>
+						<CirculatorChecklist />
 						<fieldset class="rq checked">
 							<legend class="l">Did you check every sheet?</legend>
 							<div class="radios">
@@ -340,10 +306,6 @@
 		border: 0;
 		color: var(--text);
 	}
-	.field legend {
-		padding: 0;
-		margin-bottom: var(--space-2);
-	}
 	.field input[type='text'],
 	.field select,
 	.field textarea {
@@ -362,20 +324,9 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.checklist {
-		list-style: disc;
-		margin: 0;
-		padding-left: var(--space-4);
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
 	.field input[type='number'] {
 		width: 7rem;
 		font-size: var(--fs-h2);
-	}
-	.choice {
-		color: var(--text);
 	}
 	.row {
 		display: flex;
@@ -415,12 +366,6 @@
 	.err {
 		color: var(--danger);
 		font-weight: 700;
-	}
-	/* The count and how questions open under "No, I need more", in the flow as the mockup has them. */
-	.asks {
-		display: flex;
-		flex-direction: column;
-		margin-inline: calc(-1 * var(--pad-card));
 	}
 	.more-place {
 		padding-top: var(--space-4);
@@ -498,9 +443,6 @@
 	.if {
 		font-weight: 700;
 		color: var(--text-muted);
-	}
-	.panel .asks {
-		margin-inline: 0;
 	}
 	.end {
 		display: flex;

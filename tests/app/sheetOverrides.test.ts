@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { takeSpots } from '../../src/lib/server/app/book';
-import { askMore } from '../../src/lib/server/app/moreSheets';
+import { requestSheets } from '../../src/lib/server/app/sheetRequest';
 import { describeShiftByKey } from '../../src/lib/server/app/schedule';
 import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { personToken } from '../../src/lib/server/app/tokens';
@@ -375,15 +375,17 @@ describe('sheet overrides on volunteer-answered cells (backlog row 26)', () => {
 		);
 		expect((await read(g)).ok).toBe(true);
 
-		// An open top-up ask writes to S0099 (4 sheets), and we also place a past closed ask on the same stack id for isolation check.
-		const openAsk = await askMore(
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		// An open own-time request writes 4 sheets, and we also place a past closed ask on the same stack id for isolation check.
+		const openAsk = await requestSheets(
 			db,
 			(await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0],
 			CASEY,
-			{ bookingKey: booking.source_key, count: 4, how: 'dropoff' },
+			{ count: 4, how: 'dropoff', returnHow: 'bring', backBy: '2025-12-19' },
 			nextAt(),
 			g.writer
 		);
+		if (!openAsk.ok) throw new Error('expected ok');
 		const [askRow] = await forOrg(db, orgId).select(schema.sheet_ask, eq(schema.sheet_ask.id, openAsk.id));
 		const [pastAsk] = await forOrg(db, orgId).insert(schema.sheet_ask, {
 			person_key: CASEY,
