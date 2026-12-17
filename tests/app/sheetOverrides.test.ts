@@ -392,7 +392,6 @@ describe('sheet overrides on volunteer-answered cells (backlog row 26)', () => {
 			count: 2,
 			how: 'pickup',
 			asked_at: BASE_TIME,
-			booking_key: booking.source_key,
 			stack_id: askRow.stack_id,
 			closed_at: BASE_TIME
 		});

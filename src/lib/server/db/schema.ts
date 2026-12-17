@@ -880,21 +880,7 @@ export const sheet_ask = pgTable('sheet_ask', {
 	asked_at: timestamp('asked_at', { withTimezone: true }).notNull(),
 	// The new lot of paper, so the request reaches the Sheet log and waits there until collected.
 	stack_id: uuid('stack_id'),
-	closed_at: timestamp('closed_at', { withTimezone: true }),
-	// @deprecated Retired top-up fields left temporarily for safe rolling deploy; dropped in a follow-up migration.
-	booking_key: text('booking_key'),
-	// @deprecated
-	run_id: uuid('run_id'),
-	// @deprecated
-	giver_kind: text('giver_kind').$type<GiverKind>(),
-	// @deprecated
-	giver: text('giver'),
-	// @deprecated
-	giver_day: date('giver_day', { mode: 'string' }),
-	// @deprecated
-	assigned_at: timestamp('assigned_at', { withTimezone: true }),
-	// @deprecated
-	assigned_by: text('assigned_by')
+	closed_at: timestamp('closed_at', { withTimezone: true })
 });
 
 /** Pre-stamped Sheet log rows with an ID and nothing else typed; replaced on each good synced read. */
