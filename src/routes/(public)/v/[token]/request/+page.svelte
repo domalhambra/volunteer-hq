@@ -66,7 +66,7 @@
 			/>
 
 			<div class="q">
-				<label class="l" for="back-by">Back by</label>
+				<label class="l" for="back-by">Pick a date to have the signed sheets back to us:</label>
 				<input
 					id="back-by"
 					name="backBy"
@@ -122,6 +122,15 @@
 		width: 100%;
 		max-width: 28rem;
 		box-sizing: border-box;
+	}
+	/* iOS Safari gives a date field its own minimum width and centred text, which pushed it past the card. */
+	.q input[type='date'] {
+		-webkit-appearance: none;
+		appearance: none;
+		display: block;
+	}
+	.q input[type='date']::-webkit-date-and-time-value {
+		text-align: left;
 	}
 	.end {
 		flex-direction: row;

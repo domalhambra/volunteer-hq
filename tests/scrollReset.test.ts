@@ -22,7 +22,7 @@ describe('scroll-keeping links', () => {
 	test('the volunteer page keeps scroll on the calendar, the filters and the day sheet', () => {
 		const page = readFileSync('src/routes/(public)/v/[token]/+page.svelte', 'utf8');
 		expect(page).toMatch(/<div class="filters" data-sveltekit-reset="false">/);
-		expect(page).toMatch(/<div class="cal-col" class:auto=\{!data\.picks\.day\} data-sveltekit-reset="false">/);
+		expect(page).toMatch(/<div class="cal-col" data-sveltekit-reset="false">/);
 		const sheet = readFileSync('src/lib/components/DaySheet.svelte', 'utf8');
 		expect(sheet.match(/data-sveltekit-reset="false"/g)?.length).toBe(2);
 	});
