@@ -1737,3 +1737,11 @@ Workbook only, on Live and the Sandbox. The app and the bound script are unchang
 | First calls are their own group, at most 4. | Their reason is the same for all of them, so the heading says it once. | None. |
 | A High person's name gets a ★ and no fill. The orange fill it was built with was removed the same day. | Dom: it made the section look too busy. Most of Live's list is High, so most names were filled. | None. Yellow still marks a follow-up due or a shift with no report, and grey marks people away or booked. |
 | Next steps starting PRIORITY or TIMELY were copied once into **Priority** as 1 High or 2 Medium. The notes were left alone. | The marks were in the notes, where nothing could sort by them. | Writing PRIORITY in a note does nothing. Priority is set in its own column. |
+
+## 2026-12-17, Sheet log handoff pink clears once collection is under way
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The pink on `Sheet log` E (`Blank sheets handoff date`) and G (`Handoff location`) also clears once `Collection scheduled` (J) or `Collected on` (N) is filled: `=AND($C2<>"",$E2="",$I2="",$J2="",$N2="")`, and the same with `$G2` for G. Before, only a handoff date or `Delivered on` (I) cleared it. This narrows "pink until a person acts" (2026-12-11) and uses the same two cells as `Who collects` and `Collect at`. | Dom: a row already on to collection is past the handoff, so its blank date needs no one. | A row with a collection date typed early no longer shows that its handoff date is missing. |
