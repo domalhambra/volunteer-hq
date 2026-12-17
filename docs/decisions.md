@@ -1773,3 +1773,11 @@ Workbook only, on Live and the Sandbox.
 | Home section 5 turns red at `Not assigned` (Who), `No address on People` (Where) and `No phone on People` (Phone). The three rules come first, so red wins over the status fills. The old red rules, a `Today` rule and a duplicate stripe rule are dropped. | The old rules watched columns from before section 5 became one list, and sat below the status fills, so nothing turned red. | None. |
 | Home notes below Signature counts name places instead of row numbers. | Inserting a row in Signature counts moves every row below it, so numbers there go stale. | A note names a place that later gets renamed. |
 | People has a filter view, `Scheduling email`, for copy-paste blasts with the Generic scheduling link: email present, Status `Onboarding call done` or `Onboarded already, no Welcome email`, Volunteer prospect not `N`, not away, Collect signatures not `No`. People already booked ahead stay in. | Dennis wanted to tell people to go schedule without knowing who had which email. The generic link opens each person's own page from the email or phone they gave, so it works whether or not they got the Welcome email. A filter view changes nothing for Lea and nothing in the layout. | Nothing records who got a blast; Gmail's Sent folder is the only record. |
+
+## 2026-12-17, Sheet log gets a shared filter
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Sheet log` has a shared filter over every row and column, with no criteria, like `People`, `Shifts` and `Places`. Its three filter views stay. | The handbook (2026-12-11) and the script's filter-coverage check already treated `Sheet log` as one of the four filtered tabs, but no saved copy of the tab ever had a filter: it was never built, not removed. Without one, the only way to sort it was Data > Sort range, where a partial selection breaks rows. A sort from the arrow on the Sandbox kept every row's 19 cells together by ID, including the formula-filled Status. | A filter set by one person hides rows for everyone until cleared. |
