@@ -1724,3 +1724,15 @@ Workbook and bound script only, on Live and the Sandbox. The app is unchanged. D
 | The jump links on Home read the same checkboxes: a link in row 1 goes blank when its section is hidden, and a To do box links to the source tab instead. | A link to a hidden row goes nowhere. | None known. |
 | The Highlights tab is retired (Dom). Home's Show and Order settings for it, the seven `VHQ_HL_*` named ranges, its script and its tests are deleted, and so is the tab itself on Live and the Sandbox. This ends the Show and Order controls from 2026-12-11. | No one uses the tab. | Restoring it means bringing back the tab from the 2026-12-17 snapshot and the script from commit `410a845` of the script's local git history. |
 | People **Follow up on** no longer turns yellow the day before or orange from the day itself. The pink fill on a date the script wrote stays. | Dom asked for the colours to go. The emails script reads that pink to know the date is its own and to clear it once the shift is reported. | An overdue follow-up shows only at the top of Home section 4b. |
+
+## 2026-12-17, Home section 4b is a call list, not a shift matcher
+
+Workbook only, on Live and the Sandbox. The app and the bound script are unchanged. Design: `docs/superpowers/specs/2026-12-17-home-call-list-design.md`. Dom approved it during the structure lock.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| 4b says why to call each person and what to do next, and no longer suggests a shift. | It gave everyone free on the same day the same top shift. Section 4 already names people for each open spot. | The old formula is in the 2026-12-17 snapshot taken before the change. |
+| What to do next is People's **Next step** as written. The sheet suggests one only when it is blank. | Most people already had one, and 4b hid it. | Old notes look old. They are fixed by rewriting them on People. |
+| A future **Follow up on** takes someone off 4b until that day. | A list that never shrinks isn't worked. | If nobody sets dates, the same people stay at the top. |
+| First calls are their own group, at most 4. | Their reason is the same for all of them, so the heading says it once. | None. |
+| Next steps starting PRIORITY or TIMELY were copied once into **Priority** as 1 High or 2 Medium. The notes were left alone. | The marks were in the notes, where nothing could sort by them. | Writing PRIORITY in a note does nothing. Priority is set in its own column. |
