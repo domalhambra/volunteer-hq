@@ -17,6 +17,10 @@ type FakeSheetDef = {
 	values: unknown[][];
 	formulas?: string[][];
 	notes?: string[][];
+	/** Cells a spilling formula fills: a value, but no user-entered value. */
+	spilled?: boolean[][];
+	/** Strict dropdown lists by 0-based column, as a data validation rule on the column. */
+	lists?: Record<number, string[]>;
 	formUrl?: string | null;
 };
 
@@ -278,6 +282,8 @@ function fakes(opts: {
 		values: unknown[][];
 		formulas: string[][];
 		notes: string[][];
+		spilled: boolean[][];
+		lists: Record<number, string[]>;
 	};
 	type StoredSpreadsheet = {
 		id: string;
@@ -296,7 +302,9 @@ function fakes(opts: {
 		});
 		const formulas = s.formulas ? cloneGrid(s.formulas) : emptyGrid(rows, cols);
 		const notes = s.notes ? cloneGrid(s.notes) : emptyGrid(rows, cols);
-		return { name: s.name, hidden: Boolean(s.hidden), formUrl: s.formUrl ?? null, values, formulas, notes };
+		const spilled = s.spilled ? cloneGrid(s.spilled) : [];
+		const lists = { ...(s.lists ?? {}) };
+		return { name: s.name, hidden: Boolean(s.hidden), formUrl: s.formUrl ?? null, values, formulas, notes, spilled, lists };
 	};
 
 	spreadsheets.set(LIVE_ID, {
@@ -348,8 +356,28 @@ function fakes(opts: {
 					}
 				}
 			},
+			setFormula: (f: string) => {
+				recordWrite(`setFormula(${r1},${c1})`);
+				ensureSize(s, r1, c1);
+				s.formulas[r1 - 1][c1 - 1] = f;
+			},
+			setNote: (n: string) => {
+				recordWrite(`setNote(${r1},${c1})`);
+				ensureSize(s, r1, c1);
+				s.notes[r1 - 1][c1 - 1] = n;
+			},
 			getDataValidations: () =>
-				Array.from({ length: numRows }, () => Array.from({ length: numCols }, () => null)),
+				Array.from({ length: numRows }, () =>
+					Array.from({ length: numCols }, (_, dc) => {
+						const opts = s.lists?.[c1 - 1 + dc];
+						if (!opts) return null;
+						return {
+							getCriteriaType: () => 'VALUE_IN_LIST',
+							getCriteriaValues: () => [opts, true],
+							getAllowInvalid: () => false
+						};
+					})
+				),
 			getA1Notation: () => `R${r1}C${c1}`,
 			getSheet: () => makeSheetApi(ssId, s)
 		});
@@ -414,7 +442,7 @@ function fakes(opts: {
 		insertSheet: (name: string, index?: number) => {
 			if (ss.id === LIVE_ID) liveWrites.push(`insertSheet:${name}`);
 			insertSheetCalls.push({ ssId: ss.id, name, index });
-			const s: StoredSheet = { name, hidden: false, formUrl: null, values: [['']], formulas: [['']], notes: [['']] };
+			const s: StoredSheet = { name, hidden: false, formUrl: null, values: [['']], formulas: [['']], notes: [['']], spilled: [], lists: {} };
 			const at = index === undefined ? Math.min(1, ss.sheets.length) : index;
 			ss.sheets.splice(at, 0, s);
 			return makeSheetApi(ss.id, s);
@@ -429,6 +457,10 @@ function fakes(opts: {
 		setName: (name: string) => {
 			if (f.id === LIVE_ID) liveWrites.push(`file.setName:${name}`);
 			f.name = name;
+		},
+		moveTo: (folder: { getId(): string }) => {
+			if (f.id === LIVE_ID) liveWrites.push('file.moveTo');
+			f.folderId = folder.getId();
 		},
 		getOwner: () => ({ getEmail: () => f.owner }),
 		getSharingAccess: () => f.sharingAccess ?? 'PRIVATE',
@@ -484,7 +516,9 @@ function fakes(opts: {
 					formUrl: copyOneFormUrl(s.formUrl),
 					values: cloneGrid(s.values),
 					formulas: cloneGrid(s.formulas),
-					notes: cloneGrid(s.notes)
+					notes: cloneGrid(s.notes),
+					spilled: cloneGrid(s.spilled),
+					lists: { ...(s.lists ?? {}) }
 				}))
 			};
 			spreadsheets.set(newId, newSs);
@@ -539,8 +573,35 @@ function fakes(opts: {
 			},
 			formatDate: () => '2026-12-11'
 		},
+		Sheets: {
+			Spreadsheets: {
+				get: (id: string, args: { ranges: string[] }) => {
+					const ss = spreadsheets.get(id);
+					if (!ss) throw new Error(`Missing spreadsheet: ${id}`);
+					const name = args.ranges[0].slice(1, -1).replace(/''/g, "'");
+					const sh = ss.sheets.find((x) => x.name === name);
+					if (!sh) throw new Error(`Missing tab: ${name}`);
+					const rowData = sh.values.map((row, r) => ({
+						values: row.map((v, c) => {
+							const f = sh.formulas[r]?.[c] ?? '';
+							if (f) return { userEnteredValue: { formulaValue: f } };
+							if (sh.spilled[r]?.[c] || v === '' || v === null || v === undefined) return {};
+							return { userEnteredValue: { stringValue: String(v) } };
+						})
+					}));
+					return { sheets: [{ data: [{ startRow: 0, startColumn: 0, rowData }] }] };
+				}
+			}
+		},
 		SpreadsheetApp: {
 			ProtectionType: { RANGE: 'RANGE', SHEET: 'SHEET' },
+			DataValidationCriteria: {
+				VALUE_IN_LIST: 'VALUE_IN_LIST',
+				VALUE_IN_RANGE: 'VALUE_IN_RANGE',
+				CHECKBOX: 'CHECKBOX',
+				NUMBER_GREATER_THAN_OR_EQUAL_TO: 'NUMBER_GREATER_THAN_OR_EQUAL_TO',
+				DATE_BETWEEN: 'DATE_BETWEEN'
+			},
 			openById: (id: string) => {
 				const ss = spreadsheets.get(id);
 				if (!ss) throw new Error(`Missing spreadsheet: ${id}`);
@@ -676,6 +737,104 @@ describe('audit builder Main.js', () => {
 		const f = fakes({ liveSheets: sheets });
 		expect(() => f.ctx.build()).toThrow();
 		expect(f.copyCount()).toBe(0);
+	});
+
+	test('a live workbook with extra tabs, live links and typed names builds clean: backups and form tabs cleared, kept tabs scrubbed', () => {
+		const sheets = defaultLiveSheets();
+		const tmpl = sheets.find((s) => s.name === 'Email templates')!;
+		tmpl.values.push(['reply to', 'Ask lea@campaign-real.org', 'organizer@campaign-real.org']);
+		tmpl.values.push(['welcome words', '', 'Visit https://volunteer.ankitdc.org/v today', 'link']);
+		tmpl.formulas = tmpl.values.map((r) => r.map(() => ''));
+		tmpl.formulas[tmpl.values.length - 1][3] = '=HYPERLINK("https://volunteer.ankitdc.org/v","Open")';
+		const home = sheets.find((s) => s.name === 'Home')!;
+		home.values.push(['Real Volunteer']);
+		home.formulas!.push(['']);
+		home.notes = [[''], [''], ['call 202-867-5309']];
+		sheets.push(
+			{ name: 'Home backup 12-11', hidden: true, values: [['Summary'], ['Real Volunteer'], ['second@realdomain.org']] },
+			{
+				name: 'Onboarding Form responses',
+				values: [['Timestamp', 'Full Name', 'Email', 'Phone'], [45995, 'Second Real', 'second@realdomain.org', '202-555-8888']]
+			},
+			{ name: 'Developer Decoded', values: [['Topic', 'Words'], ['Who to call', 'Dennis at 202-867-5309']] },
+			{ name: 'Calendar', values: [['Day'], ['0']], formulas: [[''], ['=COUNTA(Shifts!A2:A)']] },
+			{ name: 'Signups', hidden: true, values: [['Who'], ['']] }
+		);
+
+		const f = fakes({ liveSheets: sheets, props: { liveMarkers: 'volunteer.ankitdc.org' } });
+		f.ctx.previewClean();
+		expect(f.logs.join('\n')).toContain('previewClean: no unknown tabs, 0 refused cells after scrub');
+
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+		expect(f.liveWrites).toEqual([]);
+
+		const copy = f.spreadsheets.get(res.copyId)!;
+		const dump = (name: string) => {
+			const sh = copy.sheets.find((s) => s.name === name)!;
+			return JSON.stringify([sh.values, sh.formulas, sh.notes]);
+		};
+		const t = dump('Email templates');
+		expect(t).not.toContain('campaign-real.org');
+		expect(t).not.toContain('volunteer.ankitdc.org');
+		expect(t).toContain('https://plateworks-volunteer-hq-audit.netlify.app/v');
+		expect(t).toContain('organizer@example.com');
+		const h = dump('Home');
+		expect(h).toContain('Made-up name');
+		expect(h).not.toContain('Real Volunteer');
+		expect(h).not.toContain('867-5309');
+		expect(dump('Home backup 12-11')).not.toContain('Real Volunteer');
+		expect(dump('Onboarding Form responses')).not.toContain('Second Real');
+		expect(dump('Developer Decoded')).not.toContain('867-5309');
+
+		const allLogs = f.logs.join('\n');
+		expect(allLogs).toContain('build: scrub Email templates -> email-domain 2, live-url 2');
+		for (const secret of ['campaign-real', 'volunteer.ankitdc.org', 'Real Volunteer', 'Second Real', '867-5309']) {
+			expect(allLogs).not.toContain(secret);
+		}
+	});
+
+	test('previewClean leaves cells a spilling formula fills alone (no user-entered value), even when live rows put a name there', () => {
+		const sheets = defaultLiveSheets();
+		const hl = sheets.find((s) => s.name === 'Problems')!;
+		hl.values = [['Problems', ''], ['Real Volunteer', 'real.person@gmail.example'], ['Second Real', '']];
+		hl.formulas = [['', ''], ['=FILTER(People!A2:C, People!D2:D="Active")', ''], ['', '']];
+		hl.spilled = [[false, false], [false, true], [true, false]];
+		const f = fakes({ liveSheets: sheets });
+		f.ctx.previewClean();
+		const logs = f.logs.join('\n');
+		expect(logs).toContain('previewClean: no unknown tabs, 0 refused cells after scrub');
+		expect(logs).not.toContain('scrub Problems');
+	});
+
+	test('build fits made-up rows to the copy dropdown lists and logs only counts by header', () => {
+		const sheets = defaultLiveSheets();
+		const people = sheets.find((x) => x.name === 'People')!;
+		const statusCol = (people.values[0] as string[]).indexOf('Status');
+		expect(statusCol).toBeGreaterThanOrEqual(0);
+		people.lists = { [statusCol]: ['Onboarding call done', 'Maybe'] };
+		const f = fakes({ liveSheets: sheets });
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+		const copy = f.spreadsheets.get(res.copyId)!;
+		const sheet = copy.sheets.find((x) => x.name === 'People')!;
+		const statuses = sheet.values.slice(1).map((r) => r[statusCol]).filter((v) => v !== '' && v != null);
+		expect(statuses.length).toBeGreaterThan(0);
+		expect(statuses.every((v) => v === 'Onboarding call done' || v === 'Maybe')).toBe(true);
+		const fitLine = f.logs.find((l) => l.startsWith('build: fill People fitted to rules -> '));
+		expect(fitLine).toMatch(/Status \d+/);
+	});
+
+	test('build keeps every form copy, clean and unclean, in the audit folder', () => {
+		const f = fakes();
+		const res = f.ctx.build();
+		expect(res.ok).toBe(true);
+		const formFiles = [...f.files.values()].filter((x) => /^Onboarding form \(audit/.test(x.name));
+		expect(formFiles.length).toBeGreaterThanOrEqual(2);
+		const folders = new Set(formFiles.map((x) => x.folderId));
+		expect(folders.size).toBe(1);
+		const copyFile = [...f.files.values()].find((x) => x.name === 'Volunteer HQ (audit)')!;
+		expect([...folders][0]).toBe(copyFile.folderId);
 	});
 
 	test('build stops with no linked form when copy has none', () => {

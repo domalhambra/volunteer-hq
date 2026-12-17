@@ -55,6 +55,18 @@ type Core = {
 	phoneAllowed(digits: string): boolean;
 	nameKey(text: unknown): string;
 	safetyVerdict(input: SafetyInput): SafetyResult;
+	homeInputScrub(values: unknown[][]): { row: number; col: number; value: string }[];
+	homeLiveNameKeys(values: unknown[][]): string[];
+	AUDIT_TEAM_NAMES: string[];
+	keptCleanColumns(tabName: string, headerRow: unknown[]): number[];
+	conformToRule(
+		value: unknown,
+		rule: { type: string; values: unknown[]; strict: boolean } | null
+	): { value: unknown; changed: boolean };
+	scrubKeptText(
+		cell: unknown,
+		ctx: { liveHosts?: string[]; allowedEmails?: string[]; liveHashes?: Set<string>; hash?: (s: string) => string; formula?: boolean }
+	): { text: unknown; kinds: string[] };
 };
 type RowsApi = Core & {
 	AUDIT_BLANK_HEADERS: Record<string, string[]>;
@@ -93,6 +105,137 @@ describe('audit builder Core.js', () => {
 				keep: ['Home', 'Audit settings'],
 				unknown: ['Settings 2']
 			});
+		});
+		test('puts the live tabs added since 2026-12-11 in a list, and any backup tab in clean', () => {
+			const plan = core.tabPlan([
+				'Onboarding Form responses',
+				'Signups',
+				'Phone & text signups',
+				'Form responses (raw)',
+				'Calendar data',
+				'Home backup 12-11',
+				'Highlights backup 12-11',
+				'Calendar',
+				'Priorities',
+				'Needs Attention',
+				'Priority choices',
+				'Developer Decoded',
+				'Backups list later'
+			]);
+			expect([...plan.unknown]).toEqual(['Backups list later']);
+			expect([...plan.keep]).toEqual(['Calendar', 'Priorities', 'Needs Attention', 'Priority choices', 'Developer Decoded']);
+			expect(plan.clean).toContain('Home backup 12-11');
+		});
+	});
+
+	describe('keptCleanColumns', () => {
+		test('keeps Home data Setting and Setting key, and nothing on other tabs', () => {
+			const hdr = ['When', 'Source', 'Setting', 'Value', 'Setting key'];
+			expect(core.keptCleanColumns('Home data', hdr)).toEqual([2, 4]);
+			expect(core.keptCleanColumns('People', hdr)).toEqual([]);
+		});
+	});
+
+	describe('conformToRule', () => {
+		const list = (values: string[], strict = true) => ({ type: 'list', values, strict });
+		const times = ['7am', '9:30am', '10am', '12pm', '1:30pm', '4pm', '4:30pm'];
+
+		test('leaves values alone when the rule is missing, not strict, or the value is blank', () => {
+			expect(core.conformToRule('Active', null)).toEqual({ value: 'Active', changed: false });
+			expect(core.conformToRule('Active', list(['Yes'], false))).toEqual({ value: 'Active', changed: false });
+			expect(core.conformToRule('', list(['Yes']))).toEqual({ value: '', changed: false });
+			expect(core.conformToRule(null, list(['Yes']))).toEqual({ value: null, changed: false });
+		});
+
+		test('matches exactly, then by case, then by one part of a comma list', () => {
+			expect(core.conformToRule('Yes', list(['Yes', 'No']))).toEqual({ value: 'Yes', changed: false });
+			expect(core.conformToRule('yes', list(['Yes', 'No']))).toEqual({ value: 'Yes', changed: true });
+			expect(core.conformToRule('Tue, Thu', list(['Mon', 'Thu']))).toEqual({ value: 'Thu', changed: true });
+		});
+
+		test('fits times to the same or nearest allowed slot', () => {
+			expect(core.conformToRule('10:00 AM', list(times)).value).toBe('10am');
+			expect(core.conformToRule('1:30 PM', list(times)).value).toBe('1:30pm');
+			expect(core.conformToRule('5:00 PM', list(times)).value).toBe('4:30pm');
+			expect(core.conformToRule('9:00 AM', list(times)).value).toBe('9:30am');
+		});
+
+		test('maps true and false to yes and no options, and falls back to the first option', () => {
+			expect(core.conformToRule(true, list(['Y', 'N'])).value).toBe('Y');
+			expect(core.conformToRule(false, list(['Y', 'N'])).value).toBe('N');
+			expect(core.conformToRule(2025, list(['2024', '2026'])).value).toBe('2024');
+			expect(core.conformToRule('Paused', list([])).value).toBe('');
+		});
+
+		test('fits checkboxes, minimums and date ranges', () => {
+			expect(core.conformToRule('yes', { type: 'checkbox', values: [], strict: true }).value).toBe(true);
+			expect(core.conformToRule(0, { type: 'number-gte', values: [1], strict: true }).value).toBe(1);
+			expect(core.conformToRule(5, { type: 'number-gte', values: [1], strict: true }).changed).toBe(false);
+			const dates = { type: 'date-between', values: [100, 200], strict: true };
+			expect(core.conformToRule(50, dates).value).toBe(100);
+			expect(core.conformToRule(250, dates).value).toBe(200);
+			expect(core.conformToRule(150, dates).changed).toBe(false);
+		});
+	});
+
+	describe('scrubKeptText', () => {
+		const ctx = {
+			liveHosts: ['volunteer.ankitdc.org'],
+			allowedEmails: ['me@gmail.example', 'me@hey.example'],
+			liveHashes: new Set([sha256('jo realname')]),
+			hash: sha256
+		};
+
+		test('swaps a live host for the test site, any case', () => {
+			expect(core.scrubKeptText('See https://Volunteer.AnkitDC.org/v/x', ctx)).toEqual({
+				text: 'See https://plateworks-volunteer-hq-audit.netlify.app/v/x',
+				kinds: ['live-url']
+			});
+		});
+
+		test('swaps real emails, keeps allowed and example.com ones', () => {
+			const out = core.scrubKeptText('lea@campaign.org, me@gmail.example, a@example.com', ctx);
+			expect(out.text).toBe('organizer@example.com, me@gmail.example, a@example.com');
+			expect(out.kinds).toEqual(['email-domain']);
+		});
+
+		test('swaps real phones in text and numbers, keeps 555-01xx', () => {
+			expect(core.scrubKeptText('call 202-867-5309', ctx).text).toBe('call 202-555-0100');
+			expect(core.scrubKeptText(2028675309, ctx)).toEqual({ text: '202-555-0100', kinds: ['phone'] });
+			expect(core.scrubKeptText('202-555-0123', ctx)).toEqual({ text: '202-555-0123', kinds: [] });
+		});
+
+		test('replaces only the line that matches a live name', () => {
+			expect(core.scrubKeptText('Jo  Realname\nCall back Friday', ctx)).toEqual({
+				text: 'Made-up name\nCall back Friday',
+				kinds: ['name-match']
+			});
+		});
+
+		test('in a formula, changes hosts and emails but not numbers', () => {
+			const out = core.scrubKeptText('=HYPERLINK("https://volunteer.ankitdc.org","x@real.org")&2028675309', {
+				...ctx,
+				formula: true
+			});
+			expect(out.text).toBe('=HYPERLINK("https://plateworks-volunteer-hq-audit.netlify.app","organizer@example.com")&2028675309');
+			expect(out.kinds).toEqual(['live-url', 'email-domain']);
+		});
+
+		test('every stand-in passes the safety check', () => {
+			const out = core.scrubKeptText('Jo Realname', ctx);
+			const verdict = core.safetyVerdict({
+				tabs: { Home: { values: [[out.text], ['organizer@example.com'], ['202-555-0100']], notes: [], formulas: [] } },
+				emailColumns: {},
+				recipient: 'me@hey.example',
+				sendAs: 'me@gmail.example',
+				liveHashes: ctx.liveHashes,
+				hash: sha256,
+				sharing: { access: 'PRIVATE', people: ['me@gmail.example'] },
+				allowedSharers: ['me@gmail.example'],
+				liveMarkers: ['volunteer.ankitdc.org'],
+				afterBuild: false
+			});
+			expect(verdict.failures).toEqual([]);
 		});
 	});
 
@@ -165,6 +308,70 @@ describe('audit builder Core.js', () => {
 		test('allows only 555-01xx numbers', () => {
 			expect(core.phoneAllowed('2025550123')).toBe(true);
 			expect(core.phoneAllowed('2025551234')).toBe(false);
+		});
+	});
+
+	describe('homeInputScrub', () => {
+		/* A made-up Home with the typed Signature counts block and the Settings team row. */
+		const home = (): unknown[][] => [
+			['Home · Example campaign'],
+			['Signature counts · Type in the white rows'],
+			['Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'As of', 'Notes'],
+			['Shifts (fills itself from the Shifts tab)', 0, 0, 10, 10, '', 'Each shift count goes in Signatures reported.'],
+			['Online', '', '', 5, 5, 'Wed, Dec 2', 'From the organizer sheet.'],
+			['Pat Realperson, random spots', '', '', 2, 2, 'Fri, Nov 20', 'Not tied to a place.'],
+			['', '', '', '', '', '', 'A stray note'],
+			['', '', '', '', '', '', ''],
+			['Total', 0, 0, 17, 17],
+			['Settings · Type in the white cells.'],
+			['Setting', 'Value', '', 'Used by'],
+			['Team (one name per cell)', 'Pat', 'Quinn', '', 'Robin'],
+			['The team list feeds the name dropdowns on the Sheet log.']
+		];
+
+		test('replaces every typed source label and clears every note in the counts block', () => {
+			const changes = core.homeInputScrub(home());
+			const at = (r: number, c: number) => changes.find((x) => x.row === r && x.col === c)?.value;
+			expect(at(4, 0)).toBe('Made-up source 1');
+			expect(at(5, 0)).toBe('Made-up source 2');
+			expect(at(4, 6)).toBe('');
+			expect(at(5, 6)).toBe('');
+			expect(at(6, 6)).toBe('');
+		});
+
+		test('keeps the Shifts template row, the numbers, the dates and the Total row', () => {
+			const changes = core.homeInputScrub(home());
+			expect(changes.some((x) => x.row === 3)).toBe(false);
+			expect(changes.some((x) => x.row === 8)).toBe(false);
+			expect(changes.some((x) => x.row < 9 && x.col >= 1 && x.col <= 5)).toBe(false);
+		});
+
+		test('replaces each team name with a made-up one, in order, leaving blanks', () => {
+			const changes = core.homeInputScrub(home()).filter((x) => x.row === 11);
+			expect(changes).toEqual([
+				{ row: 11, col: 1, value: core.AUDIT_TEAM_NAMES[0] },
+				{ row: 11, col: 2, value: core.AUDIT_TEAM_NAMES[1] },
+				{ row: 11, col: 4, value: core.AUDIT_TEAM_NAMES[2] }
+			]);
+		});
+
+		test('a scrubbed Home has nothing left to change', () => {
+			const values = home();
+			for (const ch of core.homeInputScrub(values)) values[ch.row][ch.col] = ch.value;
+			expect(core.homeInputScrub(values)).toEqual([]);
+		});
+
+		test('homeLiveNameKeys gives each live label, its part before a comma, and each team name', () => {
+			const keys = core.homeLiveNameKeys(home());
+			expect(keys).toEqual(
+				expect.arrayContaining(['pat realperson, random spots', 'pat realperson', 'online', 'pat', 'quinn', 'robin'])
+			);
+			expect(keys).not.toContain('shifts (fills itself from the shifts tab)');
+			expect(keys).not.toContain('random spots');
+		});
+
+		test('a Home without the block or the team row changes nothing', () => {
+			expect(core.homeInputScrub([['Home'], ['Just a heading']])).toEqual([]);
 		});
 	});
 
@@ -286,6 +493,15 @@ describe('audit builder Core.js', () => {
 			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'recipient-place' }]);
 		});
 
+		test('recipient on a formula view of People or a backup tab is allowed', () => {
+			for (const tab of ['Home', 'Problems', 'Needs Attention', 'Home backup 12-11']) {
+				const input = baseInput();
+				input.tabs[tab] = { values: [['Header'], [RECIPIENT]], formulas: [[''], ['']], notes: [[''], ['']] };
+				const res = core.safetyVerdict(input);
+				expect(res.failures.filter((f) => f.kind === 'recipient-place')).toEqual([]);
+			}
+		});
+
 		test('recipient twice on People fails with afterBuild true, passes with afterBuild false', () => {
 			const input = baseInput({ afterBuild: true });
 			input.tabs.People.values[2][1] = RECIPIENT;
@@ -328,6 +544,33 @@ describe('audit builder Core.js', () => {
 			const res2 = core.safetyVerdict(input2);
 			expect(res2.ok).toBe(false);
 			expect(res2.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Shifts', row: 2, kind: 'name-match' }]);
+		});
+
+		test('a live name inside longer text gives name-match', () => {
+			const input = baseInput();
+			input.tabs.Places.values[1][0] = 'Live Person, Dec 6 afternoon';
+			const res = core.safetyVerdict(input);
+			expect(res.failures.map((f) => ({ ...f }))).toEqual([{ tab: 'Places', row: 2, kind: 'name-match' }]);
+		});
+
+		test('a Home with an unscrubbed counts label or team name gives home-input', () => {
+			const input = baseInput();
+			const blank = (n: number) => Array.from({ length: n }, () => Array(7).fill(''));
+			input.tabs.Home = {
+				values: [
+					['Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'As of', 'Notes'],
+					['Someone typed', '', '', 2, 2, '', ''],
+					['Total', 0, 0, 2, 2, '', ''],
+					['Team (one name per cell)', 'Pat', '', '', '', '', '']
+				],
+				notes: blank(4),
+				formulas: blank(4)
+			};
+			const res = core.safetyVerdict(input);
+			expect(res.failures.map((f) => ({ ...f }))).toEqual([
+				{ tab: 'Home', row: 2, kind: 'home-input' },
+				{ tab: 'Home', row: 4, kind: 'home-input' }
+			]);
 		});
 
 		test('non-555-01xx phone in value or note gives phone', () => {
@@ -506,6 +749,28 @@ describe('madeUpRows (Rows.js)', () => {
 		};
 	}
 
+	test('DC Home addresses are real public addresses the geocoder can find, in their quadrant', () => {
+		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
+		const addr = colIndex('People', 'Home address');
+		const quadCol = colIndex('People', 'Home quadrant');
+		const zipCol = colIndex('People', 'ZIP');
+		const invented = /\b(Example|Sample|Fixture|Specimen|Mockingbird|Rehearsal)\b/;
+		out.People.forEach((row, i) => {
+			const a = String(row[addr] ?? '');
+			if (i === 36) {
+				expect(a).toContain('Silver Spring, MD');
+				return;
+			}
+			if (i === 37) {
+				expect(a).toBe('99999 Nowhere Pl NW');
+				return;
+			}
+			expect(a).not.toMatch(invented);
+			expect(a.endsWith(' ' + String(row[quadCol]))).toBe(true);
+			expect(String(row[zipCol])).toMatch(/^20\d{3}$/);
+		});
+	});
+
 	test('row counts and Shifts date window match spec', () => {
 		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
 		expect(out.People).toHaveLength(40);
@@ -577,7 +842,7 @@ describe('madeUpRows (Rows.js)', () => {
 
 		const recipientRow = out.People.find((r) => r[emailCol] === RECIPIENT);
 		expect(recipientRow).toBeDefined();
-		expect(recipientRow![statusCol]).toBe('Active');
+		expect(recipientRow![statusCol]).toBe('Left message');
 
 		const otherOnboarding = out.People.filter(
 			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboarding call done'
@@ -589,9 +854,9 @@ describe('madeUpRows (Rows.js)', () => {
 				r[emailCol] !== RECIPIENT &&
 				typeof r[emailCol] === 'string' &&
 				/@example\.com$/i.test(String(r[emailCol])) &&
-				r[statusCol] === 'Active' &&
+				r[statusCol] === 'Onboarding call done' &&
 				String(r[formCol] ?? '').toLowerCase() === 'yes' &&
-				r[dcCol] === true &&
+				r[dcCol] === 'Y' &&
 				Boolean(r[phoneCol]) &&
 				nameCounts.get(String(r[nameCol])) === 1
 		);

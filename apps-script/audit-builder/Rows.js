@@ -5,7 +5,7 @@
  * Every name, email, phone, and address is made up:
  * - emails use @example.com (except the single recipient row);
  * - phones use 202-555-01xx;
- * - addresses use invented DC street names, plus one MD and one non-existent address.
+ * - addresses use public DC buildings (never a home), plus one MD and one non-existent address.
  */
 
 var AUDIT_BLANK_HEADERS = {
@@ -31,9 +31,21 @@ var AUDIT_LAST_NAMES_ = [
 	'Trialton', 'Mockford', 'Testridge', 'Samplestone', 'Fieldmock', 'Wrenwood', 'Placeholder', 'Placeholder'
 ];
 
+var AUDIT_ACTIVE_STATUS = 'Onboarding call done';
+var AUDIT_RECIPIENT_START_STATUS = 'Left message';
 var AUDIT_QUADS_ = ['NW', 'NE', 'SE', 'SW'];
-var AUDIT_ZIPS_ = ['20001', '20002', '20003', '20009', '20010', '20019', '20024', '20032'];
-var AUDIT_STREETS_ = ['Example St', 'Sample Ave', 'Fixture Pl', 'Specimen Ct', 'Mockingbird Way', 'Rehearsal Rd'];
+// Public buildings in Washington, DC (libraries, museums, offices), never a
+// home: the address check's geocoder must find a real DC address to pass it.
+// Invented street names fail the check, so they cannot prove a pass.
+var AUDIT_DC_ADDRESSES_ = {
+	NW: [['901 G St NW', '20001'], ['1350 Pennsylvania Ave NW', '20004'], ['441 4th St NW', '20001'],
+		['401 F St NW', '20001'], ['3001 Connecticut Ave NW', '20008'], ['2700 F St NW', '20566']],
+	NE: [['2 Massachusetts Ave NE', '20002'], ['50 Massachusetts Ave NE', '20002'], ['1 First St NE', '20543'],
+		['800 Florida Ave NE', '20002']],
+	SE: [['10 First St SE', '20540'], ['1901 D St SE', '20003'], ['1500 S Capitol St SE', '20003']],
+	SW: [['1100 4th St SW', '20024'], ['600 Independence Ave SW', '20560'], ['1000 Jefferson Dr SW', '20560'],
+		['1101 6th St SW', '20024']]
+};
 
 function auditPad2_(n) {
 	return (n < 10 ? '0' : '') + n;
@@ -84,13 +96,22 @@ function madeUpRows(headers, opts) {
 		var name = AUDIT_FIRST_NAMES_[i] + ' ' + AUDIT_LAST_NAMES_[i];
 		var slug = 'audit' + auditPad2_(i + 1);
 		var quad = AUDIT_QUADS_[i % AUDIT_QUADS_.length];
-		var zip = AUDIT_ZIPS_[i % AUDIT_ZIPS_.length];
-		var address = (100 + i * 11) + ' ' + AUDIT_STREETS_[i % AUDIT_STREETS_.length] + ' ' + quad;
+		var dcList = AUDIT_DC_ADDRESSES_[quad];
+		var dc = dcList[Math.floor(i / AUDIT_QUADS_.length) % dcList.length];
+		var address = dc[0];
+		var zip = dc[1];
 		var dcResident = true;
 		var email = slug + '@example.com';
 		var phone = '202-555-01' + auditPad2_(i);
-		var formOnFile = i === 35 || i === 36 ? null : 'yes';
-		var status = i === 0 ? 'Active' : i % 5 === 0 ? 'Onboarding call done' : i % 4 === 1 ? 'Active' : i % 4 === 2 ? 'New' : 'Paused';
+		var formOnFile = i === 35 || i === 36 ? null : 'Yes';
+		// Live's People Status list. Onboarding call done is the active status.
+		// The recipient starts before the call, so the guard proof can move it
+		// to Onboarding call done after the Welcome baseline (runbook Part 3).
+		var status = i === 0 ? AUDIT_RECIPIENT_START_STATUS
+			: i % 5 === 0 ? 'Left message'
+			: i % 4 === 1 ? AUDIT_ACTIVE_STATUS
+			: i % 4 === 2 ? 'New Onboarding Signup'
+			: 'Maybe';
 
 		if (i === 0) {
 			email = recipient;
@@ -120,22 +141,22 @@ function madeUpRows(headers, opts) {
 			'Next step': i % 3 === 0 ? 'Confirm upcoming shift' : null,
 			'Follow up on': i === 1 ? today - 1 : i === 2 ? today + 2 : null,
 			'Away until': i === 3 ? today + 7 : i === 4 ? today - 2 : i === 5 ? today + 5 : null,
-			"Ankit's category": ['A', 'B', 'C'][i % 3],
-			'Volunteer prospect': i % 2 === 0,
+			"Ankit's category": ['Signature collection', 'Signature verification', 'Field team interest'][i % 3],
+			'Volunteer prospect': i % 2 === 0 ? 'Y' : 'N',
 			'Online promotion': i === 4 || i === 6 ? 'Yes' : i === 5 ? 'No' : null,
 			'Preferred areas to volunteer': 'Ward ' + ((i % 8) + 1),
 			'Home quadrant': quad,
 			'Home address': address,
 			ZIP: zip,
-			'DC resident': dcResident,
+			'DC resident': dcResident ? 'Y' : 'N',
 			Notes: i % 6 === 0 ? 'Made up audit row' : null,
 			Ward: (i % 8) + 1,
-			'List year': 2025,
+			'List year': '2026',
 			'VAN ID': 'X-' + (1001 + i),
 			Unit: i % 5 === 0 ? ((i % 4) + 1) + 'B' : null,
 			'Drop-off instructions': i % 7 === 0 ? 'Leave with front desk' : null,
 			'Usual days': ['Thu, Fri', 'Sat, Sun', 'Tue, Thu', 'Mon, Wed'][i % 4],
-			'Usual times': ['Mornings', 'Afternoons', 'Evenings'][i % 3],
+			'Usual times': ['Morning', 'Afternoon', 'Evening'][i % 3],
 			'Onboarding form on file': formOnFile,
 			Buddy: i % 3 === 0 ? 'Wants Buddy' : i % 3 === 1 ? 'No Buddy Wanted' : null
 		});
@@ -195,7 +216,7 @@ function madeUpRows(headers, opts) {
 			Fri: a % 3 === 1,
 			Sat: true,
 			Sun: a % 5 === 0,
-			'Times they can do': ['Mornings', 'Afternoons', 'Evenings'][a % 3],
+			'Times they can do': ['Morning', 'Afternoon', 'Evening'][a % 3],
 			"Areas they'd go to": ['NW, NE', 'SE, SW', 'NW'][a % 3],
 			'Asked on': week - 2,
 			Notes: a % 5 === 0 ? 'Made up availability' : null
@@ -213,9 +234,9 @@ function madeUpRows(headers, opts) {
 
 	// Recipient volunteer: 4 shifts across past, tomorrow, and upcoming weeks
 	var recipientName = peopleRecords[0].Name;
-	addShiftRecord({ Date: today - 2, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Signatures reported': 18, 'Worth going back': 'Yes', 'Report note': 'Steady foot traffic', Buddy: 'Wants Buddy' });
-	addShiftRecord({ Date: today + 1, Start: '10:00 AM', End: '12:00 PM', Location: 'Sample Library', Volunteer: recipientName, Status: 'Confirmed, sheets scheduled', Buddy: 'Wants Buddy' });
-	addShiftRecord({ Date: today + 4, Start: '12:00 PM', End: '2:00 PM', Location: 'Test Plaza', Volunteer: recipientName, Status: 'Tentative', Buddy: 'No Buddy Wanted' });
+	addShiftRecord({ Date: today - 2, Start: '10:00 AM', End: '12:00 PM', Location: 'Example Market', Volunteer: recipientName, Status: 'Confirmed with sheets', 'Signatures reported': 18, 'Worth going back': 'Yes', 'Report note': 'Steady foot traffic', Buddy: 'Wants Buddy', 'Going with a friend': 'No' });
+	addShiftRecord({ Date: today + 1, Start: '10:00 AM', End: '12:00 PM', Location: 'Sample Library', Volunteer: recipientName, Status: 'Confirmed, sheets scheduled', Buddy: 'Wants Buddy', 'Going with a friend': 'Yes' });
+	addShiftRecord({ Date: today + 4, Start: '12:00 PM', End: '2:00 PM', Location: 'Test Plaza', Volunteer: recipientName, Status: 'Tentative', Buddy: 'No Buddy Wanted', 'Going with a friend': 'No' });
 	addShiftRecord({ Date: today + 7, Start: '2:00 PM', End: '4:00 PM', Location: 'Fixture Park', Volunteer: recipientName, Status: 'Confirmed with sheets' });
 
 	// One shift that is full (2 of 2 spots)
@@ -321,7 +342,8 @@ function madeUpRows(headers, opts) {
 			Status: shiftStatus,
 			'Signatures reported': sigs,
 			'Worth going back': worth,
-			'Report note': rNote
+			'Report note': rNote,
+			'Going with a friend': k % 4 === 0 ? 'Yes' : k % 4 === 2 ? 'No' : null
 		});
 	}
 
