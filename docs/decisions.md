@@ -1745,3 +1745,12 @@ Workbook only, on Live and the Sandbox.
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The pink on `Sheet log` E (`Blank sheets handoff date`) and G (`Handoff location`) also clears once `Collection scheduled` (J) or `Collected on` (N) is filled: `=AND($C2<>"",$E2="",$I2="",$J2="",$N2="")`, and the same with `$G2` for G. Before, only a handoff date or `Delivered on` (I) cleared it. This narrows "pink until a person acts" (2026-12-11) and uses the same two cells as `Who collects` and `Collect at`. | Dom: a row already on to collection is past the handoff, so its blank date needs no one. | A row with a collection date typed early no longer shows that its handoff date is missing. |
+
+## 2026-12-17, unticking a place flags its bookings, and People has no Priority colors
+
+Workbook only, on Live and the Sandbox.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Needs Attention` lists each shift from today on that has a volunteer, isn't `Cancelled`, `Rescheduled` or `No-show`, and is at a place or event with **Send volunteers** unticked. Nothing is cancelled for the organizer. | Dom asked whether those shifts should be cancelled. Unticking can also mean "send no one else", a slip would cancel real bookings that ticking again would not restore, and no workbook email tells a volunteer their shift was cancelled. | A place unticked on purpose while its booked volunteer still goes keeps its line until the shift has passed. |
+| The `1 High` and `2 Medium` fills on People `Name` and `Next step` are removed. Priority still orders Home section 4b. | Dom: priority should affect only Home. | None: the column still says who is High. |
