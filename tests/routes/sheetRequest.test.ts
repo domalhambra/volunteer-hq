@@ -124,7 +124,7 @@ describe('own-time sheets UI and /v/[token]/request route', () => {
 		expect(t).toContain('Where should we pick them up?');
 		expect(t).toContain('My address: 400 Example St SW, 20024');
 		expect(t).toContain("Somewhere else (please contact us if this changes, and we'll confirm with you before picking them up)");
-		expect(t).toContain('Back by');
+		expect(t).toContain('Pick a date to have the signed sheets back to us:');
 		expect(t).toContain('Anything else? (optional)');
 		expect(t).toContain('Before you hand in your signed sheets, check each one:');
 		expect(t).toContain('Every signer\'s row has a month and day. If one is missing or wrong, flag it below.');

@@ -53,6 +53,9 @@ afterEach(() => {
 const ev = (token: string, path: string, form?: Record<string, string | string[]>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
 type Data = {
 	screen: 'cal' | 'sheets' | 'check' | 'done';
+	selected: string | null;
+	selectedWords: string | null;
+	sheetOpen: boolean;
 	picks: { shifts: string[]; step: string; sheets: unknown; swap: string | null; day: string | null };
 	steps: string[];
 	tray: { key: string }[];
@@ -166,6 +169,23 @@ describe('the own link: the calendar first', () => {
 		expect(controls(picked.body).find((c) => c.text === 'I got them')?.attrs.class).not.toContain('key-primary');
 	});
 
+	test('with no day asked, the first open day shows under the calendar for phones, from the sheet copy, with no sheet open (Dom, 2026-12-17)', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token);
+		expect(data.selected).toBeTruthy();
+		expect(data.sheetOpen).toBe(false);
+		expect(body).not.toMatch(/role="dialog" aria-label="Shifts on /);
+		const phone = body.slice(body.indexOf('<div class="day-phone'));
+		expect(body).toContain('<div class="day-phone');
+		expect(phone).toContain(`aria-label="Shifts on ${data.selectedWords}"`);
+		expect(phone).toContain('id="sheet-pick-');
+		expect(text(phone)).toContain('None of these work?');
+		// One copy of each row id: the side copy uses pick-, the phone copy sheet-pick-.
+		const ids = [...body.matchAll(/id="((?:sheet-)?pick-[^"]+)"/g)].map((m) => m[1]);
+		expect(new Set(ids).size).toBe(ids.length);
+		const { body: open } = await page(token, `?day=${data.selected}`);
+		expect(open).not.toContain('<div class="day-phone');
+	});
 	test('with a day open the tray under the sheet is marked hidden on a phone, and the sheet renders the tray card and is not modal (final review M7, D10)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const shut = (await page(token, `?${q(PLAZA_FRI)}`)).body;

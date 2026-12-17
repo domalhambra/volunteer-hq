@@ -686,7 +686,7 @@
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
-				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-reset="false">
+				<div class="cal-col" data-sveltekit-reset="false">
 					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
@@ -715,15 +715,9 @@
 			{#if data.ownTimeHref && (!data.sheetOpen || !data.selected)}
 				<div class="own-time-phone">{@render ownTimeBand('own-time-phone-h')}</div>
 			{/if}
+			<!-- Phone: the first open day's shifts show under the calendar from the start (Dom, 2026-12-17). It reuses the sheet's copy, which is never on the page at the same time. -->
 			{#if data.selected && !data.sheetOpen}
-				<section class="paper panel suggest-phone" aria-labelledby="suggest-phone-h">
-					{@render suggestBlock({
-						heading: 'None of these work?',
-						headingId: 'suggest-phone-h',
-						href: `/v/${data.token}/suggest`,
-						primary: false
-					})}
-				</section>
+				<div class="day-phone">{@render dayPanel('sheet')}</div>
 			{/if}
 		</section>
 		{#if data.sheetOpen && data.selected}
@@ -891,12 +885,8 @@
 	.own-time-band {
 		overflow: hidden;
 	}
-	.suggest-none,
-	.suggest-phone {
+	.suggest-none {
 		overflow: hidden;
-	}
-	.suggest-phone .suggest-box {
-		border-top: 0;
 	}
 	@media (max-width: 767px) {
 		.own-time-side {
@@ -908,7 +898,7 @@
 		}
 	}
 	@media (min-width: 768px) {
-		.suggest-phone,
+		.day-phone,
 		.own-time-phone {
 			display: none;
 		}
@@ -1099,18 +1089,7 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	/* Phone: no day is chosen until one is tapped; the desktop's first day shows plain. */
-	@media (max-width: 767px) {
-		.cal-col.auto :global(.d.sel .n) {
-			background: var(--azurite-wash);
-			color: var(--link-hover);
-		}
-		.cal-col.auto :global(.runs .d.sel .n) {
-			background: var(--limonite-wash);
-			color: var(--limonite-ink);
-		}
-	}
-	/* Phone: the day opens over the calendar (DaySheet), not beside it. */
+	/* Phone: a tapped day opens over the calendar (DaySheet); the first open day shows under it (.day-phone). */
 	.day-side {
 		display: none;
 	}
