@@ -170,11 +170,6 @@ function defaultLiveSheets(): FakeSheetDef[] {
 			formulas: [[''], ['=COUNTA(People!A2:A)']]
 		},
 		{
-			name: 'Highlights',
-			values: [['Highlights'], ['']],
-			formulas: [[''], ['']]
-		},
-		{
 			name: 'Problems',
 			values: [['Problems'], ['']],
 			formulas: [[''], ['']]
