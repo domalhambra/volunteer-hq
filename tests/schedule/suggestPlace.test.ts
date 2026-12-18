@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+	ALL_DAYS,
 	buildPlacesSuggestCells,
 	formatSuggestDate,
 	formatSuggestNotes,
+	readDays,
 	resolveSuggestedName,
 	SUGGEST_TIMES,
 	suggestArea,
@@ -133,5 +135,12 @@ describe('suggestPlace helpers', () => {
 		});
 		expect('Area' in cells).toBe(false);
 		expect('Days (locations)' in cells).toBe(false);
+	});
+
+	test('readDays reads All days as Mon to Sun, with or without the day boxes', () => {
+		expect(readDays([ALL_DAYS])).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+		expect(readDays([ALL_DAYS, 'Tue'])).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+		expect(readDays(['Tue', 'Thu'])).toEqual(['Tue', 'Thu']);
+		expect(readDays([])).toEqual([]);
 	});
 });

@@ -19,6 +19,17 @@
 			note: ''
 		}
 	);
+	/** All days ticks or unticks every day box; without JavaScript the server reads it as every day. */
+	function tickAllDays(e: Event) {
+		const box = e.currentTarget as HTMLInputElement;
+		for (const el of box.closest('fieldset')?.querySelectorAll<HTMLInputElement>('input[name="days"]') ?? []) el.checked = box.checked;
+	}
+	/** Unticking one day unticks All days; ticking the last one ticks it. */
+	function tickOneDay(e: Event) {
+		const set = (e.currentTarget as HTMLInputElement).closest('fieldset');
+		const [all, ...days] = [...(set?.querySelectorAll<HTMLInputElement>('input[name="days"]') ?? [])];
+		if (all) all.checked = days.every((d) => d.checked);
+	}
 	const errors = $derived(form && 'errors' in form && form.errors ? form.errors : {});
 	const noWorkbookMessage = $derived(
 		form && 'noWorkbookNotice' in form && form.noWorkbookNotice
@@ -106,9 +117,19 @@
 				<legend class="l">Which days is it on?</legend>
 				<p class="if">If it is a regular spot</p>
 				<div class="days">
+					<label class="day-pick">
+						<input
+							type="checkbox"
+							name="days"
+							value={data.allDays}
+							checked={data.days.every((d) => typed.days.includes(d))}
+							onchange={tickAllDays}
+						/>
+						<span>{data.allDays}</span>
+					</label>
 					{#each data.days as day (day)}
 						<label class="day-pick">
-							<input type="checkbox" name="days" value={day} checked={typed.days.includes(day)} />
+							<input type="checkbox" name="days" value={day} checked={typed.days.includes(day)} onchange={tickOneDay} />
 							<span>{day}</span>
 						</label>
 					{/each}
