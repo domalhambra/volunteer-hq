@@ -61,10 +61,11 @@ function runWelcome() {
 	});
 }
 
-/** The edit trigger: handles Test draft on Email templates, or acts on People / Shifts / Sheet log. */
+/** The edit trigger: handles Test draft on Email templates, Fill Shifts on Places, or People / Shifts / Sheet log. */
 function onEditWelcome(e) {
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
 	if (typeof emailsFollowUpEdit_ === 'function') emailsFollowUpEdit_(e);
+	if (typeof spotsFillShiftsEdit_ === 'function' && spotsFillShiftsEdit_(e)) return;
 	var sheet = e && e.range && e.range.getSheet();
 	if (!sheet) return;
 	var name = sheet.getName();

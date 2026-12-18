@@ -1,0 +1,909 @@
+/* Pure spot-builder planning for Volunteer HQ (Places -> Shifts).
+ * No SpreadsheetApp or UI calls; safe to test in Node via node:vm.
+ * Never log cell values anywhere in this file.
+ */
+
+var SPOTS_CAMPAIGN_END = '2027-01-03';
+var SPOTS_SKIP_DATES = ['2026-12-25', '2027-01-01'];
+var SPOTS_LOOKAHEAD_DAYS = 14;
+var SPOTS_MAX_PIECE_MINUTES = 150;
+var SPOTS_QUARTER_MINUTES = 15;
+var SPOTS_TZ = 'America/New_York';
+
+var SPOTS_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var SPOTS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var SPOTS_DAY_MAP = {
+	sun: 'Sun',
+	sunday: 'Sun',
+	mon: 'Mon',
+	monday: 'Mon',
+	tue: 'Tue',
+	tues: 'Tue',
+	tuesday: 'Tue',
+	wed: 'Wed',
+	weds: 'Wed',
+	wednesday: 'Wed',
+	thu: 'Thu',
+	thur: 'Thu',
+	thurs: 'Thu',
+	thursday: 'Thu',
+	fri: 'Fri',
+	friday: 'Fri',
+	sat: 'Sat',
+	saturday: 'Sat'
+};
+var SPOTS_MONTH_MAP = {
+	jan: 1,
+	feb: 2,
+	mar: 3,
+	apr: 4,
+	may: 5,
+	jun: 6,
+	jul: 7,
+	aug: 8,
+	sep: 9,
+	sept: 9,
+	oct: 10,
+	nov: 11,
+	dec: 12
+};
+var SPOTS_ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Normalize text for header/name matching. */
+function spotsNorm(value) {
+	return String(value == null ? '' : value)
+		.trim()
+		.replace(/\s+/g, ' ');
+}
+
+/** Case-insensitive text normalization. */
+function spotsNormLower(value) {
+	return spotsNorm(value).toLowerCase();
+}
+
+/** Locate columns by exact header text (case-insensitive, trimmed). */
+function spotsFindCols(headerRow, specs) {
+	var byName = {};
+	for (var c = 0; c < headerRow.length; c++) {
+		var key = spotsNormLower(headerRow[c]);
+		if (key && !(key in byName)) byName[key] = c;
+	}
+	var cols = {};
+	var missing = [];
+	for (var k in specs) {
+		var spec = specs[k];
+		var want = typeof spec === 'string' ? spec : spec.header;
+		var required = typeof spec === 'string' ? true : spec.required !== false;
+		var idx = byName[spotsNormLower(want)];
+		cols[k] = typeof idx === 'number' ? idx : -1;
+		if (required && cols[k] < 0) missing.push(want);
+	}
+	return { cols: cols, missing: missing };
+}
+
+/** True when a checkbox or boolean cell represents TRUE. */
+function spotsIsChecked(value) {
+	if (value === true) return true;
+	return spotsNormLower(value) === 'true';
+}
+
+/** Parse a time cell into minutes since midnight, or -1 if blank/unparseable. */
+function spotsClock(value) {
+	if (value == null || value === '') return -1;
+	if (value instanceof Date && !isNaN(value.getTime())) {
+		return value.getHours() * 60 + value.getMinutes();
+	}
+	var s = spotsNormLower(value).replace(/\./g, '');
+	if (!s) return -1;
+	if (s === 'noon') return 12 * 60;
+	if (s === 'midnight') return 0;
+	var m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m?)?$/);
+	if (!m) return -1;
+	var hour = Number(m[1]);
+	var minute = m[2] ? Number(m[2]) : 0;
+	var ap = m[3] ? m[3].charAt(0) : '';
+	if (minute < 0 || minute > 59) return -1;
+	if (ap) {
+		if (hour < 1 || hour > 12) return -1;
+		if (ap === 'a') {
+			if (hour === 12) hour = 0;
+		} else {
+			if (hour !== 12) hour += 12;
+		}
+	} else {
+		if (hour < 0 || hour > 23) return -1;
+	}
+	return hour * 60 + minute;
+}
+
+/** Format minutes since midnight as short workbook clock text: 9am, 12pm, 4:30pm. */
+function spotsFormatClock(minutes) {
+	var total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+	var h24 = Math.floor(total / 60);
+	var m = total % 60;
+	var ap = h24 >= 12 ? 'pm' : 'am';
+	var h12 = h24 % 12;
+	if (h12 === 0) h12 = 12;
+	if (m === 0) return String(h12) + ap;
+	return String(h12) + ':' + (m < 10 ? '0' : '') + String(m) + ap;
+}
+
+/** Format a time window as '9am–1pm' using an en dash. */
+function spotsFormatWindow(startMin, endMin) {
+	return spotsFormatClock(startMin) + '\u2013' + spotsFormatClock(endMin);
+}
+
+/** Pad integer to 2 digits. */
+function spotsPad2(n) {
+	return n < 10 ? '0' + String(n) : String(n);
+}
+
+/** Convert ISO YYYY-MM-DD to UTC-noon epoch day number (DST-safe calendar arithmetic). */
+function spotsIsoToDayNum(iso) {
+	var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+	if (!m) return NaN;
+	var y = Number(m[1]);
+	var mo = Number(m[2]);
+	var d = Number(m[3]);
+	var ms = Date.UTC(y, mo - 1, d, 12, 0, 0);
+	var dt = new Date(ms);
+	if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) return NaN;
+	return Math.floor(ms / 86400000);
+}
+
+/** Convert day number back to ISO YYYY-MM-DD. */
+function spotsDayNumToIso(dayNum) {
+	var dt = new Date(dayNum * 86400000 + 43200000);
+	return (
+		String(dt.getUTCFullYear()) +
+		'-' +
+		spotsPad2(dt.getUTCMonth() + 1) +
+		'-' +
+		spotsPad2(dt.getUTCDate())
+	);
+}
+
+/** Add deltaDays calendar days to an ISO date string. */
+function spotsAddDays(iso, deltaDays) {
+	var n = spotsIsoToDayNum(iso);
+	if (isNaN(n)) return '';
+	return spotsDayNumToIso(n + deltaDays);
+}
+
+/** Return 3-letter weekday ('Sun'..'Sat') for an ISO date string. */
+function spotsWeekdayShort(iso) {
+	var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+	if (!m) return '';
+	var dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+	return SPOTS_WEEKDAYS[dt.getUTCDay()];
+}
+
+/** Format ISO date as short month/day ('Dec 21'). */
+function spotsFormatShortDate(iso) {
+	var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+	if (!m) return '';
+	return SPOTS_MONTHS[Number(m[2]) - 1] + ' ' + String(Number(m[3]));
+}
+
+/** Extract YYYY-MM-DD from a Date, ISO string, M/D/YYYY string, or serial number. */
+function spotsDateIso(value, tzPartsFn) {
+	if (value == null || value === '') return '';
+	if (value instanceof Date && !isNaN(value.getTime())) {
+		if (typeof tzPartsFn === 'function') return tzPartsFn(value);
+		return (
+			String(value.getFullYear()) +
+			'-' +
+			spotsPad2(value.getMonth() + 1) +
+			'-' +
+			spotsPad2(value.getDate())
+		);
+	}
+	if (typeof value === 'number' && isFinite(value) && value > 20000 && value < 100000) {
+		var whole = Math.floor(value);
+		var ms = Date.UTC(1899, 11, 30) + whole * 86400000 + 43200000;
+		return spotsDayNumToIso(Math.floor(ms / 86400000));
+	}
+	var s = spotsNorm(value);
+	if (!s) return '';
+	var isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|T|\s)/);
+	if (isoMatch) {
+		var iso =
+			isoMatch[1] +
+			'-' +
+			spotsPad2(Number(isoMatch[2])) +
+			'-' +
+			spotsPad2(Number(isoMatch[3]));
+		return isNaN(spotsIsoToDayNum(iso)) ? '' : iso;
+	}
+	var usMatch = s.match(/^(?:[a-z]{3,9},?\s+)?(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/i);
+	if (usMatch) {
+		var yr = Number(usMatch[3]);
+		if (yr < 100) yr += 2000;
+		var usIso = String(yr) + '-' + spotsPad2(Number(usMatch[1])) + '-' + spotsPad2(Number(usMatch[2]));
+		return isNaN(spotsIsoToDayNum(usIso)) ? '' : usIso;
+	}
+	return '';
+}
+
+/** Parse Places 'Days (locations)' comma/slash list into unique canonical weekday codes. */
+function spotsDaysList(value) {
+	var raw = spotsNorm(value);
+	if (!raw) return [];
+	var parts = raw.split(/[,/;&]+|\band\b/i);
+	var seen = {};
+	var out = [];
+	for (var i = 0; i < parts.length; i++) {
+		var token = spotsNormLower(parts[i]).replace(/\./g, '');
+		if (!token) continue;
+		var canon = SPOTS_DAY_MAP[token];
+		if (!canon) return null;
+		if (!seen[canon]) {
+			seen[canon] = true;
+			out.push(canon);
+		}
+	}
+	return out;
+}
+
+/** Split [startMin, endMin) into the fewest equal-ish pieces <= 150 min on quarter-hour boundaries. */
+function spotsSplitWindow(startMin, endMin) {
+	var dur = endMin - startMin;
+	if (!(dur > 0)) return [];
+	if (dur <= SPOTS_MAX_PIECE_MINUTES) {
+		return [{ startMin: startMin, endMin: endMin }];
+	}
+	var n = Math.ceil(dur / SPOTS_MAX_PIECE_MINUTES);
+	while (true) {
+		var boundaries = [startMin];
+		for (var i = 1; i < n; i++) {
+			var raw = startMin + (dur * i) / n;
+			var snapped = Math.round(raw / SPOTS_QUARTER_MINUTES) * SPOTS_QUARTER_MINUTES;
+			if (snapped <= boundaries[i - 1]) snapped = boundaries[i - 1] + SPOTS_QUARTER_MINUTES;
+			boundaries.push(snapped);
+		}
+		boundaries.push(endMin);
+		var ok = true;
+		var pieces = [];
+		for (var j = 0; j < n; j++) {
+			var s = boundaries[j];
+			var e = boundaries[j + 1];
+			if (e <= s || e - s > SPOTS_MAX_PIECE_MINUTES) {
+				ok = false;
+				break;
+			}
+			pieces.push({ startMin: s, endMin: e });
+		}
+		if (ok) return pieces;
+		n += 1;
+		if (n > 48) return [{ startMin: startMin, endMin: endMin }];
+	}
+}
+
+/** Parse Places 'Spots per shift' cell: blank => 1, '0' => 0, positive int => int, else null. */
+function spotsParseSpotsPerShift(value) {
+	if (value == null || spotsNorm(value) === '') return 1;
+	if (typeof value === 'number') {
+		if (!isFinite(value) || value < 0 || Math.floor(value) !== value) return null;
+		return value;
+	}
+	var s = spotsNorm(value);
+	if (!/^\d+$/.test(s)) return null;
+	return Number(s);
+}
+
+/** Compute active date range { startIso, endIso, dates, skipSet } from todayIso. */
+function spotsDateRange(todayIso, campaignEndIso, skipDates) {
+	var endCap = campaignEndIso || SPOTS_CAMPAIGN_END;
+	var tomorrow = spotsAddDays(todayIso, 1);
+	var maxAhead = spotsAddDays(todayIso, SPOTS_LOOKAHEAD_DAYS);
+	var endIso = maxAhead <= endCap ? maxAhead : endCap;
+	var skipSet = {};
+	var list = skipDates || SPOTS_SKIP_DATES;
+	for (var i = 0; i < list.length; i++) skipSet[list[i]] = true;
+	var dates = [];
+	if (tomorrow && endIso && tomorrow <= endIso) {
+		var cur = spotsIsoToDayNum(tomorrow);
+		var last = spotsIsoToDayNum(endIso);
+		for (var d = cur; d <= last; d++) {
+			var iso = spotsDayNumToIso(d);
+			if (!skipSet[iso]) dates.push(iso);
+		}
+	}
+	return { startIso: tomorrow, endIso: endIso, dates: dates, skipSet: skipSet };
+}
+
+/** Classify a Places row as eligible Location, eligible Event, Undo (spots=0), or refused with reason. */
+function spotsInspectPlaceRow(rowObj, tzPartsFn) {
+	var name = spotsNorm(rowObj.name);
+	var status = spotsNormLower(rowObj.status);
+	var type = spotsNormLower(rowObj.type);
+	var startMin = spotsClock(rowObj.startTime);
+	var endMin = spotsClock(rowObj.endTime);
+	var eventIso = spotsDateIso(rowObj.eventDate, tzPartsFn);
+	var days = spotsDaysList(rowObj.days);
+	var hasDays = Array.isArray(days) && days.length > 0;
+	var hasEventRaw = spotsNorm(rowObj.eventDate) !== '';
+	var hasDaysRaw = spotsNorm(rowObj.days) !== '';
+	var spots = spotsParseSpotsPerShift(rowObj.spotsPerShift);
+
+	if (status === 'done') {
+		return { ok: false, reason: 'Status is Done.' };
+	}
+	if (!name) {
+		return { ok: false, reason: 'Name is missing.' };
+	}
+	if (spots === null) {
+		return { ok: false, reason: 'Spots per shift must be a whole number.' };
+	}
+
+	var missing = [];
+	var useEvent = type === 'event' ? Boolean(eventIso || hasEventRaw || !hasDays) : Boolean(!hasDays && (eventIso || hasEventRaw));
+	if (useEvent) {
+		if (!eventIso) missing.push(hasEventRaw ? 'valid event Date' : 'Days or event Date');
+	} else {
+		if (!hasDays) missing.push(hasDaysRaw ? 'valid Days' : 'Days or event Date');
+	}
+	if (startMin < 0) missing.push('Start time');
+	if (endMin < 0) missing.push('End time');
+
+	if (missing.length) {
+		return { ok: false, reason: missing.join(' and ') + ' missing.' };
+	}
+	if (endMin <= startMin) {
+		return { ok: false, reason: 'End time must be after Start time.' };
+	}
+
+	var daySet = null;
+	if (!useEvent) {
+		daySet = {};
+		for (var i = 0; i < days.length; i++) daySet[days[i]] = true;
+	}
+
+	return {
+		ok: true,
+		name: name,
+		nameKey: spotsNormLower(name),
+		mode: useEvent ? 'event' : 'location',
+		eventIso: useEvent ? eventIso : '',
+		days: useEvent ? [] : days,
+		daySet: daySet,
+		startMin: startMin,
+		endMin: endMin,
+		spots: spots
+	};
+}
+
+/** True when a Shifts row counts as an active spot (not Cancelled or Rescheduled). */
+function spotsIsShiftRowActive(shiftRow) {
+	var st = spotsNormLower(shiftRow.status);
+	return st !== 'cancelled' && st !== 'rescheduled';
+}
+
+/** True when a Shifts row holds a booking (Volunteer cell non-blank). */
+function spotsHasVolunteer(shiftRow) {
+	return spotsNorm(shiftRow.volunteer) !== '';
+}
+
+/** Resolve 'Dec 21' + 'Jan 1' to ISO dates relative to refTodayIso (campaign spans at most a few weeks). */
+function spotsResolveMonthDayPair(fromMonth, fromDay, toMonth, toDay, refTodayIso) {
+	var refYear = Number(String(refTodayIso || '2026-12-18').slice(0, 4));
+	var refNum = spotsIsoToDayNum(refTodayIso || '2026-12-18');
+	var best = null;
+	var bestScore = Infinity;
+	for (var y = refYear - 1; y <= refYear + 1; y++) {
+		var fromIso = String(y) + '-' + spotsPad2(fromMonth) + '-' + spotsPad2(fromDay);
+		var toYear = toMonth < fromMonth ? y + 1 : y;
+		var toIso = String(toYear) + '-' + spotsPad2(toMonth) + '-' + spotsPad2(toDay);
+		var fNum = spotsIsoToDayNum(fromIso);
+		var tNum = spotsIsoToDayNum(toIso);
+		if (isNaN(fNum) || isNaN(tNum) || tNum < fNum) continue;
+		var span = tNum - fNum;
+		if (span > 45) continue;
+		var dist = Math.abs(tNum - refNum) + Math.abs(fNum - refNum);
+		if (dist < bestScore) {
+			bestScore = dist;
+			best = { fromIso: fromIso, throughIso: toIso };
+		}
+	}
+	return best;
+}
+
+/** Format the Fill Shifts cell note after filling or clearing rows. */
+function spotsFormatNote(opts) {
+	var timeText = spotsFormatWindow(opts.startMin, opts.endMin);
+	var rangeText =
+		opts.fromIso === opts.throughIso
+			? spotsFormatShortDate(opts.fromIso)
+			: spotsFormatShortDate(opts.fromIso) + ' to ' + spotsFormatShortDate(opts.throughIso);
+	var header;
+	if (opts.kind === 'cleared') {
+		header =
+			'Cleared ' +
+			timeText +
+			', ' +
+			rangeText +
+			'. Removed ' +
+			String(opts.removed || 0) +
+			'. ' +
+			opts.whenLabel;
+	} else {
+		var spotWord = opts.spots === 1 ? '1 spot each' : String(opts.spots) + ' spots each';
+		header =
+			'Filled ' +
+			timeText +
+			', ' +
+			spotWord +
+			', ' +
+			rangeText +
+			'. Added ' +
+			String(opts.added || 0) +
+			', removed ' +
+			String(opts.removed || 0) +
+			'. ' +
+			opts.whenLabel;
+	}
+	if (!opts.keptBooked || !opts.keptBooked.length) return header;
+	var items = [];
+	for (var i = 0; i < opts.keptBooked.length; i++) {
+		var b = opts.keptBooked[i];
+		items.push(
+			spotsFormatShortDate(b.dateIso) +
+				' ' +
+				spotsFormatWindow(b.startMin, b.endMin) +
+				' (' +
+				spotsNorm(b.volunteer) +
+				')'
+		);
+	}
+	return header + '\nKept booked: ' + items.join('; ');
+}
+
+/** Parse a Fill Shifts cell note back into remembered state, or null if not an active memory. */
+function spotsParseNote(noteText, refTodayIso) {
+	var raw = String(noteText == null ? '' : noteText).trim();
+	if (!raw) return null;
+	var firstLine = raw.split(/\r?\n/)[0].trim();
+	var m = firstLine.match(
+		/^Filled\s+([^,\u2013-]+)[\u2013-]([^,]+),\s*(\d+)\s+spots?\s+each,\s*([A-Za-z]{3,4})\s+(\d{1,2})(?:\s+to\s+([A-Za-z]{3,4})\s+(\d{1,2}))?\.\s*Added\s+(\d+),\s*removed\s+(\d+)\./i
+	);
+	if (!m) return null;
+	var startMin = spotsClock(m[1]);
+	var endMin = spotsClock(m[2]);
+	if (startMin < 0 || endMin <= startMin) return null;
+	var spots = Number(m[3]);
+	if (!isFinite(spots) || spots < 1) return null;
+	var fromMonth = SPOTS_MONTH_MAP[m[4].toLowerCase()];
+	var fromDay = Number(m[5]);
+	var toMonth = m[6] ? SPOTS_MONTH_MAP[m[6].toLowerCase()] : fromMonth;
+	var toDay = m[7] ? Number(m[7]) : fromDay;
+	if (!fromMonth || !toMonth) return null;
+	var dates = spotsResolveMonthDayPair(fromMonth, fromDay, toMonth, toDay, refTodayIso);
+	if (!dates) return null;
+	return {
+		startMin: startMin,
+		endMin: endMin,
+		spots: spots,
+		fromIso: dates.fromIso,
+		throughIso: dates.throughIso,
+		added: Number(m[8]),
+		removed: Number(m[9])
+	};
+}
+
+/** Build active Places windows per location key across all Places rows (excluding Done and Spots=0). */
+function spotsBuildLocationWindows(placeRows, tzPartsFn, overrideInspectByRowIndex) {
+	var byLoc = {};
+	for (var i = 0; i < placeRows.length; i++) {
+		var row = placeRows[i];
+		var inspected =
+			overrideInspectByRowIndex && row.rowIndex in overrideInspectByRowIndex
+				? overrideInspectByRowIndex[row.rowIndex]
+				: spotsInspectPlaceRow(row, tzPartsFn);
+		if (!inspected.ok || inspected.spots === 0) continue;
+		if (!byLoc[inspected.nameKey]) byLoc[inspected.nameKey] = [];
+		byLoc[inspected.nameKey].push({
+			rowIndex: row.rowIndex,
+			mode: inspected.mode,
+			eventIso: inspected.eventIso,
+			daySet: inspected.daySet,
+			startMin: inspected.startMin,
+			endMin: inspected.endMin
+		});
+	}
+	return byLoc;
+}
+
+/** True if a Shifts row's times fit at least one active Places window for that location on dateIso. */
+function spotsFitsAnyWindow(locWindows, dateIso, startMin, endMin) {
+	if (!locWindows || !locWindows.length || startMin < 0 || endMin <= startMin) return false;
+	var weekday = spotsWeekdayShort(dateIso);
+	for (var i = 0; i < locWindows.length; i++) {
+		var w = locWindows[i];
+		var dayMatches = w.mode === 'event' ? w.eventIso === dateIso : Boolean(w.daySet && w.daySet[weekday]);
+		if (!dayMatches) continue;
+		if (startMin >= w.startMin && endMin <= w.endMin) return true;
+	}
+	return false;
+}
+
+/** Format a human summary of one booked row kept despite needing change/removal. */
+function spotsBookedRecord(shiftRow) {
+	return {
+		rowIndex: shiftRow.rowIndex,
+		dateIso: shiftRow.dateIso,
+		startMin: shiftRow.startMin,
+		endMin: shiftRow.endMin,
+		volunteer: spotsNorm(shiftRow.volunteer)
+	};
+}
+
+/** Deduplicate kept booked records by Shifts rowIndex, sorted chronologically. */
+function spotsSortAndDedupeBooked(records) {
+	var seen = {};
+	var out = [];
+	for (var i = 0; i < records.length; i++) {
+		var rec = records[i];
+		if (seen[rec.rowIndex]) continue;
+		seen[rec.rowIndex] = true;
+		out.push(rec);
+	}
+	out.sort(function (a, b) {
+		if (a.dateIso !== b.dateIso) return a.dateIso < b.dateIso ? -1 : 1;
+		if (a.startMin !== b.startMin) return a.startMin - b.startMin;
+		return a.rowIndex - b.rowIndex;
+	});
+	return out;
+}
+
+/** Plan adds, empty-row removals, kept booked rows, and new checkbox note for a single Places row. */
+function spotsPlanRow(input) {
+	var placeRow = input.placeRow;
+	var allPlaceRows = input.allPlaceRows || [placeRow];
+	var shiftRows = input.shiftRows || [];
+	var todayIso = input.todayIso;
+	var whenLabel = input.whenLabel || '';
+	var campaignEndIso = input.campaignEndIso || SPOTS_CAMPAIGN_END;
+	var skipDates = input.skipDates || SPOTS_SKIP_DATES;
+	var tzPartsFn = input.tzPartsFn;
+
+	var inspected = spotsInspectPlaceRow(placeRow, tzPartsFn);
+	if (!inspected.ok) {
+		return {
+			ok: false,
+			reason: inspected.reason,
+			added: [],
+			removedRowIndices: [],
+			keptBooked: [],
+			note: 'Not filled: ' + inspected.reason,
+			untick: true
+		};
+	}
+
+	var range = spotsDateRange(todayIso, campaignEndIso, skipDates);
+	if (!range.dates.length) {
+		return {
+			ok: true,
+			kind: 'noop',
+			added: [],
+			removedRowIndices: [],
+			keptBooked: [],
+			note:
+				'Not filled: no dates remain through ' +
+				spotsFormatShortDate(campaignEndIso) +
+				'. ' +
+				whenLabel,
+			untick: true
+		};
+	}
+	var rangeSet = {};
+	for (var d = 0; d < range.dates.length; d++) rangeSet[range.dates[d]] = true;
+
+	// Parse Shifts rows relevant to this location inside the active date range
+	var locShifts = [];
+	var removedSet = {};
+	for (var s = 0; s < shiftRows.length; s++) {
+		var sr = shiftRows[s];
+		if (spotsNormLower(sr.location) !== inspected.nameKey) continue;
+		var sDateIso = sr.dateIso != null ? sr.dateIso : spotsDateIso(sr.date, tzPartsFn);
+		if (!sDateIso || sDateIso < range.startIso || sDateIso > range.endIso) continue;
+		if (!spotsIsShiftRowActive(sr)) continue;
+		var sStart = sr.startMin != null ? sr.startMin : spotsClock(sr.start);
+		var sEnd = sr.endMin != null ? sr.endMin : spotsClock(sr.end);
+		locShifts.push({
+			rowIndex: sr.rowIndex,
+			dateIso: sDateIso,
+			startMin: sStart,
+			endMin: sEnd,
+			volunteer: spotsNorm(sr.volunteer),
+			status: spotsNorm(sr.status),
+			hasVolunteer: spotsHasVolunteer(sr)
+		});
+	}
+
+	var keptBooked = [];
+	var added = [];
+
+	// Build active windows map; during Undo (spots === 0), ignore the current row as an active window
+	var overrides = {};
+	if (inspected.spots === 0) {
+		overrides[placeRow.rowIndex] = { ok: false };
+	}
+	var locWindowsByPlace = spotsBuildLocationWindows(allPlaceRows, tzPartsFn, overrides);
+	var locWindows = locWindowsByPlace[inspected.nameKey] || [];
+
+	// Step A: If Spots === 0 (Undo), remove every empty row in range belonging to THIS Places row's windows,
+	// list booked rows in this row's windows, and also clean out-of-date empty rows for this location.
+	if (inspected.spots === 0) {
+		for (var i = 0; i < locShifts.length; i++) {
+			var sh = locShifts[i];
+			if (range.skipSet[sh.dateIso]) continue;
+			var wd = spotsWeekdayShort(sh.dateIso);
+			var dayMatches =
+				inspected.mode === 'event'
+					? inspected.eventIso === sh.dateIso
+					: Boolean(inspected.daySet[wd]);
+			var inThisWindow =
+				dayMatches &&
+				sh.startMin >= inspected.startMin &&
+				sh.endMin <= inspected.endMin &&
+				sh.endMin > sh.startMin;
+			var fitsOther = spotsFitsAnyWindow(locWindows, sh.dateIso, sh.startMin, sh.endMin);
+			if ((inThisWindow && !fitsOther) || !fitsOther) {
+				if (sh.hasVolunteer) {
+					keptBooked.push(spotsBookedRecord(sh));
+				} else if (!sh.status) {
+					removedSet[sh.rowIndex] = true;
+				}
+			}
+		}
+		var undoRemoved = Object.keys(removedSet)
+			.map(Number)
+			.sort(function (a, b) {
+				return b - a;
+			});
+		var undoBooked = spotsSortAndDedupeBooked(keptBooked);
+		var undoRangeStart = range.startIso;
+		var undoRangeEnd = range.endIso;
+		if (inspected.mode === 'event' && inspected.eventIso) {
+			undoRangeStart = inspected.eventIso;
+			undoRangeEnd = inspected.eventIso;
+		}
+		return {
+			ok: true,
+			kind: 'cleared',
+			added: [],
+			removedRowIndices: undoRemoved,
+			keptBooked: undoBooked,
+			note: spotsFormatNote({
+				kind: 'cleared',
+				startMin: inspected.startMin,
+				endMin: inspected.endMin,
+				fromIso: undoRangeStart,
+				throughIso: undoRangeEnd,
+				removed: undoRemoved.length,
+				whenLabel: whenLabel,
+				keptBooked: undoBooked
+			}),
+			untick: true
+		};
+	}
+
+	// Step B: Out-of-date rows at this location inside [startIso, endIso]
+	for (var k = 0; k < locShifts.length; k++) {
+		var rowK = locShifts[k];
+		if (range.skipSet[rowK.dateIso]) continue;
+		if (!spotsFitsAnyWindow(locWindows, rowK.dateIso, rowK.startMin, rowK.endMin)) {
+			if (rowK.hasVolunteer) {
+				keptBooked.push(spotsBookedRecord(rowK));
+			} else if (!rowK.status) {
+				removedSet[rowK.rowIndex] = true;
+			}
+		}
+	}
+
+	// Step C: Check previous memory (for deleted-days-stay-deleted vs times changed)
+	var memory = spotsParseNote(placeRow.note, todayIso);
+	var timesUnchanged =
+		Boolean(memory) &&
+		memory.startMin === inspected.startMin &&
+		memory.endMin === inspected.endMin;
+
+	var pieces = spotsSplitWindow(inspected.startMin, inspected.endMin);
+	var targetDates = [];
+	if (inspected.mode === 'event') {
+		if (rangeSet[inspected.eventIso]) targetDates.push(inspected.eventIso);
+	} else {
+		for (var di = 0; di < range.dates.length; di++) {
+			var dtIso = range.dates[di];
+			if (inspected.daySet[spotsWeekdayShort(dtIso)]) targetDates.push(dtIso);
+		}
+	}
+
+	// Step D: Reconcile each piece on each target date against non-removed rows
+	for (var t = 0; t < targetDates.length; t++) {
+		var dateIso = targetDates[t];
+		var isRememberedDate = Boolean(timesUnchanged && dateIso <= memory.throughIso);
+		for (var p = 0; p < pieces.length; p++) {
+			var piece = pieces[p];
+			var matching = [];
+			for (var li = 0; li < locShifts.length; li++) {
+				var cand = locShifts[li];
+				if (removedSet[cand.rowIndex]) continue;
+				if (cand.dateIso !== dateIso) continue;
+				if (cand.startMin < inspected.startMin || cand.endMin > inspected.endMin) continue;
+				if (cand.startMin < piece.endMin && cand.endMin > piece.startMin) {
+					matching.push(cand);
+				}
+			}
+
+			// Deleted days (or deleted split shifts) stay deleted through remembered.throughIso
+			if (matching.length === 0 && isRememberedDate) {
+				continue;
+			}
+
+			if (matching.length < inspected.spots) {
+				var need = inspected.spots - matching.length;
+				var startLabel = spotsFormatClock(piece.startMin);
+				var endLabel = spotsFormatClock(piece.endMin);
+				for (var a = 0; a < need; a++) {
+					added.push({
+						dateIso: dateIso,
+						startMin: piece.startMin,
+						endMin: piece.endMin,
+						start: startLabel,
+						end: endLabel,
+						location: inspected.name
+					});
+				}
+			} else if (matching.length > inspected.spots) {
+				var excess = matching.length - inspected.spots;
+				var removable = [];
+				var booked = [];
+				for (var mi = 0; mi < matching.length; mi++) {
+					var mr = matching[mi];
+					if (mr.hasVolunteer) {
+						booked.push(mr);
+					} else if (!mr.status) {
+						removable.push(mr);
+					}
+				}
+				// Prefer removing later rows first (preserving earlier/hand-typed rows)
+				removable.sort(function (x, y) {
+					return y.rowIndex - x.rowIndex;
+				});
+				var toRemove = Math.min(excess, removable.length);
+				for (var r = 0; r < toRemove; r++) {
+					removedSet[removable[r].rowIndex] = true;
+				}
+				var remaining = matching.length - toRemove;
+				if (remaining > inspected.spots) {
+					for (var bi = 0; bi < booked.length; bi++) {
+						keptBooked.push(spotsBookedRecord(booked[bi]));
+					}
+				}
+			}
+		}
+	}
+
+	var removedRowIndices = Object.keys(removedSet)
+		.map(Number)
+		.sort(function (a, b) {
+			return b - a;
+		});
+	var finalBooked = spotsSortAndDedupeBooked(keptBooked);
+	var noteFrom = targetDates.length ? targetDates[0] : range.startIso;
+	var noteThrough = range.endIso;
+	if (inspected.mode === 'event' && inspected.eventIso) {
+		noteFrom = inspected.eventIso;
+		noteThrough = inspected.eventIso;
+	}
+
+	var noteText;
+	if (inspected.mode === 'event' && !rangeSet[inspected.eventIso]) {
+		noteText =
+			'Not filled: event date ' +
+			spotsFormatShortDate(inspected.eventIso) +
+			' is outside ' +
+			spotsFormatShortDate(range.startIso) +
+			' to ' +
+			spotsFormatShortDate(range.endIso) +
+			'. Removed ' +
+			String(removedRowIndices.length) +
+			'. ' +
+			whenLabel;
+		if (finalBooked.length) {
+			var skippedBooked = [];
+			for (var sbi = 0; sbi < finalBooked.length; sbi++) {
+				var sb = finalBooked[sbi];
+				skippedBooked.push(
+					spotsFormatShortDate(sb.dateIso) +
+						' ' +
+						spotsFormatWindow(sb.startMin, sb.endMin) +
+						' (' +
+						spotsNorm(sb.volunteer) +
+						')'
+				);
+			}
+			noteText += '\nKept booked: ' + skippedBooked.join('; ');
+		}
+	} else {
+		noteText = spotsFormatNote({
+			kind: 'filled',
+			startMin: inspected.startMin,
+			endMin: inspected.endMin,
+			spots: inspected.spots,
+			fromIso: noteFrom,
+			throughIso: noteThrough,
+			added: added.length,
+			removed: removedRowIndices.length,
+			whenLabel: whenLabel,
+			keptBooked: finalBooked
+		});
+	}
+
+	return {
+		ok: true,
+		kind: 'filled',
+		added: added,
+		removedRowIndices: removedRowIndices,
+		keptBooked: finalBooked,
+		note: noteText,
+		untick: true
+	};
+}
+
+/** Select Places rows eligible for 'Refresh all places': parseable note and Status !== 'Done'. */
+function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
+	if (!placesValues || placesValues.length < 2) return { rows: [], missing: ['Places headers'] };
+	var found = spotsFindCols(placesValues[0], {
+		name: 'Name',
+		status: 'Status',
+		startTime: 'Start time',
+		endTime: 'End time',
+		fillShifts: 'Fill Shifts'
+	});
+	if (found.missing.length) return { rows: [], missing: found.missing };
+	var c = found.cols;
+	var out = [];
+	for (var r = 1; r < placesValues.length; r++) {
+		var row = placesValues[r];
+		var note = fillNotesCol && fillNotesCol[r] ? fillNotesCol[r] : '';
+		var mem = spotsParseNote(note, todayIso);
+		if (!mem) continue;
+		if (spotsNormLower(row[c.status]) === 'done') continue;
+		var name = spotsNorm(row[c.name]) || '(blank name)';
+		var curStart = spotsClock(row[c.startTime]);
+		var curEnd = spotsClock(row[c.endTime]);
+		var windowLabel =
+			curStart >= 0 && curEnd > curStart
+				? spotsFormatWindow(curStart, curEnd)
+				: spotsFormatWindow(mem.startMin, mem.endMin);
+		out.push({
+			rowIndex: r + 1,
+			name: name,
+			windowLabel: windowLabel
+		});
+	}
+	return { rows: out, missing: [] };
+}
+
+/** Generate a unique 12-char base64url ID matching the web app's randomBytes(9).toString('base64url'). */
+function spotsNewId(existingSet, randByteFn) {
+	var getByte =
+		typeof randByteFn === 'function'
+			? randByteFn
+			: function () {
+					return Math.floor(Math.random() * 64);
+				};
+	for (var attempt = 0; attempt < 1000; attempt++) {
+		var id = '';
+		for (var i = 0; i < 12; i++) {
+			id += SPOTS_ID_ALPHABET.charAt(getByte() & 63);
+		}
+		if (!existingSet || !existingSet[id]) {
+			if (existingSet) existingSet[id] = true;
+			return id;
+		}
+	}
+	throw new Error('Could not generate unique shift ID');
+}

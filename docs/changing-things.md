@@ -129,6 +129,12 @@ The matching rule is `src/lib/schedule/buddy.ts`; the save, the person page line
 
 Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svelte` (under its own `Want a buddy?` `h2` heading on `SheetsStep.svelte`), read by the `book` action in `src/routes/(public)/v/[token]/+page.server.ts` with neither radio checked by default unless carried in the current booking flow; People's Buddy column is `BUDDY_COLUMN` in `src/lib/workbook/shape.ts`, read by `src/lib/workbook/tabs/people.ts` and written by `queuePersonBuddyCell` in `src/lib/server/sync/buddyCell.ts` (falling back to Shifts' Buddy column via `queueWantsBuddyCell` only on older workbooks without People Buddy); without either column nothing is written and the app keeps the answer. Tests: `tests/app/wantsBuddy.test.ts`, `tests/routes/buddy.test.ts`, `tests/routes/haveSheets.test.ts`.
 
+## Change the workbook spot builder
+
+- Pure planning functions live in `apps-script/spots/Core.js`, Google Sheets handlers and `onOpen` live in `apps-script/spots/Main.js`, and the installable edit hook runs inside `onEditWelcome` in `apps-script/welcome/Main.js`.
+- Never log cell values; log tab names, row numbers, counts, and error kinds only.
+- The spec is `docs/superpowers/specs/2026-12-18-spot-builder-design.md`, and the test suite is `tests/appsScript/spots.test.ts`.
+
 ## Change a place's repeating shifts
 
 - Edit `src/lib/server/app/places.ts`. `extendShifts` keeps 28 days ahead; a future shift with people on it never follows a change by itself.

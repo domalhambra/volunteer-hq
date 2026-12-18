@@ -1,0 +1,40 @@
+# Workbook spot builder (`Places` Fill Shifts, `Refresh all places`, and `Shifts` Ward)
+
+Status: approved by Dom on 2026-12-18. Phase 1 implemented in `apps-script/spots/Core.js`, `apps-script/spots/Main.js`, and `apps-script/welcome/Main.js`, verified by `tests/appsScript/spots.test.ts`.
+
+## Why
+
+Adding and adjusting open shift spots by hand on `Shifts` required repeating rows for each shift window and day, and `Shifts` lacked a `Ward` column showing the place's `Area` beside `Location`. Organizers need a repeatable, reversible way to generate and adjust upcoming open `Shifts` rows directly from each `Places` row without ever deleting volunteer bookings or creating duplicates.
+
+## Columns
+
+1. **Places (`Spots per shift`, `Fill Shifts`):** inserted immediately after `Hours` (columns L and M on the 20-column `Places` sheet).
+   - `Spots per shift`: whole number (`1` when blank, `0` to undo).
+   - `Fill Shifts`: checkbox (`FALSE` by default; unticks itself when done). A cell note on `Fill Shifts` stores human-readable and machine-parseable fill memory so sorting `Places` moves the memory with its row.
+2. **Shifts (`Ward`):** inserted immediately after `Location` (column F on `Shifts`).
+   - Holds a per-row lookup formula matching the pattern used by `Time` and `Spots`, looking up `TRIM(Location)` in `Places!A2:A` (`Name`) and returning `Places!D2:D` (`Area`), or blank when missing or unmatched.
+   - `apps-script/spots/Main.js` and `~/Backups/volunteer-hq/script/Code.js` (`newShiftsRow_`) copy pre-filled formulas down when inserting beyond existing rows, and never overwrite formula cells.
+   - `ID` shifts one column right; generated open rows receive unique 12-character base64url IDs (`spotsNewId`) so the `Shifts` sort guard in `apps-script/emails/Core.js` continues to track every row cleanly.
+
+## Fill behavior (`spotsPlanRow`)
+
+When `Fill Shifts` is ticked on a `Places` row (under `onEditWelcome` in `apps-script/welcome/Main.js` sharing `LockService.getScriptLock()`):
+
+1. **Date window:** fills dates from tomorrow through 14 days from today in `America/New_York`, capped at `SPOTS_CAMPAIGN_END` (`2027-01-03`).
+2. **Skip dates:** dates in `SPOTS_SKIP_DATES` (`2026-12-25`, `2027-01-01`) never receive newly created spots.
+3. **Eligibility and refusals:** a row requires `Name`, `Status` other than `Done`, a valid whole-number `Spots per shift` (or blank), both `Start time` and `End time` with `End > Start`, and either `Days (locations)` or `Date (events)`. When invalid or `Done`, nothing is added or removed, the reason is written to the `Fill Shifts` cell note, and the box unticks.
+4. **Window splitting (`spotsSplitWindow`):** windows longer than 2.5 hours (`150` minutes) split into the fewest equal pieces of at most 2.5 hours on quarter-hour boundaries (for example `9am–1pm` -> `9am–11am` and `11am–1pm`; `3pm–6pm` -> `3pm–4:30pm` and `4:30pm–6pm`; `8:30am–11am` stays whole; `10am–4pm` -> `10am–12pm`, `12pm–2pm`, `2pm–4pm`).
+5. **Matching and counts:** each piece receives `Spots per shift` identical rows (blank = `1`). Existing active `Shifts` rows (`Status` not `Cancelled` or `Rescheduled`) at the same `Location` and date whose times sit inside the `Places` row's window and overlap the piece count toward that piece's spot total, whether hand-typed or generated. Re-ticking creates zero duplicates.
+6. **Reducing counts and booked rows:** lowering `Spots per shift` deletes only empty open rows (`Volunteer` blank and no `Status`). Booked rows are never modified or removed; if booked rows exceed `Spots per shift`, all remain and are listed in the `Fill Shifts` note.
+7. **Out-of-date rows:** empty future rows inside the active date window at that `Location` whose times fit none of that place's active `Places` rows for that day (across all non-`Done` rows with positive/blank spots, so multi-window places like `Columbia Heights Metro Station` never conflict) are deleted; booked non-fitting rows stay and are listed in the note.
+8. **Deleted days stay deleted:** on a subsequent tick with unchanged `Start time` and `End time`, a piece on a date on or before the note's remembered filled-through date is skipped if zero matching rows exist on `Shifts`; shifts that still have rows adjust up or down normally, and dates after the remembered filled-through date are filled. Unparseable notes fall back cleanly to never-filled while still respecting existing rows.
+9. **Changed times:** if `Start time` or `End time` changed since the note, the row fills cleanly from tomorrow while out-of-date rules clean empty old-time rows and list any booked old-time rows.
+10. **Undo (`Spots per shift` = `0`):** removes every empty row belonging to that `Places` row's windows in the active range, lists booked rows in the note, writes a `Cleared ...` note (clearing active memory), and unticks.
+
+## Menu (`Volunteer HQ › Refresh all places`)
+
+Simple `onOpen` in `apps-script/spots/Main.js` adds a single-item `Volunteer HQ` menu with `Refresh all places`. It previews every non-`Done` `Places` row whose `Fill Shifts` note holds a parseable active memory (`Name (Start–End)`), lets the organizer confirm with OK or Cancel, runs all selected rows sequentially under `LockService.getScriptLock()`, and shows a summary dialog. Never-ticked rows are never touched.
+
+## Safety
+
+No cell values (names, volunteers, notes, times, or dates) are ever written to script logs; logs record tab names, row numbers, counts, and error kinds only. No changes to `appsscript.json` OAuth scopes are needed.
