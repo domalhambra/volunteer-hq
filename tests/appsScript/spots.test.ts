@@ -80,6 +80,7 @@ function makePlace(overrides: Partial<{
 	startTime: string;
 	endTime: string;
 	spotsPerShift: string | number;
+	sendVolunteers: boolean | string;
 	note: string;
 }> = {}) {
 	return {
@@ -92,6 +93,7 @@ function makePlace(overrides: Partial<{
 		startTime: '9am',
 		endTime: '11am',
 		spotsPerShift: '',
+		sendVolunteers: true,
 		note: '',
 		...overrides
 	};
@@ -233,6 +235,37 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		expect(plan.added.length).toBe(0);
 		expect(plan.note).toContain('Status is Done');
 		expect(plan.untick).toBe(true);
+	});
+
+	test('refuses Send volunteers off, Suggested status, or unlisted place before writing', () => {
+		const sendOff = core.spotsPlanRow({
+			placeRow: makePlace({ sendVolunteers: false }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(sendOff.ok).toBe(false);
+		expect(sendOff.added.length).toBe(0);
+		expect(sendOff.note).toBe('Not filled: Send volunteers is off.');
+		expect(sendOff.untick).toBe(true);
+
+		const suggested = core.spotsPlanRow({
+			placeRow: makePlace({ status: 'Suggested' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(suggested.ok).toBe(false);
+		expect(suggested.added.length).toBe(0);
+		expect(suggested.note).toBe('Not filled: Status is Suggested.');
+
+		const unlisted = core.spotsPlanRow({
+			placeRow: makePlace({ name: 'Unlisted Event Park' }),
+			placeListSet: { 'maple station': true } as unknown as undefined,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		} as unknown as Parameters<SpotsCore['spotsPlanRow']>[0]);
+		expect(unlisted.ok).toBe(false);
+		expect(unlisted.added.length).toBe(0);
+		expect(unlisted.note).toBe('Not filled: Place is not in Place list for Shifts.');
 	});
 
 	test('refuses missing Days/Date or missing Start/End times and names what is missing', () => {
@@ -617,11 +650,13 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		shiftsFormulas?: string[][];
 		lockBusy?: boolean;
 		alertChoice?: 'OK' | 'CANCEL';
+		throwOnShiftsSetValues?: Error;
 	}) {
 		const logs: string[] = [];
 		const menus: { title: string; items: { label: string; fn: string }[] }[] = [];
 		const alerts: { title: string; body: string }[] = [];
 		const toasts: string[] = [];
+		const shiftsSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
 
 		const placesNotesGrid = opts.placesNotes.map((n) => {
 			const row = new Array(opts.placesData[0].length).fill('');
@@ -697,10 +732,19 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 						return out;
 					},
 					setValues: (vals: unknown[][]) => {
+						if (name === 'Shifts') {
+							if (opts.throwOnShiftsSetValues) throw opts.throwOnShiftsSetValues;
+							shiftsSetValuesCalls.push({ row, col, rows: vals.length, cols: vals[0]?.length || 0 });
+						}
 						for (let r = 0; r < vals.length; r++) {
 							ensureRow(row - 1 + r);
 							for (let c = 0; c < vals[r].length; c++) {
-								grid[row - 1 + r][col - 1 + c] = vals[r][c];
+								const cellVal = vals[r][c];
+								if (typeof cellVal === 'string' && cellVal.startsWith('=') && formulaGrid) {
+									formulaGrid[row - 1 + r][col - 1 + c] = cellVal;
+								} else {
+									grid[row - 1 + r][col - 1 + c] = cellVal;
+								}
 							}
 						}
 					},
@@ -824,6 +868,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			shiftsSheet,
 			placesData: opts.placesData,
 			shiftsData: opts.shiftsData,
+			shiftsSetValuesCalls,
 			logs,
 			menus,
 			alerts,
@@ -989,7 +1034,11 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 
 		expect(env.wasLockReleased()).toBe(true);
-		// Mon Dec 21 & Mon Dec 28 * 2 spots = 4 rows added after row 2 -> total 5 rows (header + 1 + 4)
+		// Single atomic full-row setValues call for all appended rows (never column-by-column partial writes)
+		expect(env.shiftsSetValuesCalls).toEqual([
+			{ row: 3, col: 1, rows: 4, cols: SHIFTS_HEADERS.length }
+		]);
+		// Mon Dec 21 & Mon Dec 28 * 2 spots = 4 rows added after row 2 -> total 6 rows (header + 1 + 4)
 		expect(env.shiftsData.length).toBe(6);
 		const idCol = SHIFTS_HEADERS.indexOf('ID');
 		const locCol = SHIFTS_HEADERS.indexOf('Location');
@@ -1046,9 +1095,9 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 	test('refreshAllPlaces previews parsed non-Done rows, touches nothing on Cancel, updates on OK', () => {
 		const placesData = [
 			PLACES_HEADERS,
-			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, ''],
-			['Done Spot', 'Location', 'Done', 'Ward 1', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, ''],
-			['Never Ticked', 'Location', 'Active', 'Ward 4', 'NW', '', 'Tue', '', '10am', '12pm', '', 1, false, '', true, '', 0, '']
+			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Oak Library'],
+			['Done Spot', 'Location', 'Done', 'Ward 1', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Done Spot'],
+			['Never Ticked', 'Location', 'Active', 'Ward 4', 'NW', '', 'Tue', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Never Ticked']
 		];
 		const notes = [
 			'',
@@ -1082,6 +1131,91 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(okEnv.alerts.length).toBe(2);
 		expect(okEnv.alerts[1].body).toContain('Refreshed 1 of 1 Places row.');
 		expect(okEnv.shiftsData.length).toBe(2); // Mon Dec 28 added (Dec 21 <= Dec 22 treated as deleted)
+	});
+
+	test('rolls back appended rows, unticks Fill Shifts, and writes error kind note if Shifts write throws', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			[
+				'Oak Library',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				2,
+				true,
+				'',
+				true,
+				'',
+				0,
+				'Oak Library'
+			]
+		];
+		const validationErr = new Error('The data entered in cell E3 violates validation for SecretPlaceName');
+		validationErr.name = 'Exception';
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS],
+			throwOnShiftsSetValues: validationErr
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Fill Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		// Newly expanded rows beyond initial maxRows=1 are removed cleanly
+		expect(env.shiftsData.length).toBe(1);
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Exception.');
+		expect(env.logs.join('\n')).not.toContain('SecretPlaceName');
+		expect(env.logs.join('\n')).not.toContain('Oak Library');
+		expect(env.wasLockReleased()).toBe(true);
+	});
+
+	test('refuses Places row not in Place list for Shifts when Send volunteers is off', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			[
+				'Off Place',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				2,
+				true,
+				'',
+				false,
+				'',
+				0,
+				''
+			]
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Fill Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		expect(env.shiftsData.length).toBe(1);
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Send volunteers is off.');
 	});
 
 	test('unticks Fill Shifts when LockService is busy', () => {

@@ -67,17 +67,23 @@ function spotsFillShiftsEdit_(e) {
 				if (spotsIsChecked(values[r][0])) rowNumbers.push(startRow + r);
 			}
 			if (!rowNumbers.length) return true;
-			var result = spotsRunPlaceRows_(ss, rowNumbers);
-			console.log(
-				'spotsFillShiftsEdit: tab=' +
-					SPOTS_PLACES_TAB +
-					' rows=' +
-					rowNumbers.join(',') +
-					' added=' +
-					result.totalAdded +
-					' removed=' +
-					result.totalRemoved
-			);
+			try {
+				var result = spotsRunPlaceRows_(ss, rowNumbers);
+				console.log(
+					'spotsFillShiftsEdit: tab=' +
+						SPOTS_PLACES_TAB +
+						' rows=' +
+						rowNumbers.join(',') +
+						' added=' +
+						result.totalAdded +
+						' removed=' +
+						result.totalRemoved
+				);
+			} catch (runErr) {
+				var errKind = runErr && runErr.name ? runErr.name : 'Error';
+				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not filled: ' + errKind + '.');
+				console.log('spotsFillShiftsEdit error: tab=' + SPOTS_PLACES_TAB + ' rows=' + rowNumbers.join(',') + ' kind=' + errKind);
+			}
 		} finally {
 			lock.releaseLock();
 		}
@@ -225,6 +231,15 @@ function spotsUntickRows_(sheet, fillCol, startRow, lastRow, noteText) {
 	}
 }
 
+/** Untick specific 1-based row numbers and write a failure note without logging cell values. */
+function spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, noteText) {
+	for (var i = 0; i < rowNumbers.length; i++) {
+		var cell = sheet.getRange(rowNumbers[i], fillCol);
+		cell.setValue(false);
+		if (noteText) cell.setNote(noteText);
+	}
+}
+
 /** Read Places tab values, display strings, and Fill Shifts notes. */
 function spotsReadPlacesGrid_(placesSheet) {
 	var lastRow = placesSheet.getLastRow();
@@ -244,7 +259,9 @@ function spotsReadPlacesGrid_(placesSheet) {
 		startTime: 'Start time',
 		endTime: 'End time',
 		spotsPerShift: 'Spots per shift',
-		fillShifts: 'Fill Shifts'
+		fillShifts: 'Fill Shifts',
+		sendVolunteers: 'Send volunteers',
+		placeList: { header: 'Place list for Shifts (automatic)', required: false }
 	});
 	if (found.missing.length) {
 		return { ok: false, missing: found.missing };
@@ -324,6 +341,14 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 	var pc = places.cols;
 	var allPlaceRows = [];
 	var placeByRowNum = {};
+	var placeListSet = null;
+	if (pc.placeList >= 0) {
+		placeListSet = {};
+		for (var pr = 1; pr < places.values.length; pr++) {
+			var plName = spotsNormLower(places.values[pr][pc.placeList]);
+			if (plName) placeListSet[plName] = true;
+		}
+	}
 	for (var r = 1; r < places.values.length; r++) {
 		var vals = places.values[r];
 		var disp = places.display[r];
@@ -337,6 +362,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			startTime: disp[pc.startTime] || vals[pc.startTime],
 			endTime: disp[pc.endTime] || vals[pc.endTime],
 			spotsPerShift: vals[pc.spotsPerShift],
+			sendVolunteers: vals[pc.sendVolunteers],
 			note: places.fillNotesCol[r] || ''
 		};
 		allPlaceRows.push(obj);
@@ -390,7 +416,8 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			shiftRows: shiftRows,
 			todayIso: todayIso,
 			whenLabel: whenLabel,
-			tzPartsFn: tzDateFn
+			tzPartsFn: tzDateFn,
+			placeListSet: placeListSet
 		});
 		noteUpdates.push({ rowNum: rowNum, note: plan.note });
 		if (!plan.ok) {
@@ -471,15 +498,16 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 	};
 }
 
-/** Append new open Shifts rows at the bottom of used rows without overwriting formula cells. */
+/** Append new open Shifts rows atomically in one setValues without overwriting formula cells. */
 function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
-	var maxRows = shiftsSheet.getMaxRows();
+	var oldMaxRows = shiftsSheet.getMaxRows();
+	var numCols = shiftsSheet.getLastColumn();
 	var checkCols = [sc.date, sc.start, sc.end, sc.location, sc.volunteer, sc.status].filter(function (c) {
 		return c >= 0;
 	});
 	var lastUsed = 1;
-	if (maxRows >= 2 && checkCols.length) {
-		var allVals = shiftsSheet.getRange(2, 1, maxRows - 1, shiftsSheet.getLastColumn()).getValues();
+	if (oldMaxRows >= 2 && checkCols.length) {
+		var allVals = shiftsSheet.getRange(2, 1, oldMaxRows - 1, numCols).getValues();
 		for (var r = allVals.length - 1; r >= 0; r--) {
 			var row = allVals[r];
 			var hasData = false;
@@ -499,71 +527,106 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 	var startRow = lastUsed + 1;
 	var endRow = startRow + added.length - 1;
 	var templateRow = Math.max(2, lastUsed);
-	if (endRow > maxRows) {
-		var needed = endRow - maxRows;
-		var numCols = shiftsSheet.getLastColumn();
-		shiftsSheet.insertRowsAfter(maxRows, needed);
-		if (templateRow >= 2 && templateRow <= maxRows) {
-			var tmpl = shiftsSheet.getRange(templateRow, 1, 1, numCols);
-			var dest = shiftsSheet.getRange(maxRows + 1, 1, needed, numCols);
-			tmpl.copyTo(dest, { formatOnly: true });
-			for (var f = 0; f < SPOTS_FORMULA_HEADERS.length; f++) {
-				var fh = SPOTS_FORMULA_HEADERS[f].toLowerCase();
-				var fc = sc[fh];
-				if (typeof fc === 'number' && fc >= 0) {
-					var aboveF = shiftsSheet.getRange(templateRow, fc + 1);
-					if (aboveF.getFormula()) {
-						aboveF.copyTo(shiftsSheet.getRange(maxRows + 1, fc + 1, needed, 1));
+	var insertedCount = 0;
+	var wroteValues = false;
+
+	try {
+		if (endRow > oldMaxRows) {
+			insertedCount = endRow - oldMaxRows;
+			shiftsSheet.insertRowsAfter(oldMaxRows, insertedCount);
+			if (templateRow >= 2 && templateRow <= oldMaxRows) {
+				var tmpl = shiftsSheet.getRange(templateRow, 1, 1, numCols);
+				var dest = shiftsSheet.getRange(oldMaxRows + 1, 1, insertedCount, numCols);
+				tmpl.copyTo(dest, { formatOnly: true });
+				for (var f = 0; f < SPOTS_FORMULA_HEADERS.length; f++) {
+					var fh = SPOTS_FORMULA_HEADERS[f].toLowerCase();
+					var fc = sc[fh];
+					if (typeof fc === 'number' && fc >= 0) {
+						var aboveF = shiftsSheet.getRange(templateRow, fc + 1);
+						if (aboveF.getFormula()) {
+							aboveF.copyTo(shiftsSheet.getRange(oldMaxRows + 1, fc + 1, insertedCount, 1));
+						}
+					}
+				}
+				var dvCols = [sc.date, sc.start, sc.end, sc.location];
+				for (var dc = 0; dc < dvCols.length; dc++) {
+					var col0 = dvCols[dc];
+					if (col0 < 0) continue;
+					var dv = shiftsSheet.getRange(templateRow, col0 + 1).getDataValidation();
+					if (dv) {
+						shiftsSheet.getRange(oldMaxRows + 1, col0 + 1, insertedCount, 1).setDataValidation(dv);
 					}
 				}
 			}
-			// Copy DataValidation for Date, Start, End, Location if defined on templateRow
-			var dvCols = [sc.date, sc.start, sc.end, sc.location];
-			for (var dc = 0; dc < dvCols.length; dc++) {
-				var col0 = dvCols[dc];
-				if (col0 < 0) continue;
-				var dv = shiftsSheet.getRange(templateRow, col0 + 1).getDataValidation();
-				if (dv) {
-					shiftsSheet.getRange(maxRows + 1, col0 + 1, needed, 1).setDataValidation(dv);
+		}
+
+		// Ensure pre-filled formula columns have formulas in the target range before reading getFormulas()
+		var copiedFormula = false;
+		for (var fi = 0; fi < SPOTS_FORMULA_HEADERS.length; fi++) {
+			var key = SPOTS_FORMULA_HEADERS[fi].toLowerCase();
+			var fCol = sc[key];
+			if (typeof fCol !== 'number' || fCol < 0 || startRow <= 2) continue;
+			var formulaSlice = shiftsSheet.getRange(startRow, fCol + 1, added.length, 1).getFormulas();
+			var aboveCell = shiftsSheet.getRange(startRow - 1, fCol + 1);
+			if (!aboveCell.getFormula()) continue;
+			for (var ri = 0; ri < formulaSlice.length; ri++) {
+				if (!formulaSlice[ri][0]) {
+					aboveCell.copyTo(shiftsSheet.getRange(startRow + ri, fCol + 1));
+					copiedFormula = true;
 				}
 			}
 		}
-	}
+		if ((insertedCount > 0 || copiedFormula) && typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+			SpreadsheetApp.flush();
+		}
 
-	// Ensure pre-filled formula columns have formulas in the target range
-	for (var fi = 0; fi < SPOTS_FORMULA_HEADERS.length; fi++) {
-		var key = SPOTS_FORMULA_HEADERS[fi].toLowerCase();
-		var fCol = sc[key];
-		if (typeof fCol !== 'number' || fCol < 0 || startRow <= 2) continue;
-		var formulaSlice = shiftsSheet.getRange(startRow, fCol + 1, added.length, 1).getFormulas();
-		var aboveCell = shiftsSheet.getRange(startRow - 1, fCol + 1);
-		if (!aboveCell.getFormula()) continue;
-		for (var ri = 0; ri < formulaSlice.length; ri++) {
-			if (!formulaSlice[ri][0]) {
-				aboveCell.copyTo(shiftsSheet.getRange(startRow + ri, fCol + 1));
+		var targetRange = shiftsSheet.getRange(startRow, 1, added.length, numCols);
+		var baseValues = targetRange.getValues();
+		var baseFormulas = targetRange.getFormulas();
+		var rowsToWrite = [];
+		for (var i = 0; i < added.length; i++) {
+			var item = added[i];
+			var rowArr = [];
+			for (var ci = 0; ci < numCols; ci++) {
+				rowArr.push(baseFormulas[i][ci] ? baseFormulas[i][ci] : baseValues[i][ci]);
+			}
+			rowArr[sc.date] = spotsIsoToSheetDate_(item.dateIso, tz);
+			rowArr[sc.start] = item.start;
+			rowArr[sc.end] = item.end;
+			rowArr[sc.location] = item.location;
+			rowArr[sc.volunteer] = '';
+			rowArr[sc.status] = '';
+			rowArr[sc.id] = spotsNewId(existingIds);
+			rowsToWrite.push(rowArr);
+		}
+
+		targetRange.setValues(rowsToWrite);
+		wroteValues = true;
+	} catch (err) {
+		spotsRollbackAppend_(shiftsSheet, sc, startRow, added.length, oldMaxRows, insertedCount, wroteValues);
+		throw err;
+	}
+}
+
+/** Roll back partial row insertions/writes on Shifts if appending throws. */
+function spotsRollbackAppend_(shiftsSheet, sc, startRow, count, oldMaxRows, insertedCount, wroteValues) {
+	try {
+		if (wroteValues && count > 0) {
+			var clearCols = [sc.date, sc.start, sc.end, sc.location, sc.volunteer, sc.status, sc.id];
+			for (var c = 0; c < clearCols.length; c++) {
+				if (clearCols[c] >= 0) {
+					shiftsSheet.getRange(startRow, clearCols[c] + 1, count, 1).setValue('');
+				}
 			}
 		}
+		if (insertedCount > 0 && shiftsSheet.getMaxRows() > oldMaxRows) {
+			for (var r = shiftsSheet.getMaxRows(); r > oldMaxRows; r--) {
+				shiftsSheet.deleteRow(r);
+			}
+		}
+	} catch (rollbackErr) {
+		console.log('spotsRollbackAppend error: ' + (rollbackErr && rollbackErr.name ? rollbackErr.name : 'Error'));
 	}
-
-	var dateColVals = [];
-	var startColVals = [];
-	var endColVals = [];
-	var locColVals = [];
-	var idColVals = [];
-	for (var i = 0; i < added.length; i++) {
-		var item = added[i];
-		dateColVals.push([spotsIsoToSheetDate_(item.dateIso, tz)]);
-		startColVals.push([item.start]);
-		endColVals.push([item.end]);
-		locColVals.push([item.location]);
-		idColVals.push([spotsNewId(existingIds)]);
-	}
-
-	shiftsSheet.getRange(startRow, sc.date + 1, added.length, 1).setValues(dateColVals);
-	shiftsSheet.getRange(startRow, sc.start + 1, added.length, 1).setValues(startColVals);
-	shiftsSheet.getRange(startRow, sc.end + 1, added.length, 1).setValues(endColVals);
-	shiftsSheet.getRange(startRow, sc.location + 1, added.length, 1).setValues(locColVals);
-	shiftsSheet.getRange(startRow, sc.id + 1, added.length, 1).setValues(idColVals);
 }
 
 /** Today's YYYY-MM-DD in spreadsheet timezone. */

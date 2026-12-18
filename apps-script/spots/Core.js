@@ -313,8 +313,9 @@ function spotsDateRange(todayIso, campaignEndIso, skipDates) {
 }
 
 /** Classify a Places row as eligible Location, eligible Event, Undo (spots=0), or refused with reason. */
-function spotsInspectPlaceRow(rowObj, tzPartsFn) {
+function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 	var name = spotsNorm(rowObj.name);
+	var nameKey = spotsNormLower(name);
 	var status = spotsNormLower(rowObj.status);
 	var type = spotsNormLower(rowObj.type);
 	var startMin = spotsClock(rowObj.startTime);
@@ -331,6 +332,15 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn) {
 	}
 	if (!name) {
 		return { ok: false, reason: 'Name is missing.' };
+	}
+	if (status === 'suggested') {
+		return { ok: false, reason: 'Status is Suggested.' };
+	}
+	if (!spotsIsChecked(rowObj.sendVolunteers)) {
+		return { ok: false, reason: 'Send volunteers is off.' };
+	}
+	if (placeListSet && !placeListSet[nameKey]) {
+		return { ok: false, reason: 'Place is not in Place list for Shifts.' };
 	}
 	if (spots === null) {
 		return { ok: false, reason: 'Spots per shift must be a whole number.' };
@@ -362,7 +372,7 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn) {
 	return {
 		ok: true,
 		name: name,
-		nameKey: spotsNormLower(name),
+		nameKey: nameKey,
 		mode: useEvent ? 'event' : 'location',
 		eventIso: useEvent ? eventIso : '',
 		days: useEvent ? [] : days,
@@ -490,15 +500,15 @@ function spotsParseNote(noteText, refTodayIso) {
 	};
 }
 
-/** Build active Places windows per location key across all Places rows (excluding Done and Spots=0). */
-function spotsBuildLocationWindows(placeRows, tzPartsFn, overrideInspectByRowIndex) {
+/** Build active Places windows per location key across all Places rows (excluding Done/Suggested/off and Spots=0). */
+function spotsBuildLocationWindows(placeRows, tzPartsFn, overrideInspectByRowIndex, placeListSet) {
 	var byLoc = {};
 	for (var i = 0; i < placeRows.length; i++) {
 		var row = placeRows[i];
 		var inspected =
 			overrideInspectByRowIndex && row.rowIndex in overrideInspectByRowIndex
 				? overrideInspectByRowIndex[row.rowIndex]
-				: spotsInspectPlaceRow(row, tzPartsFn);
+				: spotsInspectPlaceRow(row, tzPartsFn, placeListSet);
 		if (!inspected.ok || inspected.spots === 0) continue;
 		if (!byLoc[inspected.nameKey]) byLoc[inspected.nameKey] = [];
 		byLoc[inspected.nameKey].push({
@@ -565,8 +575,9 @@ function spotsPlanRow(input) {
 	var campaignEndIso = input.campaignEndIso || SPOTS_CAMPAIGN_END;
 	var skipDates = input.skipDates || SPOTS_SKIP_DATES;
 	var tzPartsFn = input.tzPartsFn;
+	var placeListSet = input.placeListSet || null;
 
-	var inspected = spotsInspectPlaceRow(placeRow, tzPartsFn);
+	var inspected = spotsInspectPlaceRow(placeRow, tzPartsFn, placeListSet);
 	if (!inspected.ok) {
 		return {
 			ok: false,
@@ -628,7 +639,7 @@ function spotsPlanRow(input) {
 	if (inspected.spots === 0) {
 		overrides[placeRow.rowIndex] = { ok: false };
 	}
-	var locWindowsByPlace = spotsBuildLocationWindows(allPlaceRows, tzPartsFn, overrides);
+	var locWindowsByPlace = spotsBuildLocationWindows(allPlaceRows, tzPartsFn, overrides, placeListSet);
 	var locWindows = locWindowsByPlace[inspected.nameKey] || [];
 
 	// Step A: If Spots === 0 (Undo), remove every empty row in range belonging to THIS Places row's windows,
