@@ -123,7 +123,7 @@ Do these in order, all of them, before any audit case.
 ### Triggers
 
 9. **Install the triggers as Dom's account.**
-   1. In the copy's Apps Script, run `installTriggers` (in WelcomeMain). **Dom: Allow.** Before installing anything, it runs the Welcome baseline: every People row already at Onboarding call done is marked as onboarded, so no Welcome goes to those rows.
+   1. In the copy's Apps Script, run `installTriggers` (in WelcomeMain). **Dom: Allow.** It marks `welcomeBaselineDone` without writing any chip to People (the `Already onboarded` baseline was retired on 2026-12-18; `Onboard Call Done, Send Welcome` alone controls the Welcome email, and the made-up recipient row starts with a blank Status).
    2. From the Apps Script editor, run the onboarding form trigger installer (`installSetupFormTrigger` in `SetupCopyRun`). The Volunteer HQ menu was removed on 2026-12-11 (`scMenuTurnOn` is gone). **Dom: Allow** if asked.
    3. Do not run `installEmailTriggers`. The Welcome triggers already run the shift emails.
 10. **The triggers are Dom's.** Every trigger on the Triggers page must be owned by Dom's account. The builder can't see another project's triggers, so this is checked by hand.
@@ -152,12 +152,12 @@ Do these in order, all of them, before any audit case.
 
 ### Prove the guard
 
-The made-up row with Dom's HEY address starts as `Active`.
+The made-up row with Dom's HEY address starts with a blank Status.
 
 20. **Draft.**
     1. Set `welcome mode` to `Draft`.
-    2. Change the HEY volunteer's Status to Onboarding call done. Within five minutes, there should be one draft to the HEY address in Dom's Gmail, and the run log should show `1 drafted` and `0 held`.
-    3. Change a made-up `@example.com` volunteer that is `Active` and has a Web app link to Onboarding call done. The log should name its row with `recipient not allowed on this copy`, and no draft should be made.
+    2. Change the HEY volunteer's Status to `Onboard Call Done, Send Welcome`. Within five minutes, there should be one draft to the HEY address in Dom's Gmail, `Email Status` should hold `Welcome Sent`, and the run log should show `1 drafted` and `0 held`.
+    3. Change a made-up `@example.com` volunteer that has a blank Status (or `Filled Out Onboard Form`) and a Web app link to `Onboard Call Done, Send Welcome`. The log should name its row with `recipient not allowed on this copy`, and no draft should be made.
 21. **Send.** Lea keeps live on Send, so prove Send too.
     1. Reset (Part 6).
     2. Set `welcome mode` to `Send`, then repeat step 20.
