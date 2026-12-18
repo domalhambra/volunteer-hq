@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import { fromPersonLink, linkProblem } from '../../../../../lib/server/app/volunteer';
 import { canSuggestToWorkbook, suggestPlace, type SuggestErrors } from '../../../../../lib/server/app/suggestPlace';
-import { isIsoDate, SUGGEST_TIMES } from '../../../../../lib/schedule/suggestPlace';
+import { ALL_DAYS, isIsoDate, readDays, SUGGEST_TIMES } from '../../../../../lib/schedule/suggestPlace';
 import { USUAL_DAY_TOKENS } from '../../../../../lib/schedule/usualDays';
 import { WARDS } from '../../../../../lib/schedule/wards';
 
@@ -28,7 +28,7 @@ function readForm(form: FormData): SuggestTyped {
 		kind: String(form.get('kind') ?? '').trim(),
 		address: String(form.get('address') ?? '').trim().slice(0, 300),
 		ward: String(form.get('ward') ?? 'Not sure').trim(),
-		days: form.getAll('days').map((v) => String(v)),
+		days: readDays(form.getAll('days').map((v) => String(v))),
 		eventDate: String(form.get('eventDate') ?? '').trim(),
 		goDate: String(form.get('goDate') ?? '').trim(),
 		from: String(form.get('from') ?? '').trim(),
@@ -52,6 +52,7 @@ export const load: PageServerLoad = async (event) => {
 		datePrefill,
 		wards: WARDS,
 		days: USUAL_DAY_TOKENS,
+		allDays: ALL_DAYS,
 		times: SUGGEST_TIMES
 	};
 };

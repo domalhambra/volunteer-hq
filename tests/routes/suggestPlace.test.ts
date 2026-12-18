@@ -58,6 +58,7 @@ describe('suggest a place and time route', () => {
 		expect(out.body).toContain('Ward 8');
 		expect(out.body).toContain('Not sure');
 		expect(out.body).toContain('name="days"');
+		expect(out.body).toContain('value="All days"');
 		expect(out.body).toContain('name="eventDate"');
 		expect(out.body).toContain('name="goDate"');
 		expect(out.body).toContain('value="2026-12-19"');
@@ -104,6 +105,27 @@ describe('suggest a place and time route', () => {
 			'End time': '11:00 AM',
 			Notes: 'Suggested by Avery on Mon, Dec 14 for Thu, Dec 17, 8:00 AM\u201311:00 AM. Note: Morning commuters pass by'
 		});
+	});
+
+	test('All days, sent without JavaScript, writes every day to Places', async () => {
+		const token = await personToken(db, orgId, AVERY);
+		const res = await outcome(async () =>
+			suggest.actions.default(
+				(await ev(token, `/v/${token}/suggest`, {
+					name: 'Corner Diner',
+					kind: 'location',
+					address: '45 Pine St',
+					ward: 'Ward 4',
+					days: ['All days'],
+					goDate: '2026-12-17',
+					from: '8:00 AM',
+					to: '11:00 AM'
+				})) as never
+			)
+		);
+		expect((res.thrown as { status: number }).status).toBe(303);
+		const writes = await db.select().from(schema.sheet_write).where(eq(schema.sheet_write.tab, 'Places'));
+		expect(writes.at(-1)?.cells).toMatchObject({ 'Days (locations)': 'Mon, Tue, Wed, Thu, Fri, Sat, Sun' });
 	});
 
 	test('validation errors return 400 and keep typed inputs', async () => {

@@ -31,7 +31,7 @@ type FakePerson = { id: string; name: string; email: string; phone?: string; sta
 function twentyPeople(count = 20): FakePerson[] {
 	const firsts = ['Avery', 'Blake', 'Casey', 'Devon', 'Ellis', 'Finley', 'Gale', 'Harper', 'Indigo', 'Jordan', 'Kai', 'Logan', 'Morgan', 'Noel', 'Oakley', 'Parker', 'Quinn', 'Rowan', 'Sage', 'Taylor'];
 	const lasts = ['Alvarez', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Flores', 'Grant', 'Hayes', 'Ibarra', 'Jones', 'Kim', 'Lopez', 'Mills', 'Nguyen', 'Ortiz', 'Park', 'Quinn', 'Rivera', 'Singh', 'Torres'];
-	const statuses = ['New', 'Left message', 'Onboarding call done', 'Active', 'Paused'];
+	const statuses = ['Currently Uninterested', 'Filled Out Onboard Form', "Onboard Call Done, Don't Welcome", 'Onboard Call Done, Send Welcome', ''];
 	return Array.from({ length: count }, (_, i) => {
 		const n = i + 1;
 		return {
@@ -48,7 +48,7 @@ function twentyPeople(count = 20): FakePerson[] {
 function peopleGrid(people: FakePerson[]) {
 	return [
 		PEOPLE_HEADER,
-		...people.map((p, i) => [p.name, p.status ?? 'Onboarding call done', p.email, p.phone ?? '', p.link ?? `${LINK}-${i + 1}`, p.id])
+		...people.map((p, i) => [p.name, p.status ?? 'Onboard Call Done, Send Welcome', p.email, p.phone ?? '', p.link ?? `${LINK}-${i + 1}`, p.id])
 	];
 }
 
@@ -183,10 +183,10 @@ describe('Core.js People sort guard (pure functions)', () => {
 	test('emailsPeopleFingerprint builds compact hashed map with no raw values, skipping blank and duplicate IDs, and matches welcomePeopleFingerprint byte-for-byte', () => {
 		const grid = [
 			PEOPLE_HEADER,
-			['Avery Alvarez', 'Onboarding call done', 'Avery@Example.ORG ', '(202) 555-0101', LINK, 'p-001'],
-			['Blake Brooks', 'Onboarding call done', 'blake@example.org', '202-555-0102', LINK, ''],
-			['Casey Chen', 'Onboarding call done', 'casey@example.org', '202-555-0103', LINK, 'dup-1'],
-			['Devon Diaz', 'Onboarding call done', 'devon@example.org', '202-555-0104', LINK, 'dup-1']
+			['Avery Alvarez', 'Onboard Call Done, Send Welcome', 'Avery@Example.ORG ', '(202) 555-0101', LINK, 'p-001'],
+			['Blake Brooks', 'Onboard Call Done, Send Welcome', 'blake@example.org', '202-555-0102', LINK, ''],
+			['Casey Chen', 'Onboard Call Done, Send Welcome', 'casey@example.org', '202-555-0103', LINK, 'dup-1'],
+			['Devon Diaz', 'Onboard Call Done, Send Welcome', 'devon@example.org', '202-555-0104', LINK, 'dup-1']
 		];
 		const fp = core.emailsPeopleFingerprint(core.emailsReadPeople(grid));
 		expect(Object.keys(fp)).toEqual(['p-001']);
@@ -197,13 +197,13 @@ describe('Core.js People sort guard (pure functions)', () => {
 		// Normalized name, email, phone (leading 1), and status give the exact same fingerprint.
 		const normalized = [
 			PEOPLE_HEADER,
-			['  avery   alvarez ', ' onboarding   call done ', 'avery@example.org', '1-202-555-0101', ` ${LINK} `, 'p-001']
+			['  avery   alvarez ', '  onboard  call done,   send welcome ', 'avery@example.org', '1-202-555-0101', ` ${LINK} `, 'p-001']
 		];
 		expect(core.emailsPeopleFingerprint(core.emailsReadPeople(normalized))).toEqual(fp);
 		// Changing any of the 5 fields changes the fingerprint (and Web app link is case-sensitive).
-		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Active', 'avery@example.org', '202-555-0101', LINK, 'p-001']])).not.toEqual(fp);
-		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Onboarding call done', 'avery@example.org', '202-555-0199', LINK, 'p-001']])).not.toEqual(fp);
-		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Onboarding call done', 'avery@example.org', '202-555-0101', `${LINK}-X`, 'p-001']])).not.toEqual(fp);
+		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Currently Uninterested', 'avery@example.org', '202-555-0101', LINK, 'p-001']])).not.toEqual(fp);
+		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Onboard Call Done, Send Welcome', 'avery@example.org', '202-555-0199', LINK, 'p-001']])).not.toEqual(fp);
+		expect(core.emailsPeopleFingerprint([PEOPLE_HEADER, ['Avery Alvarez', 'Onboard Call Done, Send Welcome', 'avery@example.org', '202-555-0101', `${LINK}-X`, 'p-001']])).not.toEqual(fp);
 		// Byte-identical to Welcome fingerprint and packed chunks (including when optional columns are absent).
 		expect(core.emailsPackFingerprint(fp)).toEqual(core.welcomePackFingerprint(core.welcomePeopleFingerprint(grid)));
 		const noPhone = grid.map((r) => r.filter((_, i) => i !== 3));
@@ -247,10 +247,10 @@ describe('Core.js People sort guard (pure functions)', () => {
 		const linkSorted = people.map((p, i) => (i < 4 ? { ...p, link: people[3 - i].link } : p));
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(linkSorted)))).toMatchObject({ hold: true, changed: 4 });
 
-		// Status alone sorted descending across first 5 rows -> HOLD.
-		const statusDesc = ['Paused', 'Onboarding call done', 'New', 'Left message', 'Active'];
-		const statusSorted = people.map((p, i) => (i < 5 ? { ...p, status: statusDesc[i] } : p));
-		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(statusSorted)))).toMatchObject({ hold: true, changed: 5 });
+		// Status alone sorted descending across first 4 rows -> HOLD.
+		const statusDesc = ['Onboard Call Done, Send Welcome', "Onboard Call Done, Don't Welcome", 'Filled Out Onboard Form', 'Currently Uninterested'];
+		const statusSorted = people.map((p, i) => (i < 4 ? { ...p, status: statusDesc[i] } : p));
+		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(statusSorted)))).toMatchObject({ hold: true, changed: 4 });
 
 		// 3-column block without ID sorted descending -> HOLD.
 		const blockSorted = people.map((p, i) =>
@@ -276,12 +276,12 @@ describe('Core.js People sort guard (pure functions)', () => {
 		const wholeSorted = [...people].reverse();
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(wholeSorted)))).toMatchObject({ hold: false, changed: 0, anchored: 20 });
 
-		// Pipeline status updates in one run: 3 New -> Left message, 3 Left message -> Onboarding call done -> OK.
+		// Pipeline status updates in one run: 3 blank -> Filled Out Onboard Form, 3 Filled Out Onboard Form -> Send Welcome -> OK.
 		const pipeline = people.map((p, i) =>
-			i === 0 || i === 5 || i === 10
-				? { ...p, status: 'Left message' }
+			i === 4 || i === 9 || i === 14
+				? { ...p, status: 'Filled Out Onboard Form' }
 				: i === 1 || i === 6 || i === 11
-					? { ...p, status: 'Onboarding call done' }
+					? { ...p, status: 'Onboard Call Done, Send Welcome' }
 					: p
 		);
 		expect(core.emailsCheckPeopleSort(fp1, core.emailsPeopleFingerprint(peopleGrid(pipeline)))).toMatchObject({ hold: false });
@@ -492,7 +492,7 @@ describe('Main.js People sort guard (end-to-end)', () => {
 		const pHeader = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'Email Status', 'ID'];
 		const pGrid = (list: FakePerson[]) => [
 			pHeader,
-			...list.map((p, i) => [p.name, p.status ?? 'Onboarding call done', p.email, p.phone ?? '', p.link ?? `${LINK}-${i + 1}`, 'Welcome', p.id])
+			...list.map((p, i) => [p.name, p.status ?? 'Onboard Call Done, Send Welcome', p.email, p.phone ?? '', p.link ?? `${LINK}-${i + 1}`, 'Welcome Sent', p.id])
 		];
 		const h = makeHarness({
 			people: pGrid(people),

@@ -94,6 +94,17 @@ describe('the call list', () => {
 		const plaza = openBoard(ctx).rows.find((r) => r.name === 'Test Plaza');
 		expect(plaza?.cells[0].names).not.toContain('Avery Example');
 	});
+
+	test('Currently Uninterested (case and extra spaces ignored) counts as said no', async () => {
+		await freePerson(AVERY);
+		await db.update(schema.person).set({ status: '  currently   Uninterested ' }).where(eq(schema.person.source_key, AVERY));
+		const ctx = await fitContext(db, orgId, THU, 'America/New_York', NOW);
+		const last = callRows(ctx).at(-1);
+		expect(last?.key).toBe(AVERY);
+		expect(last?.tier).toBe('said-no');
+		const plaza = openBoard(ctx).rows.find((r) => r.name === 'Test Plaza');
+		expect(plaza?.cells[0].names).not.toContain('Avery Example');
+	});
 });
 
 describe('the open spots board', () => {

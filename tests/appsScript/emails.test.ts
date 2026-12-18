@@ -1621,8 +1621,17 @@ describe('Main.js', () => {
 	});
 
 	describe('piggybacking shift emails on Welcome triggers (combined project)', () => {
+		const welcomePeopleGrid = () => [
+			PEOPLE_HEADER,
+			['Sam Rivera', 'Onboard Call Done, Send Welcome', 'sam@example.com', LINK, 'Welcome Sent', 'p-1'],
+			['Alex Kim', 'Onboard Call Done, Send Welcome', 'alex@example.com', `${LINK}-2`, '', 'p-2'],
+			['Jo Park', 'Onboard Call Done, Send Welcome', '', `${LINK}-3`, '', 'p-3'],
+			['Lee Chen', 'Onboard Call Done, Send Welcome', 'lee@example.com', '', '', 'p-4'],
+			['Max Ortiz', 'Onboard Call Done, Send Welcome', 'max@example.com', `${LINK}-5`, '', 'p-5']
+		];
+
 		test('runWelcome runs Welcome then shift emails under one non-reentrant ScriptLock', () => {
-			const people = peopleGrid();
+			const people = welcomePeopleGrid();
 			const f = fakes({
 				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
 				shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)],
@@ -1632,7 +1641,7 @@ describe('Main.js', () => {
 			f.ctx.runWelcome();
 			expect(f.lockStats()).toEqual({ lockCalls: 1, lockBlocked: 0, lockHeld: false });
 			expect(f.gmail.map((g) => g.to).sort()).toEqual(['alex@example.com', 'max@example.com', 'sam@example.com']);
-			expect(f.tabs.People.values[2][4]).toBe('Welcome');
+			expect(f.tabs.People.values[2][4]).toBe('Welcome Sent');
 			expect(f.sentCell(2)).toBe('Confirmation');
 		});
 
@@ -1687,6 +1696,7 @@ describe('Main.js', () => {
 			const f = fakes({
 				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
 				shifts: booked(),
+				people: welcomePeopleGrid(),
 				dropTabs: ['Shifts'],
 				withWelcomeMain: true
 			});
@@ -1713,7 +1723,7 @@ describe('Main.js', () => {
 		});
 
 		test('onEditWelcome dispatches strictly by tab: People -> Welcome only, Shifts/Sheet log -> Emails without address check, others -> no lock', () => {
-			const peopleWithAddress = () => peopleGrid().map((row, idx) => (idx === 0 ? [...row, 'Home address'] : [...row, '100 Example St NW']));
+			const peopleWithAddress = () => welcomePeopleGrid().map((row, idx) => (idx === 0 ? [...row, 'Home address'] : [...row, '100 Example St NW']));
 			const onPeople = fakes({
 				templates: templateGrid({ welcome: 'Draft', booked: 'Draft' }),
 				shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS)],

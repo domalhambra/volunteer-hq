@@ -1,5 +1,5 @@
 import { shortWeekdayWords } from './dates';
-import { usualDaysCell } from './usualDays';
+import { USUAL_DAY_TOKENS, usualDaysCell } from './usualDays';
 import { WARDS, wardOf } from './wards';
 import { END_TIME_HEADER, START_TIME_HEADER, STATUS_HEADER } from '../workbook/shape';
 
@@ -132,4 +132,12 @@ export function buildPlacesSuggestCells(args: {
 		note: input.note
 	});
 	return cells;
+}
+
+/** The All days box on the form: stands for every day, Mon to Sun, with or without JavaScript. */
+export const ALL_DAYS = 'All days';
+
+/** The days ticked on the form, with All days read as every day. */
+export function readDays(picked: string[]): string[] {
+	return picked.includes(ALL_DAYS) ? [...USUAL_DAY_TOKENS] : picked.filter((d) => d !== ALL_DAYS);
 }

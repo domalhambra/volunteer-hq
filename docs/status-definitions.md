@@ -1,26 +1,23 @@
 # Status definitions
 
-One page, by status. For each value: what it means, who or what sets it, what moves a row there, and whether it sends an email. Gathered from the design in `superpowers/specs/2026-12-09-shifts-status-build-design.md` and the restructure plan in `superpowers/plans/2026-12-08-pipeline-restructure.md`. People Status meanings: Dom, 2026-12-09; Lea may reword them.
+One page, by status. For each value: what it means, who or what sets it, what moves a row there, and whether it sends an email. Gathered from the design in `superpowers/specs/2026-12-09-shifts-status-build-design.md`, the restructure plan in `superpowers/plans/2026-12-08-pipeline-restructure.md`, and the 2026-12-18 People Status and Email Status rework (`decisions.md`).
 
-The Shifts and Sheet log words below are the build's words (approved 2026-12-09). They are live in the workbook as of 2026-12-10.
+The Shifts and Sheet log words below are the build's words (approved 2026-12-09). They are live in the workbook as of 2026-12-10. The People Status and Email Status words below are live as of 2026-12-18.
 
-## 1. People Status (People column B)
+## 1. People Status (People column C)
 
 | Value | Meaning | Who sets it | What moves a row there | Email |
 |---|---|---|---|---|
-| New Onboarding Signup | Came in on the Onboarding Form. Not called yet. | The Onboarding Form copy script | A new person arrives on the form. | None |
-| Re-submitted onboarding form | Was already on People, not onboarded yet, and sent the Onboarding Form again. Call them. People colors the row pink, like New Onboarding Signup. | The Onboarding Form copy script | A form answer matches a People row whose Status is blank, Left message, Maybe or No. Onboarding call done, Onboarded already, New Onboarding Signup and an earlier re-submit keep their Status. | None |
-| Left message | Called, no answer; left a voicemail or text. Call again. | Lea or Dennis, by hand | A call that reached no one. | None |
-| Onboarding call done | Talked with them and set them up. | Lea or Dennis, by hand | The onboarding call happened. | The Welcome email, once Web app link is filled |
-| Onboarded already, no Welcome email | Already set up, for example a volunteer from before. Skip the Welcome email. | Lea or Dennis, by hand | The person needs no onboarding. | None. The Welcome script skips every Status except Onboarding call done. |
-| Maybe | Talked, not ready to commit. Follow up later. | Lea or Dennis, by hand | A call that ended undecided. | None |
-| No | Does not want to volunteer. Do not call again. | Lea or Dennis, by hand | The person said no. | None |
-| Blank | No status yet. | Nobody | A row with nothing typed. | None |
+| Filled Out Onboard Form | Came in on the Onboarding Form, or re-submitted before onboarding. Not called yet. People colors the row pink. | The Onboarding Form copy script | A new person arrives on the form, or an existing row whose Status is blank or `Currently Uninterested` submits again. | None |
+| Onboard Call Done, Send Welcome | Talked with them and set them up, and they should get the Welcome email. | Lea or Dennis, by hand | The onboarding call happened and they should get the Welcome email. (Single-cell edit is blocked if Email is blank.) | The Welcome email, once Email and Web app link are filled |
+| Onboard Call Done, Don't Welcome | Talked with them and set them up, or already onboarded, with no Welcome email. | Lea or Dennis, by hand | The onboarding call happened or the person needs no Welcome email. | None. The Welcome script skips every Status except `Onboard Call Done, Send Welcome`. |
+| Currently Uninterested | Not interested right now. Left off the call list and treated like `No`. | Lea or Dennis, by hand | The person said no or is not ready to volunteer right now. | None |
+| Blank | No status yet (not called yet). | Nobody | A row with nothing typed. | None |
 
-- "Not called" and "New Signup" are older words. Not called is gone: a person nobody has called yet has a blank Status (Dom, 2026-12-09). The plan removes New Signup once no row holds it.
-- The Welcome script reads only Onboarding call done. Spaces and case do not matter.
-- People **Email Status** (C) records the Welcome email: Welcome, Already onboarded, or Not sent: no email, skip.
-- People **Volunteer prospect** (V, hidden): N marks staff or someone out of town, left off the call lists.
+- Retired words: `New Onboarding Signup`, `Re-submitted onboarding form`, `Left message`, `Onboarding call done`, `Onboarded already, no Welcome email`, `Maybe`, and `No` (along with older `Not called` and `New Signup`).
+- The Welcome script reads only `Onboard Call Done, Send Welcome`. Spaces, case, and straight vs curly apostrophes do not matter. Picking `Onboard Call Done, Send Welcome` on a row with blank Email (single-cell edit) is blocked by the workbook's simple `onEdit`: it puts the old Status back and shows a toast ("Add an email address first, then pick Send Welcome."). Pastes are not blocked; the error chip below covers them.
+- People **Email Status** (column D) only reports the Welcome email outcome: `Welcome Sent`, `Email Error: No Email Address`, or `Email Error: Needs Web App Link` (plus dated cell note lines; error chips clear automatically once the missing email or link is filled and the email goes). Other emails' chips (`1 Onboarding form`, `4 Booked`, `6 Reminder`, `8 How did it go`, `Shift changed`, `Spot opened`, `Scheduling link`) stay in the dropdown. Retired Welcome chips (`Welcome`, `No Welcome`, `Already onboarded`, `Not sent: no email`, `skip`) are gone, though any legacy stop or sent word still blocks a Welcome send if present.
+- People **Volunteer prospect** (hidden): `N` marks staff or someone out of town, left off the call lists.
 
 ## 2. Shifts Status (Shifts column H)
 
@@ -97,8 +94,9 @@ The app no longer reads or writes this column (2026-12-12): the volunteer's togg
 
 Editing these can send an email. Their headers get the "sends email" fill. The fill is the "sends email" color in the workbook's color key (Dom approved it, 2026-12-09).
 
-- People B Status: Onboarding call done sends the Welcome email.
-- People AC Web app link: filling it for someone at Onboarding call done sends the Welcome email. A volunteer's scheduling link usually reaches the sheet within a minute or two; about 15 minutes is the worst case.
+- People Status (column C): `Onboard Call Done, Send Welcome` sends the Welcome email once Email and Web app link are filled. (A single-cell edit to `Onboard Call Done, Send Welcome` with blank Email is blocked until an email is added.)
+- People Email: filling a missing email for someone at `Onboard Call Done, Send Welcome` (with Web app link filled) clears `Email Error: No Email Address` and sends the Welcome email on the next run.
+- People Web app link: filling it for someone at `Onboard Call Done, Send Welcome` (with Email filled) clears `Email Error: Needs Web App Link` and sends the Welcome email. A volunteer's scheduling link usually reaches the sheet within a minute or two; about 15 minutes is the worst case.
 - Shifts H Status: a confirmed value sends Confirmation. Went or No-show stops After-shift.
 - Shifts I Emails sent: clearing a chip resends that email.
 - Sheet log E Drop-off/pickup scheduled: a date confirms the shift, then Confirmation goes.

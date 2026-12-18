@@ -27,22 +27,26 @@ var WELCOME_HEADERS = {
 	stamp: EMAIL_STATUS_HEADER
 };
 
+var WELCOME_CHIP = 'Welcome Sent';
+var WELCOME_ERROR_NO_EMAIL_CHIP = 'Email Error: No Email Address';
+var WELCOME_ERROR_NO_LINK_CHIP = 'Email Error: Needs Web App Link';
+var WELCOME_ERROR_CHIPS = [WELCOME_ERROR_NO_EMAIL_CHIP, WELCOME_ERROR_NO_LINK_CHIP];
+
 /**
- * Email Status dropdown chips in pipeline order (Email templates tab numbers),
- * plus the non-send status chips. Shared with future email scripts.
+ * Email Status dropdown chips: the three Welcome outcome chips plus the chips
+ * written by other emails, in pipeline order. Shared with future email scripts.
  */
 var EMAIL_STATUS_CHIPS = [
+	WELCOME_CHIP,
+	WELCOME_ERROR_NO_EMAIL_CHIP,
+	WELCOME_ERROR_NO_LINK_CHIP,
 	'1 Onboarding form',
 	'4 Booked',
 	'6 Reminder',
 	'8 How did it go',
 	'Shift changed',
 	'Spot opened',
-	'Scheduling link',
-	'Welcome',
-	'Already onboarded',
-	'Not sent: no email',
-	'skip'
+	'Scheduling link'
 ];
 
 /** Non-Welcome email chips that leave a row open for the Welcome email. */
@@ -56,13 +60,8 @@ var EMAIL_STATUS_OTHER_CHIPS = [
 	'Scheduling link'
 ];
 
-var WELCOME_CHIP = 'Welcome';
-var WELCOME_NO_EMAIL_CHIP = 'Not sent: no email';
-var WELCOME_SKIP_CHIP = 'skip';
-
-/** The Status that makes a row due, and the chip the one-time baseline writes. */
-var WELCOME_STATUS = 'onboarding call done';
-var WELCOME_BASELINE_STAMP = 'Already onboarded';
+/** The Status that makes a row due for the Welcome email. */
+var WELCOME_STATUS = 'onboard call done, send welcome';
 
 var WELCOME_FILL = /\{([^{}]*)\}/g;
 var WELCOME_BRACKETED = /\[[^\]]*\]/;
@@ -70,7 +69,7 @@ var WELCOME_SENT_STAMP_RE = /^sent\s+(\d{4}-\d{2}-\d{2})$/i;
 var WELCOME_DRAFTED_STAMP_RE = /^drafted\s+(\d{4}-\d{2}-\d{2})$/i;
 
 function welcomeNorm_(c) {
-	return String(c == null ? '' : c).trim().toLowerCase();
+	return String(c == null ? '' : c).trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
 }
 
 /** A template cell as the app reads it: carriage returns out, each line's end trimmed. */
@@ -430,9 +429,30 @@ function welcomeBlank_(c) {
 	return String(c == null ? '' : c).trim() === '';
 }
 
-/** Whether a row's Status is Onboarding call done: trimmed, case and inner spaces ignored. */
+/** Whether a row's Status is Onboard Call Done, Send Welcome: trimmed, case and inner spaces ignored. */
 function welcomeCallDone_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS;
+}
+
+/**
+ * Removes `chip` (trimmed, case ignored) from a comma-and-space separated
+ * Email Status cell value, keeping remaining chips in order. Pure.
+ */
+function removeEmailChip(cellText, chip) {
+	var target = welcomeNorm_(chip);
+	var parts = String(cellText == null ? '' : cellText)
+		.split(',')
+		.map(function (s) { return s.trim(); })
+		.filter(function (s) { return s !== ''; });
+	var out = [];
+	var seen = {};
+	parts.forEach(function (p) {
+		var norm = welcomeNorm_(p);
+		if (norm === target || seen[norm]) return;
+		seen[norm] = true;
+		out.push(p);
+	});
+	return out.join(', ');
 }
 
 /**
@@ -478,23 +498,24 @@ function addEmailNote(noteText, entry) {
 }
 
 /**
- * True when Email Status is blank or holds only other known non-Welcome email
- * chips, so the Welcome email has not been sent, drafted, skipped, or blocked.
+ * True when Email Status is blank or holds only non-Welcome email chips and/or
+ * Welcome error chips, so a later run can send once Email and Web app link
+ * are filled. Welcome Sent and any legacy stop/sent words return false.
  */
 function welcomeOpen_(cellText) {
 	if (welcomeBlank_(cellText)) return true;
-	var otherSet = EMAIL_STATUS_OTHER_CHIPS.map(welcomeNorm_);
+	var allowedSet = EMAIL_STATUS_OTHER_CHIPS.concat(WELCOME_ERROR_CHIPS).map(welcomeNorm_);
 	var parts = String(cellText).split(',').map(welcomeNorm_).filter(function (s) { return s !== ''; });
-	return parts.length > 0 && parts.every(function (p) { return otherSet.indexOf(p) >= 0; });
+	return parts.length > 0 && parts.every(function (p) { return allowedSet.indexOf(p) >= 0; });
 }
 
 /**
  * What to do with each People row (data rows, no header): 'send' (draft or send
- * the email), 'no-email' (write Not sent: no email) or 'skip' (leave it alone).
- * A row is due when its Status is Onboarding call done, Email Status has no
- * Welcome chip or stop token (blank or other email chips only) and Web app link
- * is filled. `stampFormulas`, when given, holds each row's formula in that
- * column: a row with a formula there is skipped.
+ * the email), 'missing-email', 'missing-link', 'missing-both' (write the
+ * corresponding Email Error chip(s) with dated notes) or 'skip' (leave it alone).
+ * A row is due when its Status is Onboard Call Done, Send Welcome and Email Status
+ * has no Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
+ * each row's formula in that column: a row with a formula there is skipped.
  */
 function dueRows(rows, columns, stampFormulas) {
 	return (rows || []).map(function (cells, i) {
@@ -502,157 +523,161 @@ function dueRows(rows, columns, stampFormulas) {
 		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return 'skip';
 		if (!welcomeCallDone_(cells[columns.status])) return 'skip';
 		if (!welcomeOpen_(cells[columns.stamp])) return 'skip';
-		if (welcomeBlank_(cells[columns.link])) return 'skip';
-		if (welcomeBlank_(cells[columns.email])) return 'no-email';
+		var noEmail = welcomeBlank_(cells[columns.email]);
+		var noLink = welcomeBlank_(cells[columns.link]);
+		if (noEmail && noLink) return 'missing-both';
+		if (noEmail) return 'missing-email';
+		if (noLink) return 'missing-link';
 		return 'send';
 	});
 }
 
 /**
- * The one-time baseline: true for each row (data rows, no header) whose Status is
- * Onboarding call done and whose Email Status is open for Welcome with no formula.
- * Those rows get WELCOME_BASELINE_STAMP and no email. Link and email do not matter.
+ * Retired 2026-12-18 (Status controls Welcome now). Returns all false.
  */
-function baselineRows(rows, columns, stampFormulas) {
-	return (rows || []).map(function (cells, i) {
-		cells = cells || [];
-		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return false;
-		return welcomeCallDone_(cells[columns.status]) && welcomeOpen_(cells[columns.stamp]);
-	});
+function baselineRows(rows) {
+	return (rows || []).map(function () { return false; });
 }
 
-/** The Email Status chip for a Welcome run: result is 'sent', 'drafted' or 'no-email'. */
+/** The Email Status chip for a single Welcome outcome. */
 function welcomeChipFor(result) {
 	if (result === 'sent' || result === 'drafted') return WELCOME_CHIP;
-	if (result === 'no-email') return WELCOME_NO_EMAIL_CHIP;
+	if (result === 'missing-email') return WELCOME_ERROR_NO_EMAIL_CHIP;
+	if (result === 'missing-link') return WELCOME_ERROR_NO_LINK_CHIP;
 	throw new Error('Unknown result for a chip');
 }
 
-/** The cell note line for a Welcome run: result is 'sent', 'drafted' or 'no-email'. */
+/** The cell note line for a single Welcome outcome. */
 function welcomeNoteFor(result, isoDate) {
 	if (result === 'sent') return 'Welcome sent ' + isoDate;
 	if (result === 'drafted') return 'Welcome drafted ' + isoDate;
-	if (result === 'no-email') return '';
+	if (result === 'missing-email') return 'Welcome not sent ' + isoDate + ': no email address';
+	if (result === 'missing-link') return 'Welcome not sent ' + isoDate + ': needs Web app link';
 	throw new Error('Unknown result for a note');
 }
 
-/**
- * Converts one existing Welcome email sent / Email Status cell into its chip
- * value and dated cell note. Pure.
- * Returns { kind, value, note, changedValue, changedNote }.
- */
-function migrateStamp(cellValue, noteValue, formulaValue) {
-	var note = String(noteValue == null ? '' : noteValue);
-	if (!welcomeBlank_(formulaValue)) {
-		return { kind: 'formula', value: String(cellValue == null ? '' : cellValue), note: note, changedValue: false, changedNote: false };
+function welcomeHasNoteReason_(noteText, suffix) {
+	var target = suffix.toLowerCase();
+	var lines = welcomeText_(noteText).split('\n');
+	for (var i = 0; i < lines.length; i++) {
+		var trimmed = lines[i].trim().toLowerCase();
+		if (trimmed.indexOf('welcome not sent ') === 0 && trimmed.slice(-target.length) === target) {
+			return true;
+		}
 	}
-	var raw = String(cellValue == null ? '' : cellValue);
-	var trimmed = raw.trim();
-	if (trimmed === '') {
-		return { kind: 'blank', value: '', note: note, changedValue: false, changedNote: false };
-	}
-	var mSent = trimmed.match(WELCOME_SENT_STAMP_RE);
-	if (mSent) {
-		var nextSentNote = addEmailNote(note, welcomeNoteFor('sent', mSent[1]));
-		return {
-			kind: 'sent',
-			value: WELCOME_CHIP,
-			note: nextSentNote,
-			changedValue: raw !== WELCOME_CHIP,
-			changedNote: nextSentNote !== note
-		};
-	}
-	var mDrafted = trimmed.match(WELCOME_DRAFTED_STAMP_RE);
-	if (mDrafted) {
-		var nextDraftedNote = addEmailNote(note, welcomeNoteFor('drafted', mDrafted[1]));
-		return {
-			kind: 'drafted',
-			value: WELCOME_CHIP,
-			note: nextDraftedNote,
-			changedValue: raw !== WELCOME_CHIP,
-			changedNote: nextDraftedNote !== note
-		};
-	}
-	var lower = welcomeNorm_(trimmed);
-	if (lower === welcomeNorm_(WELCOME_NO_EMAIL_CHIP)) {
-		return {
-			kind: 'no-email',
-			value: WELCOME_NO_EMAIL_CHIP,
-			note: note,
-			changedValue: raw !== WELCOME_NO_EMAIL_CHIP,
-			changedNote: false
-		};
-	}
-	if (lower === welcomeNorm_(WELCOME_BASELINE_STAMP)) {
-		return {
-			kind: 'already-onboarded',
-			value: WELCOME_BASELINE_STAMP,
-			note: note,
-			changedValue: raw !== WELCOME_BASELINE_STAMP,
-			changedNote: false
-		};
-	}
-	if (lower === WELCOME_SKIP_CHIP) {
-		return {
-			kind: 'skip',
-			value: WELCOME_SKIP_CHIP,
-			note: note,
-			changedValue: raw !== WELCOME_SKIP_CHIP,
-			changedNote: false
-		};
-	}
-	var chipSet = EMAIL_STATUS_CHIPS.map(welcomeNorm_);
-	var parts = trimmed.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
-	if (parts.length > 0 && parts.every(function (p) { return chipSet.indexOf(welcomeNorm_(p)) >= 0; })) {
-		return { kind: 'already-chips', value: raw, note: note, changedValue: false, changedNote: false };
-	}
-	return { kind: 'other', value: raw, note: note, changedValue: false, changedNote: false };
+	return false;
 }
 
 /**
- * Plans the one-time migration of People's Welcome email sent column to Email Status.
- * `rows` are data rows (no header). Returns { headerNeedsRename, counts, rows, otherRows }.
+ * On the People edit pass, skips writing Welcome error chips for an edited row
+ * when Status was touched and Email is blank, so the installable edit trigger
+ * does not race the simple onEdit revert. The timed run writes error chips if kept.
+ */
+function welcomeSkipEditError_(edit, columns, rowNumber, dueKind) {
+	if (!edit) return false;
+	if (dueKind !== 'missing-email' && dueKind !== 'missing-both') return false;
+	var statusCol1 = columns.status + 1;
+	if (edit.firstCol > statusCol1 || edit.lastCol < statusCol1) return false;
+	return rowNumber >= edit.firstRow && rowNumber <= edit.lastRow;
+}
+
+/**
+ * Plans the Email Status cell value and note for a missing-data error row. Pure.
+ * Sets Email Error: No Email Address and/or Email Error: Needs Web App Link as
+ * needed, removes any error chip whose field is now filled, and appends a dated
+ * note line for each newly added error chip.
+ */
+function welcomePlanErrorCell(cellValue, noteValue, result, isoDate) {
+	var rawVal = String(cellValue == null ? '' : cellValue);
+	var rawNote = String(noteValue == null ? '' : noteValue);
+	var wantEmailErr = result === 'missing-email' || result === 'missing-both';
+	var wantLinkErr = result === 'missing-link' || result === 'missing-both';
+	var curChips = welcomeChips_(rawVal);
+	var hadEmailChip = curChips.indexOf(welcomeNorm_(WELCOME_ERROR_NO_EMAIL_CHIP)) >= 0;
+	var hadLinkChip = curChips.indexOf(welcomeNorm_(WELCOME_ERROR_NO_LINK_CHIP)) >= 0;
+
+	var nextValue = rawVal;
+	nextValue = wantEmailErr
+		? addEmailChip(nextValue, WELCOME_ERROR_NO_EMAIL_CHIP)
+		: removeEmailChip(nextValue, WELCOME_ERROR_NO_EMAIL_CHIP);
+	nextValue = wantLinkErr
+		? addEmailChip(nextValue, WELCOME_ERROR_NO_LINK_CHIP)
+		: removeEmailChip(nextValue, WELCOME_ERROR_NO_LINK_CHIP);
+
+	var nextNote = rawNote;
+	if (wantEmailErr && !(hadEmailChip && welcomeHasNoteReason_(rawNote, ': no email address'))) {
+		nextNote = addEmailNote(nextNote, welcomeNoteFor('missing-email', isoDate));
+	}
+	if (wantLinkErr && !(hadLinkChip && welcomeHasNoteReason_(rawNote, ': needs Web app link'))) {
+		nextNote = addEmailNote(nextNote, welcomeNoteFor('missing-link', isoDate));
+	}
+	return {
+		value: nextValue,
+		note: nextNote,
+		changedValue: nextValue !== rawVal,
+		changedNote: nextNote !== rawNote
+	};
+}
+
+/**
+ * Plans the Email Status cell value and note after sending or drafting Welcome:
+ * drops any Welcome error chips if present, adds Welcome Sent, and appends the
+ * dated note line. Pure.
+ */
+function welcomePlanSentCell(cellValue, noteValue, outcome, isoDate) {
+	var rawVal = String(cellValue == null ? '' : cellValue);
+	var rawNote = String(noteValue == null ? '' : noteValue);
+	var cleaned = removeEmailChip(removeEmailChip(rawVal, WELCOME_ERROR_NO_EMAIL_CHIP), WELCOME_ERROR_NO_LINK_CHIP);
+	var nextValue = addEmailChip(cleaned, welcomeChipFor(outcome));
+	var nextNote = addEmailNote(rawNote, welcomeNoteFor(outcome, isoDate));
+	return {
+		value: nextValue,
+		note: nextNote,
+		changedValue: nextValue !== rawVal,
+		changedNote: nextNote !== rawNote
+	};
+}
+
+/**
+ * Retired 2026-12-18 (superseded by the Status rework). Kept as a pure no-op
+ * reference stub so callers never emit retired Email Status chips.
+ */
+function migrateStamp(cellValue, noteValue) {
+	return {
+		kind: 'retired',
+		value: String(cellValue == null ? '' : cellValue),
+		note: String(noteValue == null ? '' : noteValue),
+		changedValue: false,
+		changedNote: false
+	};
+}
+
+/**
+ * Retired 2026-12-18 (superseded by apply_status_rework.py).
  */
 function planEmailStatusMigration(headerRow, rows, stampCol, formulas, notes) {
 	var headerText = String((headerRow && headerRow[stampCol]) == null ? '' : headerRow[stampCol]).trim();
-	var counts = {
-		total: (rows || []).length,
-		sent: 0,
-		drafted: 0,
-		noEmail: 0,
-		alreadyOnboarded: 0,
-		skip: 0,
-		alreadyChips: 0,
-		blank: 0,
-		formula: 0,
-		other: 0
-	};
-	var otherRows = [];
-	var countKey = {
-		sent: 'sent',
-		drafted: 'drafted',
-		'no-email': 'noEmail',
-		'already-onboarded': 'alreadyOnboarded',
-		skip: 'skip',
-		'already-chips': 'alreadyChips',
-		blank: 'blank',
-		formula: 'formula',
-		other: 'other'
-	};
 	var plannedRows = (rows || []).map(function (cells, i) {
 		var cell = cells ? cells[stampCol] : '';
-		var formula = formulas ? formulas[i] : '';
 		var note = notes ? notes[i] : '';
-		var res = migrateStamp(cell, note, formula);
-		counts[countKey[res.kind]]++;
-		if (res.kind === 'other') otherRows.push(i + 2);
-		return res;
+		return migrateStamp(cell, note, formulas ? formulas[i] : '');
 	});
 	return {
 		headerNeedsRename: headerText !== EMAIL_STATUS_HEADER,
-		counts: counts,
+		counts: {
+			total: (rows || []).length,
+			sent: 0,
+			drafted: 0,
+			noEmail: 0,
+			alreadyOnboarded: 0,
+			skip: 0,
+			alreadyChips: 0,
+			blank: 0,
+			formula: 0,
+			other: 0
+		},
 		rows: plannedRows,
-		otherRows: otherRows
+		otherRows: []
 	};
 }
 
@@ -761,6 +786,26 @@ function welcomeShortHash_(text) {
 /** 0-based index of the hidden ID column on People, or -1 when missing. */
 function welcomePeopleIdColumn(headerRow) {
 	return (headerRow || []).map(welcomeNorm_).indexOf('id');
+}
+
+/**
+ * Whether a People edit across 1-based columns firstCol to lastCol can change the
+ * Welcome pass: it touches Name, Email, Status, Web app link, Email Status (or
+ * Welcome email sent) or ID, the columns the pass and its sort guard read. True
+ * when any of the first five is missing, so the pass runs and reports it as before.
+ * Pure. Added 2026-12-18: before it, every People edit ran a full pass.
+ */
+function welcomeEditTouches(headerRow, firstCol, lastCol) {
+	var cols = findColumns(headerRow);
+	if (cols.missing.length) return true;
+	var read = [cols.name, cols.email, cols.status, cols.link, cols.stamp];
+	var id = welcomePeopleIdColumn(headerRow);
+	if (id >= 0) read.push(id);
+	for (var i = 0; i < read.length; i++) {
+		var c = read[i] + 1;
+		if (c >= firstCol && c <= lastCol) return true;
+	}
+	return false;
 }
 
 /** 0-based index of the hidden ID column on Shifts, or -1 when missing. */

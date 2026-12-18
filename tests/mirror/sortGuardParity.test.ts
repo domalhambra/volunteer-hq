@@ -217,7 +217,7 @@ function harnessPeople(names: string[]): PersonRow[] {
 	return names.map((name, i) => ({
 		id: `p${[4, 1, 6, 0, 3, 7, 2, 5][i % 8]}x`,
 		name,
-		status: ['New', 'Active', 'Left message', ''][i % 4],
+		status: ['Filled Out Onboard Form', 'Onboard Call Done, Send Welcome', 'Currently Uninterested', ''][i % 4],
 		email: `${name.toLowerCase().replace(/[^a-z]/g, '') || `x${i}`}@example.org`,
 		phone: `202-555-01${String(10 + [5, 2, 7, 0, 3, 6, 1, 4][i % 8])}`,
 		link: tok(`t${[3, 6, 1, 4, 0, 7, 2, 5][i % 8]}`)
@@ -260,10 +260,10 @@ const HARNESS_SHEET_LOG_BASE: SheetLogRow[] = [12, 4, 8, 20, 6, 10].map((sheets,
 const PEOPLE_CASES: { name: string; before: PersonRow[]; after: PersonRow[]; expectedHold: boolean }[] = [
 	{
 		name: '4-step People Status chain in one window: no hold',
-		before: ['New', 'Left message', 'Onboarding call scheduled', 'Onboarding call done', 'New', 'New'].map((status, i) =>
+		before: ['', 'Filled Out Onboard Form', 'Onboard Call Done, Send Welcome', 'Currently Uninterested', '', ''].map((status, i) =>
 			makePerson(i, { status })
 		),
-		after: ['Left message', 'Onboarding call scheduled', 'Onboarding call done', 'Onboarded', 'New', 'New'].map((status, i) =>
+		after: ['Filled Out Onboard Form', 'Onboard Call Done, Send Welcome', "Onboard Call Done, Don't Welcome", 'Filled Out Onboard Form', '', ''].map((status, i) =>
 			makePerson(i, { status })
 		),
 		expectedHold: false

@@ -410,11 +410,11 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 
 	test('Welcome script does not check or hold on Shifts; runEmails holds and acceptShiftsAsIs() unblocks runEmails', () => {
 		const people = makePeople(6);
-		people[5].status = 'Onboarding call done';
+		people[5].status = 'Onboard Call Done, Send Welcome';
 		const pHeader = ['Name', 'Status', 'Email', 'Phone', 'Web app link', 'Email Status', 'ID'];
 		const pGrid = [
 			pHeader,
-			...people.map((p, i) => [p.name, i === 5 ? 'Onboarding call done' : 'Active', p.email, '202-555-0100', p.link, i === 5 ? '' : 'Welcome', p.id])
+			...people.map((p, i) => [p.name, i === 5 ? 'Onboard Call Done, Send Welcome' : 'Filled Out Onboard Form', p.email, '202-555-0100', p.link, i === 5 ? '' : 'Welcome Sent', p.id])
 		];
 		const shifts = makeShifts(6);
 		const h = makeHarness({
