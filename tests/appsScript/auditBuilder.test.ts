@@ -825,7 +825,7 @@ describe('madeUpRows (Rows.js)', () => {
 		expect(recipientShifts.length).toBeGreaterThanOrEqual(3);
 	});
 
-	test('recipient starts Active while keeping another Onboarding call done row and a plain Active example.com row', () => {
+	test('recipient starts blank while keeping another Onboard Call Done, Send Welcome row and uses only the new People statuses', () => {
 		const out = api.madeUpRows(headers, { today: TODAY, recipient: RECIPIENT });
 		const emailCol = colIndex('People', 'Email');
 		const statusCol = colIndex('People', 'Status');
@@ -842,10 +842,21 @@ describe('madeUpRows (Rows.js)', () => {
 
 		const recipientRow = out.People.find((r) => r[emailCol] === RECIPIENT);
 		expect(recipientRow).toBeDefined();
-		expect(recipientRow![statusCol]).toBe('Left message');
+		expect(recipientRow![statusCol]).toBe('');
+
+		const allowedStatuses = new Set([
+			'',
+			'Filled Out Onboard Form',
+			'Onboard Call Done, Send Welcome',
+			"Onboard Call Done, Don't Welcome",
+			'Currently Uninterested'
+		]);
+		const seenStatuses = new Set(out.People.map((r) => String(r[statusCol] ?? '')));
+		expect([...seenStatuses].every((s) => allowedStatuses.has(s))).toBe(true);
+		expect(seenStatuses.size).toBe(allowedStatuses.size);
 
 		const otherOnboarding = out.People.filter(
-			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboarding call done'
+			(r) => r[emailCol] !== RECIPIENT && r[statusCol] === 'Onboard Call Done, Send Welcome'
 		);
 		expect(otherOnboarding.length).toBeGreaterThanOrEqual(1);
 
@@ -854,7 +865,7 @@ describe('madeUpRows (Rows.js)', () => {
 				r[emailCol] !== RECIPIENT &&
 				typeof r[emailCol] === 'string' &&
 				/@example\.com$/i.test(String(r[emailCol])) &&
-				r[statusCol] === 'Onboarding call done' &&
+				r[statusCol] === 'Onboard Call Done, Send Welcome' &&
 				String(r[formCol] ?? '').toLowerCase() === 'yes' &&
 				r[dcCol] === 'Y' &&
 				Boolean(r[phoneCol]) &&

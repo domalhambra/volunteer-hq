@@ -31,8 +31,8 @@ var AUDIT_LAST_NAMES_ = [
 	'Trialton', 'Mockford', 'Testridge', 'Samplestone', 'Fieldmock', 'Wrenwood', 'Placeholder', 'Placeholder'
 ];
 
-var AUDIT_ACTIVE_STATUS = 'Onboarding call done';
-var AUDIT_RECIPIENT_START_STATUS = 'Left message';
+var AUDIT_ACTIVE_STATUS = 'Onboard Call Done, Send Welcome';
+var AUDIT_RECIPIENT_START_STATUS = '';
 var AUDIT_QUADS_ = ['NW', 'NE', 'SE', 'SW'];
 // Public buildings in Washington, DC (libraries, museums, offices), never a
 // home: the address check's geocoder must find a real DC address to pass it.
@@ -104,14 +104,16 @@ function madeUpRows(headers, opts) {
 		var email = slug + '@example.com';
 		var phone = '202-555-01' + auditPad2_(i);
 		var formOnFile = i === 35 || i === 36 ? null : 'Yes';
-		// Live's People Status list. Onboarding call done is the active status.
-		// The recipient starts before the call, so the guard proof can move it
-		// to Onboarding call done after the Welcome baseline (runbook Part 3).
+		// Live's People Status list (four choices plus blank).
+		// Onboard Call Done, Send Welcome is the active status.
+		// The recipient starts blank (not called yet), so the guard proof can
+		// move it to Onboard Call Done, Send Welcome (runbook Part 3).
 		var status = i === 0 ? AUDIT_RECIPIENT_START_STATUS
-			: i % 5 === 0 ? 'Left message'
+			: i % 5 === 0 ? ''
 			: i % 4 === 1 ? AUDIT_ACTIVE_STATUS
-			: i % 4 === 2 ? 'New Onboarding Signup'
-			: 'Maybe';
+			: i % 4 === 2 ? 'Filled Out Onboard Form'
+			: i % 4 === 3 ? "Onboard Call Done, Don't Welcome"
+			: 'Currently Uninterested';
 
 		if (i === 0) {
 			email = recipient;

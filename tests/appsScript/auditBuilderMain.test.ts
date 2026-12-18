@@ -812,7 +812,7 @@ describe('audit builder Main.js', () => {
 		const people = sheets.find((x) => x.name === 'People')!;
 		const statusCol = (people.values[0] as string[]).indexOf('Status');
 		expect(statusCol).toBeGreaterThanOrEqual(0);
-		people.lists = { [statusCol]: ['Onboarding call done', 'Maybe'] };
+		people.lists = { [statusCol]: ['Onboard Call Done, Send Welcome', 'Currently Uninterested'] };
 		const f = fakes({ liveSheets: sheets });
 		const res = f.ctx.build();
 		expect(res.ok).toBe(true);
@@ -820,7 +820,7 @@ describe('audit builder Main.js', () => {
 		const sheet = copy.sheets.find((x) => x.name === 'People')!;
 		const statuses = sheet.values.slice(1).map((r) => r[statusCol]).filter((v) => v !== '' && v != null);
 		expect(statuses.length).toBeGreaterThan(0);
-		expect(statuses.every((v) => v === 'Onboarding call done' || v === 'Maybe')).toBe(true);
+		expect(statuses.every((v) => v === 'Onboard Call Done, Send Welcome' || v === 'Currently Uninterested')).toBe(true);
 		const fitLine = f.logs.find((l) => l.startsWith('build: fill People fitted to rules -> '));
 		expect(fitLine).toMatch(/Status \d+/);
 	});
