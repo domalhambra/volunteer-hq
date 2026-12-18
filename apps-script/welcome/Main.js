@@ -32,9 +32,9 @@ function welcomeWithLock_(logPrefix, fn) {
 	}
 }
 
-function welcomePass_() {
+function welcomePass_(edit) {
 	try {
-		welcomeRun_();
+		welcomeRun_(edit);
 	} catch (err) {
 		welcomeFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
 	}
@@ -69,7 +69,12 @@ function onEditWelcome(e) {
 	if (!sheet) return;
 	var name = sheet.getName();
 	if (name === WELCOME_PEOPLE) {
-		welcomeWithLock_('Welcome email', welcomePass_);
+		if (welcomePeopleEditMatters_(e, sheet)) {
+			var peopleEdit = welcomePeopleEditTarget_(e);
+			welcomeWithLock_('Welcome email', function () {
+				welcomePass_(peopleEdit);
+			});
+		}
 		return;
 	}
 	if (
@@ -84,12 +89,40 @@ function onEditWelcome(e) {
 	}
 }
 
+function welcomePeopleEditTarget_(e) {
+	try {
+		var r = e.range;
+		return {
+			firstRow: r.getRow(),
+			lastRow: r.getLastRow(),
+			firstCol: r.getColumn(),
+			lastCol: r.getLastColumn()
+		};
+	} catch (err) {
+		return null;
+	}
+}
+
 /**
- * Run once by the installer. First, once only, the baseline: every People row
- * already at Onboarding call done gets Already onboarded and no email, so the
- * first timed run cannot email them. Then it removes this script's old triggers
- * and adds the two it needs. Only triggers that call runWelcome or onEditWelcome
- * are removed, so the workbook's own script, in the same project, keeps its triggers.
+ * Whether a People edit touches a column the Welcome pass reads (welcomeEditTouches).
+ * Edits to any other column, such as Next step or Notes, skip the pass; the 5-minute
+ * run still covers every row. If the header row can't be read, the pass runs as before.
+ */
+function welcomePeopleEditMatters_(e, sheet) {
+	try {
+		var r = e.range;
+		var width = Math.max(sheet.getLastColumn(), r.getLastColumn());
+		var headerRow = sheet.getRange(1, 1, 1, width).getValues()[0];
+		return welcomeEditTouches(headerRow, r.getColumn(), r.getLastColumn());
+	} catch (err) {
+		return true;
+	}
+}
+
+/**
+ * Run once by the installer. Removes this script's old triggers and adds the
+ * two it needs. Only triggers that call runWelcome or onEditWelcome are removed,
+ * so the workbook's own script, in the same project, keeps its triggers.
  */
 function installTriggers() {
 	welcomeBaseline_();
@@ -104,10 +137,8 @@ function installTriggers() {
 }
 
 /**
- * The one-time baseline. Skipped when the welcomeBaselineDone property is set.
- * Writes only Email Status (or Welcome email sent), leaves formulas and handled
- * cells as they are, and sends and drafts nothing. Throws when People cannot be
- * read, so the triggers are not installed before the baseline is done.
+ * Retired 2026-12-18 (Status controls Welcome now). Marks the baseline property
+ * without writing any retired Email Status chip.
  */
 function welcomeBaseline_() {
 	var props = PropertiesService.getScriptProperties();
@@ -115,34 +146,7 @@ function welcomeBaseline_() {
 		console.log('Welcome email: the baseline was already done; skipped.');
 		return;
 	}
-	var people = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WELCOME_PEOPLE);
-	if (!people) throw new Error('The People tab is missing.');
-	var values = people.getDataRange().getValues();
-	var marked = 0;
-	if (values.length >= 2) {
-		var columns = findColumns(values[0]);
-		if (columns.missing.length) {
-			throw new Error('People is missing these columns: ' + columns.missing.join(', ') + '.');
-		}
-		var rows = values.slice(1);
-		var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
-		var mark = baselineRows(rows, columns, formulas);
-		// Write each run of marked rows with one setValues; other cells are not touched.
-		for (var i = 0; i < rows.length; i++) {
-			if (!mark[i]) continue;
-			var end = i;
-			while (end + 1 < rows.length && mark[end + 1]) end++;
-			var run = [];
-			for (var j = i; j <= end; j++) {
-				run.push([addEmailChip(rows[j][columns.stamp], WELCOME_BASELINE_STAMP)]);
-			}
-			people.getRange(i + 2, columns.stamp + 1, run.length, 1).setValues(run);
-			marked += run.length;
-			i = end;
-		}
-		if (marked) SpreadsheetApp.flush();
-	}
-	console.log('Welcome email: baseline marked ' + marked + ' rows Already onboarded.');
+	console.log('Welcome email: baseline retired (Status controls Welcome); skipped.');
 	props.setProperty(
 		WELCOME_BASELINE_KEY,
 		Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')
@@ -170,7 +174,7 @@ function welcomeMailGate_() {
 	};
 }
 
-function welcomeRun_() {
+function welcomeRun_(edit) {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var templatesSheet = ss.getSheetByName(WELCOME_TEMPLATES);
 	if (!templatesSheet) {
@@ -235,18 +239,23 @@ function welcomeRun_() {
 	var due = dueRows(rows, columns, formulas);
 
 	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-	var counts = { sent: 0, drafted: 0, noEmail: 0, held: 0, failed: 0 };
+	var counts = { sent: 0, drafted: 0, error: 0, held: 0, failed: 0 };
 	var failedRows = [];
 	var gate = null;
 	for (var i = 0; i < rows.length; i++) {
 		if (due[i] === 'skip') continue;
 		var rowNumber = i + 2;
 		var stampCell = people.getRange(rowNumber, columns.stamp + 1);
-		if (due[i] === 'no-email') {
-			stampCell.setValue(addEmailChip(stampCell.getValue(), welcomeChipFor('no-email')));
-			SpreadsheetApp.flush();
-			counts.noEmail++;
-			console.log('Welcome email: row ' + rowNumber + ' has no email.');
+		if (due[i] !== 'send') {
+			if (welcomeSkipEditError_(edit, columns, rowNumber, due[i])) continue;
+			var errPlan = welcomePlanErrorCell(stampCell.getValue(), stampCell.getNote(), due[i], today);
+			if (errPlan.changedValue) stampCell.setValue(errPlan.value);
+			if (errPlan.changedNote) stampCell.setNote(errPlan.note);
+			if (errPlan.changedValue || errPlan.changedNote) {
+				SpreadsheetApp.flush();
+				counts.error++;
+				console.log('Welcome email: row ' + rowNumber + ' ' + due[i] + '.');
+			}
 			continue;
 		}
 		if (t.mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
@@ -279,8 +288,9 @@ function welcomeRun_() {
 				GmailApp.createDraft(to, mail.subject, mail.body, options);
 				counts.drafted++;
 			}
-			stampCell.setValue(addEmailChip(stampCell.getValue(), welcomeChipFor(outcome)));
-			stampCell.setNote(addEmailNote(stampCell.getNote(), welcomeNoteFor(outcome, today)));
+			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), outcome, today);
+			if (sentPlan.changedValue) stampCell.setValue(sentPlan.value);
+			if (sentPlan.changedNote) stampCell.setNote(sentPlan.note);
 			SpreadsheetApp.flush();
 			console.log('Welcome email: row ' + rowNumber + ' done.');
 		} catch (err) {
@@ -291,7 +301,7 @@ function welcomeRun_() {
 	}
 	console.log(
 		'Welcome email: ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
-		counts.noEmail + ' with no email, ' + counts.held + ' held, ' + counts.failed + ' failed.'
+		counts.error + ' missing contact/link, ' + counts.held + ' held, ' + counts.failed + ' failed.'
 	);
 	if (failedRows.length) {
 		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
@@ -386,47 +396,17 @@ function logMigrationPlan_(prefix, plan, applied) {
 }
 
 /**
- * Dry run for the one-time Email Status migration. Logs counts and row numbers
- * only; writes nothing to the workbook. Run from the Apps Script editor first.
+ * Retired 2026-12-18 (superseded by the Status rework).
  */
 function migrateEmailStatusDryRun() {
-	welcomeWithLock_('Email Status dry run', function () {
-		var ctx = emailStatusMigrationContext_();
-		logMigrationPlan_('Email Status dry run', ctx.plan, false);
-	});
+	console.log('Email Status dry run: the Dec 9 migration is retired (2026-12-18 Status rework).');
 }
 
 /**
- * One-time migration from Welcome email sent to Email Status.
- * Renames the header, converts each old stamp into its chip and dated note,
- * and sets the dropdown validation rule. Afterwards, turn on "Allow multiple
- * selections" (Chip style) under Data > Data validation in Google Sheets.
+ * Retired 2026-12-18 (superseded by the Status rework).
  */
 function migrateEmailStatus() {
-	welcomeWithLock_('Email Status migration', function () {
-		var ctx = emailStatusMigrationContext_();
-		var plan = ctx.plan;
-		if (plan.headerNeedsRename) {
-			ctx.people.getRange(1, ctx.col).setValue(EMAIL_STATUS_HEADER);
-		}
-		for (var i = 0; i < plan.rows.length; i++) {
-			var r = plan.rows[i];
-			if (!r.changedValue && !r.changedNote) continue;
-			var cell = ctx.people.getRange(i + 2, ctx.col);
-			if (r.changedValue) cell.setValue(r.value);
-			if (r.changedNote) cell.setNote(r.note);
-		}
-		var maxRows = typeof ctx.people.getMaxRows === 'function' ? ctx.people.getMaxRows() : plan.counts.total + 1;
-		var dataRows = Math.max(maxRows - 1, 1);
-		var rule = SpreadsheetApp.newDataValidation()
-			.requireValueInList(EMAIL_STATUS_CHIPS, true)
-			.setAllowInvalid(true)
-			.build();
-		ctx.people.getRange(2, ctx.col, dataRows, 1).setDataValidation(rule);
-		SpreadsheetApp.flush();
-		logMigrationPlan_('Email Status migration', plan, true);
-		console.log('Email Status migration: done. Open Data > Data validation on Email Status and turn on Allow multiple selections (Chip style).');
-	});
+	console.log('Email Status migration: the Dec 9 migration is retired (2026-12-18 Status rework).');
 }
 
 /** The kind of an error, never its message: a message can quote a cell. */
