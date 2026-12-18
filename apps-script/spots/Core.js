@@ -7,7 +7,7 @@ var SPOTS_CAMPAIGN_END = '2027-01-03';
 var SPOTS_SKIP_DATES = ['2026-12-25', '2027-01-01'];
 var SPOTS_LOOKAHEAD_DAYS = 14;
 var SPOTS_MAX_PIECE_MINUTES = 150;
-var SPOTS_QUARTER_MINUTES = 15;
+var SPOTS_SPLIT_STEP_MINUTES = 30;
 var SPOTS_TZ = 'America/New_York';
 
 var SPOTS_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -245,38 +245,26 @@ function spotsDaysList(value) {
 	return out;
 }
 
-/** Split [startMin, endMin) into the fewest equal-ish pieces <= 150 min on quarter-hour boundaries. */
+/** Split [startMin, endMin) into the fewest pieces <= 150 min on half-hour boundaries; earlier pieces get extra half hours. */
 function spotsSplitWindow(startMin, endMin) {
 	var dur = endMin - startMin;
 	if (!(dur > 0)) return [];
 	if (dur <= SPOTS_MAX_PIECE_MINUTES) {
 		return [{ startMin: startMin, endMin: endMin }];
 	}
+	var halfHours = Math.round(dur / SPOTS_SPLIT_STEP_MINUTES);
 	var n = Math.ceil(dur / SPOTS_MAX_PIECE_MINUTES);
-	while (true) {
-		var boundaries = [startMin];
-		for (var i = 1; i < n; i++) {
-			var raw = startMin + (dur * i) / n;
-			var snapped = Math.round(raw / SPOTS_QUARTER_MINUTES) * SPOTS_QUARTER_MINUTES;
-			if (snapped <= boundaries[i - 1]) snapped = boundaries[i - 1] + SPOTS_QUARTER_MINUTES;
-			boundaries.push(snapped);
-		}
-		boundaries.push(endMin);
-		var ok = true;
-		var pieces = [];
-		for (var j = 0; j < n; j++) {
-			var s = boundaries[j];
-			var e = boundaries[j + 1];
-			if (e <= s || e - s > SPOTS_MAX_PIECE_MINUTES) {
-				ok = false;
-				break;
-			}
-			pieces.push({ startMin: s, endMin: e });
-		}
-		if (ok) return pieces;
-		n += 1;
-		if (n > 48) return [{ startMin: startMin, endMin: endMin }];
+	var base = Math.floor(halfHours / n);
+	var rem = halfHours % n;
+	var pieces = [];
+	var cursor = startMin;
+	for (var i = 0; i < n; i++) {
+		var lenMin = (base + (i < rem ? 1 : 0)) * SPOTS_SPLIT_STEP_MINUTES;
+		var next = i === n - 1 ? endMin : cursor + lenMin;
+		pieces.push({ startMin: cursor, endMin: next });
+		cursor = next;
 	}
+	return pieces;
 }
 
 /** Parse Places 'Spots per shift' cell: blank => 1, '0' => 0, positive int => int, else null. */
@@ -361,6 +349,12 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 	}
 	if (endMin <= startMin) {
 		return { ok: false, reason: 'End time must be after Start time.' };
+	}
+	if (startMin % SPOTS_SPLIT_STEP_MINUTES !== 0) {
+		return { ok: false, reason: spotsFormatClock(startMin) + ' is not on a half hour.' };
+	}
+	if (endMin % SPOTS_SPLIT_STEP_MINUTES !== 0) {
+		return { ok: false, reason: spotsFormatClock(endMin) + ' is not on a half hour.' };
 	}
 
 	var daySet = null;
@@ -917,4 +911,41 @@ function spotsNewId(existingSet, randByteFn) {
 		}
 	}
 	throw new Error('Could not generate unique shift ID');
+}
+
+/** Validate planned Shifts additions against Shifts strict DataValidation rules before writing. */
+function spotsValidateNewRows(added, rules) {
+	if (!added || !added.length || !rules) return { ok: true, reason: '' };
+	var startSet = null;
+	if (rules.startList && rules.startList.length) {
+		startSet = {};
+		for (var si = 0; si < rules.startList.length; si++) startSet[spotsNorm(rules.startList[si])] = true;
+	}
+	var endSet = null;
+	if (rules.endList && rules.endList.length) {
+		endSet = {};
+		for (var ei = 0; ei < rules.endList.length; ei++) endSet[spotsNorm(rules.endList[ei])] = true;
+	}
+	var locSet = null;
+	if (rules.locationSet) locSet = rules.locationSet;
+
+	for (var i = 0; i < added.length; i++) {
+		var item = added[i];
+		if (startSet && !startSet[spotsNorm(item.start)]) {
+			return { ok: false, reason: 'Shifts Start time dropdown rejects one of the split times.' };
+		}
+		if (endSet && !endSet[spotsNorm(item.end)]) {
+			return { ok: false, reason: 'Shifts End time dropdown rejects one of the split times.' };
+		}
+		if (locSet && !locSet[spotsNormLower(item.location)]) {
+			return { ok: false, reason: 'Place is not in Place list for Shifts.' };
+		}
+		if (rules.minDateIso && item.dateIso < rules.minDateIso) {
+			return { ok: false, reason: 'Shifts Date validation rejects a date before ' + rules.minDateIso + '.' };
+		}
+		if (rules.maxDateIso && item.dateIso > rules.maxDateIso) {
+			return { ok: false, reason: 'Shifts Date validation rejects a date after ' + rules.maxDateIso + '.' };
+		}
+	}
+	return { ok: true, reason: '' };
 }

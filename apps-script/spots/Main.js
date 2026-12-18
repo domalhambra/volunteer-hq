@@ -69,6 +69,9 @@ function spotsFillShiftsEdit_(e) {
 			if (!rowNumbers.length) return true;
 			try {
 				var result = spotsRunPlaceRows_(ss, rowNumbers);
+				if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+					SpreadsheetApp.flush();
+				}
 				console.log(
 					'spotsFillShiftsEdit: tab=' +
 						SPOTS_PLACES_TAB +
@@ -238,6 +241,9 @@ function spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, noteText) {
 		cell.setValue(false);
 		if (noteText) cell.setNote(noteText);
 	}
+	if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+		SpreadsheetApp.flush();
+	}
 }
 
 /** Read Places tab values, display strings, and Fill Shifts notes. */
@@ -315,6 +321,45 @@ function spotsReadShiftsGrid_(shiftsSheet) {
 	};
 }
 
+/** Read strict DataValidation rules from Shifts template row so invalid writes are refused before mutating. */
+function spotsReadShiftsDvRules_(shiftsSheet, sc, placeListSet, tzDateFn) {
+	var rules = {
+		startList: null,
+		endList: null,
+		locationSet: placeListSet || null,
+		minDateIso: '',
+		maxDateIso: ''
+	};
+	if (typeof SpreadsheetApp === 'undefined' || !SpreadsheetApp.DataValidationCriteria) return rules;
+	var maxRows = shiftsSheet.getMaxRows();
+	if (maxRows < 2) return rules;
+	var probeRow = Math.min(2, maxRows);
+	var criteriaEnum = SpreadsheetApp.DataValidationCriteria;
+
+	var extractStrictList = function (col0) {
+		if (col0 < 0) return null;
+		var dv = shiftsSheet.getRange(probeRow, col0 + 1).getDataValidation();
+		if (!dv || dv.getAllowInvalid()) return null;
+		if (dv.getCriteriaType() === criteriaEnum.VALUE_IN_LIST) {
+			var vals = dv.getCriteriaValues()[0];
+			return Array.isArray(vals) ? vals : null;
+		}
+		return null;
+	};
+
+	rules.startList = extractStrictList(sc.start);
+	rules.endList = extractStrictList(sc.end);
+
+	if (sc.date >= 0) {
+		var dateDv = shiftsSheet.getRange(probeRow, sc.date + 1).getDataValidation();
+		if (dateDv && !dateDv.getAllowInvalid() && dateDv.getCriteriaType() === criteriaEnum.DATE_BETWEEN) {
+			var dVals = dateDv.getCriteriaValues();
+			if (dVals && dVals[0]) rules.minDateIso = spotsDateIso(dVals[0], tzDateFn);
+			if (dVals && dVals[1]) rules.maxDateIso = spotsDateIso(dVals[1], tzDateFn);
+		}
+	}
+	return rules;
+}
 /** Execute planning and sheet writes for a list of 1-based Places row numbers. */
 function spotsRunPlaceRows_(ss, rowNumbers) {
 	var placesSheet = ss.getSheetByName(SPOTS_PLACES_TAB);
@@ -370,6 +415,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 	}
 
 	var sc = shifts.cols;
+	var shiftsDvRules = spotsReadShiftsDvRules_(shiftsSheet, sc, placeListSet, tzDateFn);
 	var existingIds = {};
 	var shiftRows = [];
 	for (var sr = 1; sr < shifts.values.length; sr++) {
@@ -419,6 +465,14 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			tzPartsFn: tzDateFn,
 			placeListSet: placeListSet
 		});
+		if (plan.ok && plan.added.length) {
+			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
+			if (!dvCheck.ok) {
+				noteUpdates.push({ rowNum: rowNum, note: 'Not filled: ' + dvCheck.reason });
+				refusedCount += 1;
+				continue;
+			}
+		}
 		noteUpdates.push({ rowNum: rowNum, note: plan.note });
 		if (!plan.ok) {
 			refusedCount += 1;
@@ -475,6 +529,9 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			}
 			shiftsSheet.deleteRow(toDelete[di]);
 		}
+		if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+			SpreadsheetApp.flush();
+		}
 	}
 
 	// Append newly generated open spots
@@ -528,7 +585,7 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 	var endRow = startRow + added.length - 1;
 	var templateRow = Math.max(2, lastUsed);
 	var insertedCount = 0;
-	var wroteValues = false;
+	var attemptedWrite = false;
 
 	try {
 		if (endRow > oldMaxRows) {
@@ -576,7 +633,11 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 				}
 			}
 		}
-		if ((insertedCount > 0 || copiedFormula) && typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+
+		// Force Start and End cells to plain text (@) before writing so stray TIME formats never coerce e.g. '4:30pm'
+		if (sc.start >= 0) shiftsSheet.getRange(startRow, sc.start + 1, added.length, 1).setNumberFormat('@');
+		if (sc.end >= 0) shiftsSheet.getRange(startRow, sc.end + 1, added.length, 1).setNumberFormat('@');
+		if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
 			SpreadsheetApp.flush();
 		}
 
@@ -600,22 +661,26 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 			rowsToWrite.push(rowArr);
 		}
 
+		attemptedWrite = true;
 		targetRange.setValues(rowsToWrite);
-		wroteValues = true;
+		// Flush inside try so any Sheets validation error throws here rather than after onEditWelcome returns
+		if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+			SpreadsheetApp.flush();
+		}
 	} catch (err) {
-		spotsRollbackAppend_(shiftsSheet, sc, startRow, added.length, oldMaxRows, insertedCount, wroteValues);
+		spotsRollbackAppend_(shiftsSheet, sc, startRow, added.length, oldMaxRows, insertedCount, attemptedWrite);
 		throw err;
 	}
 }
 
 /** Roll back partial row insertions/writes on Shifts if appending throws. */
-function spotsRollbackAppend_(shiftsSheet, sc, startRow, count, oldMaxRows, insertedCount, wroteValues) {
+function spotsRollbackAppend_(shiftsSheet, sc, startRow, count, oldMaxRows, insertedCount, attemptedWrite) {
 	try {
-		if (wroteValues && count > 0) {
+		if (attemptedWrite && count > 0) {
 			var clearCols = [sc.date, sc.start, sc.end, sc.location, sc.volunteer, sc.status, sc.id];
 			for (var c = 0; c < clearCols.length; c++) {
 				if (clearCols[c] >= 0) {
-					shiftsSheet.getRange(startRow, clearCols[c] + 1, count, 1).setValue('');
+					shiftsSheet.getRange(startRow, clearCols[c] + 1, count, 1).clearContent();
 				}
 			}
 		}
@@ -623,6 +688,9 @@ function spotsRollbackAppend_(shiftsSheet, sc, startRow, count, oldMaxRows, inse
 			for (var r = shiftsSheet.getMaxRows(); r > oldMaxRows; r--) {
 				shiftsSheet.deleteRow(r);
 			}
+		}
+		if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+			SpreadsheetApp.flush();
 		}
 	} catch (rollbackErr) {
 		console.log('spotsRollbackAppend error: ' + (rollbackErr && rollbackErr.name ? rollbackErr.name : 'Error'));
