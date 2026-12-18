@@ -56,6 +56,10 @@ type SpotsCore = {
 		fillNotesCol: string[],
 		todayIso: string
 	): { rows: { rowIndex: number; name: string; windowLabel: string }[]; missing: string[] };
+	spotsFormatRefreshPrompt(
+		rows: { rowIndex: number; name: string; windowLabel: string }[],
+		todayIso: string
+	): string;
 	spotsValidateNewRows(
 		added: { dateIso: string; start: string; end: string; location: string }[],
 		rules: {
@@ -362,7 +366,7 @@ describe('spotsPlanRow matching, counts, edits, and memory', () => {
 		const first = core.spotsPlanRow({ placeRow: place, todayIso: TODAY, whenLabel: WHEN });
 		// From Dec 19 .. Jan 1: Mon Dec 21, Wed Dec 23, Mon Dec 28, Wed Dec 30 (4 dates * 2 spots = 8)
 		expect(first.added.length).toBe(8);
-		expect(first.note).toContain('Filled 10am–12pm, 2 spots each, Dec 21 to Jan 1. Added 8, removed 0.');
+		expect(first.note).toContain('Filled 10am–12pm, 2 spots each, Dec 19 to Jan 1. Added 8, removed 0.');
 
 		const shiftsAfterFirst = first.added.map((a, idx) =>
 			makeShift({ rowIndex: idx + 2, date: a.dateIso, start: a.start, end: a.end, location: a.location })
@@ -672,7 +676,7 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 		});
 	});
 
-	test('spotsSelectRefreshRows picks only parseable notes whose Status is not Done', () => {
+	test('spotsSelectRefreshRows picks only parseable notes whose Status is not Done and formats singular/plural prompts', () => {
 		const placesValues = [
 			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Fill Shifts'],
 			['Maple Station', 'Location', 'Active', '9am', '11am', 1, false],
@@ -687,6 +691,21 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 		];
 		const sel = core.spotsSelectRefreshRows(placesValues, notes, TODAY);
 		expect(sel.rows).toEqual([{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' }]);
+		expect(core.spotsFormatRefreshPrompt(sel.rows, TODAY)).toBe(
+			'Refresh 1 Places row through Jan 1?\n\n- Maple Station (9am–11am)'
+		);
+		expect(
+			core.spotsFormatRefreshPrompt(
+				[
+					{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' },
+					{ rowIndex: 4, name: 'Pine Library', windowLabel: '1pm–3pm' },
+					{ rowIndex: 5, name: 'Cedar Plaza', windowLabel: '3pm–5pm' }
+				],
+				'2026-12-22'
+			)
+		).toBe(
+			'Refresh 3 Places rows through Jan 3?\n\n- Maple Station (9am–11am)\n- Pine Library (1pm–3pm)\n- Cedar Plaza (3pm–5pm)'
+		);
 	});
 
 	test('spotsNewId creates unique 12-char base64url strings', () => {

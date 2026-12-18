@@ -129,17 +129,7 @@ function refreshAllPlaces() {
 			return;
 		}
 
-		var lines = [];
-		for (var i = 0; i < preview.rows.length; i++) {
-			lines.push('- ' + preview.rows[i].name + ' (' + preview.rows[i].windowLabel + ')');
-		}
-		var prompt =
-			'Refresh these ' +
-			String(preview.rows.length) +
-			' Places row' +
-			(preview.rows.length === 1 ? '' : 's') +
-			' for the next 14 days (through Jan 3)?\n\n' +
-			lines.join('\n');
+		var prompt = spotsFormatRefreshPrompt(preview.rows, todayIso);
 		var choice = ui.alert('Refresh all places', prompt, ui.ButtonSet.OK_CANCEL);
 		if (choice !== ui.Button.OK) return;
 

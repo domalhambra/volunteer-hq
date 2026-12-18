@@ -796,7 +796,7 @@ function spotsPlanRow(input) {
 			return b - a;
 		});
 	var finalBooked = spotsSortAndDedupeBooked(keptBooked);
-	var noteFrom = targetDates.length ? targetDates[0] : range.startIso;
+	var noteFrom = range.startIso;
 	var noteThrough = range.endIso;
 	if (inspected.mode === 'event' && inspected.eventIso) {
 		noteFrom = inspected.eventIso;
@@ -890,6 +890,19 @@ function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
 		});
 	}
 	return { rows: out, missing: [] };
+}
+
+/** Format the confirmation prompt for Refresh all places using the active end date. */
+function spotsFormatRefreshPrompt(rows, todayIso) {
+	var range = spotsDateRange(todayIso);
+	var endIso = range.dates.length ? range.endIso : SPOTS_CAMPAIGN_END;
+	var throughLabel = spotsFormatShortDate(endIso);
+	var noun = rows.length === 1 ? 'row' : 'rows';
+	var lines = [];
+	for (var i = 0; i < rows.length; i++) {
+		lines.push('- ' + rows[i].name + ' (' + rows[i].windowLabel + ')');
+	}
+	return 'Refresh ' + String(rows.length) + ' Places ' + noun + ' through ' + throughLabel + '?\n\n' + lines.join('\n');
 }
 
 /** Generate a unique 12-char base64url ID matching the web app's randomBytes(9).toString('base64url'). */
