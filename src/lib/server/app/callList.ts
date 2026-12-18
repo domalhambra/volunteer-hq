@@ -15,6 +15,8 @@ export const AHEAD_DAYS = 14;
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const HOLDS = new Set(['pencilled', 'booked', 'confirmed']);
+const SAID_NO_STATUSES = new Set(['no', 'currently uninterested']);
+const normStatus = (s: string | null) => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** One open spot, and how a person fits it. */
 export type FitSpot = SpotChoice & { end: string; where: string; open: number };
@@ -88,7 +90,7 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 			key: row.key,
 			row,
 			usualDays: p.usual_days,
-			saidNo: (p.status ?? '').trim().toLowerCase() === 'no',
+			saidNo: SAID_NO_STATUSES.has(normStatus(p.status)),
 			hasAvailability: mine.some((a) => DAYS.some((d) => a[d])),
 			fits,
 			nextShift: next ? { date: next.date, where: next.where } : null
