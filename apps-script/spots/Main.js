@@ -270,7 +270,7 @@ function spotsReadPlacesGrid_(placesSheet) {
 		endTime: 'End time',
 		spotsPerShift: 'Spots per shift',
 		fillShifts: 'Create Shifts',
-		sendVolunteers: 'Send volunteers',
+		sendVolunteers: { header: 'Ready for Shifts', aliases: ['Send volunteers'] },
 		placeList: { header: 'Place list for Shifts (automatic)', required: false }
 	});
 	if (found.missing.length) {

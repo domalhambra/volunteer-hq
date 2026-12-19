@@ -300,7 +300,14 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		expect(plan.untick).toBe(true);
 	});
 
-	test('refuses Send volunteers off, Suggested status, or unlisted place before writing', () => {
+	test('finds Ready for Shifts under its new name and its old name Send volunteers (2026-12-18)', () => {
+		const specs = { send: { header: 'Ready for Shifts', aliases: ['Send volunteers'] } };
+		expect(core.spotsFindCols(['Name', 'Send volunteers'], specs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name', 'Ready for Shifts'], specs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name'], specs).missing).toEqual(['Ready for Shifts']);
+	});
+
+	test('refuses Ready for Shifts off, Suggested status, or unlisted place before writing', () => {
 		const sendOff = core.spotsPlanRow({
 			placeRow: makePlace({ sendVolunteers: false }),
 			todayIso: TODAY,
@@ -308,7 +315,7 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		});
 		expect(sendOff.ok).toBe(false);
 		expect(sendOff.added.length).toBe(0);
-		expect(sendOff.note).toBe('Not filled: Send volunteers is off.');
+		expect(sendOff.note).toBe('Not filled: Ready for Shifts is off.');
 		expect(sendOff.untick).toBe(true);
 
 		const suggested = core.spotsPlanRow({
@@ -1338,7 +1345,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.logs.join('\n')).not.toContain('SecretVal');
 	});
 
-	test('refuses Places row not in Place list for Shifts when Send volunteers is off', () => {
+	test('refuses Places row not in Place list for Shifts when Ready for Shifts is off', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			[
@@ -1374,7 +1381,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 		expect(env.shiftsData.length).toBe(1);
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Send volunteers is off.');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Ready for Shifts is off.');
 	});
 
 	test('unticks Create Shifts when LockService is busy', () => {

@@ -86,6 +86,10 @@ export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> =
 	'Sheet log': {
 		'Blank sheets needed': ['Sheets'],
 		'Blank sheets handoff date': [SCHEDULED_HEADER]
+	},
+	// TODO (2026-12-18): remove after the Live and Sandbox Places renames.
+	Places: {
+		'Ready for Shifts': ['Send volunteers']
 	}
 };
 
@@ -105,9 +109,10 @@ export function headerNames(tab: string, header: string): string[] {
 
 /**
  * Places' on/off switch (decided 2026-12-07): ticked, the place or event is
- * offered for booking; unticked, it is offered nowhere. Required.
+ * offered for booking; unticked, it is offered nowhere. Required. Renamed from
+ * Send volunteers to Ready for Shifts (Dom, 2026-12-18); the old name still reads.
  */
-export const SEND_HEADER = 'Send volunteers';
+export const SEND_HEADER = 'Ready for Shifts';
 
 /**
  * Places' Status column (kept 2026-12-08): Suggested, Active or Done.

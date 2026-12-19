@@ -75,6 +75,9 @@ function spotsFindCols(headerRow, specs) {
 		var want = typeof spec === 'string' ? spec : spec.header;
 		var required = typeof spec === 'string' ? true : spec.required !== false;
 		var idx = byName[spotsNormLower(want)];
+		// A renamed header is still found under its old names (spec.aliases).
+		var aliases = typeof spec === 'string' ? [] : spec.aliases || [];
+		for (var a = 0; typeof idx !== 'number' && a < aliases.length; a++) idx = byName[spotsNormLower(aliases[a])];
 		cols[k] = typeof idx === 'number' ? idx : -1;
 		if (required && cols[k] < 0) missing.push(want);
 	}
@@ -325,7 +328,7 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 		return { ok: false, reason: 'Status is Suggested.' };
 	}
 	if (!spotsIsChecked(rowObj.sendVolunteers)) {
-		return { ok: false, reason: 'Send volunteers is off.' };
+		return { ok: false, reason: 'Ready for Shifts is off.' };
 	}
 	if (placeListSet && !placeListSet[nameKey]) {
 		return { ok: false, reason: 'Place is not in Place list for Shifts.' };
