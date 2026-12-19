@@ -1,0 +1,1452 @@
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { describe, expect, test } from 'vitest';
+import { readWorkbook } from '../../src/lib/workbook/read';
+import { makeWorkbook } from '../fixtures/workbook';
+
+/* Spot builder (Places -> Shifts), run in Node. Every row here is made up. */
+
+const SPOTS_CORE = readFileSync('apps-script/spots/Core.js', 'utf8');
+const SPOTS_MAIN = readFileSync('apps-script/spots/Main.js', 'utf8');
+const WELCOME_CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
+const WELCOME_MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
+const EMAILS_CORE = readFileSync('apps-script/emails/Core.js', 'utf8');
+
+type Piece = { startMin: number; endMin: number };
+type PlanResult = {
+	ok: boolean;
+	kind?: string;
+	reason?: string;
+	added: { dateIso: string; startMin: number; endMin: number; start: string; end: string; location: string }[];
+	removedRowIndices: number[];
+	keptBooked: { rowIndex: number; dateIso: string; startMin: number; endMin: number; volunteer: string }[];
+	note: string;
+	untick: boolean;
+};
+
+type SpotsCore = {
+	SPOTS_CAMPAIGN_END: string;
+	SPOTS_SKIP_DATES: string[];
+	spotsClock(value: unknown): number;
+	spotsFormatClock(minutes: number): string;
+	spotsSplitWindow(startMin: number, endMin: number): Piece[];
+	spotsDateRange(
+		todayIso: string,
+		campaignEndIso?: string,
+		skipDates?: string[]
+	): { startIso: string; endIso: string; dates: string[] };
+	spotsParseNote(noteText: unknown, refTodayIso?: string): {
+		startMin: number;
+		endMin: number;
+		spots: number;
+		fromIso: string;
+		throughIso: string;
+		added: number;
+		removed: number;
+	} | null;
+	spotsPlanRow(input: {
+		placeRow: Record<string, unknown>;
+		allPlaceRows?: Record<string, unknown>[];
+		shiftRows?: Record<string, unknown>[];
+		todayIso: string;
+		whenLabel?: string;
+	}): PlanResult;
+	spotsSelectRefreshRows(
+		placesValues: unknown[][],
+		fillNotesCol: string[],
+		todayIso: string
+	): { rows: { rowIndex: number; name: string; windowLabel: string }[]; missing: string[] };
+	spotsFormatRefreshPrompt(
+		rows: { rowIndex: number; name: string; windowLabel: string }[],
+		todayIso: string
+	): string;
+	spotsValidateNewRows(
+		added: { dateIso: string; start: string; end: string; location: string }[],
+		rules: {
+			startList?: string[];
+			endList?: string[];
+			locationSet?: Record<string, boolean>;
+			minDateIso?: string;
+			maxDateIso?: string;
+		}
+	): { ok: boolean; reason: string };
+	spotsNewId(existingSet?: Record<string, boolean>): string;
+};
+
+function loadCore(extra: Record<string, unknown> = {}): SpotsCore & vm.Context {
+	const ctx = vm.createContext({ console: { log: () => {} }, ...extra });
+	vm.runInContext(SPOTS_CORE, ctx, { filename: 'SpotsCore.js' });
+	return ctx as SpotsCore & vm.Context;
+}
+
+const core = loadCore();
+
+const TODAY = '2026-12-18'; // Friday; tomorrow = Dec 19, +14 = 2027-01-01
+const WHEN = 'Dec 18, 4:12pm';
+
+function makePlace(overrides: Partial<{
+	rowIndex: number;
+	name: string;
+	type: string;
+	status: string;
+	days: string;
+	eventDate: string;
+	startTime: string;
+	endTime: string;
+	spotsPerShift: string | number;
+	sendVolunteers: boolean | string;
+	note: string;
+}> = {}) {
+	return {
+		rowIndex: 2,
+		name: 'Maple Station',
+		type: 'Location',
+		status: 'Active',
+		days: 'Mon, Tue',
+		eventDate: '',
+		startTime: '9am',
+		endTime: '11am',
+		spotsPerShift: '',
+		sendVolunteers: true,
+		note: '',
+		...overrides
+	};
+}
+
+function makeShift(overrides: Partial<{
+	rowIndex: number;
+	date: string;
+	start: string;
+	end: string;
+	location: string;
+	volunteer: string;
+	status: string;
+}> = {}) {
+	return {
+		rowIndex: 2,
+		date: '2026-12-21',
+		start: '9am',
+		end: '11am',
+		location: 'Maple Station',
+		volunteer: '',
+		status: '',
+		...overrides
+	};
+}
+
+describe('spotsSplitWindow', () => {
+	test('splits 9am to 1pm into 9–11 and 11–1', () => {
+		const pieces = core.spotsSplitWindow(core.spotsClock('9am'), core.spotsClock('1pm'));
+		expect(
+			pieces.map((p) => `${core.spotsFormatClock(p.startMin)}–${core.spotsFormatClock(p.endMin)}`)
+		).toEqual(['9am–11am', '11am–1pm']);
+	});
+
+	test('splits 3pm to 6pm into 3–4:30 and 4:30–6', () => {
+		const pieces = core.spotsSplitWindow(core.spotsClock('3pm'), core.spotsClock('6pm'));
+		expect(
+			pieces.map((p) => `${core.spotsFormatClock(p.startMin)}–${core.spotsFormatClock(p.endMin)}`)
+		).toEqual(['3pm–4:30pm', '4:30pm–6pm']);
+	});
+
+	test('keeps 8:30am to 11am whole (exactly 2.5 hours)', () => {
+		const pieces = core.spotsSplitWindow(core.spotsClock('8:30am'), core.spotsClock('11am'));
+		expect(
+			pieces.map((p) => `${core.spotsFormatClock(p.startMin)}–${core.spotsFormatClock(p.endMin)}`)
+		).toEqual(['8:30am–11am']);
+	});
+
+	test('splits 10am to 4pm into 10–12, 12–2, 2–4', () => {
+		const pieces = core.spotsSplitWindow(core.spotsClock('10am'), core.spotsClock('4pm'));
+		expect(
+			pieces.map((p) => `${core.spotsFormatClock(p.startMin)}–${core.spotsFormatClock(p.endMin)}`)
+		).toEqual(['10am–12pm', '12pm–2pm', '2pm–4pm']);
+	});
+
+	test('splits 9am to 12:30pm (3.5h) into 9–11 and 11–12:30 (earlier piece gets extra half hour)', () => {
+		const pieces = core.spotsSplitWindow(core.spotsClock('9am'), core.spotsClock('12:30pm'));
+		expect(
+			pieces.map((p) => `${core.spotsFormatClock(p.startMin)}–${core.spotsFormatClock(p.endMin)}`)
+		).toEqual(['9am–11am', '11am–12:30pm']);
+	});
+
+	test('splits 9am to 2:30pm (5.5h) into 9–11, 11–1, 1–2:30', () => {
+		const pieces = core.spotsSplitWindow(core.spotsClock('9am'), core.spotsClock('2:30pm'));
+		expect(
+			pieces.map((p) => `${core.spotsFormatClock(p.startMin)}–${core.spotsFormatClock(p.endMin)}`)
+		).toEqual(['9am–11am', '11am–1pm', '1pm–2:30pm']);
+	});
+
+	test('refuses Places times not on a half hour and names the time', () => {
+		const badStart = core.spotsPlanRow({
+			placeRow: makePlace({ startTime: '9:15am', endTime: '11am' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(badStart.ok).toBe(false);
+		expect(badStart.added.length).toBe(0);
+		expect(badStart.note).toBe('Not filled: 9:15am is not on a half hour.');
+
+		const badEnd = core.spotsPlanRow({
+			placeRow: makePlace({ startTime: '9am', endTime: '12:45pm' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(badEnd.ok).toBe(false);
+		expect(badEnd.added.length).toBe(0);
+		expect(badEnd.note).toBe('Not filled: 12:45pm is not on a half hour.');
+	});
+
+	test('spotsValidateNewRows checks Shifts DV rules before writing', () => {
+		const allowed = ['7am', '8am', '9am', '10am', '11am', '12pm', '1pm'];
+		expect(
+			core.spotsValidateNewRows(
+				[{ dateIso: '2026-12-21', start: '9am', end: '11am', location: 'Oak Library' }],
+				{
+					startList: allowed,
+					endList: allowed,
+					locationSet: { 'oak library': true },
+					minDateIso: '2026-11-01',
+					maxDateIso: '2027-02-28'
+				}
+			).ok
+		).toBe(true);
+		expect(
+			core.spotsValidateNewRows(
+				[{ dateIso: '2026-12-21', start: '6am', end: '8am', location: 'Oak Library' }],
+				{ startList: allowed, endList: allowed }
+			).ok
+		).toBe(false);
+	});
+});
+
+describe('spotsPlanRow date limits & skip list', () => {
+	test('skips 2026-12-25 and 2027-01-01 and uses named constants', () => {
+		expect(core.SPOTS_CAMPAIGN_END).toBe('2027-01-03');
+		expect([...core.SPOTS_SKIP_DATES]).toEqual(['2026-12-25', '2027-01-01']);
+
+		const place = makePlace({ days: 'Fri', startTime: '10am', endTime: '12pm' });
+		const plan = core.spotsPlanRow({
+			placeRow: place,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan.ok).toBe(true);
+		// Both Fridays in Dec 19 .. Jan 1 are Dec 25 and Jan 1
+		expect(plan.added.length).toBe(0);
+	});
+
+	test('caps at 2027-01-03 and handles today >= 2027-01-03', () => {
+		const range = core.spotsDateRange('2026-12-22'); // +14 = 2027-01-05 -> capped at 2027-01-03
+		expect(range.startIso).toBe('2026-12-23');
+		expect(range.endIso).toBe('2027-01-03');
+		expect(range.dates).not.toContain('2026-12-25');
+		expect(range.dates).not.toContain('2027-01-01');
+		expect(range.dates[range.dates.length - 1]).toBe('2027-01-03');
+
+		const ended = core.spotsPlanRow({
+			placeRow: makePlace({ days: 'Mon' }),
+			todayIso: '2027-01-03',
+			whenLabel: 'Jan 3, 9:00am'
+		});
+		expect(ended.added.length).toBe(0);
+		expect(ended.note).toContain('no dates remain through Jan 3');
+	});
+
+	test('handles single-date Event inside and outside range', () => {
+		const inside = core.spotsPlanRow({
+			placeRow: makePlace({
+				type: 'Event',
+				days: '',
+				eventDate: '2026-12-27',
+				startTime: '1pm',
+				endTime: '3pm',
+				spotsPerShift: 2
+			}),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(inside.added.length).toBe(2);
+		expect(inside.added.map((a) => `${a.dateIso} ${a.start}-${a.end}`)).toEqual([
+			'2026-12-27 1pm-3pm',
+			'2026-12-27 1pm-3pm'
+		]);
+
+		const onHoliday = core.spotsPlanRow({
+			placeRow: makePlace({
+				type: 'Event',
+				days: '',
+				eventDate: '2026-12-25',
+				startTime: '1pm',
+				endTime: '3pm'
+			}),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(onHoliday.added.length).toBe(0);
+	});
+});
+
+describe('spotsPlanRow eligibility & refusals', () => {
+	test('refuses Done row and writes nothing', () => {
+		const plan = core.spotsPlanRow({
+			placeRow: makePlace({ status: 'Done' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan.ok).toBe(false);
+		expect(plan.added.length).toBe(0);
+		expect(plan.note).toContain('Status is Done');
+		expect(plan.untick).toBe(true);
+	});
+
+	test('finds Ready for Shifts under its new name and its old name Send volunteers (2026-12-18)', () => {
+		const specs = { send: { header: 'Ready for Shifts', aliases: ['Send volunteers'] } };
+		expect(core.spotsFindCols(['Name', 'Send volunteers'], specs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name', 'Ready for Shifts'], specs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name'], specs).missing).toEqual(['Ready for Shifts']);
+	});
+
+	test('refuses Ready for Shifts off, Suggested status, or unlisted place before writing', () => {
+		const sendOff = core.spotsPlanRow({
+			placeRow: makePlace({ sendVolunteers: false }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(sendOff.ok).toBe(false);
+		expect(sendOff.added.length).toBe(0);
+		expect(sendOff.note).toBe('Not filled: Ready for Shifts is off.');
+		expect(sendOff.untick).toBe(true);
+
+		const suggested = core.spotsPlanRow({
+			placeRow: makePlace({ status: 'Suggested' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(suggested.ok).toBe(false);
+		expect(suggested.added.length).toBe(0);
+		expect(suggested.note).toBe('Not filled: Status is Suggested.');
+
+		const unlisted = core.spotsPlanRow({
+			placeRow: makePlace({ name: 'Unlisted Event Park' }),
+			placeListSet: { 'maple station': true } as unknown as undefined,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		} as unknown as Parameters<SpotsCore['spotsPlanRow']>[0]);
+		expect(unlisted.ok).toBe(false);
+		expect(unlisted.added.length).toBe(0);
+		expect(unlisted.note).toBe('Not filled: Place is not in Place list for Shifts.');
+	});
+
+	test('refuses missing Days/Date or missing Start/End times and names what is missing', () => {
+		const noTimes = core.spotsPlanRow({
+			placeRow: makePlace({ startTime: '', endTime: '' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(noTimes.ok).toBe(false);
+		expect(noTimes.added.length).toBe(0);
+		expect(noTimes.note).toContain('Start time');
+		expect(noTimes.note).toContain('End time');
+
+		const noDays = core.spotsPlanRow({
+			placeRow: makePlace({ days: '', eventDate: '' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(noDays.ok).toBe(false);
+		expect(noDays.note).toContain('Days or event Date');
+
+		const badSpots = core.spotsPlanRow({
+			placeRow: makePlace({ spotsPerShift: '1.5' }),
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(badSpots.ok).toBe(false);
+		expect(badSpots.note).toContain('whole number');
+	});
+});
+
+describe('spotsPlanRow matching, counts, edits, and memory', () => {
+	test('ticking twice creates no duplicates on second tick', () => {
+		const place = makePlace({ days: 'Mon, Wed', startTime: '10am', endTime: '12pm', spotsPerShift: 2 });
+		const first = core.spotsPlanRow({ placeRow: place, todayIso: TODAY, whenLabel: WHEN });
+		// From Dec 19 .. Jan 1: Mon Dec 21, Wed Dec 23, Mon Dec 28, Wed Dec 30 (4 dates * 2 spots = 8)
+		expect(first.added.length).toBe(8);
+		expect(first.note).toContain('Filled 10am–12pm, 2 spots each, Dec 19 to Jan 1. Added 8, removed 0.');
+
+		const shiftsAfterFirst = first.added.map((a, idx) =>
+			makeShift({ rowIndex: idx + 2, date: a.dateIso, start: a.start, end: a.end, location: a.location })
+		);
+		const second = core.spotsPlanRow({
+			placeRow: { ...place, note: first.note },
+			shiftRows: shiftsAfterFirst,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(second.added.length).toBe(0);
+		expect(second.removedRowIndices.length).toBe(0);
+	});
+
+	test('hand-typed Monday counts; Tuesday to Friday are added', () => {
+		// Today Friday Dec 18 -> Mon..Fri in Dec 19..Jan 1 are:
+		// Dec 21, 22, 23, 24, (25 skipped), 28, 29, 30, 31, (Jan 1 skipped) = 8 dates
+		const place = makePlace({
+			days: 'Mon, Tue, Wed, Thu, Fri',
+			startTime: '9am',
+			endTime: '11am',
+			spotsPerShift: 1
+		});
+		const hand = core.spotsPlanRow({
+			placeRow: place,
+			shiftRows: [
+				makeShift({ rowIndex: 10, date: '2026-12-21', start: '9:30am', end: '10:30am', volunteer: '' })
+			],
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(hand.added.length).toBe(7);
+		expect(hand.added.map((a) => a.dateIso)).not.toContain('2026-12-21');
+		expect(hand.removedRowIndices.length).toBe(0);
+	});
+
+	test('spots up adds missing spots; spots down removes empty rows only', () => {
+		const place = makePlace({ days: 'Mon', startTime: '10am', endTime: '12pm', spotsPerShift: 3 });
+		// Existing on Dec 21: 1 row; Dec 28: 1 row
+		const existing = [
+			makeShift({ rowIndex: 2, date: '2026-12-21', start: '10am', end: '12pm' }),
+			makeShift({ rowIndex: 3, date: '2026-12-28', start: '10am', end: '12pm' })
+		];
+		const up = core.spotsPlanRow({ placeRow: place, shiftRows: existing, todayIso: TODAY, whenLabel: WHEN });
+		expect(up.added.length).toBe(4); // +2 on Dec 21, +2 on Dec 28
+
+		const afterUp = existing.concat(
+			up.added.map((a, i) => makeShift({ rowIndex: 10 + i, date: a.dateIso, start: a.start, end: a.end }))
+		);
+		const down = core.spotsPlanRow({
+			placeRow: { ...place, spotsPerShift: 1, note: up.note },
+			shiftRows: afterUp,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(down.added.length).toBe(0);
+		expect(down.removedRowIndices.length).toBe(4); // removes 2 empty from Dec 21 and 2 empty from Dec 28
+	});
+
+	test('keeps all booked rows when booked exceed Spots and lists them in the note', () => {
+		const place = makePlace({ days: 'Mon', startTime: '10am', endTime: '12pm', spotsPerShift: 1 });
+		const existing = [
+			makeShift({ rowIndex: 2, date: '2026-12-21', start: '10am', end: '12pm', volunteer: 'Alex Reed' }),
+			makeShift({ rowIndex: 3, date: '2026-12-21', start: '10am', end: '12pm', volunteer: 'Jordan Lee' }),
+			makeShift({ rowIndex: 4, date: '2026-12-21', start: '10am', end: '12pm', volunteer: '' }),
+			makeShift({ rowIndex: 5, date: '2026-12-28', start: '10am', end: '12pm', volunteer: 'Samira Patel' })
+		];
+		const plan = core.spotsPlanRow({ placeRow: place, shiftRows: existing, todayIso: TODAY, whenLabel: WHEN });
+		expect(plan.added.length).toBe(0);
+		// Row 4 is empty so it gets removed (leaving 2 booked rows > 1 spot); booked rows 2 and 3 stay and are listed
+		expect([...plan.removedRowIndices]).toEqual([4]);
+		expect(plan.keptBooked.map((b) => b.volunteer)).toEqual(['Alex Reed', 'Jordan Lee']);
+		expect(plan.note).toContain('Alex Reed');
+		expect(plan.note).toContain('Jordan Lee');
+		expect(plan.note).not.toContain('Samira Patel'); // Dec 28 has 1 booked row matching 1 spot
+	});
+
+	test('ignores Cancelled shifts when counting active spots', () => {
+		const place = makePlace({ days: 'Mon', startTime: '10am', endTime: '12pm', spotsPerShift: 1 });
+		const existing = [
+			makeShift({
+				rowIndex: 2,
+				date: '2026-12-21',
+				start: '10am',
+				end: '12pm',
+				volunteer: 'Alex Reed',
+				status: 'Cancelled'
+			}),
+			makeShift({ rowIndex: 3, date: '2026-12-21', start: '10am', end: '12pm', volunteer: '', status: '' }),
+			makeShift({ rowIndex: 4, date: '2026-12-28', start: '10am', end: '12pm', volunteer: '', status: '' })
+		];
+		const plan = core.spotsPlanRow({ placeRow: place, shiftRows: existing, todayIso: TODAY, whenLabel: WHEN });
+		expect(plan.added.length).toBe(0);
+		expect(plan.removedRowIndices.length).toBe(0);
+	});
+
+	test('S Street time change: removes empty out-of-date rows and adds new window rows', () => {
+		const sStreet = makePlace({
+			name: 'S Street Dog Park',
+			days: 'Sat, Sun',
+			startTime: '10am',
+			endTime: '12pm',
+			spotsPerShift: 1
+		});
+		// Sat/Sun in Dec 19..Jan 1: Dec 19 (Sat), Dec 20 (Sun), Dec 26 (Sat), Dec 27 (Sun)
+		const existing = [
+			makeShift({ rowIndex: 2, date: '2026-12-19', start: '4pm', end: '6pm', location: 'S Street Dog Park' }),
+			makeShift({ rowIndex: 3, date: '2026-12-20', start: '4pm', end: '6pm', location: 'S Street Dog Park' }),
+			makeShift({
+				rowIndex: 4,
+				date: '2026-12-26',
+				start: '4pm',
+				end: '6pm',
+				location: 'S Street Dog Park',
+				volunteer: 'Taylor Kim'
+			})
+		];
+		const plan = core.spotsPlanRow({
+			placeRow: sStreet,
+			allPlaceRows: [sStreet],
+			shiftRows: existing,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect([...plan.removedRowIndices]).toEqual([3, 2]);
+		expect(plan.added.length).toBe(4);
+		expect(plan.added.every((a) => a.start === '10am' && a.end === '12pm')).toBe(true);
+		expect(plan.keptBooked.map((b) => b.volunteer)).toEqual(['Taylor Kim']);
+		expect(plan.note).toContain('Taylor Kim');
+	});
+
+	test('Spots 0 undo removes empty rows in window, lists booked ones, and clears memory', () => {
+		const place = makePlace({
+			days: 'Mon',
+			startTime: '10am',
+			endTime: '12pm',
+			spotsPerShift: 0,
+			note: 'Filled 10am–12pm, 2 spots each, Dec 21 to Jan 1. Added 4, removed 0. Dec 18, 3:00pm'
+		});
+		const existing = [
+			makeShift({ rowIndex: 2, date: '2026-12-21', start: '10am', end: '12pm', volunteer: '' }),
+			makeShift({ rowIndex: 3, date: '2026-12-21', start: '10am', end: '12pm', volunteer: 'Chris Vance' }),
+			makeShift({ rowIndex: 4, date: '2026-12-28', start: '10am', end: '12pm', volunteer: '' })
+		];
+		const plan = core.spotsPlanRow({
+			placeRow: place,
+			allPlaceRows: [place],
+			shiftRows: existing,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan.added.length).toBe(0);
+		expect([...plan.removedRowIndices]).toEqual([4, 2]);
+		expect(plan.keptBooked.map((b) => b.volunteer)).toEqual(['Chris Vance']);
+		expect(plan.note).toContain('Cleared 10am–12pm');
+		expect(core.spotsParseNote(plan.note, TODAY)).toBeNull();
+	});
+
+	test('deleted day stays deleted on later tick through remembered date, then fills newer dates', () => {
+		const place = makePlace({ days: 'Mon', startTime: '10am', endTime: '12pm', spotsPerShift: 2 });
+		const tick1 = core.spotsPlanRow({ placeRow: place, todayIso: '2026-12-18', whenLabel: WHEN });
+		// Dec 21 (2), Dec 28 (2)
+		expect(tick1.added.length).toBe(4);
+		expect(core.spotsParseNote(tick1.note, '2026-12-18')?.throughIso).toBe('2027-01-01');
+
+		// Dennis deletes all rows on Dec 21 and keeps 1 row on Dec 28; now today is 2026-12-22 (+14 = 2027-01-05 -> capped at 2027-01-03)
+		// Actually wait: no Monday between Jan 1 and Jan 3; test with Fri/Sat to see post-throughDate fill!
+		const satPlace = makePlace({
+			days: 'Sat',
+			startTime: '10am',
+			endTime: '12pm',
+			spotsPerShift: 2
+		});
+		const sat1 = core.spotsPlanRow({ placeRow: satPlace, todayIso: '2026-12-18', whenLabel: WHEN });
+		// Dec 19 (2), Dec 26 (2), through Jan 1
+		expect(sat1.added.length).toBe(4);
+
+		// On Dec 19, Dennis deletes all Dec 26 rows by hand, keeps 1 row on Dec 20? Wait: Sat Dec 19 is gone (today=Dec 20, next Sats = Dec 26 & Jan 2).
+		// Wait: on Dec 20, throughIso was Jan 1, and Jan 2 > Jan 1!
+		// So if Dennis keeps 1 row on Dec 26 and we also test Fri/Sat where one remembered date is deleted (0 rows) and one kept (1 row):
+		const tueThu = makePlace({ days: 'Tue, Thu', startTime: '10am', endTime: '12pm', spotsPerShift: 2 });
+		const tt1 = core.spotsPlanRow({ placeRow: tueThu, todayIso: '2026-12-18', whenLabel: WHEN });
+		// Dec 22, Dec 24, Dec 29, Dec 31 -> 8 spots through Jan 1
+		expect(tt1.added.length).toBe(8);
+
+		// Dennis deletes all Dec 24 rows, deletes 1 of Dec 29's 2 rows (leaving 1), keeps Dec 22 (2) and Dec 31 (2).
+		const afterEdits = [
+			makeShift({ rowIndex: 2, date: '2026-12-22', start: '10am', end: '12pm' }),
+			makeShift({ rowIndex: 3, date: '2026-12-22', start: '10am', end: '12pm' }),
+			makeShift({ rowIndex: 4, date: '2026-12-29', start: '10am', end: '12pm' }),
+			makeShift({ rowIndex: 5, date: '2026-12-31', start: '10am', end: '12pm' }),
+			makeShift({ rowIndex: 6, date: '2026-12-31', start: '10am', end: '12pm' })
+		];
+		// Refresh on Dec 20 -> active dates include Jan 2 (Sat, not Tue/Thu) -> let's use Sat on Dec 18 vs Dec 20!
+		const tt2 = core.spotsPlanRow({
+			placeRow: { ...tueThu, note: tt1.note },
+			shiftRows: afterEdits,
+			todayIso: '2026-12-20',
+			whenLabel: 'Dec 20, 9:00am'
+		});
+		// Dec 24 stays deleted (0 rows), Dec 29 gets topped back up from 1 -> 2!
+		expect(tt2.added.map((a) => a.dateIso)).toEqual(['2026-12-29']);
+
+		// Also verify dates after remembered throughIso ARE filled on Sat Place (Dec 26 deleted, Jan 2 after Jan 1 is filled)
+		const sat2 = core.spotsPlanRow({
+			placeRow: { ...satPlace, note: sat1.note },
+			shiftRows: [], // Dec 26 deleted by hand (today Dec 20 -> range Dec 21 .. Jan 3; Dec 26 <= Jan 1 stays deleted, Jan 2 > Jan 1 is filled!)
+			todayIso: '2026-12-20',
+			whenLabel: 'Dec 20, 9:00am'
+		});
+		expect(sat2.added.map((a) => a.dateIso)).toEqual(['2027-01-02', '2027-01-02']);
+	});
+
+	test('times changed since note treats row as new from tomorrow, removes empty old rows, keeps booked old rows', () => {
+		const satPlace = makePlace({
+			days: 'Sat',
+			startTime: '1pm',
+			endTime: '3pm',
+			spotsPerShift: 1,
+			note: 'Filled 10am–12pm, 1 spot each, Dec 19 to Jan 1. Added 2, removed 0. Dec 18, 1:00pm'
+		});
+		const existing = [
+			makeShift({ rowIndex: 2, date: '2026-12-26', start: '10am', end: '12pm', volunteer: '' }),
+			makeShift({ rowIndex: 3, date: '2026-12-19', start: '10am', end: '12pm', volunteer: 'Morgan Wu' })
+		];
+		const plan = core.spotsPlanRow({
+			placeRow: satPlace,
+			allPlaceRows: [satPlace],
+			shiftRows: existing,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect([...plan.removedRowIndices]).toEqual([2]);
+		expect(plan.added.map((a) => `${a.dateIso} ${a.start}-${a.end}`)).toEqual([
+			'2026-12-19 1pm-3pm',
+			'2026-12-26 1pm-3pm'
+		]);
+		expect(plan.keptBooked.map((b) => b.volunteer)).toEqual(['Morgan Wu']);
+	});
+
+	test('unparseable note falls back cleanly to never filled without creating duplicates', () => {
+		const place = makePlace({
+			days: 'Mon',
+			startTime: '10am',
+			endTime: '12pm',
+			spotsPerShift: 1,
+			note: 'Some hand note typed by organizer'
+		});
+		expect(core.spotsParseNote(place.note, TODAY)).toBeNull();
+		const existing = [makeShift({ rowIndex: 2, date: '2026-12-21', start: '10am', end: '12pm' })];
+		const plan = core.spotsPlanRow({ placeRow: place, shiftRows: existing, todayIso: TODAY, whenLabel: WHEN });
+		expect(plan.added.map((a) => a.dateIso)).toEqual(['2026-12-28']);
+	});
+
+	test('four Places rows at one station (weekday x2, Saturday x2) do not block or wipe each other', () => {
+		const station = 'Columbia Heights Metro Station';
+		const rows = [
+			makePlace({ rowIndex: 2, name: station, days: 'Mon, Tue, Wed, Thu, Fri', startTime: '8am', endTime: '10am', spotsPerShift: 2 }),
+			makePlace({ rowIndex: 3, name: station, days: 'Mon, Tue, Wed, Thu, Fri', startTime: '4pm', endTime: '6pm', spotsPerShift: 2 }),
+			makePlace({ rowIndex: 4, name: station, days: 'Sat', startTime: '9am', endTime: '11am', spotsPerShift: 1 }),
+			makePlace({ rowIndex: 5, name: station, days: 'Sat', startTime: '1pm', endTime: '3pm', spotsPerShift: 1 })
+		];
+		const existing = [
+			makeShift({ rowIndex: 10, date: '2026-12-21', start: '4pm', end: '6pm', location: station }),
+			makeShift({ rowIndex: 11, date: '2026-12-19', start: '9am', end: '11am', location: station }),
+			makeShift({ rowIndex: 12, date: '2026-12-19', start: '1pm', end: '3pm', location: station })
+		];
+		// Ticking row 2 (weekday 8am-10am) must NOT delete row 3's 4pm-6pm shift or Sat rows
+		const plan2 = core.spotsPlanRow({
+			placeRow: rows[0],
+			allPlaceRows: rows,
+			shiftRows: existing,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan2.removedRowIndices.length).toBe(0);
+		expect(plan2.keptBooked.length).toBe(0);
+		expect(plan2.added.every((a) => a.start === '8am' && a.end === '10am')).toBe(true);
+
+		// Ticking row 4 (Sat 9am-11am) must NOT remove Sat 1pm-3pm shift
+		const plan4 = core.spotsPlanRow({
+			placeRow: rows[2],
+			allPlaceRows: rows,
+			shiftRows: existing,
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan4.removedRowIndices.length).toBe(0);
+		expect(plan4.added.map((a) => a.dateIso)).toEqual(['2026-12-26']);
+	});
+});
+
+describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
+	test('round-trips note across Dec->Jan year boundary', () => {
+		const mem = core.spotsParseNote(
+			'Filled 10am–12pm, 1 spot each, Dec 21 to Jan 1. Added 10, removed 2. Dec 18, 4:12pm\nKept booked: Dec 21 10am–12pm (Alex)',
+			'2026-12-22'
+		);
+		expect(mem).toEqual({
+			startMin: 600,
+			endMin: 720,
+			spots: 1,
+			fromIso: '2026-12-21',
+			throughIso: '2027-01-01',
+			added: 10,
+			removed: 2
+		});
+	});
+
+	test('spotsSelectRefreshRows picks only parseable notes whose Status is not Done and formats singular/plural prompts', () => {
+		const placesValues = [
+			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Create Shifts'],
+			['Maple Station', 'Location', 'Active', '9am', '11am', 1, false],
+			['Oak Park', 'Location', 'Done', '10am', '12pm', 1, false],
+			['Pine Library', 'Location', 'Active', '1pm', '3pm', 2, false]
+		];
+		const notes = [
+			'',
+			'Filled 9am–11am, 1 spot each, Dec 19 to Jan 1. Added 4, removed 0. Dec 18, 3:00pm',
+			'Filled 10am–12pm, 1 spot each, Dec 19 to Jan 1. Added 2, removed 0. Dec 18, 3:00pm',
+			'Manual note never ticked'
+		];
+		const sel = core.spotsSelectRefreshRows(placesValues, notes, TODAY);
+		expect(sel.rows).toEqual([{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' }]);
+		expect(core.spotsFormatRefreshPrompt(sel.rows, TODAY)).toBe(
+			'Refresh 1 Places row through Jan 1?\n\n- Maple Station (9am–11am)'
+		);
+		expect(
+			core.spotsFormatRefreshPrompt(
+				[
+					{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' },
+					{ rowIndex: 4, name: 'Pine Library', windowLabel: '1pm–3pm' },
+					{ rowIndex: 5, name: 'Cedar Plaza', windowLabel: '3pm–5pm' }
+				],
+				'2026-12-22'
+			)
+		).toBe(
+			'Refresh 3 Places rows through Jan 3?\n\n- Maple Station (9am–11am)\n- Pine Library (1pm–3pm)\n- Cedar Plaza (3pm–5pm)'
+		);
+	});
+
+	test('spotsNewId creates unique 12-char base64url strings', () => {
+		const seen: Record<string, boolean> = {};
+		for (let i = 0; i < 50; i++) {
+			const id = core.spotsNewId(seen);
+			expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		}
+		expect(Object.keys(seen).length).toBe(50);
+	});
+});
+
+describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => {
+	function makeFakeSheetEnv(opts: {
+		placesData: unknown[][];
+		placesNotes: string[];
+		shiftsData: unknown[][];
+		shiftsFormulas?: string[][];
+		lockBusy?: boolean;
+		alertChoice?: 'OK' | 'CANCEL';
+		throwOnShiftsSetValues?: Error;
+		throwOnSecondFlush?: Error;
+	}) {
+		const logs: string[] = [];
+		const menus: { title: string; items: { label: string; fn: string }[] }[] = [];
+		const alerts: { title: string; body: string }[] = [];
+		const toasts: string[] = [];
+		const shiftsSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
+		const shiftsNumberFormats: Record<string, string> = {};
+		let flushCount = 0;
+
+		const placesNotesGrid = opts.placesNotes.map((n) => {
+			const row = new Array(opts.placesData[0].length).fill('');
+			const fillIdx = opts.placesData[0].indexOf('Create Shifts');
+			row[fillIdx] = n;
+			return row;
+		});
+
+		const makeSheetObj = (name: string, grid: unknown[][], notesGrid: string[][], formulaGrid?: string[][]) => {
+			const ensureRow = (r0: number) => {
+				while (grid.length <= r0) grid.push(new Array(grid[0].length).fill(''));
+				while (notesGrid.length <= r0) notesGrid.push(new Array(grid[0].length).fill(''));
+				if (formulaGrid) {
+					while (formulaGrid.length <= r0) formulaGrid.push(new Array(grid[0].length).fill(''));
+				}
+			};
+			const sheetObj = {
+				getName: () => name,
+				getParent: () => ssObj,
+				getFrozenRows: () => 1,
+				getMaxRows: () => grid.length,
+				getLastRow: () => grid.length,
+				getLastColumn: () => grid[0].length,
+				insertRowsAfter: (after: number, howMany: number) => {
+					for (let k = 0; k < howMany; k++) {
+						grid.splice(after + k, 0, new Array(grid[0].length).fill(''));
+						notesGrid.splice(after + k, 0, new Array(grid[0].length).fill(''));
+						if (formulaGrid) formulaGrid.splice(after + k, 0, new Array(grid[0].length).fill(''));
+					}
+				},
+				insertRowAfter: (after: number) => sheetObj.insertRowsAfter(after, 1),
+				deleteRow: (rowNum: number) => {
+					grid.splice(rowNum - 1, 1);
+					notesGrid.splice(rowNum - 1, 1);
+					if (formulaGrid) formulaGrid.splice(rowNum - 1, 1);
+				},
+				getRange: (row: number, col: number, numRows = 1, numCols = 1) => ({
+					getSheet: () => sheetObj,
+					getRow: () => row,
+					getLastRow: () => row + numRows - 1,
+					getColumn: () => col,
+					getLastColumn: () => col + numCols - 1,
+					getNumRows: () => numRows,
+					getNumColumns: () => numCols,
+					getValue: () => grid[row - 1][col - 1],
+					setValue: (v: unknown) => {
+						for (let r = 0; r < numRows; r++) {
+							ensureRow(row - 1 + r);
+							for (let c = 0; c < numCols; c++) {
+								grid[row - 1 + r][col - 1 + c] = v;
+							}
+						}
+					},
+					clearContent: () => {
+						for (let r = 0; r < numRows; r++) {
+							ensureRow(row - 1 + r);
+							for (let c = 0; c < numCols; c++) {
+								grid[row - 1 + r][col - 1 + c] = '';
+							}
+						}
+					},
+					setNumberFormat: (fmt: string) => {
+						if (name === 'Shifts') {
+							for (let r = 0; r < numRows; r++) {
+								for (let c = 0; c < numCols; c++) {
+									shiftsNumberFormats[`${row + r}:${col + c}`] = fmt;
+								}
+							}
+						}
+					},
+					getNote: () => notesGrid[row - 1][col - 1] || '',
+					setNote: (n: string) => {
+						ensureRow(row - 1);
+						notesGrid[row - 1][col - 1] = n;
+					},
+					getValues: () => {
+						const out: unknown[][] = [];
+						for (let r = 0; r < numRows; r++) {
+							ensureRow(row - 1 + r);
+							out.push(grid[row - 1 + r].slice(col - 1, col - 1 + numCols));
+						}
+						return out;
+					},
+					getDisplayValues: () => {
+						const out: string[][] = [];
+						for (let r = 0; r < numRows; r++) {
+							ensureRow(row - 1 + r);
+							out.push(
+								grid[row - 1 + r]
+									.slice(col - 1, col - 1 + numCols)
+									.map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '')))
+							);
+						}
+						return out;
+					},
+					setValues: (vals: unknown[][]) => {
+						if (name === 'Shifts') {
+							if (opts.throwOnShiftsSetValues) throw opts.throwOnShiftsSetValues;
+							shiftsSetValuesCalls.push({ row, col, rows: vals.length, cols: vals[0]?.length || 0 });
+						}
+						for (let r = 0; r < vals.length; r++) {
+							ensureRow(row - 1 + r);
+							for (let c = 0; c < vals[r].length; c++) {
+								const cellVal = vals[r][c];
+								if (typeof cellVal === 'string' && cellVal.startsWith('=') && formulaGrid) {
+									formulaGrid[row - 1 + r][col - 1 + c] = cellVal;
+								} else {
+									grid[row - 1 + r][col - 1 + c] = cellVal;
+								}
+							}
+						}
+					},
+					getNotes: () => {
+						const out: string[][] = [];
+						for (let r = 0; r < numRows; r++) {
+							ensureRow(row - 1 + r);
+							out.push(notesGrid[row - 1 + r].slice(col - 1, col - 1 + numCols));
+						}
+						return out;
+					},
+					getFormulas: () => {
+						const out: string[][] = [];
+						for (let r = 0; r < numRows; r++) {
+							ensureRow(row - 1 + r);
+							out.push(
+								formulaGrid ? formulaGrid[row - 1 + r].slice(col - 1, col - 1 + numCols) : new Array(numCols).fill('')
+							);
+						}
+						return out;
+					},
+					getFormula: () => (formulaGrid ? formulaGrid[row - 1]?.[col - 1] || '' : ''),
+					getDataValidation: () => null,
+					setDataValidation: () => {},
+					copyTo: (dest: { getRow: () => number; getColumn: () => number; getNumRows: () => number; getNumColumns: () => number }) => {
+						if (!formulaGrid) return;
+						const f = formulaGrid[row - 1]?.[col - 1] || '';
+						if (!f) return;
+						for (let r = 0; r < dest.getNumRows(); r++) {
+							ensureRow(dest.getRow() - 1 + r);
+							formulaGrid[dest.getRow() - 1 + r][dest.getColumn() - 1] = f;
+						}
+					}
+				})
+			};
+			return sheetObj;
+		};
+
+		const placesSheet = makeSheetObj('Places', opts.placesData, placesNotesGrid);
+		const shiftsNotesGrid = opts.shiftsData.map(() => new Array(opts.shiftsData[0].length).fill(''));
+		const shiftsSheet = makeSheetObj('Shifts', opts.shiftsData, shiftsNotesGrid, opts.shiftsFormulas);
+
+		const ssObj = {
+			getSpreadsheetTimeZone: () => 'America/New_York',
+			getSheetByName: (n: string) => (n === 'Places' ? placesSheet : n === 'Shifts' ? shiftsSheet : null),
+			toast: (msg: string) => toasts.push(msg)
+		};
+
+		const uiObj = {
+			Button: { OK: 'OK', CANCEL: 'CANCEL' },
+			ButtonSet: { OK: 'OK', OK_CANCEL: 'OK_CANCEL' },
+			createMenu: (title: string) => {
+				const items: { label: string; fn: string }[] = [];
+				menus.push({ title, items });
+				const menu = {
+					addItem: (label: string, fn: string) => {
+						items.push({ label, fn });
+						return menu;
+					},
+					addToUi: () => {}
+				};
+				return menu;
+			},
+			alert: (title: string, body: string) => {
+				alerts.push({ title, body });
+				return opts.alertChoice === 'CANCEL' ? 'CANCEL' : 'OK';
+			}
+		};
+
+		let released = false;
+		const ctx = vm.createContext({
+			console: { log: (s: unknown) => logs.push(String(s)) },
+			SpreadsheetApp: {
+				getActiveSpreadsheet: () => ssObj,
+				getUi: () => uiObj,
+				flush: () => {
+					flushCount += 1;
+					if (opts.throwOnSecondFlush && flushCount === 2) {
+						throw opts.throwOnSecondFlush;
+					}
+				}
+			},
+			LockService: {
+				getScriptLock: () => ({
+					tryLock: () => !opts.lockBusy,
+					releaseLock: () => {
+						released = true;
+					}
+				})
+			},
+			Utilities: {
+				formatDate: (dt: Date, _tz: string, fmt: string) => {
+					const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+					const fixedNow = '2026-12-18';
+					if (fmt === 'yyyy-MM-dd') {
+						// Use date if passed, else fixed test clock
+						return isNaN(dt.getTime()) || dt.getUTCFullYear() === new Date().getUTCFullYear() && dt.getUTCMonth() === new Date().getUTCMonth() && dt.getUTCDate() === new Date().getUTCDate()
+							? fixedNow
+							: dt.toISOString().slice(0, 10);
+					}
+					if (fmt === 'MMM d') return 'Dec 18';
+					if (fmt === 'h:mma') return '4:12pm';
+					return `${months[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+				},
+				parseDate: (iso: string) => new Date(`${iso}T12:00:00.000Z`)
+			}
+		});
+
+		vm.runInContext(SPOTS_CORE, ctx, { filename: 'SpotsCore.js' });
+		vm.runInContext(SPOTS_MAIN, ctx, { filename: 'SpotsMain.js' });
+		vm.runInContext(WELCOME_CORE, ctx, { filename: 'WelcomeCore.js' });
+		vm.runInContext(WELCOME_MAIN, ctx, { filename: 'WelcomeMain.js' });
+		vm.runInContext(EMAILS_CORE, ctx, { filename: 'EmailsCore.js' });
+
+		return {
+			ctx: ctx as vm.Context & {
+				onOpen: () => void;
+				onEditWelcome: (e: unknown) => void;
+				refreshAllPlaces: () => void;
+				emailsShiftsFingerprint: (grid: unknown[][]) => Record<string, string>;
+				emailsCheckShiftsSort: (
+					stored: Record<string, string> | null,
+					current: Record<string, string>
+				) => { hold: boolean };
+			},
+			placesSheet,
+			shiftsSheet,
+			placesData: opts.placesData,
+			shiftsData: opts.shiftsData,
+			shiftsSetValuesCalls,
+			shiftsNumberFormats,
+			logs,
+			menus,
+			alerts,
+			toasts,
+			wasLockReleased: () => released
+		};
+	}
+
+	const PLACES_HEADERS = [
+		'Name',
+		'Type',
+		'Status',
+		'Area',
+		'Quadrant',
+		'Address',
+		'Days (locations)',
+		'Date (events)',
+		'Start time',
+		'End time',
+		'Hours',
+		'Spots per shift',
+		'Create Shifts',
+		'Notes',
+		'Send volunteers',
+		'Priority',
+		'Counted signatures',
+		'Place list for Shifts (automatic)'
+	];
+	const SHIFTS_HEADERS = [
+		'Date',
+		'Start',
+		'End',
+		'Time',
+		'Location',
+		'Ward',
+		'Spots',
+		'Volunteer',
+		'Status',
+		'Emails sent',
+		'Going with a friend',
+		'Caller',
+		'Notes',
+		'Signatures reported',
+		'ID',
+		'Worth going back',
+		'Report note'
+	];
+
+	test('onOpen adds Volunteer HQ menu with Refresh all places only', () => {
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS],
+			placesNotes: [''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		env.ctx.onOpen();
+		expect(env.menus).toEqual([
+			{ title: 'Volunteer HQ', items: [{ label: 'Refresh all places', fn: 'refreshAllPlaces' }] }
+		]);
+	});
+
+	test('onEditWelcome ticking Create Shifts adds shifts with IDs, writes note, unticks, and keeps sort guard happy', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			[
+				'Oak Library',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'100 Oak St',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				2,
+				true,
+				'',
+				true,
+				'1',
+				0,
+				'Oak Library'
+			],
+			[
+				'Cedar Cafe',
+				'Location',
+				'Active',
+				'Ward 3',
+				'NW',
+				'200 Cedar St',
+				'Tue',
+				'',
+				'9am',
+				'11am',
+				'9am–11am',
+				'',
+				false,
+				'',
+				true,
+				'',
+				0,
+				'Cedar Cafe'
+			]
+		];
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			[
+				'2026-12-20',
+				'9am',
+				'11am',
+				'9am–11am',
+				'Cedar Cafe',
+				'Ward 3',
+				'1 of 1',
+				'Taylor Kim',
+				'Confirmed with sheets',
+				'',
+				'',
+				'',
+				'',
+				'',
+				'BookedRow001',
+				'',
+				''
+			]
+		];
+		const shiftsFormulas = [
+			new Array(SHIFTS_HEADERS.length).fill(''),
+			[
+				'',
+				'',
+				'',
+				'=IF($B2="","",$B2&"–"&$C2)',
+				'',
+				'=IF($E2="","",IFERROR(XLOOKUP(TRIM($E2),Places!$A$2:$A,Places!$D$2:$D,"")&"",""))',
+				'=IF($B2="","","0 of 1")',
+				'',
+				'',
+				'',
+				'',
+				'',
+				'',
+				'',
+				'',
+				'',
+				''
+			]
+		];
+
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', '', ''],
+			shiftsData,
+			shiftsFormulas
+		});
+
+		const beforeFp = env.ctx.emailsShiftsFingerprint(env.shiftsData);
+
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+
+		expect(env.wasLockReleased()).toBe(true);
+		// Start & End cells forced to plain text '@' before writing
+		expect(env.shiftsNumberFormats['3:2']).toBe('@');
+		expect(env.shiftsNumberFormats['3:3']).toBe('@');
+		// Single atomic full-row setValues call for all appended rows (never column-by-column partial writes)
+		expect(env.shiftsSetValuesCalls).toEqual([
+			{ row: 3, col: 1, rows: 4, cols: SHIFTS_HEADERS.length }
+		]);
+		// Mon Dec 21 & Mon Dec 28 * 2 spots = 4 rows added after row 2 -> total 6 rows (header + 1 + 4)
+		expect(env.shiftsData.length).toBe(6);
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const locCol = SHIFTS_HEADERS.indexOf('Location');
+		const wardCol = SHIFTS_HEADERS.indexOf('Ward');
+		for (let r = 2; r < env.shiftsData.length; r++) {
+			expect(env.shiftsData[r][locCol]).toBe('Oak Library');
+			expect(String(env.shiftsData[r][idCol])).toMatch(/^[A-Za-z0-9_-]{12}$/);
+			expect(env.shiftsData[r][wardCol]).toBe(''); // formula cell never overwritten with literal value
+			expect(shiftsFormulas[r][wardCol]).toContain('XLOOKUP'); // Ward formula preserved / copied
+		}
+
+		// Create Shifts unticked and note written
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled 10am–12pm, 2 spots each');
+
+		// Shifts sort guard stays clear after Spot Builder additions
+		const afterFp = env.ctx.emailsShiftsFingerprint(env.shiftsData);
+		expect(env.ctx.emailsCheckShiftsSort(beforeFp, afterFp).hold).toBe(false);
+
+		// App workbook reader accepts the new columns and ignores unknown headers cleanly
+		const toSerialWb = (rows: unknown[][]) =>
+			rows.map((row, ri) =>
+				ri === 0
+					? row
+					: row.map((v) =>
+							v instanceof Date
+								? Math.floor(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()) / 86400000) + 25569
+								: typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+									? Math.floor(Date.parse(`${v}T00:00:00Z`) / 86400000) + 25569
+									: v
+						)
+			);
+		const baseWb = makeWorkbook();
+		baseWb.Places = toSerialWb(placesData) as typeof baseWb.Places;
+		baseWb.Shifts = toSerialWb(shiftsData) as typeof baseWb.Shifts;
+		delete baseWb.Locations;
+		delete baseWb.Events;
+		const appParsed = readWorkbook(baseWb);
+		expect(appParsed.ok).toBe(true);
+		if (appParsed.ok) {
+			expect(appParsed.counts['Places']).toEqual({ rowsIn: 2, placed: 2, problems: 0 });
+			expect(appParsed.counts['Shifts'].rowsIn).toBe(5);
+			expect(appParsed.shifts.length).toBeGreaterThanOrEqual(2);
+			expect(appParsed.problems.filter((p) => p.tab === 'Places')).toEqual([]);
+		}
+
+		// Logs never include place names, volunteer names, or cell notes
+		const joinedLogs = env.logs.join('\n');
+		expect(joinedLogs).not.toContain('Oak Library');
+		expect(joinedLogs).not.toContain('Taylor Kim');
+		expect(joinedLogs).not.toContain('Filled 10am');
+	});
+
+	test('refreshAllPlaces previews parsed non-Done rows, touches nothing on Cancel, updates on OK', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Oak Library'],
+			['Done Spot', 'Location', 'Done', 'Ward 1', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Done Spot'],
+			['Never Ticked', 'Location', 'Active', 'Ward 4', 'NW', '', 'Tue', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Never Ticked']
+		];
+		const notes = [
+			'',
+			'Filled 10am–12pm, 1 spot each, Dec 19 to Dec 22. Added 1, removed 0. Dec 17, 1:00pm',
+			'Filled 10am–12pm, 1 spot each, Dec 19 to Dec 22. Added 1, removed 0. Dec 17, 1:00pm',
+			''
+		];
+
+		// Cancel leaves Shifts untouched
+		const cancelEnv = makeFakeSheetEnv({
+			placesData: placesData.map((r) => [...r]),
+			placesNotes: [...notes],
+			shiftsData: [SHIFTS_HEADERS],
+			alertChoice: 'CANCEL'
+		});
+		cancelEnv.ctx.refreshAllPlaces();
+		expect(cancelEnv.alerts.length).toBe(1);
+		expect(cancelEnv.alerts[0].body).toContain('Oak Library');
+		expect(cancelEnv.alerts[0].body).not.toContain('Done Spot');
+		expect(cancelEnv.alerts[0].body).not.toContain('Never Ticked');
+		expect(cancelEnv.shiftsData.length).toBe(1);
+
+		// OK runs and adds shifts through Jan 1 (Dec 28 is after remembered Dec 22!)
+		const okEnv = makeFakeSheetEnv({
+			placesData: placesData.map((r) => [...r]),
+			placesNotes: [...notes],
+			shiftsData: [SHIFTS_HEADERS],
+			alertChoice: 'OK'
+		});
+		okEnv.ctx.refreshAllPlaces();
+		expect(okEnv.alerts.length).toBe(2);
+		expect(okEnv.alerts[1].body).toContain('Refreshed 1 of 1 Places row.');
+		expect(okEnv.shiftsData.length).toBe(2); // Mon Dec 28 added (Dec 21 <= Dec 22 treated as deleted)
+	});
+
+	test('rolls back appended rows, unticks Create Shifts, and writes error kind note if Shifts write throws', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			[
+				'Oak Library',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				2,
+				true,
+				'',
+				true,
+				'',
+				0,
+				'Oak Library'
+			]
+		];
+		const validationErr = new Error('The data entered in cell E3 violates validation for SecretPlaceName');
+		validationErr.name = 'Exception';
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS],
+			throwOnShiftsSetValues: validationErr
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		// Newly expanded rows beyond initial maxRows=1 are removed cleanly
+		expect(env.shiftsData.length).toBe(1);
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Exception.');
+		expect(env.logs.join('\n')).not.toContain('SecretPlaceName');
+		expect(env.logs.join('\n')).not.toContain('Oak Library');
+		expect(env.wasLockReleased()).toBe(true);
+	});
+
+	test('rolls back pre-allocated rows on Shifts when flush() throws after partial write', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			[
+				'Oak Library',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'',
+				'Mon',
+				'',
+				'3pm',
+				'6pm',
+				'3pm–6pm',
+				2,
+				true,
+				'',
+				true,
+				'',
+				0,
+				'Oak Library'
+			]
+		];
+		// Pre-allocated blank Shifts rows (like rows 2..718 in Workbook) where flush() throws after partial setValues
+		const emptyRow = () => new Array(SHIFTS_HEADERS.length).fill('');
+		const preAllocatedShifts = [SHIFTS_HEADERS, emptyRow(), emptyRow(), emptyRow(), emptyRow(), emptyRow(), emptyRow(), emptyRow(), emptyRow()];
+		const dvErr = new Error('Pick the start time. SecretVal');
+		dvErr.name = 'Exception';
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: preAllocatedShifts,
+			throwOnSecondFlush: dvErr
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		// Every pre-allocated Shifts row was cleared cleanly back to blank (0 partial rows)
+		for (let r = 1; r < env.shiftsData.length; r++) {
+			expect(env.shiftsData[r].every((v) => v === '')).toBe(true);
+		}
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Exception.');
+		expect(env.logs.join('\n')).not.toContain('SecretVal');
+	});
+
+	test('refuses Places row not in Place list for Shifts when Ready for Shifts is off', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			[
+				'Off Place',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				2,
+				true,
+				'',
+				false,
+				'',
+				0,
+				''
+			]
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		expect(env.shiftsData.length).toBe(1);
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Ready for Shifts is off.');
+	});
+
+	test('unticks Create Shifts when LockService is busy', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true]
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS],
+			lockBusy: true
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		expect(env.shiftsData.length).toBe(1);
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Busy');
+		expect(env.toasts).toEqual([
+			'Creating Shifts. This can take about half a minute.',
+			'Another script is running right now. Wait a moment and tick again.'
+		]);
+	});
+
+	test('a tick shows Creating Shifts at once, then Done, and keeps the fill memory in the note', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '100 Oak St', 'Mon', '', '10am', '12pm', '10am–12pm', 1, true, '', true, '1', 0, 'Oak Library']
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		expect(env.toasts).toEqual([
+			'Creating Shifts. This can take about half a minute.',
+			'Done. Hover over the box to see what changed.'
+		]);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).not.toContain('Creating');
+	});
+
+	test('unticking Create Shifts shows no toast', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false]
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'FALSE'
+		});
+		expect(env.toasts).toEqual([]);
+	});
+});

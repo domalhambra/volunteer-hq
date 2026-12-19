@@ -121,7 +121,8 @@ describe('workbook shape', () => {
 				'Sheet log': {
 					'Blank sheets needed': ['Sheets'],
 					'Blank sheets handoff date': ['Drop-off/pickup scheduled']
-				}
+				},
+				Places: { 'Ready for Shifts': ['Send volunteers'] }
 			});
 			const OLD: [string, string, string][] = [
 				['People', 'Wants to petition near', 'Preferred areas to volunteer'],
