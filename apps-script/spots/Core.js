@@ -412,7 +412,7 @@ function spotsResolveMonthDayPair(fromMonth, fromDay, toMonth, toDay, refTodayIs
 	return best;
 }
 
-/** Format the Fill Shifts cell note after filling or clearing rows. */
+/** Format the Create Shifts cell note after filling or clearing rows. */
 function spotsFormatNote(opts) {
 	var timeText = spotsFormatWindow(opts.startMin, opts.endMin);
 	var rangeText =
@@ -462,7 +462,7 @@ function spotsFormatNote(opts) {
 	return header + '\nKept booked: ' + items.join('; ');
 }
 
-/** Parse a Fill Shifts cell note back into remembered state, or null if not an active memory. */
+/** Parse a Create Shifts cell note back into remembered state, or null if not an active memory. */
 function spotsParseNote(noteText, refTodayIso) {
 	var raw = String(noteText == null ? '' : noteText).trim();
 	if (!raw) return null;
@@ -865,7 +865,7 @@ function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
 		status: 'Status',
 		startTime: 'Start time',
 		endTime: 'End time',
-		fillShifts: 'Fill Shifts'
+		fillShifts: 'Create Shifts'
 	});
 	if (found.missing.length) return { rows: [], missing: found.missing };
 	var c = found.cols;

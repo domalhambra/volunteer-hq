@@ -16,7 +16,7 @@ function onOpen() {
 		.addToUi();
 }
 
-/** Called from onEditWelcome(e). Handles Fill Shifts ticks on Places; returns true if handled. */
+/** Called from onEditWelcome(e). Handles Create Shifts ticks on Places; returns true if handled. */
 function spotsFillShiftsEdit_(e) {
 	try {
 		if (!e || !e.range) return false;
@@ -28,7 +28,7 @@ function spotsFillShiftsEdit_(e) {
 		if (lastCol < 1) return false;
 
 		var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-		var found = spotsFindCols(headers, { fillShifts: 'Fill Shifts' });
+		var found = spotsFindCols(headers, { fillShifts: 'Create Shifts' });
 		if (found.cols.fillShifts < 0) return false;
 		var fillCol = found.cols.fillShifts + 1;
 
@@ -52,6 +52,9 @@ function spotsFillShiftsEdit_(e) {
 		}
 
 		var ss = sheet.getParent();
+		// Tell the person right away: the trigger can queue behind other edits for half a minute.
+		// The checkbox note holds the row's fill memory, so progress goes in a toast, never the note.
+		spotsToast_(ss, 'Creating Shifts. This can take about half a minute.', 30);
 		var lock = LockService.getScriptLock();
 		if (!lock.tryLock(SPOTS_LOCK_MS)) {
 			spotsUntickRows_(sheet, fillCol, startRow, lastRow, 'Busy: another update is running. Try again.');
@@ -72,6 +75,7 @@ function spotsFillShiftsEdit_(e) {
 				if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
 					SpreadsheetApp.flush();
 				}
+				spotsToast_(ss, 'Done. Hover over the box to see what changed.', 8);
 				console.log(
 					'spotsFillShiftsEdit: tab=' +
 						SPOTS_PLACES_TAB +
@@ -85,6 +89,7 @@ function spotsFillShiftsEdit_(e) {
 			} catch (runErr) {
 				var errKind = runErr && runErr.name ? runErr.name : 'Error';
 				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not filled: ' + errKind + '.');
+				spotsToast_(ss, 'Not filled. Hover over the box to see why.', 8);
 				console.log('spotsFillShiftsEdit error: tab=' + SPOTS_PLACES_TAB + ' rows=' + rowNumbers.join(',') + ' kind=' + errKind);
 			}
 		} finally {
@@ -94,6 +99,15 @@ function spotsFillShiftsEdit_(e) {
 	} catch (err) {
 		console.log('spotsFillShiftsEdit error: ' + (err && err.name ? err.name : 'Error'));
 		return false;
+	}
+}
+
+/** Shows a Volunteer HQ toast; a toast that fails never stops a fill. */
+function spotsToast_(ss, message, seconds) {
+	try {
+		ss.toast(message, 'Volunteer HQ', seconds);
+	} catch (toastErr) {
+		console.log('spotsToast error: ' + (toastErr && toastErr.name ? toastErr.name : 'Error'));
 	}
 }
 
@@ -236,7 +250,7 @@ function spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, noteText) {
 	}
 }
 
-/** Read Places tab values, display strings, and Fill Shifts notes. */
+/** Read Places tab values, display strings, and Create Shifts notes. */
 function spotsReadPlacesGrid_(placesSheet) {
 	var lastRow = placesSheet.getLastRow();
 	var lastCol = placesSheet.getLastColumn();
@@ -255,7 +269,7 @@ function spotsReadPlacesGrid_(placesSheet) {
 		startTime: 'Start time',
 		endTime: 'End time',
 		spotsPerShift: 'Spots per shift',
-		fillShifts: 'Fill Shifts',
+		fillShifts: 'Create Shifts',
 		sendVolunteers: 'Send volunteers',
 		placeList: { header: 'Place list for Shifts (automatic)', required: false }
 	});
@@ -529,7 +543,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		spotsAppendShiftsRows_(shiftsSheet, sc, allAdded, existingIds, tz);
 	}
 
-	// Update Fill Shifts checkboxes (false) and notes on Places
+	// Update Create Shifts checkboxes (false) and notes on Places
 	for (var ni = 0; ni < noteUpdates.length; ni++) {
 		var cell = placesSheet.getRange(noteUpdates[ni].rowNum, places.fillCol);
 		cell.setValue(false);

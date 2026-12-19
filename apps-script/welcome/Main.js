@@ -61,7 +61,7 @@ function runWelcome() {
 	});
 }
 
-/** The edit trigger: handles Test draft on Email templates, Fill Shifts on Places, or People / Shifts / Sheet log. */
+/** The edit trigger: handles Test draft on Email templates, Create Shifts on Places, or People / Shifts / Sheet log. */
 function onEditWelcome(e) {
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
 	if (typeof emailsFollowUpEdit_ === 'function') emailsFollowUpEdit_(e);

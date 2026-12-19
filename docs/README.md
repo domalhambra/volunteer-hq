@@ -90,7 +90,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/specs/2026-12-10-people-ward-chips-design.md` | You are changing People column J (Preferred areas to volunteer) as a Ward 1 to Ward 8 multi-select chip dropdown or how Onboarding Form ward answers land as chips. Approved. |
 | `superpowers/specs/2026-12-16-sheets-without-a-shift-design.md` | You are changing how a volunteer gets sheets without a shift, the Somewhere else place credit, or anything left of the retired "I need more sheets for this shift". Approved 2026-12-16. |
 | `superpowers/specs/2026-12-17-home-call-list-design.md` | You are changing Home section 4b: who is on the call list, why, what it says to do next, or how someone leaves it. Approved 2026-12-17. |
-| `superpowers/specs/2026-12-18-spot-builder-design.md` | You are changing how Places `Fill Shifts`, `Spots per shift`, `Refresh all places`, or Shifts `Ward` generate or maintain open shift spots. Approved 2026-12-18. |
+| `superpowers/specs/2026-12-18-spot-builder-design.md` | You are changing how Places `Create Shifts`, `Spots per shift`, `Refresh all places`, or Shifts `Ward` generate or maintain open shift spots. Approved 2026-12-18. |
 | `superpowers/plans/2026-12-10-people-ward-chips.md` | You are applying the People column J ward chips change: Apps Script normalization, live workbook migration and validation, and repo docs. |
 | `superpowers/specs/2026-12-07-settings-questions-redesign-design.md` | You are changing Settings: plain questions with live previews and hideable pages. Approved. |
 | `superpowers/mockups/settings-questions/RATIONALE.md` | You want the rationale and old-to-new map for the Settings questions mockup in `superpowers/mockups/settings-questions/index.html`. |
