@@ -1,6 +1,6 @@
 # VHQ 2.0: the foundation standard
 
-Status: Draft, for Dom.
+Status: Approved (Dom, 2026-12-20), except the web address in section 14.
 
 ## 1. How to read this
 
@@ -120,9 +120,24 @@ The repository meets the Medium level of Plateworks' documentation standard from
 2. **Changes 2 onward: the first path,** one step of it per Change, in the brief's order.
 3. **Then the second campaign,** fitted by settings and words only.
 
-## 13. For Dom to decide
+## 13. Decided (Dom, 2026-12-20)
 
-1. **Protecting main and preview.** GitHub can stop direct pushes and require the checks, but on a private repository that needs a paid plan. Recommended: GitHub Pro, about 4 dollars a month (check the price on GitHub). Benefit: the rules in section 7 are enforced, not only promised. Cost: the fee. Risk of leaving it: work reaches main and Live without a check, as 131 pull requests did in 12 days in the current app. A public repository gets this free but shows the code to anyone.
-2. **The monthly cost.** Each project's smallest database is about 12 to 18 dollars a month once storage, backups and its public address are added. Two projects come to about 25 to 36 dollars. ([Cloud SQL pricing](https://cloud.google.com/sql/pricing), check us-east4 in Google's calculator.) Recommended: accept it. Benefit: Sandbox and Live stay fully apart. Cost: the fee. Risk of one shared database: a Sandbox mistake can reach Live data.
-3. **The web address.** Every volunteer link carries it, and a link already sent cannot change, so it is set before the first link goes out. Cloud Run's own domain mapping is a preview feature that Google advises against for live use, and a load balancer adds about 18 dollars a month for each project. ([Custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains)) Recommended: Firebase Hosting in front of Cloud Run, which gives a custom address at little or no cost, confirmed in Change 1. Dom chooses the address.
-4. **Where the new repository lives on the Mac.** Recommended: `50-59 Properties, continued/52 VHQ 2.0`, the next free number, with its JDex row.
+In Dom's words: "Cloud SQL, GitHub Pro, separate projects, and folder 52 approved. Cloud SQL so long as we can confirm that my Google AI Ultra plan covers the costs."
+
+1. **GitHub Pro,** so main and preview are protected and the checks are required. Dom buys it.
+2. **Separate Google Cloud projects** for Sandbox and Live.
+3. **The repository lives in** `50-59 Properties, continued/52 VHQ 2.0`, with its JDex row.
+4. **Cloud SQL,** on condition that Dom's Google AI Ultra plan covers the cost.
+
+### 13a. How the cost is covered
+
+1. Google AI Ultra includes monthly Google Cloud credits through the Google Developer Program: 100 dollars a month on the 20x tier, 40 dollars on the 5x tier. ([Plans and pricing](https://developers.google.com/program/plans-and-pricing), [Benefits FAQ](https://developers.google.com/profile/help/benefits)) The estimate of 25 to 36 dollars a month fits either tier.
+2. The credit covers Cloud SQL, Cloud Run, Cloud Scheduler and Firebase Hosting. Database backups are excluded, so backups and point-in-time recovery are billed to the card, for cents. ([Excluded products](https://cloud.google.com/skus/exclusions))
+3. The credit applies to one billing account. Sandbox and Live use that same billing account.
+4. Each month's credit expires 12 months after it is granted. Use above the credit is charged to the billing account's card.
+5. **A budget alert at 80 dollars a month** covers both projects, on top of the alert on each project. With the 5x tier, set it at 32 dollars instead.
+6. **Nothing that bills is created** until Dom confirms the credit is linked to the billing account. Joining the Developer Program, the billing account and the payment method are Dom's steps.
+
+## 14. Still for Dom to decide
+
+1. **The web address.** Every volunteer link carries it, and a link already sent cannot change, so it is set before the first link goes out. Cloud Run's own domain mapping is a preview feature that Google advises against for live use, and a load balancer adds about 18 dollars a month for each project. ([Custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains)) Recommended: Firebase Hosting in front of Cloud Run, which gives a custom address at little or no cost, confirmed in Change 1. Dom chooses the address.
