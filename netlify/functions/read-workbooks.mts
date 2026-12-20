@@ -1,5 +1,6 @@
 import { getDb } from '../../src/lib/server/db/client';
 import { runAll } from '../../src/lib/server/mirror/run';
+import { readOnlyWhenUsed, usedRecently } from '../../src/lib/server/sync/used';
 import { backstopRead, blobKeep, rememberSyncedGroups } from '../../src/lib/server/sync/watch';
 import { upkeep } from '../../src/lib/server/app/settings';
 
@@ -9,6 +10,10 @@ import { upkeep } from '../../src/lib/server/app/settings';
  * timeout: a scheduled function may run longer than a page request.
  */
 export default async function handler(): Promise<void> {
+	if (readOnlyWhenUsed() && !(await usedRecently(blobKeep()))) {
+		console.log('read skipped: site not used');
+		return;
+	}
 	// Synced groups: read when Drive says the workbook changed, or when Blobs or Drive cannot say.
 	try {
 		await backstopRead(getDb(), { keep: blobKeep() });
