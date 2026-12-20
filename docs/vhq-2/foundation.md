@@ -1,6 +1,6 @@
 # VHQ 2.0: the foundation standard
 
-Status: Approved (Dom, 2026-12-20), except the web address in section 14.
+Status: Approved (Dom, 2026-12-20).
 
 ## 1. How to read this
 
@@ -138,6 +138,12 @@ In Dom's words: "Cloud SQL, GitHub Pro, separate projects, and folder 52 approve
 5. **A budget alert at 80 dollars a month** covers both projects, on top of the alert on each project.
 6. The credit is linked, so Change 1 may create the projects and databases.
 
-## 14. Still for Dom to decide
+### 13b. The web address
 
-1. **The web address.** Every volunteer link carries it, and a link already sent cannot change, so it is set before the first link goes out. Cloud Run's own domain mapping is a preview feature that Google advises against for live use, and a load balancer adds about 18 dollars a month for each project. ([Custom domains](https://docs.cloud.google.com/run/docs/mapping-custom-domains)) Recommended: Firebase Hosting in front of Cloud Run, which gives a custom address at little or no cost, confirmed in Change 1. Dom chooses the address.
+In Dom's words (2026-12-20): "Use a Plateworks address". This settles the open choice of address that section 14 used to hold.
+
+1. **One address for every campaign:** `vhq.plateworks.org`. Each campaign is named in the path. The paths are in `docs/vhq-2/brief.md` section 3a.
+2. **Staff sign in once on that address,** so one passkey works for every campaign they belong to.
+3. **Firebase Hosting serves the address,** in front of Cloud Run. Change 1 confirms it works.
+4. **DNS for plateworks.org is in Cloudflare.** Today `vhq.plateworks.org` sends visitors on to the current app. At cutover that redirect is replaced by the Firebase Hosting custom domain. The record is set to DNS only, so Firebase can issue its certificate.
+5. **No volunteer's link breaks.** Volunteers of the current campaign hold links on `volunteer.ankitdc.org`, such as `/join/<slug>`. After cutover each one lands, by a permanent (301) redirect, on the matching VHQ 2.0 page. The redirect stays for as long as that campaign runs. The list of link shapes is taken at cutover from the links that were sent, as shapes and counts only, never from the old code.
