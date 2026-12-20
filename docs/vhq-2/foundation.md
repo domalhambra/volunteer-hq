@@ -127,16 +127,16 @@ In Dom's words: "Cloud SQL, GitHub Pro, separate projects, and folder 52 approve
 1. **GitHub Pro,** so main and preview are protected and the checks are required. Dom buys it.
 2. **Separate Google Cloud projects** for Sandbox and Live.
 3. **The repository lives in** `50-59 Properties, continued/52 VHQ 2.0`, with its JDex row.
-4. **Cloud SQL,** on condition that Dom's Google AI Ultra plan covers the cost.
+4. **Cloud SQL.** Dom's condition, that his Google AI Ultra plan covers the cost, was met on 2026-12-20 (section 13a).
 
 ### 13a. How the cost is covered
 
-1. Google AI Ultra includes monthly Google Cloud credits through the Google Developer Program: 100 dollars a month on the 20x tier, 40 dollars on the 5x tier. ([Plans and pricing](https://developers.google.com/program/plans-and-pricing), [Benefits FAQ](https://developers.google.com/profile/help/benefits)) The estimate of 25 to 36 dollars a month fits either tier.
+1. Dom's Google AI Ultra plan gives 100 dollars a month in Google Cloud credit through the Google Developer Program. ([Plans and pricing](https://developers.google.com/program/plans-and-pricing)) On 2026-12-20 the credit was linked to the billing account "My Billing Account", with a balance of 100 dollars. The estimate of 25 to 36 dollars a month fits inside it.
 2. The credit covers Cloud SQL, Cloud Run, Cloud Scheduler and Firebase Hosting. Database backups are excluded, so backups and point-in-time recovery are billed to the card, for cents. ([Excluded products](https://cloud.google.com/skus/exclusions))
-3. The credit applies to one billing account. Sandbox and Live use that same billing account.
+3. The credit applies to one billing account. Sandbox and Live both use "My Billing Account".
 4. Each month's credit expires 12 months after it is granted. Use above the credit is charged to the billing account's card.
-5. **A budget alert at 80 dollars a month** covers both projects, on top of the alert on each project. With the 5x tier, set it at 32 dollars instead.
-6. **Nothing that bills is created** until Dom confirms the credit is linked to the billing account. Joining the Developer Program, the billing account and the payment method are Dom's steps.
+5. **A budget alert at 80 dollars a month** covers both projects, on top of the alert on each project.
+6. The credit is linked, so Change 1 may create the projects and databases.
 
 ## 14. Still for Dom to decide
 
