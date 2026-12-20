@@ -37,6 +37,17 @@ The first path needs plain working pages only. Screen design comes after it.
 
 The first path is done when every case marked **Path** in `docs/vhq-2/day-one.md` passes as a test, and a person walks the path on the Sandbox.
 
+## 3a. Addresses
+
+Every campaign lives at `vhq.plateworks.org` (Dom, 2026-12-20). A campaign's short name is set once at set-up and never changes, because links carry it.
+
+| Who | Address |
+|---|---|
+| Anyone signing up | `vhq.plateworks.org/<campaign>` |
+| A volunteer's Volunteer Scheduling Page | `vhq.plateworks.org/<campaign>/v/<their link>` |
+| Staff signing in | `vhq.plateworks.org/sign-in` |
+| Staff pages | `vhq.plateworks.org/<campaign>/staff/...` |
+
 ## 4. The second milestone: a second campaign
 
 Fit a second made-up campaign, a phone bank with no paper, by changing its settings and words only.

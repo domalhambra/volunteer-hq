@@ -111,6 +111,7 @@ Source column: a number is a case in `docs/vhq-2/cases.md`. "Proof" means the 20
 | 60 | An organizer adds team members to their own campaign only. | | 171 |
 | 61 | Everything can be exported to a file. Nothing reads a file back. | | 163, model decision 15 |
 | 62 | An import from a file drops any money column. | | 182 |
+| 63 | Every link volunteers already hold on the old address lands on the matching page by a permanent redirect, for as long as their campaign runs. | | Dom, 2026-12-20 |
 
 ## 10. Left out, and why
 
