@@ -56,7 +56,7 @@ Get sheets without picking a shift
   - "Somewhere else", with a text box.
 
   On the request page this is part of the shared return piece. The report page doesn't show it, so it stays unchanged.
-- **Back by:** a date, required. It must be today or later. The label reads "Pick a date to have the signed sheets back to us:" (Dom, 2026-12-17, replacing the bare "Back by").
+- **Back by:** a date, optional (Dom, 2026-12-21; it was required). When given, it must be today or later. The label reads "Pick a date to have the signed sheets back to us: (optional)". With no date, the card and Collect at leave out "by …", and Notes reads "No return date given (bringing them)." or "(pick up).". How they come back stays required.
 - **Anything else:** optional. It goes to Notes.
 - **More than one request:** a volunteer may have several open requests. Each gets its own Sheet log row and its own card.
 - **Cancel:** until Delivered on is filled, the card offers **I don't need these anymore**. It puts 0 in Blank sheets needed, so the row's Status reads Cancelled, the way the Sheet log already handles a cancel. A typed count is still never overwritten: if Dennis typed one, the cancel says so and leaves it.

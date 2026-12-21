@@ -66,13 +66,12 @@
 			/>
 
 			<div class="q">
-				<label class="l" for="back-by">Pick a date to have the signed sheets back to us:</label>
+				<label class="l" for="back-by">Pick a date to have the signed sheets back to us: <span class="quiet">(optional)</span></label>
 				<input
 					id="back-by"
 					name="backBy"
 					type="date"
 					min={data.today}
-					required
 					value={typed.backBy}
 					aria-invalid={errors.backBy ? 'true' : undefined}
 				/>

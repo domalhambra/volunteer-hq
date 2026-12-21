@@ -1868,3 +1868,10 @@ Live sheet script, once pushed with clasp. Dom's wording.
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | `Not displayed: Place is not in Place list for Shifts.` is replaced by the cause: `Event date has passed (Sat, Dec 5).`, `Type must be Location or Event.`, or, when neither applies, `The place list isn't picking up this row. Tell Dom.` (`spotsUnlistedReason` in `apps-script/spots/Core.js`). Which rows are refused does not change. | The old message named a hidden column and not what to fix. | If the list formula gains a new condition, its rows show the "Tell Dom" message until `spotsUnlistedReason` learns it. |
+
+## 2026-12-21, who added a shift, and an optional return date
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Shifts` gets an `Automatic or Manual` column after `Location`: `Automatic` when the shift builder added the row, `Manual` when a person did (`SPOTS_SOURCE_HEADER` in `apps-script/spots/Core.js`, `vhqMarkManualShifts_` in the workbook's own edit script). A reopened spot keeps the cancelled row's word (`reopenRow` in `src/lib/server/app/book.ts`). | `Display Shifts` clears itself after each run, so the organizer could not tell which shifts the button made. A word was preferred to a color (Dom and the organizer, 2026-12-21 call). | The word is information only. A wrong one misleads the reader and changes no shift. |
+| The date on **Get sheets without picking a shift** is optional. How the sheets come back stays required. A `sheet_ask` with `return_how` is an own-time request, with or without `back_by`. | Volunteers often do not know the date yet (2026-12-21 call). | More requests arrive with no date, and the organizer sets one with the volunteer. |

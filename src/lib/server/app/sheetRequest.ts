@@ -36,7 +36,8 @@ export type RequestInput = {
 	planText?: string | null;
 	returnHow: 'pickup' | 'bring';
 	returnWhere?: string | null;
-	backBy: string;
+	/** ISO date, or null when they didn't pick one (optional since 2026-12-21). */
+	backBy?: string | null;
 	anythingElse?: string | null;
 };
 
@@ -59,7 +60,7 @@ export type OwnTimeRequestView = {
 	how: 'pickup' | 'dropoff';
 	returnHow: 'pickup' | 'bring';
 	returnWhere: string | null;
-	backBy: string;
+	backBy: string | null;
 	delivered: boolean;
 	canCancel: boolean;
 };
@@ -87,7 +88,7 @@ export async function requestSheets(
 		planText?: string | null;
 		returnHow: string | null | undefined;
 		returnWhere?: string | null;
-		backBy: string | null | undefined;
+		backBy?: string | null;
 		anythingElse?: string | null;
 	},
 	now: Date = new Date(),
@@ -106,8 +107,8 @@ export async function requestSheets(
 	if (!returnHow) errors.back = 'Choose how signed sheets get back to us.';
 	const returnWhere = returnHow === 'pickup' ? cleanText(raw.returnWhere, 300) : null;
 	if (returnHow === 'pickup' && !returnWhere) errors.pickupWhere = 'Tell us where to pick them up.';
-	const backByRaw = String(raw.backBy ?? '').trim();
-	if (!isValidIsoDate(backByRaw) || backByRaw < today) errors.backBy = 'Choose a date today or later.';
+	const backBy = String(raw.backBy ?? '').trim() || null;
+	if (backBy && (!isValidIsoDate(backBy) || backBy < today)) errors.backBy = 'Choose a date today or later.';
 
 	if (Object.keys(errors).length > 0 || !how || !returnHow) {
 		return { ok: false, errors };
@@ -137,7 +138,7 @@ export async function requestSheets(
 				(a.plan_text ?? null) === planText &&
 				(a.return_how ?? null) === returnHow &&
 				(a.return_where ?? null) === returnWhere &&
-				(a.back_by ?? null) === backByRaw &&
+				(a.back_by ?? null) === backBy &&
 				(a.anything_else ?? null) === anythingElse
 		);
 		if (dup) {
@@ -158,7 +159,7 @@ export async function requestSheets(
 			plan_text: planText,
 			return_how: returnHow,
 			return_where: returnWhere,
-			back_by: backByRaw,
+			back_by: backBy,
 			anything_else: anythingElse,
 			asked_at: now,
 			stack_id: stack.id
@@ -235,7 +236,7 @@ export async function ownTimeRequestsFor(
 	const asks = (
 		await scoped.select(schema.sheet_ask, and(eq(schema.sheet_ask.person_key, personKey), isNull(schema.sheet_ask.closed_at)))
 	)
-		.filter((a) => a.return_how && a.back_by)
+		.filter((a) => a.return_how)
 		.sort((a, b) => a.asked_at.getTime() - b.asked_at.getTime());
 	if (asks.length === 0) return [];
 
@@ -279,7 +280,7 @@ export async function ownTimeRequestsFor(
 			how: a.how,
 			returnHow: a.return_how!,
 			returnWhere: a.return_where,
-			backBy: a.back_by!,
+			backBy: a.back_by,
 			delivered,
 			canCancel: !delivered
 		});

@@ -61,6 +61,12 @@ export const REPORT_NOTE_HEADER = 'Report note';
  * picks from the list (2026-12-12). A typed place goes to Report note instead.
  */
 export const WENT_INSTEAD_TO_HEADER = 'Went instead to';
+/**
+ * Shifts' optional "Automatic or Manual" column (2026-12-21): Automatic when
+ * Display Shifts or Refresh all places added the row, Manual when a person did.
+ * The workbook's scripts fill it. The app only copies it onto a reopened spot.
+ */
+export const SHIFT_SOURCE_HEADER = 'Automatic or Manual';
 
 /** Sheet log's step columns, renamed to match Lea's step words (2026-12-09, spec section 4). */
 export const SCHEDULED_HEADER = 'Drop-off/pickup scheduled';
@@ -195,7 +201,7 @@ export const TABS = {
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		// Emails sent is the script's record of Shifts emails (2026-12-09).
 		// Going with a friend (2026-12-11) is no longer read or written (2026-12-12, B8): the column may stay on the tab, or be hidden.
-		optional: ['Start', 'End', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER]
+		optional: ['Start', 'End', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, SHIFT_SOURCE_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

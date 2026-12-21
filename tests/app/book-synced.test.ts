@@ -301,6 +301,23 @@ describe('changes to a booking in a synced group', () => {
 		expect(await bookingOf(CASEY, LIBRARY)).toMatchObject({ state: 'cancelled', sheet_id: 'id4' });
 	});
 
+	test('the reopened spot keeps the cancelled row\'s Automatic or Manual word when the column is there (2026-12-21)', async () => {
+		const withSource = synced();
+		const head = withSource['Shifts'][0] as string[];
+		const [idCol, at] = [head.indexOf('ID'), head.indexOf('Location') + 1];
+		withSource['Shifts'] = withSource['Shifts'].map((r, i) => {
+			const copy = r.slice();
+			copy.splice(at, 0, i === 0 ? 'Automatic or Manual' : r[idCol] === 'id4' ? 'Automatic' : null);
+			return copy;
+		});
+		db = await testDb();
+		orgId = await seededGroup(db, shown(withSource, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const w = scripted();
+		await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
+		expect(w.calls[1].args[3]).toMatchObject({ Location: 'Sample Library', 'Automatic or Manual': 'Automatic' });
+	});
+
 	test('put me back fills the reopened row as a new booking; the cancelled row stays Cancelled', async () => {
 		const casey = (await bookingOf(CASEY, LIBRARY)).source_key;
 		const first = scripted();

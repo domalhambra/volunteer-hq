@@ -11,10 +11,12 @@ Adding and adjusting open shift spots by hand on `Shifts` required repeating row
 1. **Places (`Spots per shift`, `Display Shifts (in Shifts tab)`):** inserted immediately after `Hours` (columns L and M on the 20-column `Places` sheet; renamed from `Create Shifts` on 2026-12-20, and both names read).
    - `Spots per shift`: whole number, required (`0` to undo; a blank is refused, 2026-12-21, was `1` when blank).
    - `Display Shifts (in Shifts tab)`: checkbox (`FALSE` by default; unticks itself when done). A cell note on `Display Shifts (in Shifts tab)` stores human-readable and machine-parseable fill memory so sorting `Places` moves the memory with its row.
-2. **Shifts (`Ward`):** inserted immediately after `Location` (column F on `Shifts`).
+2. **Shifts (`Ward`):** inserted immediately after `Location` (column F on `Shifts`; G once `Automatic or Manual` sits between them, 2026-12-21).
    - Holds a per-row lookup formula matching the pattern used by `Time` and `Spots`, looking up `TRIM(Location)` in `Places!A2:A` (`Name`) and returning `Places!D2:D` (`Area`), or blank when missing or unmatched.
    - `apps-script/spots/Main.js` and `~/Backups/volunteer-hq/script/Code.js` (`newShiftsRow_`) copy pre-filled formulas down when inserting beyond existing rows, and never overwrite formula cells.
    - `ID` shifts one column right; generated open rows receive unique 12-character base64url IDs (`spotsNewId`) so the `Shifts` sort guard in `apps-script/emails/Core.js` continues to track every row cleanly.
+
+`Shifts` also has an optional `Automatic or Manual` column after `Location` (2026-12-21). `spotsAppendShiftsRows_` writes `Automatic` on each row it adds. The workbook's own `onEdit` writes `Manual` on a row a person types or pastes. Without the column, nothing is written.
 
 ## Fill behavior (`spotsPlanRow`)
 

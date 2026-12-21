@@ -13,7 +13,7 @@ import { writesWorkbook } from './mode';
 import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
 import { norm, rowKey } from '../../workbook/keys';
-import { EMAILS_SENT_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
+import { EMAILS_SENT_HEADER, ID_HEADER, SHIFT_SOURCE_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
@@ -298,6 +298,9 @@ async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): P
 	const cells: Cells = { Date: dateCell(s.date), Start: clockCell(s.start_time) };
 	if (s.end_time) cells.End = clockCell(s.end_time);
 	cells.Location = location;
+	// The spot keeps its word for who added it, when the tab has that column (2026-12-21).
+	const source = (await knownCells(t, orgId, 'Shifts', cancelledId, [SHIFT_SOURCE_HEADER]))[SHIFT_SOURCE_HEADER];
+	if (source) cells[SHIFT_SOURCE_HEADER] = source;
 	// Sent only once the cancelled row reads Cancelled: a held cancel adds no spot.
 	return { tab: 'Shifts', sheetId: id, kind: 'append', recordKey: rowKey(id), cells, expect: { [ID_HEADER]: cancelledId, Status: 'Cancelled' } };
 }

@@ -25,6 +25,9 @@ describe('own-time sheets words', () => {
 		expect(ownTimeCardLine(5, 'dropoff', true)).toBe('You have 5 sheets.');
 		expect(ownTimeReturnLine('pickup', '123 Oak St', '2026-12-19')).toBe("When you're done: we'll pick them up at 123 Oak St, by Sat, Dec 19.");
 		expect(ownTimeReturnLine('bring', null, '2026-12-19')).toBe("When you're done: bring them to us by Sat, Dec 19.");
+		// No date picked (optional since 2026-12-21).
+		expect(ownTimeReturnLine('pickup', '123 Oak St', null)).toBe("When you're done: we'll pick them up at 123 Oak St.");
+		expect(ownTimeReturnLine('bring', null, null)).toBe("When you're done: bring them to us.");
 		expect(ownTimeCancelDone(1)).toBe('Got it. We cancelled your request for 1 sheet.');
 	});
 });

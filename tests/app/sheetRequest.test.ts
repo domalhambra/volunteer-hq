@@ -106,6 +106,23 @@ describe('own-time sheet requests (Get sheets without picking a shift)', () => {
 		}
 	});
 
+	test('the return date is optional: no date lands on the row and the card without one, and a bad date is still refused (2026-12-21)', async () => {
+		const { db, group, scoped, g, cell } = await setup();
+		const ask = { count: 5, how: 'pickup', returnHow: 'pickup', returnWhere: 'Corner store', backBy: '' } as const;
+		const made = await requestSheets(db, group, DEVON, ask, NOW, g.writer);
+		if (!made.ok) throw new Error('expected ok');
+		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, made.stackId!));
+		expect(cell(stack.sheet_log_id!, 'Notes')).toBe('Own time. No return date given (pick up).');
+		expect(cell(stack.sheet_log_id!, 'Collect at')).toBe('Corner store');
+		expect(cell(stack.sheet_log_id!, FOR_SHIFT_HEADER)).toBe('No shift');
+		expect(await ownTimeRequestsFor(db, group, DEVON)).toMatchObject([{ id: made.id, backBy: null, returnWhere: 'Corner store' }]);
+		// The same request again is a repeat, not a second row.
+		expect(await requestSheets(db, group, DEVON, ask, NOW, g.writer)).toMatchObject({ ok: true, id: made.id, duplicate: true });
+		for (const backBy of ['2025-12-01', 'soon']) {
+			expect(await requestSheets(db, group, DEVON, { ...ask, backBy }, NOW, g.writer)).toMatchObject({ ok: false, errors: { backBy: 'Choose a date today or later.' } });
+		}
+	});
+
 	test('writes standalone Sheet log row with exact columns and zero change history rows', async () => {
 		const { db, group, scoped, g, cell } = await setup();
 		const changesBefore = (await scoped.select(schema.change)).length;

@@ -46,12 +46,12 @@ export function ownTimeCardLine(n: number, how: 'pickup' | 'dropoff', delivered:
 }
 
 /** Return instruction line on a Your own-time sheets card. */
-export function ownTimeReturnLine(returnHow: 'pickup' | 'bring', returnWhere: string | null, backBy: string): string {
-	const by = shortWeekdayDateWords(backBy);
+export function ownTimeReturnLine(returnHow: 'pickup' | 'bring', returnWhere: string | null, backBy: string | null): string {
+	const by = backBy ? shortWeekdayDateWords(backBy) : null;
 	if (returnHow === 'pickup' && returnWhere) {
-		return `When you're done: we'll pick them up at ${returnWhere}, by ${by}.`;
+		return `When you're done: we'll pick them up at ${returnWhere}${by ? `, by ${by}` : ''}.`;
 	}
-	return `When you're done: bring them to us by ${by}.`;
+	return `When you're done: bring them to us${by ? ` by ${by}` : ''}.`;
 }
 
 export function ownTimeCancelDone(n: number): string {
