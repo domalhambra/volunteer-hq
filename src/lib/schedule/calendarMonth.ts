@@ -72,10 +72,11 @@ export function firstOpenDay(days: CalDay[]): string | null {
 	return days.find((d) => d.state === 'open')?.date ?? null;
 }
 
-/** The place line of a shift: a place not set yet has no address. */
-export function placeLine(s: Pick<OpenSpot, 'where' | 'address' | 'part' | 'toConfirm'>): { title: string; note: string; confirm: boolean } {
+/** The place line of a shift: ward first, so a long list can be scanned by ward (2026-12-21). A place not set yet has no address. */
+export function placeLine(s: Pick<OpenSpot, 'where' | 'address' | 'part' | 'toConfirm'> & Partial<Pick<OpenSpot, 'ward'>>): { title: string; note: string; confirm: boolean } {
+	const area = [s.ward, s.part].filter(Boolean).join(' · ');
 	if (s.toConfirm) {
-		return { title: 'Place to be confirmed', note: `${s.part ? `${s.part}. ` : ''}We message you the place the day before.`, confirm: true };
+		return { title: 'Place to be confirmed', note: `${area ? `${area}. ` : ''}We message you the place the day before.`, confirm: true };
 	}
-	return { title: s.where, note: [s.part, s.address].filter(Boolean).join(' · '), confirm: false };
+	return { title: s.where, note: [area, s.address].filter(Boolean).join(' · '), confirm: false };
 }

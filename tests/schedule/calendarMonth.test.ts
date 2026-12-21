@@ -72,6 +72,12 @@ describe('placeLine', () => {
 			title: 'Sample Corner', note: 'Northwest · 1 Main St', confirm: false
 		});
 	});
+	it('shows the ward first when the place has one', () => {
+		const s = { where: 'Sample Corner', address: '1 Main St', part: 'Northwest', ward: 'Ward 2' as const };
+		expect(placeLine({ ...s, toConfirm: false }).note).toBe('Ward 2 · Northwest · 1 Main St');
+		expect(placeLine({ ...s, part: null, toConfirm: false }).note).toBe('Ward 2 · 1 Main St');
+		expect(placeLine({ ...s, toConfirm: true }).note).toBe('Ward 2 · Northwest. We message you the place the day before.');
+	});
 	it('says the place is to be confirmed, with no address', () => {
 		const l = placeLine({ where: 'TBD', address: '1 Main St', part: 'Northwest', toConfirm: true });
 		expect(l.title).toBe('Place to be confirmed');
