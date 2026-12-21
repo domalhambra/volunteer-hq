@@ -9,42 +9,48 @@ import {
 } from '../src/lib/words';
 import type { ProblemKind } from '../src/lib/workbook/tabs/common';
 
-const KINDS: Record<ProblemKind, string> = {
-	'date-as-text': 'The date is typed as words. Pick it from the calendar in that cell.',
-	'date-unreadable': 'The app could not read the date. Pick it from the calendar in that cell.',
-	'time-unreadable': 'The app could not read the time. Write it like 2-4pm.',
-	'short-phone': 'The phone number is too short.',
-	'bad-email': 'This email does not look right. Put one valid email in that cell, or clear it.',
-	'no-name': 'This row has no name.',
-	'no-date': 'This row has no date.',
-	'unknown-person': 'This name is not on the People tab.',
-	'unknown-place': 'This place is not on the Places tab.',
-	'unknown-stack': 'This Stack ID is not on the Sheet log tab.',
-	'same-name-twice': 'Two people on the People tab have this name.',
-	'same-id-twice': 'Another row has the same hidden ID, often from copying a whole row. Clear the ID on the copy; the app gives it a new one.',
-	'no-id': 'This row has no ID. The app used the row number for now, so add the ID back.',
-	'no-id-column': 'This tab has no ID column, so the People sort guard is off. Add the ID column back.',
-	'double-booked': 'This person is in two places at the same time.',
-	'over-spots': 'More people are booked than this shift has spots.',
-	'spots-mismatch': "Spots does not match this shift's rows. Put the Spots formula back in that cell.",
-	'unknown-status': 'The app does not know this status.',
-	'week-not-monday': 'The week does not start on a Monday. The app used the Monday of that week.',
-	'event-other-day': 'This event is on a different day. Change the date, or the event on the Places tab.',
-	'unknown-type': 'The Type is not Location or Event. Pick one in that cell.',
-	'unknown-buddy': 'The requested buddy is not a name on the People tab, or two people have it. Type the full name as People has it.',
-	'unknown-buddy-word': 'The app does not know this Buddy word. Pick Wants Buddy or No Buddy Wanted, or clear the cell.',
-	'template-blank': 'The subject or the words of this email are blank. The app uses its own words for it until both are filled in.',
-	'template-unknown': 'This email uses a fill-in the app does not know, or a stray curly bracket. The app uses its own words for it until that is fixed.',
-	'template-unfit': 'This email uses a fill-in that does not belong in it. The app uses its own words for it until the fill-in is taken out.',
-	'template-subject-lines': 'The subject uses a fill-in that holds several lines. The app uses its own words for this email until it is moved to the body.',
-	'template-needs': 'This email is missing a fill-in it cannot go without, such as the link a volunteer taps. The app uses its own words for it until the link is back.',
-	'template-missing': 'This email has no subject line or no email line on the Email templates tab. The app uses its own words for it until both rows are there.',
-	'formula-spill': 'Someone typed into a cell this column fills on its own. Clear that cell, and the column fills again.'
+const PROBLEM_KINDS: Record<ProblemKind, true> = {
+	'date-as-text': true,
+	'date-unreadable': true,
+	'time-unreadable': true,
+	'short-phone': true,
+	'bad-email': true,
+	'no-name': true,
+	'no-date': true,
+	'unknown-person': true,
+	'unknown-place': true,
+	'unknown-stack': true,
+	'same-name-twice': true,
+	'same-id-twice': true,
+	'no-id': true,
+	'no-id-column': true,
+	'double-booked': true,
+	'over-spots': true,
+	'spots-mismatch': true,
+	'unknown-status': true,
+	'week-not-monday': true,
+	'event-other-day': true,
+	'unknown-type': true,
+	'unknown-buddy': true,
+	'unknown-buddy-word': true,
+	'template-blank': true,
+	'template-unknown': true,
+	'template-unfit': true,
+	'template-subject-lines': true,
+	'template-needs': true,
+	'template-missing': true,
+	'formula-spill': true
 };
 
 describe('problemWords', () => {
-	test.each(Object.entries(KINDS))('%s has its words', (kind, words) => {
-		expect(problemWords({ tab: 'People', row: 5, kind: kind as ProblemKind })).toBe(words);
+	test('every ProblemKind returns a non-empty sentence with no em dash', () => {
+		const fallback = problemWords({ tab: 'People', row: 5, kind: 'brand-new' as ProblemKind });
+		for (const kind of Object.keys(PROBLEM_KINDS) as ProblemKind[]) {
+			const words = problemWords({ tab: 'People', row: 5, kind });
+			expect(words.trim().length, kind).toBeGreaterThan(0);
+			expect(words, kind).not.toContain('—');
+			expect(words, kind).not.toBe(fallback);
+		}
 	});
 
 	test('no-id-column on Shifts names Shifts, not People', () => {

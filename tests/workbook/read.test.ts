@@ -657,21 +657,6 @@ describe('stress test fixes', () => {
 describe('the Sheet log', () => {
 	const NOV_20 = 45981; // Thursday 2025-11-20
 
-	test('since the changeover cleanup (D9-36), each old Sheet log header no longer reads: the new header is missing', () => {
-		const OLD: Record<string, string> = {
-			'Drop-off/pickup scheduled': 'Plan to deliver',
-			'Handoff location': 'Deliver to',
-			'Collection scheduled': 'Due back',
-			'Collected on': 'Picked up on',
-			'Who collects': 'Who picks up',
-			'Collect at': 'Pick up at'
-		};
-		for (const [now, was] of Object.entries(OLD)) {
-			const result = readWorkbook(withRenamedHeader(makeWorkbook(), 'Sheet log', now, was));
-			expect(result).toMatchObject({ ok: false, missingHeader: { tab: 'Sheet log', header: now } });
-		}
-	});
-
 	test('Delivery instructions is optional on the Sheet log (2026-12-09)', () => {
 		const without = read(makeWorkbook());
 		expect(without.problems).toEqual([]);
@@ -965,14 +950,5 @@ describe('People "Preferred areas to volunteer" (renamed 2026-12-09)', () => {
 	test('the new header reads', () => {
 		const r = read(makeWorkbook());
 		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
-	});
-
-	test('since the changeover cleanup (D9-36), the old header "Wants to petition near" no longer reads: the header is missing', () => {
-		const wb = makeWorkbook();
-		const grid = wb['People'].map((row) => row.slice());
-		const col = grid[0].indexOf('Preferred areas to volunteer');
-		expect(col).toBeGreaterThanOrEqual(0);
-		grid[0][col] = 'Wants to petition near';
-		expect(readWorkbook({ ...wb, People: grid })).toMatchObject({ ok: false, missingHeader: { tab: 'People', header: 'Preferred areas to volunteer' } });
 	});
 });

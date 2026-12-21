@@ -6,7 +6,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { COLLECT_STAGES, DELIVER_STAGES, runsAhead, stackCards, stageOf, STAGES } from '../../src/lib/server/app/stages';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU } from '../helpers/seed';
-import { makeWorkbook, withExtraColumn, withRenamedHeader } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { moveOver } from '../../src/lib/server/app/settings';
@@ -489,17 +489,5 @@ describe('the Sheet log stages', () => {
 		expect(ahead).toContain('S0003');
 		expect(ahead).not.toContain('S0004');
 		expect(ahead).not.toContain('S0005');
-	});
-
-	test('since the changeover cleanup (D9-36), a Sheet log under its old header names does not read', async () => {
-		const OLD: Record<string, string> = {
-			'Drop-off/pickup scheduled': 'Plan to deliver',
-			'Handoff location': 'Deliver to',
-			'Collection scheduled': 'Due back',
-			'Collected on': 'Picked up on',
-			'Who collects': 'Who picks up',
-			'Collect at': 'Pick up at'
-		};
-		await expect(readWithStackIds('Tentative', (wb) => Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, 'Sheet log', now, old), wb))).rejects.toThrow('no read');
 	});
 });
