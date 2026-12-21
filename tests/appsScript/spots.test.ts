@@ -1323,7 +1323,10 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		okEnv.ctx.refreshAllPlaces();
 		expect(okEnv.alerts.length).toBe(2);
 		expect(okEnv.alerts[1].body).toContain('Refreshed 2 of 2 Places rows.');
-		expect(okEnv.toasts).toEqual(['Displaying shifts for the next two weeks. This can take a minute.']);
+		expect(okEnv.toasts).toEqual([
+			'Displaying shifts for the next two weeks. This can take a minute.',
+			'Done.'
+		]);
 		// Oak Library: Mon Dec 28 only (Dec 21 <= Dec 22 treated as deleted). Never Ticked: Tue Dec 22 and 29.
 		expect(okEnv.shiftsData.length).toBe(4);
 

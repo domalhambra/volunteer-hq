@@ -328,6 +328,7 @@ function refreshAllPlaces() {
 			lock.releaseLock();
 		}
 
+		spotsToast_(ss, 'Done.', 5);
 		var parts = [
 			'Refreshed ' +
 				String(summary.processedCount - summary.refusedCount) +
