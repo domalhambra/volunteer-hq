@@ -1668,12 +1668,12 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.placesSheet.getRange(4, fillCol).getNote()).toBe('');
 		expect(env.placesSheet.getRange(5, fillCol).getNote()).toContain('Displayed 1pm–3pm');
 
-		// Shifts displayed through written in ONE batched setValues with '@' format; refused & unticked rows kept as-is
+		// Shifts displayed through written in ONE batched setValues with '@' format; a refused row says why, an unticked row is kept as-is
 		expect(env.placesSetValuesCalls).toEqual([{ row: 2, col: throughCol, rows: 4, cols: 1 }]);
 		expect(env.placesNumberFormats[`2:${throughCol}`]).toBe('@');
 		expect(env.placesNumberFormats[`5:${throughCol}`]).toBe('@');
 		expect(env.placesSheet.getRange(2, throughCol).getValue()).toBe('Fri, Jan 1');
-		expect(env.placesSheet.getRange(3, throughCol).getValue()).toBe('Prior Text');
+		expect(env.placesSheet.getRange(3, throughCol).getValue()).toBe('Not displayed: Info is in Order is off.');
 		expect(env.placesSheet.getRange(4, throughCol).getValue()).toBe('Keep Me');
 		expect(env.placesSheet.getRange(5, throughCol).getValue()).toBe('Sun, Dec 27');
 
@@ -1730,7 +1730,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(() => env.ctx.spotsSweepTicked_()).not.toThrow();
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Exception.');
-		expect(env.placesSheet.getRange(2, throughCol).getValue()).toBe('Keep Old');
+		expect(env.placesSheet.getRange(2, throughCol).getValue()).toBe("Didn't work. Tick the box again.");
 		expect(env.logs.join('\n')).toContain('spotsSweepTicked error: tab=Places rows=2 kind=Exception');
 		expect(env.logs.join('\n')).not.toContain('SensitivePlaceError');
 		expect(env.logs.join('\n')).not.toContain('TEST Market');
@@ -1784,7 +1784,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(envUnticked.logs).toEqual([]);
 	});
 
-	test('Shifts displayed through writes plain text Sun, Jan 3 style on success, leaves cell unchanged on refusal, and works when column is absent', () => {
+	test('Shifts displayed through writes plain text Sun, Jan 3 style on success, says why on refusal and keeps an earlier date, and works when column is absent', () => {
 		expect(core.spotsFormatDisplayThrough('2027-01-03')).toBe('Sun, Jan 3');
 		expect(core.spotsFormatDisplayThrough('2027-01-01')).toBe('Fri, Jan 1');
 		expect(core.spotsFormatDisplayThrough('2026-12-27')).toBe('Sun, Dec 27');
@@ -1810,7 +1810,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(envOk.placesSheet.getRange(2, throughCol).getValue()).toBe('Fri, Jan 1');
 		expect(envOk.placesNumberFormats[`2:${throughCol}`]).toBe('@');
 
-		// Refusal leaves existing Shifts displayed through value untouched
+		// Refusal keeps the earlier date and says why after it
 		const envRefused = makeFakeSheetEnv({
 			placesData: [
 				headersWithThrough,
@@ -1820,8 +1820,20 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			shiftsData: [SHIFTS_HEADERS]
 		});
 		envRefused.ctx.onEditWelcome({ range: envRefused.placesSheet.getRange(2, fillCol, 1, 1), value: 'TRUE' });
-		expect(envRefused.placesSheet.getRange(2, throughCol).getValue()).toBe('Thu, Dec 24');
-		expect(envRefused.placesSetValuesCalls).toEqual([]);
+		expect(envRefused.placesSheet.getRange(2, throughCol).getValue()).toBe(
+			'Thu, Dec 24. Last tick not displayed: Info is in Order is off.'
+		);
+
+		// The words for a tick that displayed nothing (2026-12-20): an earlier date stays in front.
+		expect(core.spotsThroughFailureText('', '')).toBe("Didn't work. Tick the box again.");
+		expect(core.spotsThroughFailureText('Sun, Jan 3', '')).toBe("Sun, Jan 3. Last tick didn't work, tick again.");
+		expect(core.spotsThroughFailureText('', 'Not displayed: Info is in Order is off.\nKept booked: x')).toBe(
+			'Not displayed: Info is in Order is off.'
+		);
+		expect(core.spotsThroughFailureText("Sun, Jan 3. Last tick didn't work, tick again.", 'Not displayed: Status is Done.')).toBe(
+			'Sun, Jan 3. Last tick not displayed: Status is Done.'
+		);
+		expect(core.spotsThroughFailureText("Didn't work. Tick the box again.", '')).toBe("Didn't work. Tick the box again.");
 
 		// Absent Shifts displayed through column does not fail
 		const envAbsent = makeFakeSheetEnv({

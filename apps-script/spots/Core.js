@@ -196,6 +196,20 @@ function spotsFormatDisplayThrough(iso) {
 	return wd + ', ' + md;
 }
 
+/**
+ * Text for Shifts displayed through after a tick that displayed nothing. `reason` is the
+ * note's 'Not displayed: ...' line for a refusal, or '' when the run stopped on an error.
+ * A date already in the cell stays in front: those shifts are still on Shifts.
+ */
+function spotsThroughFailureText(current, reason) {
+	var cur = String(current == null ? '' : current);
+	var m = /^([A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2})/.exec(cur);
+	var why = String(reason || '').split('\n')[0].trim();
+	if (!m) return why ? why : "Didn't work. Tick the box again.";
+	if (!why) return m[1] + ". Last tick didn't work, tick again.";
+	return m[1] + '. Last tick ' + why.charAt(0).toLowerCase() + why.slice(1);
+}
+
 /** Extract YYYY-MM-DD from a Date, ISO string, M/D/YYYY string, or serial number. */
 function spotsDateIso(value, tzPartsFn) {
 	if (value == null || value === '') return '';

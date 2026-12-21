@@ -179,6 +179,17 @@ Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svel
 - A full `npm test` waits for the machine-wide lock first (`tests/setup/suiteLock.ts`), so only one full suite runs on the Mac at a time, and each run uses at most 4 cores (`VHQ_TEST_WORKERS` changes that). A run that names files, such as `npx vitest run tests/schedule/wards.test.ts`, skips the lock: use one while you work and the full suite once before a commit. Do not make the lock folder by hand; `npm test` takes and gives it back. A lock whose process is gone, or older than 30 minutes, is cleared. `VHQ_SUITE_LOCK=off` skips the lock. The test is `tests/setup/suiteLock.test.ts`.
 - Read the spec section that governs the change: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
 
+## Change the workbook's live script
+
+The workbook's Apps Script is not deployed by a merge. It is one script project bound to the live workbook, and it is reached with clasp from a folder outside this repo.
+
+- **Where it lives:** `~/Backups/volunteer-hq/script` on Dom's Mac is linked by clasp to the live project, with its own git history (commits named `checkpoint: ...`) and its own tests (`node --test tests/*.test.mjs`). This repo holds no clasp project file on purpose; never create one here.
+- **Two homes for the code:** `apps-script/spots`, `apps-script/emails` and `apps-script/welcome` here are the source for six files in that folder, named by joining the folder and file name (`apps-script/spots/Core.js` is SpotsCore there, `apps-script/welcome/Main.js` is WelcomeMain). Five files live only in that folder: Code (the sheet's simple `onEdit`), Blast, NewNote, SetupCopy and SetupCopyRun.
+- **To read or compare live:** run `clasp clone <script id>` into a scratch folder and diff it against the folder and against `apps-script/`. Check `git status` in the folder before a `clasp pull` there: a pull overwrites uncommitted files.
+- **To put a change live:** merge here first, and wait for the app's deploy when the change needs the app to know a new header or word. Copy the changed files into the folder under their names there, run its tests, `clasp push`, check one real edit in the workbook, then commit in the folder.
+- **Order for a header rename:** the scripts and the app learn the new name first (keeping the old as an alias), then the header is renamed in the workbook.
+- Only Dom or a session he has asked puts a change live. A worker never does.
+
 ## Deploy
 
 A merge to `main` deploys to Netlify. The first deploy is `runbooks/first-deploy.md`; checking a workbook before an organizer connects it is `runbooks/rehearse-a-workbook.md`.

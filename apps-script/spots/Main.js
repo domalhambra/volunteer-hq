@@ -144,6 +144,7 @@ function spotsFillShiftsEdit_(e) {
 				runMs = Date.now() - runStart;
 				var errKind = runErr && runErr.name ? runErr.name : 'Error';
 				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
+				spotsThroughFailRows_(sheet, rowNumbers);
 				spotsToast_(ss, "Didn't work. Tick the box again.", 8);
 				console.log('spotsFillShiftsEdit error: tab=' + SPOTS_PLACES_TAB + ' rows=' + rowNumbers.join(',') + ' kind=' + errKind);
 			}
@@ -213,6 +214,7 @@ function spotsSweepTicked_() {
 		} catch (runErr) {
 			var errKind = runErr && runErr.name ? runErr.name : 'Error';
 			spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
+			spotsThroughFailRows_(sheet, rowNumbers);
 			console.log(
 				'spotsSweepTicked error: tab=' +
 					SPOTS_PLACES_TAB +
@@ -351,6 +353,29 @@ function refreshAllPlaces() {
 	} catch (err) {
 		console.log('refreshAllPlaces error: ' + (err && err.name ? err.name : 'Error'));
 		ui.alert('Refresh all places', 'Could not finish refreshing (' + (err && err.name ? err.name : 'Error') + ').', ui.ButtonSet.OK);
+	}
+}
+
+/** After a run that stopped on an error: says so in Shifts displayed through, when Places has it. Never throws. */
+function spotsThroughFailRows_(sheet, rowNumbers) {
+	try {
+		var lastCol = sheet.getLastColumn();
+		if (lastCol < 1) return;
+		var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+		var found = spotsFindCols(headers, {
+			displayedThrough: { header: 'Shifts displayed through', required: false }
+		});
+		if (found.cols.displayedThrough < 0) return;
+		var col = found.cols.displayedThrough + 1;
+		for (var i = 0; i < rowNumbers.length; i++) {
+			var cell = sheet.getRange(rowNumbers[i], col);
+			if (typeof cell.getFormula === 'function' && cell.getFormula()) continue;
+			var text = spotsThroughFailureText(cell.getValue(), '');
+			if (typeof cell.setNumberFormat === 'function') cell.setNumberFormat('@');
+			cell.setValue(text);
+		}
+	} catch (err) {
+		console.log('spotsThroughFailRows error: ' + (err && err.name ? err.name : 'Error'));
 	}
 }
 
@@ -594,6 +619,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
 			if (!dvCheck.ok) {
 				noteUpdates.push({ rowNum: rowNum, note: 'Not displayed: ' + dvCheck.reason });
+				throughUpdates.push({ rowNum: rowNum, reason: 'Not displayed: ' + dvCheck.reason });
 				refusedCount += 1;
 				notDisplayedCount += 1;
 				continue;
@@ -601,14 +627,15 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		}
 		noteUpdates.push({ rowNum: rowNum, note: plan.note });
 		if (!plan.ok) {
+			throughUpdates.push({ rowNum: rowNum, reason: plan.note });
 			refusedCount += 1;
 			notDisplayedCount += 1;
 			continue;
 		}
 		if (plan.note && plan.note.indexOf('Not displayed:') === 0) {
+			throughUpdates.push({ rowNum: rowNum, reason: plan.note });
 			notDisplayedCount += 1;
-		}
-		if (plan.displayedThrough) {
+		} else if (plan.displayedThrough) {
 			throughUpdates.push({ rowNum: rowNum, text: plan.displayedThrough });
 		}
 		totalAdded += plan.added.length;
@@ -679,7 +706,8 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		cell.setNote(noteUpdates[ni].note);
 	}
 
-	// Update optional Shifts displayed through column in one batched write for rows that displayed
+	// Update the optional Shifts displayed through column in one batched write: the date for a
+	// row that displayed, the reason (after any earlier date) for a row that did not.
 	if (places.displayedThroughCol > 0 && throughUpdates.length) {
 		var minRow = throughUpdates[0].rowNum;
 		var maxRow = throughUpdates[0].rowNum;
@@ -688,7 +716,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			var tu = throughUpdates[ti];
 			if (tu.rowNum < minRow) minRow = tu.rowNum;
 			if (tu.rowNum > maxRow) maxRow = tu.rowNum;
-			byRow[tu.rowNum] = tu.text;
+			byRow[tu.rowNum] = tu;
 		}
 		var span = maxRow - minRow + 1;
 		var throughRange = placesSheet.getRange(minRow, places.displayedThroughCol, span, 1);
@@ -698,7 +726,8 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		for (var si = 0; si < span; si++) {
 			var rNum = minRow + si;
 			if (Object.prototype.hasOwnProperty.call(byRow, rNum)) {
-				nextVals.push([byRow[rNum]]);
+				var upd = byRow[rNum];
+				nextVals.push([upd.text ? upd.text : spotsThroughFailureText(curVals[si][0], upd.reason)]);
 			} else {
 				nextVals.push([curFormulas[si][0] ? curFormulas[si][0] : curVals[si][0]]);
 			}
