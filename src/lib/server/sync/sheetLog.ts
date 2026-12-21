@@ -370,7 +370,7 @@ export type OwnTimeRequest = {
 	planText: string | null;
 	returnHow: 'pickup' | 'bring';
 	returnWhere: string | null;
-	backBy: string;
+	backBy: string | null;
 	anythingElse: string | null;
 };
 
@@ -503,14 +503,15 @@ function ownTimeStackCells(s: StackFacts): SheetLogCells | null {
 	const r = s.ownTime;
 	if (!r) return null;
 	const pickup = r.how === 'pickup';
-	const by = shortWeekdayDateWords(r.backBy);
-	const collectAt = r.returnHow === 'pickup' && filled(r.returnWhere) ? `${r.returnWhere!.trim()}, by ${by}` : null;
+	const by = r.backBy ? shortWeekdayDateWords(r.backBy) : null;
+	const collectAt = r.returnHow === 'pickup' && filled(r.returnWhere) ? [r.returnWhere!.trim(), by && `by ${by}`].filter(Boolean).join(', ') : null;
+	const way = r.returnHow === 'bring' ? 'bringing them' : 'pick up';
 	const planTrimmed = r.planText?.trim() || '';
 	const planPart = planTrimmed ? `Plans to collect: ${planTrimmed}${/[.!?]$/.test(planTrimmed) ? '' : '.'}` : null;
 	const notes = [
 		'Own time.',
 		planPart,
-		`Back by ${by} (${r.returnHow === 'bring' ? 'bringing them' : 'pick up'}).`,
+		by ? `Back by ${by} (${way}).` : `No return date given (${way}).`,
 		filled(r.anythingElse) ? r.anythingElse!.trim() : null
 	]
 		.filter(Boolean)
@@ -863,7 +864,7 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	let ownTime: OwnTimeRequest | null = null;
 	if (asks.length > 0) {
 		const a = asks[0];
-		if (a.return_how && a.back_by) {
+		if (a.return_how) {
 			forShift = OWN_TIME_FOR_SHIFT;
 			ownTime = {
 				count: a.count,

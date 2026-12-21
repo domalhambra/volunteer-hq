@@ -481,6 +481,7 @@ function spotsReadShiftsGrid_(shiftsSheet) {
 		spots: { header: 'Spots', required: false },
 		volunteer: 'Volunteer',
 		status: 'Status',
+		source: { header: SPOTS_SOURCE_HEADER, required: false },
 		id: 'ID'
 	});
 	if (found.missing.length) {
@@ -823,10 +824,10 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 						}
 					}
 				}
-				var dvCols = [sc.date, sc.start, sc.end, sc.location];
+				var dvCols = [sc.date, sc.start, sc.end, sc.location, sc.source];
 				for (var dc = 0; dc < dvCols.length; dc++) {
 					var col0 = dvCols[dc];
-					if (col0 < 0) continue;
+					if (!(col0 >= 0)) continue;
 					var dv = shiftsSheet.getRange(templateRow, col0 + 1).getDataValidation();
 					if (dv) {
 						shiftsSheet.getRange(oldMaxRows + 1, col0 + 1, insertedCount, 1).setDataValidation(dv);
@@ -875,6 +876,7 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 			rowArr[sc.location] = item.location;
 			rowArr[sc.volunteer] = '';
 			rowArr[sc.status] = '';
+			if (sc.source >= 0) rowArr[sc.source] = SPOTS_SOURCE_AUTOMATIC;
 			rowArr[sc.id] = spotsNewId(existingIds);
 			rowsToWrite.push(rowArr);
 		}
@@ -895,7 +897,7 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 function spotsRollbackAppend_(shiftsSheet, sc, startRow, count, oldMaxRows, insertedCount, attemptedWrite) {
 	try {
 		if (attemptedWrite && count > 0) {
-			var clearCols = [sc.date, sc.start, sc.end, sc.location, sc.volunteer, sc.status, sc.id];
+			var clearCols = [sc.date, sc.start, sc.end, sc.location, sc.volunteer, sc.status, sc.source, sc.id];
 			for (var c = 0; c < clearCols.length; c++) {
 				if (clearCols[c] >= 0) {
 					shiftsSheet.getRange(startRow, clearCols[c] + 1, count, 1).clearContent();
