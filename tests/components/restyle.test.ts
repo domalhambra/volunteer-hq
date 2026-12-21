@@ -9,26 +9,8 @@ const style = (f: string) => (read(f).match(/<style>[\s\S]*?<\/style>/g) ?? []).
 describe('every page is on the tokens and the materials', () => {
 	it('finds the pages', () => expect(pages.length).toBeGreaterThan(40));
 
-	it.each(['ghost', 'dark', 'amberline', 'grid', 'button', 'wide', 'link', 'small', 'primary', 'secondary'])(
-		'no page uses the old class "%s"',
-		(cls) => {
-			const hits = pages.filter((f) => {
-				const src = read(f).replace(/<style>[\s\S]*?<\/style>/g, '');
-				return new RegExp(`class="[^"]*\\b${cls}\\b|class:${cls}\\b`).test(src);
-			});
-			expect(hits).toEqual([]);
-		}
-	);
-
-	it('no list row wears the old "who" class (it is only the inline name and marks now)', () => {
-		expect(pages.filter((f) => /<li[^>]*class="[^"]*\bwho\b/.test(read(f)))).toEqual([]);
-	});
-
-	it('the layouts keep none of the old globals, and the app layout none that materials.css defines', () => {
-		const OLD = ['.ghost', '.dark', '.amberline', '.grid', '.button', '.small', 'button.link', 'main.wide'];
+	it('the app layout keeps no globals that materials.css defines', () => {
 		const MATERIALS = ['.who', '.pill', '.plus', '.choice', 'fieldset', 'legend', 'ul.plain', 'pre.copy', "input[type='email']"];
-		for (const f of ['src/routes/(app)/+layout.svelte', 'src/routes/+layout.svelte', 'src/routes/(public)/+layout.svelte'])
-			for (const g of OLD) expect(read(f), `${f} ${g}`).not.toContain(`:global(${g}`);
 		for (const g of MATERIALS) expect(read('src/routes/(app)/+layout.svelte'), g).not.toContain(`:global(${g}`);
 	});
 

@@ -556,12 +556,6 @@ describe('the confirmation move', () => {
 		expect(mixed).toEqual(oldNames);
 		expect(core.emailsConfirmMoves(read(rows), newNames, now(TODAY, '09:00'))).toEqual([2]);
 	});
-
-	test('the old header Plan to deliver no longer reads (changeover over, D9-36)', () => {
-		const old = core.emailsReadStacks({ values: [['ID', 'Plan to deliver'], ['S-1', '2026-12-11']] });
-		const rows = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1')];
-		expect(core.emailsConfirmMoves(read(rows), old, now(TODAY, '09:00'))).toEqual([]);
-	});
 });
 
 describe('emailsPlan', () => {

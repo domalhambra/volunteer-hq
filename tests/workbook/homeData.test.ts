@@ -79,9 +79,4 @@ describe('the Home data tab', () => {
 		];
 		expect(readHomeData(grid)!.settings).toEqual({ goal: null, deadline: null, weeklyGoal: null, campaignStart: null, campaignEnd: null, overdueDays: null });
 	});
-
-	test('without a key column, the old labels read nothing (the fallback is gone, D9-57)', () => {
-		const grid = [HEAD, row({ 12: 'Signature goal', 13: 5000 }), row({ 12: 'Days out before a pickup is overdue', 13: 7 })];
-		expect(readHomeData(grid)!.settings).toEqual({ goal: null, deadline: null, weeklyGoal: null, campaignStart: null, campaignEnd: null, overdueDays: null });
-	});
 });

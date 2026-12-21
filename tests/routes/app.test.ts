@@ -113,45 +113,47 @@ afterEach(() => {
 const bookingOf = async (personKey: string, shiftKey: string) =>
 	(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey))))[0];
 
-/** Every action that changes the schedule or the records, with a form that would work after the move. */
-const CHANGES: [string, () => Promise<unknown>][] = [
-	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
-	['who to call contact', async () => callPage.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
-	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } }))],
-	['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'x' } }))],
-	['person edit', async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } }))],
-	['person followup', async () => person.actions.followup(await eventFor(db, orgId, { params: { key: BLAKE }, form: { when: 'tomorrow' } }))],
-	['person label', async () => person.actions.label(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'group', name: 'x', on: '1' } }))],
-	['person archive', async () => person.actions.archive(await eventFor(db, orgId, { params: { key: BLAKE } }))],
-	['add person', async () => newPerson.actions.default(await eventFor(db, orgId, { form: { name: 'New Person' } }))],
-	['add place', async () => newPlace.actions.default(await eventFor(db, orgId, { form: { name: 'New Place', often: 'weekly', day: '1', start: '09:00', end: '10:00', spots: '2' } }))],
-	['place spots', async () => place.actions.spots(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { shift: PLAZA_FRI, spots: '5' } }))],
-	['place remove', async () => place.actions.remove(await eventFor(db, orgId, { params: { key: 'place:test plaza' } }))],
-	['place to be confirmed', async () => place.actions.confirm(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { on: '1' } }))],
-	['priorities', async () => priorities.actions.default(await eventFor(db, orgId, { path: '/week/priorities', form: { p1: 'place:test plaza' } }))],
-	['book', async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
-	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
-	['cancel', async () => book.actions.cancel(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
-	['refill book', async () => refill.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
-	['confirm', async () => book.actions.confirm(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
-	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
-	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
-	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } }))],
-	['name who picks up', async () => collector.actions.default(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key, who: 'name:', typed: 'Morgan Fixture' } }))],
-	['name who gives sheets', async () => giver.actions.assign(await eventFor(db, orgId, { path: '/petition/giver', form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key, giver: 'spot:Office front desk' } }))],
-	['own sheets', async () => giver.actions.own(await eventFor(db, orgId, { path: '/petition/giver', form: { person: BLAKE, count: '5' } }))],
-	['log a handoff', async () => handoff.actions.save(await eventFor(db, orgId, { form: { personKey: BLAKE, date: '2025-12-01', what: 'dropped-off', sheets: '3' } }))],
-	['import a list', async () => importPage.actions.bring(await eventFor(db, orgId, { form: { data: '[["A","a@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email' } }))]
+/** Every action that changes the schedule or the records, with a form that would work after the move and the status it gets there. */
+const CHANGES: [string, () => Promise<unknown>, { redirect: 303 } | { fail: 400 }][] = [
+	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })), { redirect: 303 }],
+	['who to call contact', async () => callPage.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })), { redirect: 303 }],
+	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } })), { redirect: 303 }],
+	['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'x' } })), { redirect: 303 }],
+	['person edit', async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } })), { redirect: 303 }],
+	['person followup', async () => person.actions.followup(await eventFor(db, orgId, { params: { key: BLAKE }, form: { when: 'tomorrow' } })), { redirect: 303 }],
+	['person label', async () => person.actions.label(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'group', name: 'x', on: '1' } })), { redirect: 303 }],
+	['person archive', async () => person.actions.archive(await eventFor(db, orgId, { params: { key: BLAKE } })), { redirect: 303 }],
+	['add person', async () => newPerson.actions.default(await eventFor(db, orgId, { form: { name: 'New Person' } })), { redirect: 303 }],
+	['add place', async () => newPlace.actions.default(await eventFor(db, orgId, { form: { name: 'New Place', often: 'weekly', day: '1', start: '09:00', end: '10:00', spots: '2' } })), { redirect: 303 }],
+	['place spots', async () => place.actions.spots(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { shift: PLAZA_FRI, spots: '5' } })), { redirect: 303 }],
+	['place remove', async () => place.actions.remove(await eventFor(db, orgId, { params: { key: 'place:test plaza' } })), { redirect: 303 }],
+	['place to be confirmed', async () => place.actions.confirm(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { on: '1' } })), { redirect: 303 }],
+	['priorities', async () => priorities.actions.default(await eventFor(db, orgId, { path: '/week/priorities', form: { p1: 'place:test plaza' } })), { redirect: 303 }],
+	['book', async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })), { redirect: 303 }],
+	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } })), { redirect: 303 }],
+	['cancel', async () => book.actions.cancel(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } })), { redirect: 303 }],
+	['refill book', async () => refill.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })), { redirect: 303 }],
+	['confirm', async () => book.actions.confirm(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } })), { redirect: 303 }],
+	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } })), { redirect: 303 }],
+	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } })), { redirect: 303 }],
+	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } })), { redirect: 303 }],
+	['name who picks up', async () => collector.actions.default(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key, who: 'name:', typed: 'Morgan Fixture' } })), { fail: 400 }],
+	['name who gives sheets', async () => giver.actions.assign(await eventFor(db, orgId, { path: '/petition/giver', form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key, giver: 'spot:Office front desk' } })), { fail: 400 }],
+	['own sheets', async () => giver.actions.own(await eventFor(db, orgId, { path: '/petition/giver', form: { person: BLAKE, count: '5' } })), { redirect: 303 }],
+	['log a handoff', async () => handoff.actions.save(await eventFor(db, orgId, { form: { personKey: BLAKE, date: '2025-12-01', what: 'dropped-off', sheets: '3' } })), { redirect: 303 }],
+	['import a list', async () => importPage.actions.bring(await eventFor(db, orgId, { form: { data: '[["A","a@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email' } })), { redirect: 303 }]
 ];
 
 describe('mirror mode (Review Focus 3)', () => {
-	test.each(CHANGES)('%s answers 403 and writes nothing', async (_name, run) => {
+	test('every change action answers 403 and writes nothing', async () => {
 		const before = await db.select().from(schema.change);
 		const bookings = await db.select().from(schema.booking);
-		const r = await outcome(run);
-		expect(r.thrown?.status).toBe(403);
-		expect(await db.select().from(schema.change)).toEqual(before);
-		expect(await db.select().from(schema.booking)).toEqual(bookings);
+		for (const [name, run] of CHANGES) {
+			const r = await outcome(run);
+			expect(r.thrown?.status, name).toBe(403);
+			expect(await db.select().from(schema.change), name).toEqual(before);
+			expect(await db.select().from(schema.booking), name).toEqual(bookings);
+		}
 	});
 
 	test('the schedule offers no change: every POST it offers answers 403 or changes no record', async () => {
@@ -342,10 +344,14 @@ describe('after the move, the same actions work', () => {
 		await moveOver(db, orgId, new Date());
 	});
 
-	test.each(CHANGES)('%s does not answer 403', async (_name, run) => {
+	test.each(CHANGES)('%s gets its moved-mode status', async (name, run, expected) => {
 		const r = await outcome(run);
-		expect(r.thrown?.status).not.toBe(403);
-		if (r.thrown && r.thrown.status !== 303) throw new Error(`threw ${JSON.stringify(r.thrown)}`);
+		if ('redirect' in expected) {
+			expect(r.thrown?.status, name).toBe(expected.redirect);
+		} else {
+			expect(r.thrown, name).toBeUndefined();
+			expect((r.returned as { status?: number } | undefined)?.status, name).toBe(expected.fail);
+		}
 	});
 
 	test('a booking from the page writes a history line and its Undo', async () => {
@@ -408,8 +414,10 @@ describe('viewers (Review Focus 5)', () => {
 		['sheets', async () => sheets.load(await eventFor(db, orgId, { role: 'viewer', path: '/petition/sheets' }))],
 		['updates', async () => updates.load(await eventFor(db, orgId, { role: 'viewer', path: '/updates' }))]
 	];
-	test.each(ORGANIZER_LOADS)('%s answers 403', async (_n, run) => {
-		expect((await outcome(run)).thrown?.status).toBe(403);
+	test('every organizer page answers 403 to a viewer', async () => {
+		for (const [name, run] of ORGANIZER_LOADS) {
+			expect((await outcome(run)).thrown?.status, name).toBe(403);
+		}
 	});
 
 	test('the old What changed address sends everyone to Updates with a 308', async () => {
@@ -1128,16 +1136,28 @@ describe('the organizer pages use the three controls', () => {
 		expect(url.searchParams.get('from')).toBe(from);
 	});
 
-	for (const moved of [false, true]) {
-		// Old classes and the page frame are checked on every source file in tests/components/restyle.test.ts.
-		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one key-primary`, async (_name, run) => {
-			if (moved) await moveOver(db, orgId, new Date());
-			// These pages write to the records, so the mirror answers 403 on them.
-			if (!moved && (_name === 'after' || _name.startsWith('book'))) return;
-			const body = await run();
-			expect(keys(body, 'key-primary').length).toBeLessThanOrEqual(1);
-		});
-	}
+	// Old classes and the page frame are checked on every source file in tests/components/restyle.test.ts.
+	test('mirror: every organizer page has at most one key-primary, and write-only pages answer 403', async () => {
+		const MIRROR_403 = new Set(['book, who', 'book, where', 'book, when', 'after']);
+		for (const [name, run] of PAGES) {
+			const r = await outcome(run);
+			if (MIRROR_403.has(name)) {
+				expect(r.thrown?.status, name).toBe(403);
+			} else {
+				expect(r.thrown, name).toBeUndefined();
+				expect(keys(r.returned as string, 'key-primary').length, name).toBeLessThanOrEqual(1);
+			}
+		}
+	});
+
+	test('moved: every organizer page has at most one key-primary', async () => {
+		await moveOver(db, orgId, new Date());
+		for (const [name, run] of PAGES) {
+			const r = await outcome(run);
+			expect(r.thrown, name).toBeUndefined();
+			expect(keys(r.returned as string, 'key-primary').length, name).toBeLessThanOrEqual(1);
+		}
+	});
 
 	test('the People page: filters in a switch bank, the controls in their kinds', async () => {
 		await moveOver(db, orgId, new Date());
@@ -1257,7 +1277,11 @@ describe('the remaining pages use the controls too', () => {
 		['messages', () => html(messagesPage, async () => messages.load(await ev('/messages?day=2025-12-03')))],
 		['settings', () => html(settingsPage, async () => settings.load(await ev('/settings')))],
 		['move over', () => html(movePage, async () => move.load(await ev('/settings/move')))],
-		['updates', () => html(updatesPage, async () => updates.load(await ev('/updates')))],
+		['updates', async () => {
+			// Updates keeps a window per member, so the member is a stored row.
+			const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'updates-check@example.org', role: 'organizer' }).returning();
+			return html(updatesPage, async () => updates.load(await eventFor(db, orgId, { path: '/updates', memberId: me.id })));
+		}],
 		['petition', () => html(petitionPage, async () => petition.load(await ev('/petition')))],
 		['sheets', () => html(sheetsPage, async () => sheets.load(await ev('/petition/sheets')))],
 		['handoff', () => html(handoffPage, async () => handoff.load(await ev('/petition/handoff')))],
@@ -1274,16 +1298,38 @@ describe('the remaining pages use the controls too', () => {
 		}]
 	];
 
-	for (const moved of [false, true]) {
-		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one primary`, async (_name, run) => {
-			if (moved) await moveOver(db, orgId, new Date());
+	test('mirror: every remaining page has at most one primary, and shut pages answer 403 or 404', async () => {
+		const MIRROR_STATUS: Record<string, number> = {
+			priorities: 403,
+			handoff: 403,
+			join: 404,
+			'sign-up form': 404,
+			'my shifts': 404,
+			"can't make it": 404
+		};
+		for (const [name, run] of PAGES) {
 			const r = await outcome(run);
-			// A page the mirror shuts (403, 404) or one that sends you on has nothing to draw.
-			if (r.thrown) return;
-			const body = r.returned as string;
-			expect(primaries(body)).toBeLessThanOrEqual(1);
-		});
-	}
+			if (name in MIRROR_STATUS) {
+				expect(r.thrown?.status, name).toBe(MIRROR_STATUS[name]);
+			} else {
+				expect(r.thrown, name).toBeUndefined();
+				expect(primaries(r.returned as string), name).toBeLessThanOrEqual(1);
+			}
+		}
+	});
+
+	test('moved: every remaining page has at most one primary, and move over redirects to /settings', async () => {
+		await moveOver(db, orgId, new Date());
+		for (const [name, run] of PAGES) {
+			const r = await outcome(run);
+			if (name === 'move over') {
+				expect(r.thrown, name).toMatchObject({ status: 303, location: '/settings' });
+			} else {
+				expect(r.thrown, name).toBeUndefined();
+				expect(primaries(r.returned as string), name).toBeLessThanOrEqual(1);
+			}
+		}
+	});
 
 	test('each team member is one list item, in order: who, then the role', async () => {
 		await db.insert(schema.member).values({ org_id: orgId, email: 'row@example.org', role: 'viewer' });

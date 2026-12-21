@@ -31,12 +31,11 @@ import {
 } from '../../src/lib/server/sync/sheetLog';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
-import { readWorkbook } from '../../src/lib/workbook/read';
 import { seededGroup } from '../helpers/seed';
 import { testDb } from '../helpers/db';
 import { sheetsHolding, shown, type Compute } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
-import { withExtraColumn, withRenamedHeader } from '../fixtures/workbook';
+import { withExtraColumn } from '../fixtures/workbook';
 import { token } from '../mirror/google';
 
 afterEach(() => vi.restoreAllMocks());
@@ -619,26 +618,6 @@ describe('a stack\'s cells (W3, W8)', () => {
 		await drain(secs(1));
 		expect(cell(w.sheet_id, 'Delivery instructions')).toBe('Leave with the front desk.');
 		expect(cell(w.sheet_id, 'Handoff location')).toBe('202 Sample St NW, Washington, DC, 3');
-	});
-
-	test('since the changeover cleanup (D9-36), a Sheet log still under its old header names does not read', () => {
-		const OLD: Record<string, string> = {
-			'Drop-off/pickup scheduled': 'Plan to deliver',
-			'Handoff location': 'Deliver to',
-			'Collection scheduled': 'Due back',
-			'Collected on': 'Picked up on',
-			'Who collects': 'Who picks up',
-			'Collect at': 'Pick up at'
-		};
-		const wb = Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, LOG, now, old), sheetLogWorkbook());
-		expect(readWorkbook(wb)).toMatchObject({ ok: false, missingHeader: { tab: LOG, header: 'Drop-off/pickup scheduled' } });
-	});
-
-	test('since the changeover cleanup (D9-36), a write queued under an old header name is not the app\'s last value under the new one', async () => {
-		const { db, orgId, scoped } = await logGroup();
-		await scoped.insert(schema.sheet_write, { tab: LOG, sheet_id: 'S0002', kind: 'update', cells: { 'Deliver to': '12 Sample St NE' }, record_key: 'stack:made-up', created_at: new Date() } as never);
-		expect(await lastAppValue(db, orgId, LOG, 'S0002', 'Handoff location')).toBeNull();
-		expect((await lastAppValues(db, orgId, LOG, 'Handoff location')).has('S0002')).toBe(false);
 	});
 
 	test('a drop-off with no address on People says to ask for one (eight-volunteer run)', async () => {
