@@ -144,7 +144,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<Pl>('End time', (r) => (r.event?.end_time ? clockCell(r.event.end_time) : null)),
 		col<Pl>('Hours', (r) => (r.event?.start_time && r.event.end_time ? `${clockCell(r.event.start_time)}–${clockCell(r.event.end_time)}` : null)),
 		col<Pl>('Notes', (r) => r.event?.notes),
-		col<Pl>('Ready for Shifts', (r) => (r.location ? r.location.send_volunteers : r.event.bookable)),
+		col<Pl>('Info is in Order', (r) => (r.location ? r.location.send_volunteers : r.event.bookable)),
 		col<Pl>('Priority', (r) => (r.location ?? r.event).priority),
 		col<Pl>('Signatures collected', () => null),
 		col<Pl>('Worth going back?', () => null),

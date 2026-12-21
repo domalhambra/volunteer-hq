@@ -300,14 +300,23 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		expect(plan.untick).toBe(true);
 	});
 
-	test('finds Ready for Shifts under its new name and its old name Send volunteers (2026-12-18)', () => {
-		const specs = { send: { header: 'Ready for Shifts', aliases: ['Send volunteers'] } };
-		expect(core.spotsFindCols(['Name', 'Send volunteers'], specs)).toEqual({ cols: { send: 1 }, missing: [] });
-		expect(core.spotsFindCols(['Name', 'Ready for Shifts'], specs)).toEqual({ cols: { send: 1 }, missing: [] });
-		expect(core.spotsFindCols(['Name'], specs).missing).toEqual(['Ready for Shifts']);
+	test('finds Display Shifts (in Shifts tab) under its new name and Create Shifts, and Info is in Order under its new and old names (2026-12-20)', () => {
+		const fillSpecs = { fill: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] } };
+		expect(core.spotsFindCols(['Name', 'Display Shifts (in Shifts tab)'], fillSpecs)).toEqual({
+			cols: { fill: 1 },
+			missing: []
+		});
+		expect(core.spotsFindCols(['Name', 'Create Shifts'], fillSpecs)).toEqual({ cols: { fill: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name'], fillSpecs).missing).toEqual(['Display Shifts (in Shifts tab)']);
+
+		const sendSpecs = { send: { header: 'Info is in Order', aliases: ['Ready for Shifts', 'Send volunteers'] } };
+		expect(core.spotsFindCols(['Name', 'Info is in Order'], sendSpecs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name', 'Ready for Shifts'], sendSpecs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name', 'Send volunteers'], sendSpecs)).toEqual({ cols: { send: 1 }, missing: [] });
+		expect(core.spotsFindCols(['Name'], sendSpecs).missing).toEqual(['Info is in Order']);
 	});
 
-	test('refuses Ready for Shifts off, Suggested status, or unlisted place before writing', () => {
+	test('refuses Info is in Order off, Suggested status, or unlisted place before writing', () => {
 		const sendOff = core.spotsPlanRow({
 			placeRow: makePlace({ sendVolunteers: false }),
 			todayIso: TODAY,
@@ -315,7 +324,7 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		});
 		expect(sendOff.ok).toBe(false);
 		expect(sendOff.added.length).toBe(0);
-		expect(sendOff.note).toBe('Not filled: Ready for Shifts is off.');
+		expect(sendOff.note).toBe('Not filled: Info is in Order is off.');
 		expect(sendOff.untick).toBe(true);
 
 		const suggested = core.spotsPlanRow({
@@ -685,7 +694,7 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 
 	test('spotsSelectRefreshRows picks only parseable notes whose Status is not Done and formats singular/plural prompts', () => {
 		const placesValues = [
-			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Create Shifts'],
+			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Display Shifts (in Shifts tab)'],
 			['Maple Station', 'Location', 'Active', '9am', '11am', 1, false],
 			['Oak Park', 'Location', 'Done', '10am', '12pm', 1, false],
 			['Pine Library', 'Location', 'Active', '1pm', '3pm', 2, false]
@@ -698,6 +707,12 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 		];
 		const sel = core.spotsSelectRefreshRows(placesValues, notes, TODAY);
 		expect(sel.rows).toEqual([{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' }]);
+		// Old Create Shifts header still works during changeover
+		const oldHeaderValues = [
+			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Create Shifts'],
+			...placesValues.slice(1)
+		];
+		expect(core.spotsSelectRefreshRows(oldHeaderValues, notes, TODAY)).toEqual(sel);
 		expect(core.spotsFormatRefreshPrompt(sel.rows, TODAY)).toBe(
 			'Refresh 1 Places row through Jan 1?\n\n- Maple Station (9am–11am)'
 		);
@@ -746,8 +761,10 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 
 		const placesNotesGrid = opts.placesNotes.map((n) => {
 			const row = new Array(opts.placesData[0].length).fill('');
-			const fillIdx = opts.placesData[0].indexOf('Create Shifts');
-			row[fillIdx] = n;
+			const fillIdx = opts.placesData[0].includes('Display Shifts (in Shifts tab)')
+				? opts.placesData[0].indexOf('Display Shifts (in Shifts tab)')
+				: opts.placesData[0].indexOf('Create Shifts');
+			if (fillIdx >= 0) row[fillIdx] = n;
 			return row;
 		});
 
@@ -1004,9 +1021,9 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		'End time',
 		'Hours',
 		'Spots per shift',
-		'Create Shifts',
+		'Display Shifts (in Shifts tab)',
 		'Notes',
-		'Send volunteers',
+		'Info is in Order',
 		'Priority',
 		'Counted signatures',
 		'Place list for Shifts (automatic)'
@@ -1043,7 +1060,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		]);
 	});
 
-	test('onEditWelcome ticking Create Shifts adds shifts with IDs, writes note, unticks, and keeps sort guard happy', () => {
+	test('onEditWelcome ticking Display Shifts (in Shifts tab) adds shifts with IDs, writes note, unticks, and keeps sort guard happy', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			[
@@ -1141,7 +1158,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 
 		const beforeFp = env.ctx.emailsShiftsFingerprint(env.shiftsData);
 
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'TRUE'
@@ -1167,7 +1184,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			expect(shiftsFormulas[r][wardCol]).toContain('XLOOKUP'); // Ward formula preserved / copied
 		}
 
-		// Create Shifts unticked and note written
+		// Display Shifts (in Shifts tab) unticked and note written
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled 10am–12pm, 2 spots each');
 
@@ -1250,7 +1267,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(okEnv.shiftsData.length).toBe(2); // Mon Dec 28 added (Dec 21 <= Dec 22 treated as deleted)
 	});
 
-	test('rolls back appended rows, unticks Create Shifts, and writes error kind note if Shifts write throws', () => {
+	test('rolls back appended rows, unticks Display Shifts (in Shifts tab), and writes error kind note if Shifts write throws', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			[
@@ -1282,7 +1299,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			shiftsData: [SHIFTS_HEADERS],
 			throwOnShiftsSetValues: validationErr
 		});
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'TRUE'
@@ -1331,7 +1348,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			shiftsData: preAllocatedShifts,
 			throwOnSecondFlush: dvErr
 		});
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'TRUE'
@@ -1345,7 +1362,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.logs.join('\n')).not.toContain('SecretVal');
 	});
 
-	test('refuses Places row not in Place list for Shifts when Ready for Shifts is off', () => {
+	test('refuses Places row not in Place list for Shifts when Info is in Order is off', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			[
@@ -1374,17 +1391,17 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			placesNotes: ['', ''],
 			shiftsData: [SHIFTS_HEADERS]
 		});
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'TRUE'
 		});
 		expect(env.shiftsData.length).toBe(1);
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Ready for Shifts is off.');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Info is in Order is off.');
 	});
 
-	test('unticks Create Shifts when LockService is busy', () => {
+	test('unticks Display Shifts (in Shifts tab) when LockService is busy', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true]
@@ -1395,7 +1412,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			shiftsData: [SHIFTS_HEADERS],
 			lockBusy: true
 		});
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'TRUE'
@@ -1419,7 +1436,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			placesNotes: ['', ''],
 			shiftsData: [SHIFTS_HEADERS]
 		});
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'TRUE'
@@ -1432,7 +1449,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).not.toContain('Creating');
 	});
 
-	test('unticking Create Shifts shows no toast', () => {
+	test('unticking Display Shifts (in Shifts tab) shows no toast', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false]
@@ -1442,11 +1459,53 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			placesNotes: ['', ''],
 			shiftsData: [SHIFTS_HEADERS]
 		});
-		const fillCol = PLACES_HEADERS.indexOf('Create Shifts') + 1;
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, fillCol, 1, 1),
 			value: 'FALSE'
 		});
 		expect(env.toasts).toEqual([]);
+	});
+
+	test('onEditWelcome ticking the old Create Shifts header with Ready for Shifts still fills shifts (2026-12-20)', () => {
+		const oldHeaders = PLACES_HEADERS.map((h) =>
+			h === 'Display Shifts (in Shifts tab)' ? 'Create Shifts' : h === 'Info is in Order' ? 'Ready for Shifts' : h
+		);
+		const placesData = [
+			oldHeaders,
+			[
+				'Oak Library',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'100 Oak St',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				1,
+				true,
+				'',
+				true,
+				'',
+				0,
+				'Oak Library'
+			]
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = oldHeaders.indexOf('Create Shifts') + 1;
+		env.ctx.onEditWelcome({
+			range: env.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'TRUE'
+		});
+		expect(env.shiftsData.length).toBe(3); // header + Mon Dec 21 & Mon Dec 28
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled 10am–12pm, 1 spot each');
 	});
 });

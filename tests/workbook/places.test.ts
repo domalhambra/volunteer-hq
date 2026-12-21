@@ -219,22 +219,24 @@ describe('the Places tab', () => {
 		expect(result.places).toHaveLength(3);
 	});
 
-	test('a workbook without Ready for Shifts (or its old name Send volunteers) stops the read and names it', () => {
+	test('a workbook without Info is in Order (or its old names Ready for Shifts / Send volunteers) stops the read and names it', () => {
 		expect(readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Send volunteers', 'Send'))).toEqual({
 			ok: false,
-			missingHeader: { tab: 'Places', header: 'Ready for Shifts' }
+			missingHeader: { tab: 'Places', header: 'Info is in Order' }
 		});
 		expect(readWorkbook(withRenamedHeader(withOldPlaces(), 'Places', 'Send volunteers', 'Send'))).toEqual({
 			ok: false,
-			missingHeader: { tab: 'Places', header: 'Ready for Shifts' }
+			missingHeader: { tab: 'Places', header: 'Info is in Order' }
 		});
 	});
 
-	test('Places reads the switch under its new name Ready for Shifts and its old name Send volunteers (2026-12-18)', () => {
-		const old = readWorkbook(withPlaces());
-		const renamed = readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Send volunteers', 'Ready for Shifts'));
-		expect(old.ok).toBe(true);
-		expect(renamed).toEqual(old);
+	test('Places reads the switch under Info is in Order, Ready for Shifts, and Send volunteers (2026-12-20)', () => {
+		const oldest = readWorkbook(withPlaces());
+		const prev = readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Send volunteers', 'Ready for Shifts'));
+		const current = readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Send volunteers', 'Info is in Order'));
+		expect(oldest.ok).toBe(true);
+		expect(prev).toEqual(oldest);
+		expect(current).toEqual(oldest);
 	});
 
 	test('a missing Places header stops the read and names Places', () => {
