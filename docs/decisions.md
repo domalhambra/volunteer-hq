@@ -1860,3 +1860,11 @@ Live sheet script, once pushed with clasp. Dom's decision.
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | `Volunteer HQ > Refresh all places` runs every named `Places` row with `Info is in Order` ticked (not `Done` or `Suggested`), not only rows ticked before, and still runs rows displayed before. The preview names upcoming shifts whose `Location` is not on `Places`. Supersedes the never-ticked rule in the 2026-12-18 spot builder design. | One button displays everything, and `Shifts displayed through` is the one column to read. A renamed place left its shifts under the old name, where the exact-name match could not see them and would have added each one again. | A ready row nobody meant to display gets open shifts; setting `Spots per shift` to `0` and ticking its box removes the empty ones. |
+
+## 2026-12-21, say why a place is missing from the place list
+
+Live sheet script, once pushed with clasp. Dom's wording.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Not displayed: Place is not in Place list for Shifts.` is replaced by the cause: `Event date has passed (Sat, Dec 5).`, `Type must be Location or Event.`, or, when neither applies, `The place list isn't picking up this row. Tell Dom.` (`spotsUnlistedReason` in `apps-script/spots/Core.js`). Which rows are refused does not change. | The old message named a hidden column and not what to fix. | If the list formula gains a new condition, its rows show the "Tell Dom" message until `spotsUnlistedReason` learns it. |

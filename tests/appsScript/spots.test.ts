@@ -351,7 +351,25 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		} as unknown as Parameters<SpotsCore['spotsPlanRow']>[0]);
 		expect(unlisted.ok).toBe(false);
 		expect(unlisted.added.length).toBe(0);
-		expect(unlisted.note).toBe('Not displayed: Place is not in Place list for Shifts.');
+		expect(unlisted.note).toBe("Not displayed: The place list isn't picking up this row. Tell Dom.");
+	});
+
+	test('says why a place is missing from the place list', () => {
+		const noteFor = (overrides: Parameters<typeof makePlace>[0]) =>
+			core.spotsPlanRow({
+				placeRow: makePlace({ name: 'Unlisted Event Park', ...overrides }),
+				placeListSet: { 'maple station': true } as unknown as undefined,
+				todayIso: TODAY,
+				whenLabel: WHEN
+			} as unknown as Parameters<SpotsCore['spotsPlanRow']>[0]).note;
+		const broken = "Not displayed: The place list isn't picking up this row. Tell Dom.";
+		expect(noteFor({ type: 'Event', days: '', eventDate: '2026-12-05' })).toBe(
+			'Not displayed: Event date has passed (Sat, Dec 5).'
+		);
+		expect(noteFor({ type: 'Event', days: '', eventDate: TODAY })).toBe(broken);
+		expect(noteFor({ type: 'Location', eventDate: '2026-12-05' })).toBe(broken);
+		expect(noteFor({ type: '' })).toBe('Not displayed: Type must be Location or Event.');
+		expect(noteFor({ type: 'Market' })).toBe('Not displayed: Type must be Location or Event.');
 	});
 
 	test('refuses missing Days/Date or missing Start/End times and names what is missing', () => {
