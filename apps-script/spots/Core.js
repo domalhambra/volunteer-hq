@@ -292,9 +292,9 @@ function spotsSplitWindow(startMin, endMin) {
 	return pieces;
 }
 
-/** Parse Places 'Spots per shift' cell: blank => 1, '0' => 0, positive int => int, else null. */
+/** Parse Places 'Spots per shift' cell: '0' => 0, positive int => int, blank or anything else => null. */
 function spotsParseSpotsPerShift(value) {
-	if (value == null || spotsNorm(value) === '') return 1;
+	if (value == null || spotsNorm(value) === '') return null;
 	if (typeof value === 'number') {
 		if (!isFinite(value) || value < 0 || Math.floor(value) !== value) return null;
 		return value;
@@ -355,7 +355,8 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 	if (placeListSet && !placeListSet[nameKey]) {
 		return { ok: false, reason: 'Place is not in Place list for Shifts.' };
 	}
-	if (spots === null) {
+	var spotsBlank = spotsNorm(rowObj.spotsPerShift) === '';
+	if (spots === null && !spotsBlank) {
 		return { ok: false, reason: 'Spots per shift must be a whole number.' };
 	}
 
@@ -368,6 +369,7 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 	}
 	if (startMin < 0) missing.push('Start time');
 	if (endMin < 0) missing.push('End time');
+	if (spotsBlank) missing.push('Spots per shift');
 
 	if (missing.length) {
 		return { ok: false, reason: missing.join(' and ') + ' missing.' };
@@ -519,6 +521,12 @@ function spotsParseNote(noteText, refTodayIso) {
 	};
 }
 
+/** A blank 'Spots per shift' still marks its days and times as in use, so its open Shifts rows survive a tick on another row for the same place. */
+function spotsWindowRow(row) {
+	if (spotsNorm(row.spotsPerShift) !== '') return row;
+	return Object.assign({}, row, { spotsPerShift: 1 });
+}
+
 /** Build active Places windows per location key across all Places rows (excluding Done/Suggested/off and Spots=0). */
 function spotsBuildLocationWindows(placeRows, tzPartsFn, overrideInspectByRowIndex, placeListSet) {
 	var byLoc = {};
@@ -527,7 +535,7 @@ function spotsBuildLocationWindows(placeRows, tzPartsFn, overrideInspectByRowInd
 		var inspected =
 			overrideInspectByRowIndex && row.rowIndex in overrideInspectByRowIndex
 				? overrideInspectByRowIndex[row.rowIndex]
-				: spotsInspectPlaceRow(row, tzPartsFn, placeListSet);
+				: spotsInspectPlaceRow(spotsWindowRow(row), tzPartsFn, placeListSet);
 		if (!inspected.ok || inspected.spots === 0) continue;
 		if (!byLoc[inspected.nameKey]) byLoc[inspected.nameKey] = [];
 		byLoc[inspected.nameKey].push({

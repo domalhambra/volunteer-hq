@@ -108,7 +108,7 @@ function makePlace(overrides: Partial<{
 		eventDate: '',
 		startTime: '9am',
 		endTime: '11am',
-		spotsPerShift: '',
+		spotsPerShift: 1,
 		sendVolunteers: true,
 		note: '',
 		...overrides
@@ -375,6 +375,41 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		});
 		expect(badSpots.ok).toBe(false);
 		expect(badSpots.note).toContain('whole number');
+	});
+
+	test('refuses a blank Spots per shift and changes nothing on Shifts', () => {
+		const place = makePlace({ days: 'Mon', startTime: '10am', endTime: '12pm', spotsPerShift: '' });
+		const plan = core.spotsPlanRow({
+			placeRow: place,
+			shiftRows: [makeShift({ rowIndex: 5, date: '2026-12-21', start: '10am', end: '12pm', volunteer: '', status: '' })],
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan.ok).toBe(false);
+		expect(plan.note).toBe('Not displayed: Spots per shift missing.');
+		expect(plan.added).toEqual([]);
+		expect(plan.removedRowIndices).toEqual([]);
+
+		const several = core.spotsPlanRow({
+			placeRow: { ...place, startTime: '', endTime: '' },
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(several.note).toBe('Not displayed: Start time and End time and Spots per shift missing.');
+	});
+
+	test('a tick on one row keeps open shifts that belong to a blank-spots row for the same place', () => {
+		const morning = makePlace({ rowIndex: 2, days: 'Mon', startTime: '10am', endTime: '12pm', spotsPerShift: 1 });
+		const evening = makePlace({ rowIndex: 3, days: 'Mon', startTime: '4pm', endTime: '6pm', spotsPerShift: '' });
+		const plan = core.spotsPlanRow({
+			placeRow: morning,
+			allPlaceRows: [morning, evening],
+			shiftRows: [makeShift({ rowIndex: 5, date: '2026-12-21', start: '4pm', end: '6pm', volunteer: '', status: '' })],
+			todayIso: TODAY,
+			whenLabel: WHEN
+		});
+		expect(plan.ok).toBe(true);
+		expect(plan.removedRowIndices).toEqual([]);
 	});
 });
 
