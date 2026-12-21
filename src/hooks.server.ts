@@ -7,6 +7,12 @@ import {
 } from './lib/server/auth/session';
 import { activeOperator } from './lib/server/auth/google';
 import { getDb } from './lib/server/db/client';
+import { markUsed, readOnlyWhenUsed } from './lib/server/sync/used';
+import { blobKeep } from './lib/server/sync/watch';
+
+/** Minimum gap between page-request stamps on one running instance. */
+const STAMP_EVERY_MS = 10 * 60 * 1000;
+let lastStampedAt: number | null = null;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.member = null;
@@ -19,6 +25,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const { devLocals } = await import('./lib/server/dev');
 		Object.assign(event.locals, await devLocals(event.url));
 		return resolve(event);
+	}
+
+	if (readOnlyWhenUsed() && event.url.pathname !== '/warm') {
+		const now = Date.now();
+		if (lastStampedAt === null || now - lastStampedAt >= STAMP_EVERY_MS) {
+			lastStampedAt = now;
+			const stamp = markUsed(blobKeep(), new Date(now));
+			event.platform?.context?.waitUntil?.(stamp);
+		}
 	}
 
 	const token = event.cookies.get(SESSION_COOKIE);

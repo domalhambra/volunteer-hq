@@ -9,6 +9,7 @@ import { runRead, type RunResult } from '../mirror/run';
 import { parseReadError } from '../../words';
 import { drainWrites, hasPendingWrites, writerFor, type Writer } from './outbox';
 import { CHANGE_CHECK_SCOPES, workbookChangedAt, type SheetOptions } from './sheets';
+import { markUsed, readOnlyWhenUsed } from './used';
 
 /**
  * The minute check keeps what it needs in Netlify Blobs, so a minute with nothing
@@ -20,6 +21,7 @@ import { CHANGE_CHECK_SCOPES, workbookChangedAt, type SheetOptions } from './she
  *   cleared:<orgId> the pending value the check last found the outbox empty for.
  *                   The flag is set when the two differ. Each side writes only its
  *                   own key, so a flag set while the check clears is never lost.
+ *   used            ISO timestamp of when the site was last used (written only when READ_ONLY_WHEN_USED is 1)
  * Values are IDs, counts and timestamps. No cell value is ever kept here.
  */
 export type Keep = {
@@ -219,6 +221,9 @@ export async function checkWorkbooks(deps: CheckDeps): Promise<CheckResult[]> {
 			console.error(`check crashed: group ${orgId}`);
 			results.push({ orgId, did: 'crashed' });
 		}
+	}
+	if (readOnlyWhenUsed() && results.some((r) => r.did === 'work')) {
+		await markUsed(keep, now());
 	}
 	return results;
 

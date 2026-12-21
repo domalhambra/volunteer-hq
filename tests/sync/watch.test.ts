@@ -208,6 +208,53 @@ describe('a flag raised while the check clears it', () => {
 	});
 });
 
+describe('marking site use from the minute check', () => {
+	test('setting off: doing work makes no used Blobs write', async () => {
+		vi.stubEnv('READ_ONLY_WHEN_USED', undefined);
+		const { db, orgId, keep } = await synced();
+		keep.data.set(`seen:${orgId}`, T1);
+		const setSpy = vi.spyOn(keep, 'set');
+		const results = await checkWorkbooks({ keep, openDb: () => db, read: okRead(), writer: noWriter, changedAt: async () => T2 });
+		expect(results).toEqual([{ orgId, did: 'work' }]);
+		expect(keep.data.has('used')).toBe(false);
+		expect(setSpy.mock.calls.map((c) => c[0])).not.toContain('used');
+	});
+
+	test('setting on: stamps used when a group returns work', async () => {
+		vi.stubEnv('READ_ONLY_WHEN_USED', '1');
+		const { db, orgId, keep } = await synced();
+		keep.data.set(`seen:${orgId}`, T1);
+		const at = new Date('2026-12-20T15:00:00.000Z');
+		const results = await checkWorkbooks({
+			keep,
+			openDb: () => db,
+			now: () => at,
+			read: okRead(),
+			writer: noWriter,
+			changedAt: async () => T2
+		});
+		expect(results).toEqual([{ orgId, did: 'work' }]);
+		expect(keep.data.get('used')).toBe('2026-12-20T15:00:00.000Z');
+	});
+
+	test('setting on: does not stamp when every group returns nothing or drive-error', async () => {
+		vi.stubEnv('READ_ONLY_WHEN_USED', '1');
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { orgId, keep } = await synced();
+		keep.data.set(`seen:${orgId}`, T1);
+		const setSpy = vi.spyOn(keep, 'set');
+		const openDb = vi.fn(() => {
+			throw new Error('database opened');
+		});
+		const quiet = await checkWorkbooks({ keep, openDb, read: okRead(), changedAt: async () => T1 });
+		expect(quiet).toEqual([{ orgId, did: 'nothing' }]);
+		const erred = await checkWorkbooks({ keep, openDb, read: okRead(), changedAt: async () => null });
+		expect(erred).toEqual([{ orgId, did: 'drive-error' }]);
+		expect(keep.data.has('used')).toBe(false);
+		expect(setSpy.mock.calls.map((c) => c[0])).not.toContain('used');
+	});
+});
+
 describe('the 15-minute backstop read', () => {
 	const run = async (opts: { seen?: string | null; changedAt: () => Promise<string | null>; getFails?: boolean; inList?: boolean }) => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
