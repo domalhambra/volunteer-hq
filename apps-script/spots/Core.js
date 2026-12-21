@@ -188,6 +188,14 @@ function spotsFormatShortDate(iso) {
 	return SPOTS_MONTHS[Number(m[2]) - 1] + ' ' + String(Number(m[3]));
 }
 
+/** Format ISO date as plain text in Shifts tab style ('Sun, Jan 3'). */
+function spotsFormatDisplayThrough(iso) {
+	var wd = spotsWeekdayShort(iso);
+	var md = spotsFormatShortDate(iso);
+	if (!wd || !md) return '';
+	return wd + ', ' + md;
+}
+
 /** Extract YYYY-MM-DD from a Date, ISO string, M/D/YYYY string, or serial number. */
 function spotsDateIso(value, tzPartsFn) {
 	if (value == null || value === '') return '';
@@ -807,6 +815,7 @@ function spotsPlanRow(input) {
 	}
 
 	var noteText;
+	var displayedThrough = '';
 	if (inspected.mode === 'event' && !rangeSet[inspected.eventIso]) {
 		noteText =
 			'Not displayed: event date ' +
@@ -835,6 +844,7 @@ function spotsPlanRow(input) {
 			noteText += '\nKept booked: ' + skippedBooked.join('; ');
 		}
 	} else {
+		displayedThrough = spotsFormatDisplayThrough(noteThrough);
 		noteText = spotsFormatNote({
 			kind: 'filled',
 			startMin: inspected.startMin,
@@ -856,6 +866,7 @@ function spotsPlanRow(input) {
 		removedRowIndices: removedRowIndices,
 		keptBooked: finalBooked,
 		note: noteText,
+		displayedThrough: displayedThrough,
 		untick: true
 	};
 }

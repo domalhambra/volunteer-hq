@@ -988,6 +988,89 @@ describe('Main.js', () => {
 		expect(() => f.ctx.runWelcome()).not.toThrow();
 		expect(f.lockCalls()).toBe(1);
 		expect(f.gmail).toHaveLength(1);
+		expect(
+			f.logs.some((l) => /^timing runWelcome welcome=\d+ emails=\d+ sweep=\d+ filter=\d+ total=\d+$/.test(l))
+		).toBe(true);
+	});
+
+	test('runWelcome calls spotsSweepTicked_ and vhqCheckFilterGaps_ inside the lock in order and logs timings', () => {
+		const f = fakes({ templates: templates('Off'), people: people() });
+		const order: string[] = [];
+		f.ctx.emailsRunLocked_ = () => {
+			order.push('emails');
+		};
+		f.ctx.spotsSweepTicked_ = () => {
+			order.push('sweep');
+			return 0;
+		};
+		f.ctx.vhqCheckFilterGaps_ = () => {
+			order.push('filter');
+		};
+		f.ctx.runWelcome();
+		expect(order).toEqual(['emails', 'sweep', 'filter']);
+		expect(f.lockCalls()).toBe(1);
+		expect(
+			f.logs.some((l) => /^timing runWelcome welcome=\d+ emails=\d+ sweep=\d+ filter=\d+ total=\d+$/.test(l))
+		).toBe(true);
+	});
+
+	test('runWelcome skips spotsSweepTicked_ with a log line after 4 minutes and catches vhqCheckFilterGaps_ errors by kind only', () => {
+		const f = fakes({ templates: templates('Off'), people: people() });
+		let now = 1_000_000;
+		f.ctx.Date = { now: () => now };
+		let sweepCalled = false;
+		f.ctx.emailsRunLocked_ = () => {
+			now += 4 * 60 * 1000 + 500;
+		};
+		f.ctx.spotsSweepTicked_ = () => {
+			sweepCalled = true;
+		};
+		f.ctx.vhqCheckFilterGaps_ = () => {
+			const e = new Error('SecretFilterCellValue');
+			e.name = 'TypeError';
+			throw e;
+		};
+		expect(() => f.ctx.runWelcome()).not.toThrow();
+		expect(sweepCalled).toBe(false);
+		expect(f.logs.some((l) => l.includes('skipped Display Shifts sweep'))).toBe(true);
+		expect(f.logs.some((l) => l.includes('runWelcome filter check error: TypeError.'))).toBe(true);
+		expect(f.logs.join('\n')).not.toContain('SecretFilterCellValue');
+		expect(
+			f.logs.some((l) => /^timing runWelcome welcome=\d+ emails=\d+ sweep=0 filter=\d+ total=\d+$/.test(l))
+		).toBe(true);
+	});
+
+	test('onEditWelcome logs lock and pass timing lines for Welcome and emails passes', () => {
+		const f = fakes({ templates: templates('Off'), people: people() });
+		f.ctx.EMAILS_TABS = { shifts: 'Shifts', sheetLog: 'Sheet log' };
+		f.ctx.emailsRunLocked_ = () => {};
+		const colOf = (h: string) => f.sheets.People.values[0].indexOf(h) + 1;
+		f.ctx.onEditWelcome({
+			range: {
+				getSheet: () => ({
+					getName: () => 'People',
+					getLastColumn: () => f.sheets.People.values[0].length,
+					getRange: (r: number, c: number, rows = 1, cols = 1) =>
+						f.ctx.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('People').getRange(r, c, rows, cols)
+				}),
+				getRow: () => 2,
+				getLastRow: () => 2,
+				getColumn: () => colOf('Status'),
+				getLastColumn: () => colOf('Status')
+			}
+		});
+		expect(f.logs.some((l) => /^timing onEditWelcome pass=welcome lock=\d+ run=\d+$/.test(l))).toBe(true);
+
+		f.ctx.onEditWelcome({
+			range: {
+				getSheet: () => ({ getName: () => 'Shifts' }),
+				getRow: () => 2,
+				getLastRow: () => 2,
+				getColumn: () => 1,
+				getLastColumn: () => 1
+			}
+		});
+		expect(f.logs.some((l) => /^timing onEditWelcome pass=emails lock=\d+ run=\d+$/.test(l))).toBe(true);
 	});
 
 	test('migrateEmailStatusDryRun and migrateEmailStatus are retired no-ops', () => {
