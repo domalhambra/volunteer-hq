@@ -18,15 +18,18 @@ var WELCOME_NO_ID_KEY = 'welcomeNoIdAlertedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
 var WELCOME_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
+var WELCOME_SWEEP_BUDGET_MS = 4 * 60 * 1000;
 
 function welcomeWithLock_(logPrefix, fn) {
 	var lock = LockService.getScriptLock();
+	var lockStart = Date.now();
 	if (!lock.tryLock(20000)) {
 		console.log(logPrefix + ': another run is going; this one stopped.');
 		return;
 	}
+	var lockMs = Date.now() - lockStart;
 	try {
-		fn();
+		fn(lockMs);
 	} finally {
 		lock.releaseLock();
 	}
@@ -53,11 +56,54 @@ function welcomeEmailsPass_(fromEdit, edit) {
 	}
 }
 
-/** Run by the timed trigger. Runs Welcome first, then shift emails under one lock. */
+/** Run by the timed trigger. Runs Welcome, shift emails, Display Shifts catch-up sweep, and filter check under one lock. */
 function runWelcome() {
+	var runStart = Date.now();
 	welcomeWithLock_('Welcome email', function () {
+		var tWelcome = Date.now();
 		welcomePass_();
+		var welcomeMs = Date.now() - tWelcome;
+
+		var tEmails = Date.now();
 		welcomeEmailsPass_(false);
+		var emailsMs = Date.now() - tEmails;
+
+		var sweepMs = 0;
+		if (typeof spotsSweepTicked_ === 'function') {
+			var elapsedMs = Date.now() - runStart;
+			if (elapsedMs > WELCOME_SWEEP_BUDGET_MS) {
+				console.log('runWelcome: skipped Display Shifts sweep after ' + elapsedMs + 'ms.');
+			} else {
+				var tSweep = Date.now();
+				spotsSweepTicked_();
+				sweepMs = Date.now() - tSweep;
+			}
+		}
+
+		var filterMs = 0;
+		if (typeof vhqCheckFilterGaps_ === 'function') {
+			var tFilter = Date.now();
+			try {
+				vhqCheckFilterGaps_();
+			} catch (err) {
+				console.log('runWelcome filter check error: ' + welcomeErrorKind_(err) + '.');
+			}
+			filterMs = Date.now() - tFilter;
+		}
+
+		var totalMs = Date.now() - runStart;
+		console.log(
+			'timing runWelcome welcome=' +
+				welcomeMs +
+				' emails=' +
+				emailsMs +
+				' sweep=' +
+				sweepMs +
+				' filter=' +
+				filterMs +
+				' total=' +
+				totalMs
+		);
 	});
 }
 
@@ -72,8 +118,10 @@ function onEditWelcome(e) {
 	if (name === WELCOME_PEOPLE) {
 		if (welcomePeopleEditMatters_(e, sheet)) {
 			var peopleEdit = welcomePeopleEditTarget_(e);
-			welcomeWithLock_('Welcome email', function () {
+			welcomeWithLock_('Welcome email', function (lockMs) {
+				var passStart = Date.now();
 				welcomePass_(peopleEdit);
+				console.log('timing onEditWelcome pass=welcome lock=' + lockMs + ' run=' + (Date.now() - passStart));
 			});
 		}
 		return;
@@ -84,8 +132,10 @@ function onEditWelcome(e) {
 		(name === EMAILS_TABS.shifts || name === EMAILS_TABS.sheetLog)
 	) {
 		var edit = typeof emailsEditTarget_ === 'function' ? emailsEditTarget_(e) : null;
-		welcomeWithLock_('Volunteer emails', function () {
+		welcomeWithLock_('Volunteer emails', function (lockMs) {
+			var passStart = Date.now();
 			welcomeEmailsPass_(true, edit);
+			console.log('timing onEditWelcome pass=emails lock=' + lockMs + ' run=' + (Date.now() - passStart));
 		});
 	}
 }

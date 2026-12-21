@@ -21,6 +21,7 @@ type PlanResult = {
 	removedRowIndices: number[];
 	keptBooked: { rowIndex: number; dateIso: string; startMin: number; endMin: number; volunteer: string }[];
 	note: string;
+	displayedThrough?: string;
 	untick: boolean;
 };
 
@@ -29,6 +30,7 @@ type SpotsCore = {
 	SPOTS_SKIP_DATES: string[];
 	spotsClock(value: unknown): number;
 	spotsFormatClock(minutes: number): string;
+	spotsFormatDisplayThrough(iso: string): string;
 	spotsSplitWindow(startMin: number, endMin: number): Piece[];
 	spotsDateRange(
 		todayIso: string,
@@ -764,7 +766,11 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		const alerts: { title: string; body: string }[] = [];
 		const toasts: string[] = [];
 		const shiftsSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
+		const placesSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
+		const placesGetRangeCalls: { row: number; col: number; rows: number; cols: number }[] = [];
+		const shiftsGetRangeCalls: { row: number; col: number; rows: number; cols: number }[] = [];
 		const shiftsNumberFormats: Record<string, string> = {};
+		const placesNumberFormats: Record<string, string> = {};
 		let flushCount = 0;
 
 		const placesNotesGrid = opts.placesNotes.map((n) => {
@@ -804,7 +810,10 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 					notesGrid.splice(rowNum - 1, 1);
 					if (formulaGrid) formulaGrid.splice(rowNum - 1, 1);
 				},
-				getRange: (row: number, col: number, numRows = 1, numCols = 1) => ({
+				getRange: (row: number, col: number, numRows = 1, numCols = 1) => {
+					if (name === 'Places') placesGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
+					if (name === 'Shifts') shiftsGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
+					return {
 					getSheet: () => sheetObj,
 					getRow: () => row,
 					getLastRow: () => row + numRows - 1,
@@ -830,10 +839,11 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 						}
 					},
 					setNumberFormat: (fmt: string) => {
-						if (name === 'Shifts') {
+						const target = name === 'Shifts' ? shiftsNumberFormats : name === 'Places' ? placesNumberFormats : null;
+						if (target) {
 							for (let r = 0; r < numRows; r++) {
 								for (let c = 0; c < numCols; c++) {
-									shiftsNumberFormats[`${row + r}:${col + c}`] = fmt;
+									target[`${row + r}:${col + c}`] = fmt;
 								}
 							}
 						}
@@ -867,6 +877,9 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 						if (name === 'Shifts') {
 							if (opts.throwOnShiftsSetValues) throw opts.throwOnShiftsSetValues;
 							shiftsSetValuesCalls.push({ row, col, rows: vals.length, cols: vals[0]?.length || 0 });
+						}
+						if (name === 'Places') {
+							placesSetValuesCalls.push({ row, col, rows: vals.length, cols: vals[0]?.length || 0 });
 						}
 						for (let r = 0; r < vals.length; r++) {
 							ensureRow(row - 1 + r);
@@ -910,7 +923,8 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 							formulaGrid[dest.getRow() - 1 + r][dest.getColumn() - 1] = f;
 						}
 					}
-				})
+					};
+				}
 			};
 			return sheetObj;
 		};
@@ -996,6 +1010,8 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 				onOpen: () => void;
 				onEditWelcome: (e: unknown) => void;
 				refreshAllPlaces: () => void;
+				spotsSweepTicked_: () => number;
+				spotsFillShiftsEdit_: (e: unknown) => boolean;
 				emailsShiftsFingerprint: (grid: unknown[][]) => Record<string, string>;
 				emailsCheckShiftsSort: (
 					stored: Record<string, string> | null,
@@ -1007,7 +1023,11 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			placesData: opts.placesData,
 			shiftsData: opts.shiftsData,
 			shiftsSetValuesCalls,
+			placesSetValuesCalls,
+			placesGetRangeCalls,
+			shiftsGetRangeCalls,
 			shiftsNumberFormats,
+			placesNumberFormats,
 			logs,
 			menus,
 			alerts,
@@ -1316,6 +1336,10 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.shiftsData.length).toBe(1);
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Exception.');
+		expect(env.toasts).toEqual([
+			'Displaying shifts for the next two weeks. This can take about half a minute.',
+			"Didn't work. Tick the box again."
+		]);
 		expect(env.logs.join('\n')).not.toContain('SecretPlaceName');
 		expect(env.logs.join('\n')).not.toContain('Oak Library');
 		expect(env.wasLockReleased()).toBe(true);
@@ -1407,9 +1431,13 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.shiftsData.length).toBe(1);
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Info is in Order is off.');
+		expect(env.toasts).toEqual([
+			'Displaying shifts for the next two weeks. This can take about half a minute.',
+			'Not displayed. Hover over the box to see why.'
+		]);
 	});
 
-	test('unticks Display Shifts (in Shifts tab) when LockService is busy', () => {
+	test('leaves Display Shifts (in Shifts tab) ticked with no note when LockService is busy', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true]
@@ -1426,12 +1454,14 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			value: 'TRUE'
 		});
 		expect(env.shiftsData.length).toBe(1);
-		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Busy');
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(true);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('');
 		expect(env.toasts).toEqual([
 			'Displaying shifts for the next two weeks. This can take about half a minute.',
-			'Another script is running right now. Wait a moment and tick again.'
+			'Still working. This will finish within 5 minutes.'
 		]);
+		expect(env.logs.some((l) => /^timing spotsFillShiftsEdit lock=\d+ run=0 total=\d+ rows=0$/.test(l))).toBe(true);
+		expect(env.logs.join('\n')).not.toContain('Oak Library');
 	});
 
 	test('a tick shows Displaying shifts at once, then Done, and keeps the fill memory in the note', () => {
@@ -1515,5 +1545,308 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.shiftsData.length).toBe(3); // header + Mon Dec 21 & Mon Dec 28
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Displayed 10am–12pm, 1 spot each');
+		expect(env.logs.some((l) => /^timing spotsFillShiftsEdit lock=\d+ run=\d+ total=\d+ rows=1$/.test(l))).toBe(true);
+	});
+
+	test('spotsSweepTicked_ processes several ticked rows in one batch and writes Shifts displayed through in one setValues', () => {
+		const headersWithThrough = [
+			...PLACES_HEADERS.slice(0, 13),
+			'Shifts displayed through',
+			...PLACES_HEADERS.slice(13)
+		];
+		const throughCol = headersWithThrough.indexOf('Shifts displayed through') + 1;
+		const fillCol = headersWithThrough.indexOf('Display Shifts (in Shifts tab)') + 1;
+		const placesData = [
+			headersWithThrough,
+			[
+				'TEST Market',
+				'Location',
+				'Active',
+				'Ward 2',
+				'NW',
+				'100 Test St',
+				'Mon',
+				'',
+				'10am',
+				'12pm',
+				'10am–12pm',
+				1,
+				true,
+				'',
+				'',
+				true,
+				'',
+				0,
+				'TEST Market'
+			],
+			[
+				'TEST Refused',
+				'Location',
+				'Active',
+				'Ward 3',
+				'NW',
+				'200 Test St',
+				'Tue',
+				'',
+				'9am',
+				'11am',
+				'9am–11am',
+				1,
+				true,
+				'Prior Text',
+				'',
+				false,
+				'',
+				0,
+				''
+			],
+			[
+				'TEST Unticked',
+				'Location',
+				'Active',
+				'Ward 4',
+				'NW',
+				'300 Test St',
+				'Wed',
+				'',
+				'9am',
+				'11am',
+				'9am–11am',
+				1,
+				false,
+				'Keep Me',
+				'',
+				true,
+				'',
+				0,
+				'TEST Unticked'
+			],
+			[
+				'TEST Fair',
+				'Event',
+				'Active',
+				'Ward 5',
+				'NE',
+				'400 Test St',
+				'',
+				'2026-12-27',
+				'1pm',
+				'3pm',
+				'1pm–3pm',
+				2,
+				true,
+				'',
+				'',
+				true,
+				'',
+				0,
+				'TEST Fair'
+			]
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', '', '', '', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+
+		const count = env.ctx.spotsSweepTicked_();
+		expect(count).toBe(3);
+
+		// Mon Dec 21 & Mon Dec 28 (2 rows) + Sun Dec 27 * 2 spots (2 rows) = 4 rows added in one batch
+		expect(env.shiftsSetValuesCalls).toEqual([
+			{ row: 2, col: 1, rows: 4, cols: SHIFTS_HEADERS.length }
+		]);
+		expect(env.shiftsData.length).toBe(5);
+
+		// All three ticked rows unticked; unticked row untouched
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(3, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(4, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(5, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Displayed 10am–12pm');
+		expect(env.placesSheet.getRange(3, fillCol).getNote()).toBe('Not displayed: Info is in Order is off.');
+		expect(env.placesSheet.getRange(4, fillCol).getNote()).toBe('');
+		expect(env.placesSheet.getRange(5, fillCol).getNote()).toContain('Displayed 1pm–3pm');
+
+		// Shifts displayed through written in ONE batched setValues with '@' format; a refused row says why, an unticked row is kept as-is
+		expect(env.placesSetValuesCalls).toEqual([{ row: 2, col: throughCol, rows: 4, cols: 1 }]);
+		expect(env.placesNumberFormats[`2:${throughCol}`]).toBe('@');
+		expect(env.placesNumberFormats[`5:${throughCol}`]).toBe('@');
+		expect(env.placesSheet.getRange(2, throughCol).getValue()).toBe('Fri, Jan 1');
+		expect(env.placesSheet.getRange(3, throughCol).getValue()).toBe('Not displayed: Info is in Order is off.');
+		expect(env.placesSheet.getRange(4, throughCol).getValue()).toBe('Keep Me');
+		expect(env.placesSheet.getRange(5, throughCol).getValue()).toBe('Sun, Dec 27');
+
+		// No cell values, names, or notes in logs
+		const joined = env.logs.join('\n');
+		expect(joined).toContain('spotsSweepTicked: tab=Places rows=2,3,5 added=4 removed=0');
+		expect(joined).not.toContain('TEST Market');
+		expect(joined).not.toContain('TEST Refused');
+		expect(joined).not.toContain('TEST Fair');
+		expect(joined).not.toContain('Prior Text');
+	});
+
+	test('spotsSweepTicked_ does nothing and reads only the header and checkbox column when nothing is ticked', () => {
+		const placesData = [
+			PLACES_HEADERS,
+			['TEST Market', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'TEST Market'],
+			['TEST Plaza', 'Location', 'Active', 'Ward 3', 'NW', '', 'Tue', '', '9am', '11am', '', 1, false, '', true, '', 0, 'TEST Plaza']
+		];
+		const env = makeFakeSheetEnv({
+			placesData,
+			placesNotes: ['', '', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
+
+		expect(env.ctx.spotsSweepTicked_()).toBe(0);
+		expect(env.placesGetRangeCalls).toEqual([
+			{ row: 1, col: 1, rows: 1, cols: PLACES_HEADERS.length },
+			{ row: 2, col: fillCol, rows: 2, cols: 1 }
+		]);
+		expect(env.shiftsGetRangeCalls).toEqual([]);
+		expect(env.shiftsData.length).toBe(1);
+	});
+
+	test('spotsSweepTicked_ catches thrown write errors, unticks rows with error kind note, and never throws', () => {
+		const headersWithThrough = [
+			...PLACES_HEADERS.slice(0, 13),
+			'Shifts displayed through',
+			...PLACES_HEADERS.slice(13)
+		];
+		const fillCol = headersWithThrough.indexOf('Display Shifts (in Shifts tab)') + 1;
+		const throughCol = headersWithThrough.indexOf('Shifts displayed through') + 1;
+		const err = new Error('SensitivePlaceError');
+		err.name = 'Exception';
+		const env = makeFakeSheetEnv({
+			placesData: [
+				headersWithThrough,
+				['TEST Market', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true, 'Keep Old', '', true, '', 0, 'TEST Market']
+			],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS],
+			throwOnShiftsSetValues: err
+		});
+		expect(() => env.ctx.spotsSweepTicked_()).not.toThrow();
+		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Exception.');
+		expect(env.placesSheet.getRange(2, throughCol).getValue()).toBe("Didn't work. Tick the box again.");
+		expect(env.logs.join('\n')).toContain('spotsSweepTicked error: tab=Places rows=2 kind=Exception');
+		expect(env.logs.join('\n')).not.toContain('SensitivePlaceError');
+		expect(env.logs.join('\n')).not.toContain('TEST Market');
+	});
+
+	test('spotsFillShiftsEdit_ logs header-missing and cell-not-ticked early exits with row/col only, and stays silent for other columns', () => {
+		// 1. Missing Display Shifts header
+		const noFillHeaders = PLACES_HEADERS.filter((h) => h !== 'Display Shifts (in Shifts tab)');
+		const envMissing = makeFakeSheetEnv({
+			placesData: [noFillHeaders, ['TEST Secret Name', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, 'NoteVal', true, '', 0, 'TEST Secret Name']],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const handledMissing = envMissing.ctx.spotsFillShiftsEdit_({
+			range: envMissing.placesSheet.getRange(2, 3, 1, 1),
+			value: 'SecretCellVal'
+		});
+		expect(handledMissing).toBe(false);
+		expect(envMissing.logs).toEqual(['spotsFillShiftsEdit: Display Shifts header not found on Places (row=2 col=3)']);
+		expect(envMissing.logs.join('\n')).not.toContain('TEST Secret Name');
+		expect(envMissing.logs.join('\n')).not.toContain('SecretCellVal');
+		expect(envMissing.toasts).toEqual([]);
+
+		// 2. Cell in Display Shifts column reads as not ticked
+		const envUnticked = makeFakeSheetEnv({
+			placesData: [
+				PLACES_HEADERS,
+				['TEST Secret Name', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, 'NoteVal', true, '', 0, 'TEST Secret Name']
+			],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
+		const handledUnticked = envUnticked.ctx.spotsFillShiftsEdit_({
+			range: envUnticked.placesSheet.getRange(2, fillCol, 1, 1),
+			value: 'FALSE'
+		});
+		expect(handledUnticked).toBe(false);
+		expect(envUnticked.logs).toEqual([`spotsFillShiftsEdit: cell not ticked on Places (row=2 col=${fillCol})`]);
+		expect(envUnticked.logs.join('\n')).not.toContain('FALSE');
+		expect(envUnticked.logs.join('\n')).not.toContain('TEST Secret Name');
+
+		// 3. Edit on another Places column logs nothing
+		const notesCol = PLACES_HEADERS.indexOf('Notes') + 1;
+		envUnticked.logs.length = 0;
+		const handledOther = envUnticked.ctx.spotsFillShiftsEdit_({
+			range: envUnticked.placesSheet.getRange(2, notesCol, 1, 1),
+			value: 'Edited notes'
+		});
+		expect(handledOther).toBe(false);
+		expect(envUnticked.logs).toEqual([]);
+	});
+
+	test('Shifts displayed through writes plain text Sun, Jan 3 style on success, says why on refusal and keeps an earlier date, and works when column is absent', () => {
+		expect(core.spotsFormatDisplayThrough('2027-01-03')).toBe('Sun, Jan 3');
+		expect(core.spotsFormatDisplayThrough('2027-01-01')).toBe('Fri, Jan 1');
+		expect(core.spotsFormatDisplayThrough('2026-12-27')).toBe('Sun, Dec 27');
+
+		const headersWithThrough = [
+			...PLACES_HEADERS.slice(0, 13),
+			'Shifts displayed through',
+			...PLACES_HEADERS.slice(13)
+		];
+		const fillCol = headersWithThrough.indexOf('Display Shifts (in Shifts tab)') + 1;
+		const throughCol = headersWithThrough.indexOf('Shifts displayed through') + 1;
+
+		// Success writes plain text with '@' format
+		const envOk = makeFakeSheetEnv({
+			placesData: [
+				headersWithThrough,
+				['TEST Market', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true, '', '', true, '', 0, 'TEST Market']
+			],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		envOk.ctx.onEditWelcome({ range: envOk.placesSheet.getRange(2, fillCol, 1, 1), value: 'TRUE' });
+		expect(envOk.placesSheet.getRange(2, throughCol).getValue()).toBe('Fri, Jan 1');
+		expect(envOk.placesNumberFormats[`2:${throughCol}`]).toBe('@');
+
+		// Refusal keeps the earlier date and says why after it
+		const envRefused = makeFakeSheetEnv({
+			placesData: [
+				headersWithThrough,
+				['TEST Market', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true, 'Thu, Dec 24', '', false, '', 0, '']
+			],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		envRefused.ctx.onEditWelcome({ range: envRefused.placesSheet.getRange(2, fillCol, 1, 1), value: 'TRUE' });
+		expect(envRefused.placesSheet.getRange(2, throughCol).getValue()).toBe(
+			'Thu, Dec 24. Last tick not displayed: Info is in Order is off.'
+		);
+
+		// The words for a tick that displayed nothing (2026-12-20): an earlier date stays in front.
+		expect(core.spotsThroughFailureText('', '')).toBe("Didn't work. Tick the box again.");
+		expect(core.spotsThroughFailureText('Sun, Jan 3', '')).toBe("Sun, Jan 3. Last tick didn't work, tick again.");
+		expect(core.spotsThroughFailureText('', 'Not displayed: Info is in Order is off.\nKept booked: x')).toBe(
+			'Not displayed: Info is in Order is off.'
+		);
+		expect(core.spotsThroughFailureText("Sun, Jan 3. Last tick didn't work, tick again.", 'Not displayed: Status is Done.')).toBe(
+			'Sun, Jan 3. Last tick not displayed: Status is Done.'
+		);
+		expect(core.spotsThroughFailureText("Didn't work. Tick the box again.", '')).toBe("Didn't work. Tick the box again.");
+
+		// Absent Shifts displayed through column does not fail
+		const envAbsent = makeFakeSheetEnv({
+			placesData: [
+				PLACES_HEADERS,
+				['TEST Market', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, true, '', true, '', 0, 'TEST Market']
+			],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		const absentFillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
+		envAbsent.ctx.onEditWelcome({ range: envAbsent.placesSheet.getRange(2, absentFillCol, 1, 1), value: 'TRUE' });
+		expect(envAbsent.placesSheet.getRange(2, absentFillCol).getNote()).toContain('Displayed 10am–12pm');
+		expect(envAbsent.placesSetValuesCalls).toEqual([]);
 	});
 });

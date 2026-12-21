@@ -31,7 +31,18 @@ function spotsFillShiftsEdit_(e) {
 		var found = spotsFindCols(headers, {
 			fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] }
 		});
-		if (found.cols.fillShifts < 0) return false;
+		if (found.cols.fillShifts < 0) {
+			console.log(
+				'spotsFillShiftsEdit: Display Shifts header not found on ' +
+					SPOTS_PLACES_TAB +
+					' (row=' +
+					e.range.getRow() +
+					' col=' +
+					e.range.getColumn() +
+					')'
+			);
+			return false;
+		}
 		var fillCol = found.cols.fillShifts + 1;
 
 		if (e.range.getColumn() > fillCol || e.range.getLastColumn() < fillCol) return false;
@@ -40,7 +51,18 @@ function spotsFillShiftsEdit_(e) {
 
 		if (e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
 			var singleVal = e.value !== undefined ? e.value : e.range.getValue();
-			if (!spotsIsChecked(singleVal)) return false;
+			if (!spotsIsChecked(singleVal)) {
+				console.log(
+					'spotsFillShiftsEdit: cell not ticked on ' +
+						SPOTS_PLACES_TAB +
+						' (row=' +
+						startRow +
+						' col=' +
+						fillCol +
+						')'
+				);
+				return false;
+			}
 		} else {
 			var boxSlice = sheet.getRange(startRow, fillCol, lastRow - startRow + 1, 1).getValues();
 			var anyTrue = false;
@@ -50,34 +72,64 @@ function spotsFillShiftsEdit_(e) {
 					break;
 				}
 			}
-			if (!anyTrue) return false;
+			if (!anyTrue) {
+				console.log(
+					'spotsFillShiftsEdit: cell not ticked on ' +
+						SPOTS_PLACES_TAB +
+						' (rows=' +
+						startRow +
+						'-' +
+						lastRow +
+						' col=' +
+						fillCol +
+						')'
+				);
+				return false;
+			}
 		}
 
+		var totalStart = Date.now();
 		var ss = sheet.getParent();
 		// Tell the person right away: the trigger can queue behind other edits for half a minute.
 		// The checkbox note holds the row's fill memory, so progress goes in a toast, never the note.
 		spotsToast_(ss, 'Displaying shifts for the next two weeks. This can take about half a minute.', 30);
 		var lock = LockService.getScriptLock();
-		if (!lock.tryLock(SPOTS_LOCK_MS)) {
-			spotsUntickRows_(sheet, fillCol, startRow, lastRow, 'Busy: another update is running. Try again.');
+		var lockStart = Date.now();
+		var locked = lock.tryLock(SPOTS_LOCK_MS);
+		var lockMs = Date.now() - lockStart;
+		if (!locked) {
 			console.log('spotsFillShiftsEdit: lock busy on ' + SPOTS_PLACES_TAB + ' rows ' + startRow + '-' + lastRow);
-			ss.toast('Another script is running right now. Wait a moment and tick again.', 'Volunteer HQ', 5);
+			spotsToast_(ss, 'Still working. This will finish within 5 minutes.', 8);
+			console.log(
+				'timing spotsFillShiftsEdit lock=' +
+					lockMs +
+					' run=0 total=' +
+					(Date.now() - totalStart) +
+					' rows=0'
+			);
 			return true;
 		}
 
+		var runMs = 0;
+		var rowNumbers = [];
 		try {
 			var values = sheet.getRange(startRow, fillCol, lastRow - startRow + 1, 1).getValues();
-			var rowNumbers = [];
 			for (var r = 0; r < values.length; r++) {
 				if (spotsIsChecked(values[r][0])) rowNumbers.push(startRow + r);
 			}
 			if (!rowNumbers.length) return true;
+			var runStart = Date.now();
 			try {
 				var result = spotsRunPlaceRows_(ss, rowNumbers);
+				runMs = Date.now() - runStart;
 				if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
 					SpreadsheetApp.flush();
 				}
-				spotsToast_(ss, 'Done. Hover over the box to see what changed.', 8);
+				if (result.processedCount > 0 && result.notDisplayedCount === result.processedCount) {
+					spotsToast_(ss, 'Not displayed. Hover over the box to see why.', 8);
+				} else {
+					spotsToast_(ss, 'Done. Hover over the box to see what changed.', 8);
+				}
 				console.log(
 					'spotsFillShiftsEdit: tab=' +
 						SPOTS_PLACES_TAB +
@@ -89,18 +141,93 @@ function spotsFillShiftsEdit_(e) {
 						result.totalRemoved
 				);
 			} catch (runErr) {
+				runMs = Date.now() - runStart;
 				var errKind = runErr && runErr.name ? runErr.name : 'Error';
 				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
-				spotsToast_(ss, 'Not displayed. Hover over the box to see why.', 8);
+				spotsThroughFailRows_(sheet, rowNumbers);
+				spotsToast_(ss, "Didn't work. Tick the box again.", 8);
 				console.log('spotsFillShiftsEdit error: tab=' + SPOTS_PLACES_TAB + ' rows=' + rowNumbers.join(',') + ' kind=' + errKind);
 			}
 		} finally {
 			lock.releaseLock();
+			console.log(
+				'timing spotsFillShiftsEdit lock=' +
+					lockMs +
+					' run=' +
+					runMs +
+					' total=' +
+					(Date.now() - totalStart) +
+					' rows=' +
+					rowNumbers.length
+			);
 		}
 		return true;
 	} catch (err) {
 		console.log('spotsFillShiftsEdit error: ' + (err && err.name ? err.name : 'Error'));
 		return false;
+	}
+}
+
+/** Catch-up sweep called from runWelcome under ScriptLock. Runs every ticked Display Shifts row in one batch. Never throws. */
+function spotsSweepTicked_() {
+	try {
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		if (!ss) return 0;
+		var sheet = ss.getSheetByName(SPOTS_PLACES_TAB);
+		if (!sheet) return 0;
+		var lastRow = sheet.getLastRow();
+		var lastCol = sheet.getLastColumn();
+		if (lastRow < 2 || lastCol < 1) return 0;
+
+		var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+		var found = spotsFindCols(headers, {
+			fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] }
+		});
+		if (found.cols.fillShifts < 0) {
+			console.log('spotsSweepTicked: Display Shifts header not found on ' + SPOTS_PLACES_TAB);
+			return 0;
+		}
+		var fillCol = found.cols.fillShifts + 1;
+		var colValues = sheet.getRange(2, fillCol, lastRow - 1, 1).getValues();
+		var rowNumbers = [];
+		for (var r = 0; r < colValues.length; r++) {
+			if (spotsIsChecked(colValues[r][0])) rowNumbers.push(r + 2);
+		}
+		if (!rowNumbers.length) return 0;
+
+		try {
+			var result = spotsRunPlaceRows_(ss, rowNumbers);
+			if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+				SpreadsheetApp.flush();
+			}
+			console.log(
+				'spotsSweepTicked: tab=' +
+					SPOTS_PLACES_TAB +
+					' rows=' +
+					rowNumbers.join(',') +
+					' added=' +
+					result.totalAdded +
+					' removed=' +
+					result.totalRemoved
+			);
+			return rowNumbers.length;
+		} catch (runErr) {
+			var errKind = runErr && runErr.name ? runErr.name : 'Error';
+			spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
+			spotsThroughFailRows_(sheet, rowNumbers);
+			console.log(
+				'spotsSweepTicked error: tab=' +
+					SPOTS_PLACES_TAB +
+					' rows=' +
+					rowNumbers.join(',') +
+					' kind=' +
+					errKind
+			);
+			return 0;
+		}
+	} catch (err) {
+		console.log('spotsSweepTicked error: ' + (err && err.name ? err.name : 'Error'));
+		return 0;
 	}
 }
 
@@ -229,14 +356,26 @@ function refreshAllPlaces() {
 	}
 }
 
-/** Untick a range slice on error when lock cannot be acquired. */
-function spotsUntickRows_(sheet, fillCol, startRow, lastRow, noteText) {
-	for (var r = startRow; r <= lastRow; r++) {
-		var cell = sheet.getRange(r, fillCol);
-		if (spotsIsChecked(cell.getValue())) {
-			cell.setValue(false);
-			if (noteText) cell.setNote(noteText);
+/** After a run that stopped on an error: says so in Shifts displayed through, when Places has it. Never throws. */
+function spotsThroughFailRows_(sheet, rowNumbers) {
+	try {
+		var lastCol = sheet.getLastColumn();
+		if (lastCol < 1) return;
+		var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+		var found = spotsFindCols(headers, {
+			displayedThrough: { header: 'Shifts displayed through', required: false }
+		});
+		if (found.cols.displayedThrough < 0) return;
+		var col = found.cols.displayedThrough + 1;
+		for (var i = 0; i < rowNumbers.length; i++) {
+			var cell = sheet.getRange(rowNumbers[i], col);
+			if (typeof cell.getFormula === 'function' && cell.getFormula()) continue;
+			var text = spotsThroughFailureText(cell.getValue(), '');
+			if (typeof cell.setNumberFormat === 'function') cell.setNumberFormat('@');
+			cell.setValue(text);
 		}
+	} catch (err) {
+		console.log('spotsThroughFailRows error: ' + (err && err.name ? err.name : 'Error'));
 	}
 }
 
@@ -272,6 +411,7 @@ function spotsReadPlacesGrid_(placesSheet) {
 		endTime: 'End time',
 		spotsPerShift: 'Spots per shift',
 		fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] },
+		displayedThrough: { header: 'Shifts displayed through', required: false },
 		sendVolunteers: { header: 'Info is in Order', aliases: ['Ready for Shifts', 'Send volunteers'] },
 		placeList: { header: 'Place list for Shifts (automatic)', required: false }
 	});
@@ -279,6 +419,7 @@ function spotsReadPlacesGrid_(placesSheet) {
 		return { ok: false, missing: found.missing };
 	}
 	var fillCol = found.cols.fillShifts + 1;
+	var displayedThroughCol = found.cols.displayedThrough >= 0 ? found.cols.displayedThrough + 1 : -1;
 	var noteGrid = placesSheet.getRange(1, fillCol, lastRow, 1).getNotes();
 	var fillNotesCol = [];
 	for (var r = 0; r < noteGrid.length; r++) fillNotesCol.push(noteGrid[r][0] || '');
@@ -288,6 +429,7 @@ function spotsReadPlacesGrid_(placesSheet) {
 		values: values,
 		display: display,
 		fillCol: fillCol,
+		displayedThroughCol: displayedThroughCol,
 		fillNotesCol: fillNotesCol
 	};
 }
@@ -452,9 +594,11 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 	var allRemovedExisting = {};
 	var allAdded = [];
 	var noteUpdates = [];
+	var throughUpdates = [];
 	var totalAdded = 0;
 	var totalRemoved = 0;
 	var refusedCount = 0;
+	var notDisplayedCount = 0;
 	var keptBookedKeys = {};
 	var nextTempRow = -1;
 
@@ -475,14 +619,24 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
 			if (!dvCheck.ok) {
 				noteUpdates.push({ rowNum: rowNum, note: 'Not displayed: ' + dvCheck.reason });
+				throughUpdates.push({ rowNum: rowNum, reason: 'Not displayed: ' + dvCheck.reason });
 				refusedCount += 1;
+				notDisplayedCount += 1;
 				continue;
 			}
 		}
 		noteUpdates.push({ rowNum: rowNum, note: plan.note });
 		if (!plan.ok) {
+			throughUpdates.push({ rowNum: rowNum, reason: plan.note });
 			refusedCount += 1;
+			notDisplayedCount += 1;
 			continue;
+		}
+		if (plan.note && plan.note.indexOf('Not displayed:') === 0) {
+			throughUpdates.push({ rowNum: rowNum, reason: plan.note });
+			notDisplayedCount += 1;
+		} else if (plan.displayedThrough) {
+			throughUpdates.push({ rowNum: rowNum, text: plan.displayedThrough });
 		}
 		totalAdded += plan.added.length;
 		totalRemoved += plan.removedRowIndices.length;
@@ -552,9 +706,40 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		cell.setNote(noteUpdates[ni].note);
 	}
 
+	// Update the optional Shifts displayed through column in one batched write: the date for a
+	// row that displayed, the reason (after any earlier date) for a row that did not.
+	if (places.displayedThroughCol > 0 && throughUpdates.length) {
+		var minRow = throughUpdates[0].rowNum;
+		var maxRow = throughUpdates[0].rowNum;
+		var byRow = {};
+		for (var ti = 0; ti < throughUpdates.length; ti++) {
+			var tu = throughUpdates[ti];
+			if (tu.rowNum < minRow) minRow = tu.rowNum;
+			if (tu.rowNum > maxRow) maxRow = tu.rowNum;
+			byRow[tu.rowNum] = tu;
+		}
+		var span = maxRow - minRow + 1;
+		var throughRange = placesSheet.getRange(minRow, places.displayedThroughCol, span, 1);
+		var curVals = throughRange.getValues();
+		var curFormulas = throughRange.getFormulas();
+		var nextVals = [];
+		for (var si = 0; si < span; si++) {
+			var rNum = minRow + si;
+			if (Object.prototype.hasOwnProperty.call(byRow, rNum)) {
+				var upd = byRow[rNum];
+				nextVals.push([upd.text ? upd.text : spotsThroughFailureText(curVals[si][0], upd.reason)]);
+			} else {
+				nextVals.push([curFormulas[si][0] ? curFormulas[si][0] : curVals[si][0]]);
+			}
+		}
+		throughRange.setNumberFormat('@');
+		throughRange.setValues(nextVals);
+	}
+
 	return {
 		processedCount: noteUpdates.length,
 		refusedCount: refusedCount,
+		notDisplayedCount: notDisplayedCount,
 		totalAdded: totalAdded,
 		totalRemoved: totalRemoved,
 		keptBookedCount: Object.keys(keptBookedKeys).length

@@ -424,6 +424,17 @@ describe('the Places tab', () => {
 		expect(withoutCol.places.every((p) => p.priority === false)).toBe(true);
 		expect(withoutCol.events.every((e) => e.priority === false)).toBe(true);
 	});
+
+	test('ignores the optional Shifts displayed through column on Places without problems', () => {
+		const base = withPlaces();
+		const grid = base['Places'].map((row, i) => [
+			...row,
+			i === 0 ? 'Shifts displayed through' : i === 1 ? 'Sun, Jan 3' : i === 4 ? 'Sat, Dec 6' : ''
+		]);
+		const parsed = read({ ...base, Places: grid });
+		expect(placesAndEvents(parsed)).toEqual(placesAndEvents(read(base)));
+		expect(parsed.problems).toEqual([]);
+	});
 });
 
 function locatedPlaces(workbook: Workbook) {
