@@ -1854,3 +1854,9 @@ Live sheet script, once pushed with clasp. Dom's decision.
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | A blank `Spots per shift` on `Places` is refused with `Not displayed: Spots per shift missing.` (listed with any other missing detail), instead of counting as `1`. The refused row changes nothing on `Shifts`. Its days and times still count as in use (`spotsWindowRow` in `apps-script/spots/Core.js`), so a tick on another row for the same place does not delete its open shifts. | A blank made shifts nobody had asked for. Number of spots is the organizer's choice, so the sheet asks for it. | Rows left blank before this change keep their open shifts but get no new dates until a number is typed. |
+
+## 2026-12-21, Refresh all places runs every ready row
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Volunteer HQ > Refresh all places` runs every named `Places` row with `Info is in Order` ticked (not `Done` or `Suggested`), not only rows ticked before, and still runs rows displayed before. The preview names upcoming shifts whose `Location` is not on `Places`. Supersedes the never-ticked rule in the 2026-12-18 spot builder design. | One button displays everything, and `Shifts displayed through` is the one column to read. A renamed place left its shifts under the old name, where the exact-name match could not see them and would have added each one again. | A ready row nobody meant to display gets open shifts; setting `Spots per shift` to `0` and ticking its box removes the empty ones. |

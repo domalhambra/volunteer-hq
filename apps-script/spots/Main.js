@@ -266,15 +266,18 @@ function refreshAllPlaces() {
 		if (!preview.rows.length) {
 			ui.alert(
 				'Refresh all places',
-				'No previously filled Places rows need refreshing.',
+				'No Places rows have Info is in Order ticked.',
 				ui.ButtonSet.OK
 			);
 			return;
 		}
 
-		var prompt = spotsFormatRefreshPrompt(preview.rows, todayIso);
+		var prompt =
+			spotsFormatOrphanWarning(spotsReadOrphanShifts_(ss, placesGrid, tz, todayIso)) +
+			spotsFormatRefreshPrompt(preview.rows, todayIso);
 		var choice = ui.alert('Refresh all places', prompt, ui.ButtonSet.OK_CANCEL);
 		if (choice !== ui.Button.OK) return;
+		spotsToast_(ss, 'Displaying shifts for the next two weeks. This can take a minute.', 60);
 
 		var lock = LockService.getScriptLock();
 		if (!lock.tryLock(SPOTS_LOCK_MS)) {
@@ -325,6 +328,7 @@ function refreshAllPlaces() {
 			lock.releaseLock();
 		}
 
+		spotsToast_(ss, 'Done.', 5);
 		var parts = [
 			'Refreshed ' +
 				String(summary.processedCount - summary.refusedCount) +
@@ -346,7 +350,7 @@ function refreshAllPlaces() {
 		if (summary.refusedCount > 0) {
 			parts.push(
 				String(summary.refusedCount) +
-					' skipped because something was missing or invalid (listed on each checkbox note).'
+					' not displayed because something was missing or invalid (the reason is in Shifts displayed through).'
 			);
 		}
 		ui.alert('Refresh all places', parts.join('\n\n'), ui.ButtonSet.OK);
@@ -354,6 +358,29 @@ function refreshAllPlaces() {
 		console.log('refreshAllPlaces error: ' + (err && err.name ? err.name : 'Error'));
 		ui.alert('Refresh all places', 'Could not finish refreshing (' + (err && err.name ? err.name : 'Error') + ').', ui.ButtonSet.OK);
 	}
+}
+
+/** Upcoming Shifts rows left under a name that is not on Places. Reads only. */
+function spotsReadOrphanShifts_(ss, placesGrid, tz, todayIso) {
+	var shiftsSheet = ss.getSheetByName(SPOTS_SHIFTS_TAB);
+	var shifts = shiftsSheet ? spotsReadShiftsGrid_(shiftsSheet) : { ok: false };
+	if (!shifts.ok) return [];
+	var sc = shifts.cols;
+	var tzDateFn = function (dt) {
+		return Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
+	};
+	var rows = [];
+	for (var r = 1; r < shifts.values.length; r++) {
+		var dateCell = shifts.values[r][sc.date] instanceof Date ? shifts.values[r][sc.date] : shifts.display[r][sc.date];
+		rows.push({
+			dateIso: spotsDateIso(dateCell, tzDateFn),
+			location: shifts.values[r][sc.location],
+			status: shifts.values[r][sc.status]
+		});
+	}
+	var names = [];
+	for (var p = 1; p < placesGrid.values.length; p++) names.push(placesGrid.values[p][placesGrid.cols.name]);
+	return spotsOrphanShiftNames(rows, names, todayIso);
 }
 
 /** After a run that stopped on an error: says so in Shifts displayed through, when Places has it. Never throws. */

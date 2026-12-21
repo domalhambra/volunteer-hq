@@ -62,6 +62,11 @@ type SpotsCore = {
 		rows: { rowIndex: number; name: string; windowLabel: string }[],
 		todayIso: string
 	): string;
+	spotsOrphanShiftNames(
+		shiftRows: { dateIso: string; location: string; status: string }[],
+		placeNames: unknown[],
+		todayIso: string
+	): { name: string; count: number }[];
 	spotsValidateNewRows(
 		added: { dateIso: string; start: string; end: string; location: string }[],
 		rules: {
@@ -737,42 +742,66 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 		expect(core.spotsParseNote('Not displayed: Info is in Order is off.', '2026-12-20')).toBeNull();
 	});
 
-	test('spotsSelectRefreshRows picks only parseable notes whose Status is not Done and formats singular/plural prompts', () => {
+	test('spotsSelectRefreshRows picks every ready row, ticked before or not, and rows displayed before (2026-12-21)', () => {
 		const placesValues = [
-			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Display Shifts (in Shifts tab)'],
-			['Maple Station', 'Location', 'Active', '9am', '11am', 1, false],
-			['Oak Park', 'Location', 'Done', '10am', '12pm', 1, false],
-			['Pine Library', 'Location', 'Active', '1pm', '3pm', 2, false]
+			['Name', 'Status', 'Start time', 'End time', 'Info is in Order', 'Display Shifts (in Shifts tab)'],
+			['Maple Station', 'Active', '9am', '11am', true, false],
+			['Oak Park', 'Done', '10am', '12pm', true, false],
+			['Pine Library', '', '1pm', '3pm', true, false],
+			['Cedar Plaza', '', '', '', true, false],
+			['Elm Market', '', '3pm', '5pm', false, false],
+			['Birch Hall', '', '3pm', '5pm', false, false],
+			['Fir Corner', 'Suggested', '3pm', '5pm', true, false],
+			['', '', '', '', true, false]
 		];
-		const notes = [
-			'',
-			'Filled 9am–11am, 1 spot each, Dec 19 to Jan 1. Added 4, removed 0. Dec 18, 3:00pm',
-			'Filled 10am–12pm, 1 spot each, Dec 19 to Jan 1. Added 2, removed 0. Dec 18, 3:00pm',
-			'Manual note never ticked'
-		];
+		const memory = 'Displayed 3pm–5pm, 1 spot each, Dec 19 to Jan 1. Added 4, removed 0. Dec 18, 3:00pm';
+		const notes = ['', memory, memory, '', 'Not displayed: Start time and End time missing.', '', memory, '', ''];
 		const sel = core.spotsSelectRefreshRows(placesValues, notes, TODAY);
-		expect(sel.rows).toEqual([{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' }]);
-		// Old Create Shifts header still works during changeover
+		expect(sel.rows).toEqual([
+			{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' },
+			{ rowIndex: 4, name: 'Pine Library', windowLabel: '1pm–3pm' },
+			{ rowIndex: 5, name: 'Cedar Plaza', windowLabel: 'no times yet' },
+			// Info is in Order was turned off after it displayed: it runs so the sheet says why it stopped.
+			{ rowIndex: 7, name: 'Birch Hall', windowLabel: '3pm–5pm' }
+		]);
+		// The older headers still work
 		const oldHeaderValues = [
-			['Name', 'Type', 'Status', 'Start time', 'End time', 'Spots per shift', 'Create Shifts'],
+			['Name', 'Status', 'Start time', 'End time', 'Ready for Shifts', 'Create Shifts'],
 			...placesValues.slice(1)
 		];
 		expect(core.spotsSelectRefreshRows(oldHeaderValues, notes, TODAY)).toEqual(sel);
-		expect(core.spotsFormatRefreshPrompt(sel.rows, TODAY)).toBe(
-			'Refresh 1 Places row through Jan 1?\n\n- Maple Station (9am–11am)'
+	});
+
+	test('spotsFormatRefreshPrompt lists rows, and shortens a long list', () => {
+		const row = (n: number) => ({ rowIndex: n, name: `Place ${n}`, windowLabel: '9am–11am' });
+		expect(core.spotsFormatRefreshPrompt([row(2)], TODAY)).toBe(
+			'Refresh 1 Places row through Jan 1?\n\n- Place 2 (9am–11am)'
 		);
+		const many = Array.from({ length: 23 }, (_, i) => row(i + 2));
+		const lines = core.spotsFormatRefreshPrompt(many, '2026-12-22').split('\n');
+		expect(lines[0]).toBe('Refresh 23 Places rows through Jan 3?');
+		expect(lines.length).toBe(23);
+		expect(lines[22]).toBe('- and 3 more');
+	});
+
+	test('spotsOrphanShiftNames counts upcoming shifts whose place is no longer on Places', () => {
+		const at = (location: string, dateIso: string, status = '') => ({ location, dateIso, status });
 		expect(
-			core.spotsFormatRefreshPrompt(
+			core.spotsOrphanShiftNames(
 				[
-					{ rowIndex: 2, name: 'Maple Station', windowLabel: '9am–11am' },
-					{ rowIndex: 4, name: 'Pine Library', windowLabel: '1pm–3pm' },
-					{ rowIndex: 5, name: 'Cedar Plaza', windowLabel: '3pm–5pm' }
+					at('Maple Station', '2026-12-21'),
+					at(' maple station ', '2026-12-22'),
+					at('Maple Stn', '2026-12-21'),
+					at('Maple Stn', '2026-12-22'),
+					at('Maple Stn', TODAY),
+					at('Old Hall', '2026-12-01'),
+					at('Gone Hall', '2026-12-22', 'Cancelled'),
+					at('', '2026-12-22')
 				],
-				'2026-12-22'
+				['Maple Station', ''],
+				TODAY
 			)
-		).toBe(
-			'Refresh 3 Places rows through Jan 3?\n\n- Maple Station (9am–11am)\n- Pine Library (1pm–3pm)\n- Cedar Plaza (3pm–5pm)'
-		);
+		).toEqual([{ name: 'Maple Stn', count: 2 }]);
 	});
 
 	test('spotsNewId creates unique 12-char base64url strings', () => {
@@ -1289,7 +1318,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(joinedLogs).not.toContain('Displayed 10am');
 	});
 
-	test('refreshAllPlaces previews parsed non-Done rows, touches nothing on Cancel, updates on OK', () => {
+	test('refreshAllPlaces previews every ready non-Done row, touches nothing on Cancel, updates on OK', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Mon', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Oak Library'],
@@ -1314,7 +1343,9 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(cancelEnv.alerts.length).toBe(1);
 		expect(cancelEnv.alerts[0].body).toContain('Oak Library');
 		expect(cancelEnv.alerts[0].body).not.toContain('Done Spot');
-		expect(cancelEnv.alerts[0].body).not.toContain('Never Ticked');
+		expect(cancelEnv.alerts[0].body).toContain('Never Ticked');
+		expect(cancelEnv.alerts[0].body).not.toContain('no longer on Places');
+		expect(cancelEnv.toasts).toEqual([]);
 		expect(cancelEnv.shiftsData.length).toBe(1);
 
 		// OK runs and adds shifts through Jan 1 (Dec 28 is after remembered Dec 22!)
@@ -1326,8 +1357,41 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 		okEnv.ctx.refreshAllPlaces();
 		expect(okEnv.alerts.length).toBe(2);
-		expect(okEnv.alerts[1].body).toContain('Refreshed 1 of 1 Places row.');
-		expect(okEnv.shiftsData.length).toBe(2); // Mon Dec 28 added (Dec 21 <= Dec 22 treated as deleted)
+		expect(okEnv.alerts[1].body).toContain('Refreshed 2 of 2 Places rows.');
+		expect(okEnv.toasts).toEqual([
+			'Displaying shifts for the next two weeks. This can take a minute.',
+			'Done.'
+		]);
+		// Oak Library: Mon Dec 28 only (Dec 21 <= Dec 22 treated as deleted). Never Ticked: Tue Dec 22 and 29.
+		expect(okEnv.shiftsData.length).toBe(4);
+
+		// A second run adds nothing
+		okEnv.ctx.refreshAllPlaces();
+		expect(okEnv.alerts[3].body).toContain('Added 0, removed 0.');
+		expect(okEnv.shiftsData.length).toBe(4);
+	});
+
+	test('refreshAllPlaces warns before OK when a renamed place left shifts under its old name', () => {
+		const oldShift: unknown[] = new Array(SHIFTS_HEADERS.length).fill('');
+		oldShift[0] = '2026-12-22';
+		oldShift[1] = '10am';
+		oldShift[2] = '12pm';
+		oldShift[4] = 'Oak Lib';
+		const env = makeFakeSheetEnv({
+			placesData: [
+				PLACES_HEADERS,
+				['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '', 'Tue', '', '10am', '12pm', '', 1, false, '', true, '', 0, 'Oak Library']
+			],
+			placesNotes: ['', ''],
+			shiftsData: [SHIFTS_HEADERS, oldShift],
+			alertChoice: 'CANCEL'
+		});
+		env.ctx.refreshAllPlaces();
+		expect(env.alerts.length).toBe(1);
+		expect(env.alerts[0].body).toContain('- Oak Lib (1 shift)');
+		expect(env.alerts[0].body).toContain('press Cancel');
+		expect(env.shiftsData.length).toBe(2);
+		expect(env.logs.join('\n')).not.toContain('Oak Lib');
 	});
 
 	test('rolls back appended rows, unticks Display Shifts (in Shifts tab), and writes error kind note if Shifts write throws', () => {

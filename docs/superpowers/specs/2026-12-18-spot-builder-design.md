@@ -34,7 +34,7 @@ When `Display Shifts (in Shifts tab)` is ticked on a `Places` row (under `onEdit
 
 ## Menu (`Volunteer HQ › Refresh all places`)
 
-Simple `onOpen` in `apps-script/spots/Main.js` adds a single-item `Volunteer HQ` menu with `Refresh all places`. It previews every non-`Done` `Places` row whose `Display Shifts (in Shifts tab)` note holds a parseable active memory (`Name (Start–End)`), lets the organizer confirm with OK or Cancel, runs all selected rows sequentially under `LockService.getScriptLock()`, and shows a summary dialog. Never-ticked rows are never touched.
+Simple `onOpen` in `apps-script/spots/Main.js` adds a single-item `Volunteer HQ` menu with `Refresh all places`. It previews (`Name (Start–End)`, the first 20 and a count of the rest) every named `Places` row with `Info is in Order` ticked and `Status` not `Done` or `Suggested`, plus non-`Done` rows whose `Display Shifts (in Shifts tab)` note holds a parseable active memory, lets the organizer confirm with OK or Cancel, runs all selected rows sequentially under `LockService.getScriptLock()`, and shows a summary dialog. Rows never ticked are included since 2026-12-21. Shifts match a place by exact name, so when upcoming active shifts use a name that is not on `Places`, the preview lists those names and counts first and asks the organizer to cancel and correct them; it changes nothing itself, and a tick on one row does not run this check.
 
 ## Safety
 
