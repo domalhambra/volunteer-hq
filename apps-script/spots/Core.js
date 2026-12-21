@@ -8,6 +8,7 @@ var SPOTS_SKIP_DATES = ['2026-12-25', '2027-01-01'];
 var SPOTS_LOOKAHEAD_DAYS = 14;
 var SPOTS_MAX_PIECE_MINUTES = 150;
 var SPOTS_SPLIT_STEP_MINUTES = 30;
+var SPOTS_PROMPT_MAX_ROWS = 20;
 var SPOTS_TZ = 'America/New_York';
 
 var SPOTS_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -885,7 +886,10 @@ function spotsPlanRow(input) {
 	};
 }
 
-/** Select Places rows eligible for 'Refresh all places': parseable note and Status !== 'Done'. */
+/**
+ * Select Places rows for 'Refresh all places', leaving out Status Done: every named row with Info is in
+ * Order ticked (not Suggested), plus rows displayed before, so one that was switched off says why.
+ */
 function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
 	if (!placesValues || placesValues.length < 2) return { rows: [], missing: ['Places headers'] };
 	var found = spotsFindCols(placesValues[0], {
@@ -893,6 +897,7 @@ function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
 		status: 'Status',
 		startTime: 'Start time',
 		endTime: 'End time',
+		sendVolunteers: { header: 'Info is in Order', aliases: ['Ready for Shifts', 'Send volunteers'] },
 		fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] }
 	});
 	if (found.missing.length) return { rows: [], missing: found.missing };
@@ -902,15 +907,19 @@ function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
 		var row = placesValues[r];
 		var note = fillNotesCol && fillNotesCol[r] ? fillNotesCol[r] : '';
 		var mem = spotsParseNote(note, todayIso);
-		if (!mem) continue;
-		if (spotsNormLower(row[c.status]) === 'done') continue;
+		var status = spotsNormLower(row[c.status]);
+		if (status === 'done') continue;
+		var ready = spotsNorm(row[c.name]) !== '' && status !== 'suggested' && spotsIsChecked(row[c.sendVolunteers]);
+		if (!mem && !ready) continue;
 		var name = spotsNorm(row[c.name]) || '(blank name)';
 		var curStart = spotsClock(row[c.startTime]);
 		var curEnd = spotsClock(row[c.endTime]);
 		var windowLabel =
 			curStart >= 0 && curEnd > curStart
 				? spotsFormatWindow(curStart, curEnd)
-				: spotsFormatWindow(mem.startMin, mem.endMin);
+				: mem
+					? spotsFormatWindow(mem.startMin, mem.endMin)
+					: 'no times yet';
 		out.push({
 			rowIndex: r + 1,
 			name: name,
@@ -927,10 +936,49 @@ function spotsFormatRefreshPrompt(rows, todayIso) {
 	var throughLabel = spotsFormatShortDate(endIso);
 	var noun = rows.length === 1 ? 'row' : 'rows';
 	var lines = [];
-	for (var i = 0; i < rows.length; i++) {
+	for (var i = 0; i < rows.length && i < SPOTS_PROMPT_MAX_ROWS; i++) {
 		lines.push('- ' + rows[i].name + ' (' + rows[i].windowLabel + ')');
 	}
+	if (rows.length > SPOTS_PROMPT_MAX_ROWS) {
+		lines.push('- and ' + String(rows.length - SPOTS_PROMPT_MAX_ROWS) + ' more');
+	}
 	return 'Refresh ' + String(rows.length) + ' Places ' + noun + ' through ' + throughLabel + '?\n\n' + lines.join('\n');
+}
+
+/**
+ * Upcoming active Shifts rows whose Location matches no Places name, counted per name. Shifts match a
+ * place by exact name, so a place renamed on Places leaves these behind and a refresh would double them.
+ */
+function spotsOrphanShiftNames(shiftRows, placeNames, todayIso) {
+	var known = {};
+	for (var p = 0; p < placeNames.length; p++) known[spotsNormLower(placeNames[p])] = true;
+	var byKey = {};
+	var out = [];
+	for (var i = 0; i < shiftRows.length; i++) {
+		var row = shiftRows[i];
+		var key = spotsNormLower(row.location);
+		if (!key || known[key] || !row.dateIso || row.dateIso <= todayIso || !spotsIsShiftRowActive(row)) continue;
+		if (!byKey[key]) {
+			byKey[key] = { name: spotsNorm(row.location), count: 0 };
+			out.push(byKey[key]);
+		}
+		byKey[key].count += 1;
+	}
+	return out;
+}
+
+/** Warning lines for the refresh prompt, or '' when every upcoming shift matches a place. */
+function spotsFormatOrphanWarning(orphans) {
+	if (!orphans.length) return '';
+	var lines = [];
+	for (var i = 0; i < orphans.length; i++) {
+		lines.push('- ' + orphans[i].name + ' (' + orphans[i].count + (orphans[i].count === 1 ? ' shift)' : ' shifts)'));
+	}
+	return (
+		'These upcoming shifts use a name that is no longer on Places:\n' +
+		lines.join('\n') +
+		'\nIf you renamed a place, press Cancel and change Location on those shifts first. Otherwise the place can get each shift twice.\n\n'
+	);
 }
 
 /** Generate a unique 12-char base64url ID matching the web app's randomBytes(9).toString('base64url'). */
