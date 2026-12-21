@@ -326,8 +326,19 @@ function spotsDateRange(todayIso, campaignEndIso, skipDates) {
 	return { startIso: tomorrow, endIso: endIso, dates: dates, skipSet: skipSet };
 }
 
+var SPOTS_UNLISTED_REASON = "The place list isn't picking up this row. Tell Dom.";
+
+/** Why a named, ready row is absent from 'Place list for Shifts (automatic)': its Type, a past event date, or a broken list formula. */
+function spotsUnlistedReason(type, eventIso, todayIso) {
+	if (type !== 'location' && type !== 'event') return 'Type must be Location or Event.';
+	if (type === 'event' && eventIso && todayIso && eventIso < todayIso) {
+		return 'Event date has passed (' + spotsFormatDisplayThrough(eventIso) + ').';
+	}
+	return SPOTS_UNLISTED_REASON;
+}
+
 /** Classify a Places row as eligible Location, eligible Event, Undo (spots=0), or refused with reason. */
-function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
+function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet, todayIso) {
 	var name = spotsNorm(rowObj.name);
 	var nameKey = spotsNormLower(name);
 	var status = spotsNormLower(rowObj.status);
@@ -354,7 +365,7 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 		return { ok: false, reason: 'Info is in Order is off.' };
 	}
 	if (placeListSet && !placeListSet[nameKey]) {
-		return { ok: false, reason: 'Place is not in Place list for Shifts.' };
+		return { ok: false, reason: spotsUnlistedReason(type, eventIso, todayIso) };
 	}
 	var spotsBlank = spotsNorm(rowObj.spotsPerShift) === '';
 	if (spots === null && !spotsBlank) {
@@ -605,7 +616,7 @@ function spotsPlanRow(input) {
 	var tzPartsFn = input.tzPartsFn;
 	var placeListSet = input.placeListSet || null;
 
-	var inspected = spotsInspectPlaceRow(placeRow, tzPartsFn, placeListSet);
+	var inspected = spotsInspectPlaceRow(placeRow, tzPartsFn, placeListSet, todayIso);
 	if (!inspected.ok) {
 		return {
 			ok: false,
@@ -1035,7 +1046,7 @@ function spotsValidateNewRows(added, rules) {
 			return { ok: false, reason: 'Shifts End time dropdown rejects one of the split times.' };
 		}
 		if (locSet && !locSet[spotsNormLower(item.location)]) {
-			return { ok: false, reason: 'Place is not in Place list for Shifts.' };
+			return { ok: false, reason: SPOTS_UNLISTED_REASON };
 		}
 		if (rules.minDateIso && item.dateIso < rules.minDateIso) {
 			return { ok: false, reason: 'Shifts Date validation rejects a date before ' + rules.minDateIso + '.' };
