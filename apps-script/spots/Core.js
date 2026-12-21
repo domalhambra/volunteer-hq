@@ -436,7 +436,7 @@ function spotsFormatNote(opts) {
 	} else {
 		var spotWord = opts.spots === 1 ? '1 spot each' : String(opts.spots) + ' spots each';
 		header =
-			'Filled ' +
+			'Displayed ' +
 			timeText +
 			', ' +
 			spotWord +
@@ -471,7 +471,7 @@ function spotsParseNote(noteText, refTodayIso) {
 	if (!raw) return null;
 	var firstLine = raw.split(/\r?\n/)[0].trim();
 	var m = firstLine.match(
-		/^Filled\s+([^,\u2013-]+)[\u2013-]([^,]+),\s*(\d+)\s+spots?\s+each,\s*([A-Za-z]{3,4})\s+(\d{1,2})(?:\s+to\s+([A-Za-z]{3,4})\s+(\d{1,2}))?\.\s*Added\s+(\d+),\s*removed\s+(\d+)\./i
+		/^(?:Filled|Displayed)\s+([^,\u2013-]+)[\u2013-]([^,]+),\s*(\d+)\s+spots?\s+each,\s*([A-Za-z]{3,4})\s+(\d{1,2})(?:\s+to\s+([A-Za-z]{3,4})\s+(\d{1,2}))?\.\s*Added\s+(\d+),\s*removed\s+(\d+)\./i
 	);
 	if (!m) return null;
 	var startMin = spotsClock(m[1]);
@@ -582,7 +582,7 @@ function spotsPlanRow(input) {
 			added: [],
 			removedRowIndices: [],
 			keptBooked: [],
-			note: 'Not filled: ' + inspected.reason,
+			note: 'Not displayed: ' + inspected.reason,
 			untick: true
 		};
 	}
@@ -596,7 +596,7 @@ function spotsPlanRow(input) {
 			removedRowIndices: [],
 			keptBooked: [],
 			note:
-				'Not filled: no dates remain through ' +
+				'Not displayed: no dates remain through ' +
 				spotsFormatShortDate(campaignEndIso) +
 				'. ' +
 				whenLabel,
@@ -809,7 +809,7 @@ function spotsPlanRow(input) {
 	var noteText;
 	if (inspected.mode === 'event' && !rangeSet[inspected.eventIso]) {
 		noteText =
-			'Not filled: event date ' +
+			'Not displayed: event date ' +
 			spotsFormatShortDate(inspected.eventIso) +
 			' is outside ' +
 			spotsFormatShortDate(range.startIso) +

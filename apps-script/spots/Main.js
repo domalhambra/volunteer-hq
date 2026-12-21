@@ -56,7 +56,7 @@ function spotsFillShiftsEdit_(e) {
 		var ss = sheet.getParent();
 		// Tell the person right away: the trigger can queue behind other edits for half a minute.
 		// The checkbox note holds the row's fill memory, so progress goes in a toast, never the note.
-		spotsToast_(ss, 'Creating Shifts. This can take about half a minute.', 30);
+		spotsToast_(ss, 'Displaying shifts for the next two weeks. This can take about half a minute.', 30);
 		var lock = LockService.getScriptLock();
 		if (!lock.tryLock(SPOTS_LOCK_MS)) {
 			spotsUntickRows_(sheet, fillCol, startRow, lastRow, 'Busy: another update is running. Try again.');
@@ -90,8 +90,8 @@ function spotsFillShiftsEdit_(e) {
 				);
 			} catch (runErr) {
 				var errKind = runErr && runErr.name ? runErr.name : 'Error';
-				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not filled: ' + errKind + '.');
-				spotsToast_(ss, 'Not filled. Hover over the box to see why.', 8);
+				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
+				spotsToast_(ss, 'Not displayed. Hover over the box to see why.', 8);
 				console.log('spotsFillShiftsEdit error: tab=' + SPOTS_PLACES_TAB + ' rows=' + rowNumbers.join(',') + ' kind=' + errKind);
 			}
 		} finally {
@@ -474,7 +474,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		if (plan.ok && plan.added.length) {
 			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
 			if (!dvCheck.ok) {
-				noteUpdates.push({ rowNum: rowNum, note: 'Not filled: ' + dvCheck.reason });
+				noteUpdates.push({ rowNum: rowNum, note: 'Not displayed: ' + dvCheck.reason });
 				refusedCount += 1;
 				continue;
 			}

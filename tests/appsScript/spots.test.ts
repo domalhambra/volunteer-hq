@@ -185,7 +185,7 @@ describe('spotsSplitWindow', () => {
 		});
 		expect(badStart.ok).toBe(false);
 		expect(badStart.added.length).toBe(0);
-		expect(badStart.note).toBe('Not filled: 9:15am is not on a half hour.');
+		expect(badStart.note).toBe('Not displayed: 9:15am is not on a half hour.');
 
 		const badEnd = core.spotsPlanRow({
 			placeRow: makePlace({ startTime: '9am', endTime: '12:45pm' }),
@@ -194,7 +194,7 @@ describe('spotsSplitWindow', () => {
 		});
 		expect(badEnd.ok).toBe(false);
 		expect(badEnd.added.length).toBe(0);
-		expect(badEnd.note).toBe('Not filled: 12:45pm is not on a half hour.');
+		expect(badEnd.note).toBe('Not displayed: 12:45pm is not on a half hour.');
 	});
 
 	test('spotsValidateNewRows checks Shifts DV rules before writing', () => {
@@ -324,7 +324,7 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		});
 		expect(sendOff.ok).toBe(false);
 		expect(sendOff.added.length).toBe(0);
-		expect(sendOff.note).toBe('Not filled: Info is in Order is off.');
+		expect(sendOff.note).toBe('Not displayed: Info is in Order is off.');
 		expect(sendOff.untick).toBe(true);
 
 		const suggested = core.spotsPlanRow({
@@ -334,7 +334,7 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		});
 		expect(suggested.ok).toBe(false);
 		expect(suggested.added.length).toBe(0);
-		expect(suggested.note).toBe('Not filled: Status is Suggested.');
+		expect(suggested.note).toBe('Not displayed: Status is Suggested.');
 
 		const unlisted = core.spotsPlanRow({
 			placeRow: makePlace({ name: 'Unlisted Event Park' }),
@@ -344,7 +344,7 @@ describe('spotsPlanRow eligibility & refusals', () => {
 		} as unknown as Parameters<SpotsCore['spotsPlanRow']>[0]);
 		expect(unlisted.ok).toBe(false);
 		expect(unlisted.added.length).toBe(0);
-		expect(unlisted.note).toBe('Not filled: Place is not in Place list for Shifts.');
+		expect(unlisted.note).toBe('Not displayed: Place is not in Place list for Shifts.');
 	});
 
 	test('refuses missing Days/Date or missing Start/End times and names what is missing', () => {
@@ -382,7 +382,7 @@ describe('spotsPlanRow matching, counts, edits, and memory', () => {
 		const first = core.spotsPlanRow({ placeRow: place, todayIso: TODAY, whenLabel: WHEN });
 		// From Dec 19 .. Jan 1: Mon Dec 21, Wed Dec 23, Mon Dec 28, Wed Dec 30 (4 dates * 2 spots = 8)
 		expect(first.added.length).toBe(8);
-		expect(first.note).toContain('Filled 10am–12pm, 2 spots each, Dec 19 to Jan 1. Added 8, removed 0.');
+		expect(first.note).toContain('Displayed 10am–12pm, 2 spots each, Dec 19 to Jan 1. Added 8, removed 0.');
 
 		const shiftsAfterFirst = first.added.map((a, idx) =>
 			makeShift({ rowIndex: idx + 2, date: a.dateIso, start: a.start, end: a.end, location: a.location })
@@ -690,6 +690,14 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 			added: 10,
 			removed: 2
 		});
+	});
+
+	test('reads the new Displayed wording and the older Filled wording as the same memory (2026-12-20)', () => {
+		const body = ' 4:30pm–5:30pm, 1 spot each, Dec 21 to Jan 3. Added 4, removed 0. Dec 20, 8:52pm';
+		const displayed = core.spotsParseNote('Displayed' + body, '2026-12-20');
+		expect(displayed).toMatchObject({ startMin: 990, endMin: 1050, fromIso: '2026-12-21', throughIso: '2027-01-03' });
+		expect(core.spotsParseNote('Filled' + body, '2026-12-20')).toEqual(displayed);
+		expect(core.spotsParseNote('Not displayed: Info is in Order is off.', '2026-12-20')).toBeNull();
 	});
 
 	test('spotsSelectRefreshRows picks only parseable notes whose Status is not Done and formats singular/plural prompts', () => {
@@ -1186,7 +1194,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 
 		// Display Shifts (in Shifts tab) unticked and note written
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled 10am–12pm, 2 spots each');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Displayed 10am–12pm, 2 spots each');
 
 		// Shifts sort guard stays clear after Spot Builder additions
 		const afterFp = env.ctx.emailsShiftsFingerprint(env.shiftsData);
@@ -1223,7 +1231,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		const joinedLogs = env.logs.join('\n');
 		expect(joinedLogs).not.toContain('Oak Library');
 		expect(joinedLogs).not.toContain('Taylor Kim');
-		expect(joinedLogs).not.toContain('Filled 10am');
+		expect(joinedLogs).not.toContain('Displayed 10am');
 	});
 
 	test('refreshAllPlaces previews parsed non-Done rows, touches nothing on Cancel, updates on OK', () => {
@@ -1307,7 +1315,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		// Newly expanded rows beyond initial maxRows=1 are removed cleanly
 		expect(env.shiftsData.length).toBe(1);
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Exception.');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Exception.');
 		expect(env.logs.join('\n')).not.toContain('SecretPlaceName');
 		expect(env.logs.join('\n')).not.toContain('Oak Library');
 		expect(env.wasLockReleased()).toBe(true);
@@ -1358,7 +1366,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			expect(env.shiftsData[r].every((v) => v === '')).toBe(true);
 		}
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Exception.');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Exception.');
 		expect(env.logs.join('\n')).not.toContain('SecretVal');
 	});
 
@@ -1398,7 +1406,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 		expect(env.shiftsData.length).toBe(1);
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not filled: Info is in Order is off.');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toBe('Not displayed: Info is in Order is off.');
 	});
 
 	test('unticks Display Shifts (in Shifts tab) when LockService is busy', () => {
@@ -1421,12 +1429,12 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Busy');
 		expect(env.toasts).toEqual([
-			'Creating Shifts. This can take about half a minute.',
+			'Displaying shifts for the next two weeks. This can take about half a minute.',
 			'Another script is running right now. Wait a moment and tick again.'
 		]);
 	});
 
-	test('a tick shows Creating Shifts at once, then Done, and keeps the fill memory in the note', () => {
+	test('a tick shows Displaying shifts at once, then Done, and keeps the fill memory in the note', () => {
 		const placesData = [
 			PLACES_HEADERS,
 			['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '100 Oak St', 'Mon', '', '10am', '12pm', '10am–12pm', 1, true, '', true, '1', 0, 'Oak Library']
@@ -1442,11 +1450,11 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			value: 'TRUE'
 		});
 		expect(env.toasts).toEqual([
-			'Creating Shifts. This can take about half a minute.',
+			'Displaying shifts for the next two weeks. This can take about half a minute.',
 			'Done. Hover over the box to see what changed.'
 		]);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled');
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).not.toContain('Creating');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Displayed');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).not.toContain('Displaying');
 	});
 
 	test('unticking Display Shifts (in Shifts tab) shows no toast', () => {
@@ -1506,6 +1514,6 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 		expect(env.shiftsData.length).toBe(3); // header + Mon Dec 21 & Mon Dec 28
 		expect(env.placesSheet.getRange(2, fillCol).getValue()).toBe(false);
-		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Filled 10am–12pm, 1 spot each');
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Displayed 10am–12pm, 1 spot each');
 	});
 });
