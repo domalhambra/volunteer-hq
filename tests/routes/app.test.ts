@@ -533,21 +533,21 @@ describe('export', () => {
 		expect(first[EXPORT_SHEET_LOG_HEADERS.indexOf('Collected on')]).toBe('2025-12-05');
 		expect(first[EXPORT_SHEET_LOG_HEADERS.indexOf('Signatures counted')]).toBe(31);
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
-		// Places under the trimmed headers (2026-12-07), Ready for Shifts and Priority as TRUE or FALSE.
+		// Places under the trimmed headers (2026-12-07), Info is in Order and Priority as TRUE or FALSE.
 		const placesSheet = book.getWorksheet('Places')!;
 		const placeHead = (placesSheet.getRow(1).values as unknown[]).slice(1);
 		expect(placeHead).toEqual([
 			'Name', 'Type', 'Area', 'Quadrant', 'Address', 'Days (locations)', 'Date (events)', 'Start time', 'End time', 'Hours', 'Notes',
-			'Ready for Shifts', 'Priority', 'Signatures collected', 'Worth going back?', 'What volunteers said', 'Removed'
+			'Info is in Order', 'Priority', 'Signatures collected', 'Worth going back?', 'What volunteers said', 'Removed'
 		]);
 		const placeRows = (placesSheet.getRows(2, placesSheet.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1));
 		const market = placeRows.find((r) => r[0] === 'Example Market')!;
-		expect([market[placeHead.indexOf('Ready for Shifts')], market[placeHead.indexOf('Priority')]]).toEqual([true, false]);
+		expect([market[placeHead.indexOf('Info is in Order')], market[placeHead.indexOf('Priority')]]).toEqual([true, false]);
 		const fair = placeRows.find((r) => r[0] === 'Example Street Fair')!;
 		expect(fair[placeHead.indexOf('Hours')]).toBe('10am–4pm');
 		// Start time and End time come with Hours (2026-12-09).
 		expect([fair[placeHead.indexOf('Start time')], fair[placeHead.indexOf('End time')]]).toEqual(['10am', '4pm']);
-		expect(typeof fair[placeHead.indexOf('Ready for Shifts')]).toBe('boolean');
+		expect(typeof fair[placeHead.indexOf('Info is in Order')]).toBe('boolean');
 	});
 
 	test('a note and a contact from 9 pm in New York are dated that day, not the next', async () => {

@@ -328,7 +328,7 @@ function spotsInspectPlaceRow(rowObj, tzPartsFn, placeListSet) {
 		return { ok: false, reason: 'Status is Suggested.' };
 	}
 	if (!spotsIsChecked(rowObj.sendVolunteers)) {
-		return { ok: false, reason: 'Ready for Shifts is off.' };
+		return { ok: false, reason: 'Info is in Order is off.' };
 	}
 	if (placeListSet && !placeListSet[nameKey]) {
 		return { ok: false, reason: 'Place is not in Place list for Shifts.' };
@@ -415,7 +415,7 @@ function spotsResolveMonthDayPair(fromMonth, fromDay, toMonth, toDay, refTodayIs
 	return best;
 }
 
-/** Format the Create Shifts cell note after filling or clearing rows. */
+/** Format the Display Shifts (in Shifts tab) cell note after filling or clearing rows. */
 function spotsFormatNote(opts) {
 	var timeText = spotsFormatWindow(opts.startMin, opts.endMin);
 	var rangeText =
@@ -436,7 +436,7 @@ function spotsFormatNote(opts) {
 	} else {
 		var spotWord = opts.spots === 1 ? '1 spot each' : String(opts.spots) + ' spots each';
 		header =
-			'Filled ' +
+			'Displayed ' +
 			timeText +
 			', ' +
 			spotWord +
@@ -465,13 +465,13 @@ function spotsFormatNote(opts) {
 	return header + '\nKept booked: ' + items.join('; ');
 }
 
-/** Parse a Create Shifts cell note back into remembered state, or null if not an active memory. */
+/** Parse a Display Shifts (in Shifts tab) cell note back into remembered state, or null if not an active memory. */
 function spotsParseNote(noteText, refTodayIso) {
 	var raw = String(noteText == null ? '' : noteText).trim();
 	if (!raw) return null;
 	var firstLine = raw.split(/\r?\n/)[0].trim();
 	var m = firstLine.match(
-		/^Filled\s+([^,\u2013-]+)[\u2013-]([^,]+),\s*(\d+)\s+spots?\s+each,\s*([A-Za-z]{3,4})\s+(\d{1,2})(?:\s+to\s+([A-Za-z]{3,4})\s+(\d{1,2}))?\.\s*Added\s+(\d+),\s*removed\s+(\d+)\./i
+		/^(?:Filled|Displayed)\s+([^,\u2013-]+)[\u2013-]([^,]+),\s*(\d+)\s+spots?\s+each,\s*([A-Za-z]{3,4})\s+(\d{1,2})(?:\s+to\s+([A-Za-z]{3,4})\s+(\d{1,2}))?\.\s*Added\s+(\d+),\s*removed\s+(\d+)\./i
 	);
 	if (!m) return null;
 	var startMin = spotsClock(m[1]);
@@ -582,7 +582,7 @@ function spotsPlanRow(input) {
 			added: [],
 			removedRowIndices: [],
 			keptBooked: [],
-			note: 'Not filled: ' + inspected.reason,
+			note: 'Not displayed: ' + inspected.reason,
 			untick: true
 		};
 	}
@@ -596,7 +596,7 @@ function spotsPlanRow(input) {
 			removedRowIndices: [],
 			keptBooked: [],
 			note:
-				'Not filled: no dates remain through ' +
+				'Not displayed: no dates remain through ' +
 				spotsFormatShortDate(campaignEndIso) +
 				'. ' +
 				whenLabel,
@@ -809,7 +809,7 @@ function spotsPlanRow(input) {
 	var noteText;
 	if (inspected.mode === 'event' && !rangeSet[inspected.eventIso]) {
 		noteText =
-			'Not filled: event date ' +
+			'Not displayed: event date ' +
 			spotsFormatShortDate(inspected.eventIso) +
 			' is outside ' +
 			spotsFormatShortDate(range.startIso) +
@@ -868,7 +868,7 @@ function spotsSelectRefreshRows(placesValues, fillNotesCol, todayIso) {
 		status: 'Status',
 		startTime: 'Start time',
 		endTime: 'End time',
-		fillShifts: 'Create Shifts'
+		fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] }
 	});
 	if (found.missing.length) return { rows: [], missing: found.missing };
 	var c = found.cols;

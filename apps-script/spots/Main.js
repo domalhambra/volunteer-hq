@@ -16,7 +16,7 @@ function onOpen() {
 		.addToUi();
 }
 
-/** Called from onEditWelcome(e). Handles Create Shifts ticks on Places; returns true if handled. */
+/** Called from onEditWelcome(e). Handles Display Shifts (in Shifts tab) ticks on Places; returns true if handled. */
 function spotsFillShiftsEdit_(e) {
 	try {
 		if (!e || !e.range) return false;
@@ -28,7 +28,9 @@ function spotsFillShiftsEdit_(e) {
 		if (lastCol < 1) return false;
 
 		var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-		var found = spotsFindCols(headers, { fillShifts: 'Create Shifts' });
+		var found = spotsFindCols(headers, {
+			fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] }
+		});
 		if (found.cols.fillShifts < 0) return false;
 		var fillCol = found.cols.fillShifts + 1;
 
@@ -54,7 +56,7 @@ function spotsFillShiftsEdit_(e) {
 		var ss = sheet.getParent();
 		// Tell the person right away: the trigger can queue behind other edits for half a minute.
 		// The checkbox note holds the row's fill memory, so progress goes in a toast, never the note.
-		spotsToast_(ss, 'Creating Shifts. This can take about half a minute.', 30);
+		spotsToast_(ss, 'Displaying shifts for the next two weeks. This can take about half a minute.', 30);
 		var lock = LockService.getScriptLock();
 		if (!lock.tryLock(SPOTS_LOCK_MS)) {
 			spotsUntickRows_(sheet, fillCol, startRow, lastRow, 'Busy: another update is running. Try again.');
@@ -88,8 +90,8 @@ function spotsFillShiftsEdit_(e) {
 				);
 			} catch (runErr) {
 				var errKind = runErr && runErr.name ? runErr.name : 'Error';
-				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not filled: ' + errKind + '.');
-				spotsToast_(ss, 'Not filled. Hover over the box to see why.', 8);
+				spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
+				spotsToast_(ss, 'Not displayed. Hover over the box to see why.', 8);
 				console.log('spotsFillShiftsEdit error: tab=' + SPOTS_PLACES_TAB + ' rows=' + rowNumbers.join(',') + ' kind=' + errKind);
 			}
 		} finally {
@@ -250,7 +252,7 @@ function spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, noteText) {
 	}
 }
 
-/** Read Places tab values, display strings, and Create Shifts notes. */
+/** Read Places tab values, display strings, and Display Shifts (in Shifts tab) notes. */
 function spotsReadPlacesGrid_(placesSheet) {
 	var lastRow = placesSheet.getLastRow();
 	var lastCol = placesSheet.getLastColumn();
@@ -269,8 +271,8 @@ function spotsReadPlacesGrid_(placesSheet) {
 		startTime: 'Start time',
 		endTime: 'End time',
 		spotsPerShift: 'Spots per shift',
-		fillShifts: 'Create Shifts',
-		sendVolunteers: { header: 'Ready for Shifts', aliases: ['Send volunteers'] },
+		fillShifts: { header: 'Display Shifts (in Shifts tab)', aliases: ['Create Shifts'] },
+		sendVolunteers: { header: 'Info is in Order', aliases: ['Ready for Shifts', 'Send volunteers'] },
 		placeList: { header: 'Place list for Shifts (automatic)', required: false }
 	});
 	if (found.missing.length) {
@@ -472,7 +474,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		if (plan.ok && plan.added.length) {
 			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
 			if (!dvCheck.ok) {
-				noteUpdates.push({ rowNum: rowNum, note: 'Not filled: ' + dvCheck.reason });
+				noteUpdates.push({ rowNum: rowNum, note: 'Not displayed: ' + dvCheck.reason });
 				refusedCount += 1;
 				continue;
 			}
@@ -543,7 +545,7 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		spotsAppendShiftsRows_(shiftsSheet, sc, allAdded, existingIds, tz);
 	}
 
-	// Update Create Shifts checkboxes (false) and notes on Places
+	// Update Display Shifts (in Shifts tab) checkboxes (false) and notes on Places
 	for (var ni = 0; ni < noteUpdates.length; ni++) {
 		var cell = placesSheet.getRange(noteUpdates[ni].rowNum, places.fillCol);
 		cell.setValue(false);
