@@ -47,6 +47,8 @@ export type ShiftView = {
 	start: string;
 	end: string;
 	spots: number;
+	/** Shifts' Priority checkbox is ticked on at least one active or open row of this shift. */
+	priority: boolean;
 	where: {
 		kind: 'place' | 'event';
 		key: string;
@@ -279,6 +281,7 @@ export async function describeShifts(
 			start: s.start_time,
 			end: s.end_time,
 			spots: s.spots,
+			priority: s.priority,
 			where,
 			people: holding,
 			gone: on.filter((p) => !HOLDS_SPOT.includes(p.state)),

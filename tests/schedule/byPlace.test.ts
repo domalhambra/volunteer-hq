@@ -8,6 +8,7 @@ const shift = (key: string, place: string, start: string, spots: number, open: n
 	start,
 	end: '12:00',
 	spots,
+	priority: false,
 	open,
 	where: { kind: 'place', key: `place:${place}`, name: place, address: null, private: false, offered: true, quadrant: 'SW', ...over },
 	people: [],

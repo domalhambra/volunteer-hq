@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'svelte/server';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { weekPlan } from '../../src/lib/server/app/week';
 import { testDb } from '../helpers/db';
@@ -32,6 +32,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('each priority with its days, times and counts', () => {
 	test('days and times in words, and the three counts', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(eq(schema.shift.org_id, orgId));
 		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		const by = Object.fromEntries(plan.slots.map((s) => [s.name, { days: s.days, counts: s.counts }]));
 		expect(by['Example Market']).toEqual({ days: 'Thu, 9 am to noon', counts: '1 booked, 1 tentative, 0 open' });
@@ -88,6 +89,7 @@ describe('the week page', () => {
 	});
 
 	test('shows the days, the counts, dates in words and who has not answered', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:example market')));
 		await db.insert(schema.availability).values({ org_id: orgId, source_key: 'app:availability:devon', source_row: 0, person_key: DEVON, week_of: MONDAY, asked_on: '2025-12-01' });
 		const data = await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` }));
 		const t = text(render(weekPage as never, { props: { data, form: null } as never }).body);
@@ -100,17 +102,15 @@ describe('the week page', () => {
 	});
 });
 
-describe('Priority data and Places Priority on week plan', () => {
+describe('Shifts Priority and Places Priority on week plan', () => {
 	test('ranks ★ spots before ◆ Places and ignores the weekly Priorities tab', async () => {
-		await db.update(schema.place).set({ priority: true });
-		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 });
 		// Weekly Priorities rows alone do not make an unstarred place a priority.
-		await db.delete(schema.priority_star);
+		await db.update(schema.shift).set({ priority: false });
 		await db.update(schema.place).set({ priority: false });
 		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:legacy-only', source_row: 1, week_of: MONDAY, place_or_event_1: 'Sample Library', place_or_event_1_key: 'place:sample library' });
 		expect((await weekPlan(db, orgId, MONDAY, 'America/New_York')).slots).toEqual([]);
 
-		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 });
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:test plaza')));
 		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
 		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		expect(plan.slots.map((s) => [s.name, s.priority])).toEqual([
@@ -121,6 +121,7 @@ describe('Priority data and Places Priority on week plan', () => {
 		const rendered = text(render(weekPage as never, { props: { data, form: null } as never }).body);
 		expect(rendered).toContain('★ Test Plaza');
 		expect(rendered).toContain('◆ Example Market');
+		expect(rendered).toContain('Priorities come from the Priority column on Shifts (★) and the Priority column on Places (◆) in the workbook.');
 	});
 });
 

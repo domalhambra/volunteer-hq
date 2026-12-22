@@ -316,6 +316,30 @@ describe('changes to a booking in a synced group', () => {
 		const w = scripted();
 		await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
 		expect(w.calls[1].args[3]).toMatchObject({ Location: 'Sample Library', 'Automatic or Manual': 'Automatic' });
+		expect(w.calls[1].args[3]).not.toHaveProperty('Priority');
+	});
+
+	test('the reopened spot copies Priority TRUE when ticked and writes FALSE when unticked (2026-12-22)', async () => {
+		for (const [label, cell, expected] of [
+			['ticked', true, 'TRUE'],
+			['unticked', false, 'FALSE'],
+			['blank', null, 'FALSE']
+		] as const) {
+			const withPriority = synced();
+			const head = withPriority['Shifts'][0] as string[];
+			const [idCol, at] = [head.indexOf('ID'), head.indexOf('Location') + 1];
+			withPriority['Shifts'] = withPriority['Shifts'].map((r, i) => {
+				const copy = r.slice();
+				copy.splice(at, 0, i === 0 ? 'Priority' : r[idCol] === 'id4' ? cell : false);
+				return copy;
+			});
+			db = await testDb();
+			orgId = await seededGroup(db, shown(withPriority, compute));
+			await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+			const w = scripted();
+			await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
+			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', Priority: expected });
+		}
 	});
 
 	test('put me back fills the reopened row as a new booking; the cancelled row stays Cancelled', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { narrowParams, narrowsNothing, overlapsHeld, parseSpotNarrow, parseSpotQuery, parseWard, spotFilter, spotMatches, wardChoices } from '../../src/lib/schedule/spotFilter';
+import { emptyWardLine, narrowParams, narrowsNothing, overlapsHeld, parseSpotNarrow, parseSpotQuery, parseWard, spotFilter, spotMatches, wardChoices } from '../../src/lib/schedule/spotFilter';
 import type { Ward } from '../../src/lib/schedule/wards';
 import type { OpenSpot } from '../../src/lib/server/app/volunteer';
 
@@ -107,6 +107,29 @@ describe('the volunteer page filters: time, ward, priority', () => {
 		expect(wardChoices(list)).toEqual(['Ward 2', 'Ward 8']);
 		expect(wardChoices(list, 'Ward 5')).toEqual(['Ward 2', 'Ward 5', 'Ward 8']);
 		expect(wardChoices([])).toEqual([]);
+	});
+
+	test('Shifts Priority crosses wards when open, never when full, still obeys time of day, and both kinds pass pri', () => {
+		const w2Open = { ...spot('w2-open', TODAY, '09:00', '11:00', 'Ward 2'), shiftPriority: true, open: 1 };
+		const w2Full = { ...spot('w2-full', TODAY, '09:00', '11:00', 'Ward 2'), shiftPriority: true, open: 0 };
+		const w2Place = { ...spot('w2-place', TODAY, '09:00', '11:00', 'Ward 2'), placePriority: true, open: 1 };
+		expect(spotMatches(w2Open, { ward: 'Ward 7' })).toBe(true);
+		expect(spotMatches(w2Full, { ward: 'Ward 7' })).toBe(false);
+		expect(spotMatches(w2Place, { ward: 'Ward 7' })).toBe(false);
+		expect(spotMatches(w2Open, { tod: 'eve' })).toBe(false);
+		expect(spotMatches(w2Open, { ward: 'Ward 7', tod: 'eve' })).toBe(false);
+		expect(spotMatches(w2Open, { pri: true })).toBe(true);
+		expect(spotMatches(w2Place, { pri: true })).toBe(true);
+		expect(spotMatches(spot('plain', TODAY, '09:00', '11:00', 'Ward 7'), { pri: true })).toBe(false);
+	});
+
+	test('emptyWardLine names the picked ward only when shown shifts exist and none is in that ward', () => {
+		const w2 = spot('w2', TODAY, '09:00', '11:00', 'Ward 2');
+		const w7 = spot('w7', TODAY, '10:00', '12:00', 'Ward 7');
+		expect(emptyWardLine('Ward 7', [w2])).toBe('No open shift in Ward 7 matches your filters. These priority shifts are in other wards.');
+		expect(emptyWardLine('Ward 7', [w2, w7])).toBeNull();
+		expect(emptyWardLine('Ward 7', [])).toBeNull();
+		expect(emptyWardLine(null, [w2])).toBeNull();
 	});
 });
 

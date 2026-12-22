@@ -195,6 +195,7 @@ export function same(cell: unknown, written: string): boolean {
 	const a = text(cell);
 	const b = written.trim();
 	if (a === b) return true;
+	if (typeof cell === 'boolean' && (b === 'TRUE' || b === 'FALSE')) return cell === (b === 'TRUE');
 	if (isIso(b) || isIso(a)) {
 		const left = asDateIso(cell);
 		const right = asDateIso(b);
@@ -224,12 +225,16 @@ const holdsIdentity = (cell: unknown, expected: string): boolean =>
 	expected.trim() === '' ? isBlank(cell as Cell | undefined) : sameIdentity(cell, expected);
 
 /**
- * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
- * stores a true date, and a plain number. Every other value is written RAW, as
- * text: typed, `7:30pm` would become a time (the Start and End columns are text,
- * and Time is a formula over them), and a name starting with `=` a formula.
+ * Whether a value goes in as typed (USER_ENTERED): an ISO date (so Sheets
+ * stores a true date), a plain number, or a checkbox boolean (`TRUE` or `FALSE`,
+ * sent as a real boolean so checkbox cells never get text). Every other value
+ * is written RAW, as text: typed, `7:30pm` would become a time (the Start and
+ * End columns are text, and Time is a formula over them), and a name starting
+ * with `=` a formula.
  */
-const asTyped = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value);
+const asTyped = (value: string) =>
+	/^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value) || value === 'TRUE' || value === 'FALSE';
+const typedValue = (value: string): string | boolean => (value === 'TRUE' ? true : value === 'FALSE' ? false : value);
 
 /**
  * Writes cells of one row: the text cells RAW first, then the typed ones. `raw`
@@ -250,7 +255,7 @@ async function put(
 		if (batch.length === 0) continue;
 		await g.post(`${API}/${sheet}/values:batchUpdate`, {
 			valueInputOption: option,
-			data: batch.map(({ col, value }) => ({ range: range(col), values: [[value]] }))
+			data: batch.map(({ col, value }) => ({ range: range(col), values: [[option === 'USER_ENTERED' ? typedValue(value) : value]] }))
 		});
 	}
 }
@@ -480,13 +485,13 @@ export async function appendRow(
 			const row = grid[r] ?? [];
 			if (isMine(row)) {
 				// An earlier try landed. The RAW half holds the ID (or Name/Notes on Places), so only a typed cell
-				// (the date) can be missing: fill one that is still blank, nothing else.
-				const rest = placed.filter(({ col, value }) => asTyped(value) && text(row[col]) === '' && !isFormula(row[col]));
+				// (the date or a checkbox) can be missing: fill one that is still blank or holds a leftover boolean.
+				const rest = placed.filter(({ col, value }) => asTyped(value) && !same(row[col], value) && (text(row[col]) === '' || typeof row[col] === 'boolean') && !isFormula(row[col]));
 				if (rest.length > 0) await put(g, sheet, tab, r + 1, rest);
 				return { ok: true };
 			}
 			if (columns.some((c) => isFormula(row[c]))) return { ok: false, why: 'formula' };
-			if (columns.some((c) => text(row[c]) !== '')) last = r;
+			if (columns.some((c) => typeof row[c] !== 'boolean' && text(row[c]) !== '')) last = r;
 		}
 		const rowNumber = last + 2;
 		await put(g, sheet, tab, rowNumber, usesId ? [{ col: idCol, value: id, raw: true }, ...placed] : placed);

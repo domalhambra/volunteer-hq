@@ -6,7 +6,7 @@
 import type { PublicShift } from '../server/app/volunteer';
 import { placeLine } from './calendarMonth';
 import { dayMonthWords, monthDayOrdinal, shortMonthWords, shortWeekdayWords, timeWords, weekdayWords } from './dates';
-import { compareVolunteerSpots } from './priorities';
+import { compareVolunteerSpots, isVolunteerPriority, volunteerPriorityRank } from './priorities';
 import { floating, overlapsHeld } from './spotFilter';
 
 /** What a shift row on a day offers: book it, it is yours, picked, full, or at the same time as one held or picked. */
@@ -22,7 +22,7 @@ export type ShiftRow = {
 	spots: number;
 	open: number;
 	kind: RowKind;
-	/** An open, picked or clash row at a Priority-ticked place: starred and listed first. */
+	/** An open, picked or clash row that is a priority (ticked on Shifts or Places): starred and listed first. */
 	priority: boolean;
 };
 
@@ -30,7 +30,7 @@ export type ShiftRow = {
 const clock = (t: string) => (t ? timeWords(t, '') : '');
 
 export function shiftRow(s: PublicShift, kind: RowKind): ShiftRow {
-	return { key: s.key, date: s.date, from: clock(s.start), to: clock(s.end), place: placeLine(s), address: s.toConfirm ? null : s.address, spots: s.spots, open: Math.max(0, s.open), kind, priority: !!s.placePriority && (kind === 'open' || kind === 'picked' || kind === 'clash') };
+	return { key: s.key, date: s.date, from: clock(s.start), to: clock(s.end), place: placeLine(s), address: s.toConfirm ? null : s.address, spots: s.spots, open: Math.max(0, s.open), kind, priority: isVolunteerPriority(s) && (kind === 'open' || kind === 'picked' || kind === 'clash') };
 }
 
 /**
@@ -52,8 +52,11 @@ export function dayRows(date: string, open: PublicShift[], full: PublicShift[], 
 				return shiftRow(s, overlapsHeld(s, others) ? 'clash' : 'open');
 			})
 	];
-	const startOf = new Map([...mine, ...full, ...open].map((s) => [s.key, s.start]));
-	const order = (r: ShiftRow) => ({ priority: r.priority, start: startOf.get(r.key) ?? '', place: r.place.title });
+	const byKey = new Map([...mine, ...full, ...open].map((s) => [s.key, s]));
+	const order = (r: ShiftRow) => {
+		const s = byKey.get(r.key);
+		return { rank: r.priority && s ? volunteerPriorityRank(s) : (2 as const), start: s?.start ?? '', place: r.place.title };
+	};
 	return rows.sort((a, b) => compareVolunteerSpots(order(a), order(b)) || a.key.localeCompare(b.key));
 }
 

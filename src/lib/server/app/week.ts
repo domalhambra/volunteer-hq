@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 
 import { forOrg } from '../db/scope';
-import { addDays, shortName, timeWords, todayIn, weekday } from '../../schedule/dates';
+import { addDays, shortName, timeWords, weekday } from '../../schedule/dates';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
 import { loadPrioritySource } from './priorities';
 import { shiftsBetween, type ShiftView } from './schedule';
@@ -72,11 +72,10 @@ export function weekRow(rows: PriorityRecord[]): PriorityRecord | null {
 
 export async function weekPlan(db: Db, orgId: string, monday: string, zone: string, seesPrivate = true) {
 	const sunday = addDays(monday, 6);
-	const today = todayIn(zone);
 	const scoped = forOrg(db, orgId);
 	const [priorities, prioritySource, shifts, availability, people, priorityPlaces, priorityEvents] = await Promise.all([
 		scoped.select(schema.priority, eq(schema.priority.week_of, monday)),
-		loadPrioritySource(db, orgId, today),
+		loadPrioritySource(db, orgId),
 		shiftsBetween(db, orgId, monday, sunday, { seesPrivate }, zone),
 		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
 		scoped.select(schema.person),
@@ -86,7 +85,7 @@ export async function weekPlan(db: Db, orgId: string, monday: string, zone: stri
 	const row = weekRow(priorities);
 	const byPlace = new Map<string, { key: string; name: string; priority: PriorityKind; shifts: ShiftView[] }>();
 	for (const s of shifts) {
-		const p = priorityOfSpot(prioritySource, s.where.name, s.date);
+		const p = priorityOfSpot(prioritySource, s.where.name, s.priority);
 		if (!p) continue;
 		const existing = byPlace.get(s.where.key) ?? { key: s.where.key, name: s.where.name, priority: p, shifts: [] };
 		if (priorityRank(p) < priorityRank(existing.priority)) existing.priority = p;
@@ -141,8 +140,8 @@ export async function weekPlan(db: Db, orgId: string, monday: string, zone: stri
 				.filter((s) => s.open > 0 && s.where.offered && days[weekday(s.date) - 1])
 				.sort(
 					(a, b) =>
-						priorityRank(priorityOfSpot(prioritySource, a.where.name, a.date)) -
-							priorityRank(priorityOfSpot(prioritySource, b.where.name, b.date)) ||
+						priorityRank(priorityOfSpot(prioritySource, a.where.name, a.priority)) -
+							priorityRank(priorityOfSpot(prioritySource, b.where.name, b.priority)) ||
 						a.date.localeCompare(b.date) ||
 						a.start.localeCompare(b.start)
 				)[0];

@@ -270,6 +270,8 @@ export const shift = pgTable(
 		start_time: text('start_time').notNull(),
 		end_time: text('end_time').notNull(),
 		spots: doublePrecision('spots').notNull(),
+		// Shifts' optional Priority checkbox: any non-cancelled, non-rescheduled row ticked marks the shift ★.
+		priority: boolean('priority').notNull().default(false),
 		// The IDs of the shift's open rows on Shifts (no Volunteer, no Status), in
 		// sheet order, as the last read saw them. A synced booking fills one; null
 		// for a shift read before this was kept.
@@ -367,7 +369,7 @@ export const priority = pgTable(
 	(t) => [uniqueIndex('priority_org_source_key_idx').on(t.org_id, t.source_key)]
 );
 
-/** One starred spot from Priority data: a place on a single date (★). Replaced whole per read. */
+/** No longer read or written (2026-12-22): Shifts' Priority replaced the Priority data tab. A later migration drops it. */
 export const priority_star = pgTable(
 	'priority_star',
 	{

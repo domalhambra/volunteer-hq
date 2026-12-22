@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { callList, callRows, fitContext, openBoard } from '../../src/lib/server/app/callList';
 import { testDb } from '../helpers/db';
@@ -34,6 +34,7 @@ describe('the call list', () => {
 	});
 
 	test('ticked free on Availability for a priority spot: first group, that spot first', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:example market')));
 		await freePerson(AVERY);
 		const avery = await rowOf(AVERY);
 		expect(avery?.tier).toBe('ticked');
@@ -109,6 +110,7 @@ describe('the call list', () => {
 
 describe('the open spots board', () => {
 	test('priority places first, each open shift counted by who is free', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:test plaza')));
 		await freePerson(AVERY);
 		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
 		expect(board.days).toHaveLength(14);
@@ -130,13 +132,9 @@ describe('the open spots board', () => {
 		expect(after.nobodyFree).toBe(3);
 	});
 
-	test('ranks ★ spots before ◆ Places before unstarred dates, and ignores passed ★ dates', async () => {
+	test('ranks ★ shifts before ◆ Places before unstarred shifts', async () => {
 		await freePerson(AVERY);
-		await db.delete(schema.priority_star);
-		await db.insert(schema.priority_star).values([
-			{ org_id: orgId, place: 'Example Market', place_key: 'example market', date: '2025-12-03', row_number: 2 }, // passed
-			{ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 3 } // star
-		]);
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:test plaza')));
 		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
 		// The fair is offered (Send volunteers ticked); an event that is not is on no board.
 		await db.update(schema.event).set({ bookable: true }).where(eq(schema.event.org_id, orgId));
@@ -150,11 +148,8 @@ describe('the open spots board', () => {
 
 	test('a place that is a priority twice (★ and the Places tick) comes before one with either (C4)', async () => {
 		await freePerson(AVERY);
-		await db.delete(schema.priority_star);
-		await db.insert(schema.priority_star).values([
-			{ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 },
-			{ org_id: orgId, place: 'Example Market', place_key: 'example market', date: THU, row_number: 3 }
-		]);
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:test plaza')));
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:example market')));
 		// Test Plaza: star and tick. Example Market: star only. The fair: tick only.
 		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:test plaza'));
 		await db.update(schema.event).set({ bookable: true, priority: true }).where(eq(schema.event.org_id, orgId));

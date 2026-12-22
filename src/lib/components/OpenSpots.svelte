@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { OpenSpot } from '../server/app/volunteer';
-	import { overlapsHeld, TIME_WORDS, wardParam, widerWhen, type SpotQuery } from '../schedule/spotFilter';
+	import { emptyWardLine, overlapsHeld, TIME_WORDS, wardParam, widerWhen, type SpotQuery } from '../schedule/spotFilter';
 	import type { Ward } from '../schedule/wards';
-	import { compareVolunteerSpots } from '../schedule/priorities';
+	import { compareVolunteerSpots, isVolunteerPriority, volunteerPriorityRank } from '../schedule/priorities';
 	import { dayGroups } from '../schedule/dayGroups';
 	import { dateWords, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
@@ -68,8 +68,8 @@
 	const days = $derived(
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
 			date,
-			list: spots.filter((s) => s.date === date).sort((a, b) => compareVolunteerSpots({ priority: !!a.placePriority, start: a.start, place: a.where }, { priority: !!b.placePriority, start: b.start, place: b.where }))
-		})).map((d) => ({ ...d, groups: dayGroups(d.list, (s) => !!s.placePriority) }))
+			list: spots.filter((s) => s.date === date).sort((a, b) => compareVolunteerSpots({ rank: volunteerPriorityRank(a), start: a.start, place: a.where }, { rank: volunteerPriorityRank(b), start: b.start, place: b.where }))
+		})).map((d) => ({ ...d, groups: dayGroups(d.list, isVolunteerPriority) }))
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));
 	const later = $derived(days.slice(SHOWN_DAYS));
@@ -79,14 +79,15 @@
 		spots !== undefined ? `${open} of ${spots} shifts open` : `${open} ${open === 1 ? 'shift' : 'shifts'} open`;
 	const clashes = (s: OpenSpot) => overlapsHeld(s, held);
 	const anyClash = $derived(spots.some(clashes));
+	const emptyWardNote = $derived(emptyWardLine(query.ward, spots));
 	const index = (s: OpenSpot) => spots.indexOf(s);
 </script>
 
 {#snippet row(s: OpenSpot)}
 	{@const clash = clashes(s)}
-	<li class:clash class:is-priority={!!s.placePriority}>
+	<li class:clash class:is-priority={isVolunteerPriority(s)}>
 		<label for={`spot-${index(s)}`} class="what">
-			{#if s.placePriority}<PriorityStar />{/if}
+			{#if isVolunteerPriority(s)}<PriorityStar />{/if}
 			<strong>{s.where}</strong>
 			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open, s.spots)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
@@ -135,6 +136,7 @@
 				</div>
 			{/if}
 		</div>
+		{#if emptyWardNote}<p class="quiet" role="status">{emptyWardNote}</p>{/if}
 		<p class="quiet count">
 			Showing {spots.length} of {total} open shifts.
 			{#if wider}

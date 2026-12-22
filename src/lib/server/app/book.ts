@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
-import { shiftEnd } from '../../workbook/cells';
+import { parseYes, shiftEnd } from '../../workbook/cells';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -13,7 +13,7 @@ import { writesWorkbook } from './mode';
 import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
 import { norm, rowKey } from '../../workbook/keys';
-import { EMAILS_SENT_HEADER, ID_HEADER, SHIFT_SOURCE_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
+import { EMAILS_SENT_HEADER, ID_HEADER, SHIFT_PRIORITY_HEADER, SHIFT_SOURCE_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
@@ -299,8 +299,14 @@ async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): P
 	if (s.end_time) cells.End = clockCell(s.end_time);
 	cells.Location = location;
 	// The spot keeps its word for who added it, when the tab has that column (2026-12-21).
-	const source = (await knownCells(t, orgId, 'Shifts', cancelledId, [SHIFT_SOURCE_HEADER]))[SHIFT_SOURCE_HEADER];
+	const known = await knownCells(t, orgId, 'Shifts', cancelledId, [SHIFT_SOURCE_HEADER, SHIFT_PRIORITY_HEADER]);
+	const source = known[SHIFT_SOURCE_HEADER];
 	if (source) cells[SHIFT_SOURCE_HEADER] = source;
+	// When Shifts has Priority, carry the cancelled row's tick, and write FALSE when unticked
+	// so a leftover tick on a reused empty row is cleared (2026-12-22).
+	if (await shiftsHas(t, orgId, SHIFT_PRIORITY_HEADER)) {
+		cells[SHIFT_PRIORITY_HEADER] = parseYes(known[SHIFT_PRIORITY_HEADER]) === true ? 'TRUE' : 'FALSE';
+	}
 	// Sent only once the cancelled row reads Cancelled: a held cancel adds no spot.
 	return { tab: 'Shifts', sheetId: id, kind: 'append', recordKey: rowKey(id), cells, expect: { [ID_HEADER]: cancelledId, Status: 'Cancelled' } };
 }

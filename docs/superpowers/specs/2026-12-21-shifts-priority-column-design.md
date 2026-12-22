@@ -41,7 +41,7 @@ Other shifts this day
 3. **A reopened spot keeps the tick,** as it keeps its Automatic or Manual word. This holds in the workbook script and in the app.
 4. **New rows start unticked.** The shift builder never sets or clears a tick, and running it again leaves ticks alone.
 5. **Full or past shifts are not lifted.** A full shift follows the ward filter as it does now.
-6. **An empty ward still says so.** If the only shifts left come from other wards, the page says nothing is open in the picked ward, then shows them.
+6. **An empty ward still says so.** If the only shifts left come from other wards, the page says no open shift in the picked ward matches, then shows them. (Worded for the filters, 2026-12-22: the ward may have a shift at another time of day.)
 7. **"Show the campaign's priority shifts"** includes both kinds.
 8. **Order:** ticked on Shifts, then Priority on Places, then the rest; earliest start first within each.
 

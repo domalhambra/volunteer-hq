@@ -38,7 +38,7 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
 
 ### Count by hand
 
-1. The app reads these five required tabs (the `TABS` constant in `src/lib/workbook/shape.ts`), plus optional `Priority data`, `Home data`, and `Email templates`. A title that differs only in capitals or spaces, such as `Sheet Log`, still matches. Hidden tabs are read like the others; retired tabs (`Priorities`, `Signups`, `Phone & text signups`, `Form responses (raw)`, `Sheets`, `Sheet handoffs`, `Petition sheets`) are not read. When the copy has a Places tab, the old Locations and Events tabs are not read either; a copy with no Places tab is read from Locations and Events in its place (`tabsToRead`), so count those two instead:
+1. The app reads these five required tabs (the `TABS` constant in `src/lib/workbook/shape.ts`), plus optional `Home data` and `Email templates`. A title that differs only in capitals or spaces, such as `Sheet Log`, still matches. Hidden tabs are read like the others; retired tabs (`Priorities`, `Signups`, `Phone & text signups`, `Form responses (raw)`, `Sheets`, `Sheet handoffs`, `Petition sheets`) are not read. When the copy has a Places tab, the old Locations and Events tabs are not read either; a copy with no Places tab is read from Locations and Events in its place (`tabsToRead`), so count those two instead:
    - People
    - Shifts
    - Places (each row is a place or an event, by its Type). Its required headers are Name, Type, Area, Quadrant, Address, Days (locations), Date (events), Hours, Notes and Send volunteers. A copy without Send volunteers stops the read and names it.

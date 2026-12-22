@@ -25,8 +25,8 @@ async function person(key: string, name: string, o: Partial<typeof schema.person
 async function place(key: string, name: string) {
 	await db.insert(schema.place).values({ ...mirrored(key), name });
 }
-async function shift(key: string, placeKey: string, date: string) {
-	await db.insert(schema.shift).values({ ...mirrored(key), place_key: placeKey, date, start_time: '10:00', end_time: '12:00', spots: 4 });
+async function shift(key: string, placeKey: string, date: string, o: Partial<typeof schema.shift.$inferInsert> = {}) {
+	await db.insert(schema.shift).values({ ...mirrored(key), place_key: placeKey, date, start_time: '10:00', end_time: '12:00', spots: 4, ...o });
 }
 async function booking(key: string, personKey: string, shiftKey: string, o: Partial<typeof schema.booking.$inferInsert> = {}) {
 	await db.insert(schema.booking).values({ ...mirrored(key), person_key: personKey, shift_key: shiftKey, state: 'booked', asked_at: new Date('2026-12-01T15:00:00Z'), ...o });
@@ -87,9 +87,8 @@ describe('the Pipeline rows', () => {
 
 	test('priority-place shifts come first (★ then ◆), then the soonest', async () => {
 		await shift('s14', 'pl-sam', '2026-12-14');
-		await shift('s18', 'pl-fix', '2026-12-18');
+		await shift('s18', 'pl-fix', '2026-12-18', { priority: true });
 		await shift('s15', 'pl-sam', '2026-12-15');
-		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Fixture Park', place_key: 'fixture park', date: '2026-12-18', row_number: 2 });
 		await person('pa', 'Avery Sample');
 		await person('pb', 'Rowan Example');
 		await person('pc', 'Finley Mock');
@@ -380,9 +379,8 @@ describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16
 
 describe('the stop rows as the mockup draws them (M7 to M11)', () => {
 	test('stop 3: late handoffs first, then the soonest shift, even before a priority place (M9)', async () => {
-		await shift('s14', 'pl-fix', '2026-12-14');
+		await shift('s14', 'pl-fix', '2026-12-14', { priority: true });
 		await shift('s16', 'pl-sam', '2026-12-16');
-		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Fixture Park', place_key: 'fixture park', date: '2026-12-14', row_number: 2 });
 		await person('alex', 'Alex Sample', { can_run_sheets: true, home_quadrant: 'NE' });
 		await person('morgan', 'Morgan Fixture', { can_run_sheets: true, home_quadrant: 'SE' });
 		await person('pr', 'Rowan Example');

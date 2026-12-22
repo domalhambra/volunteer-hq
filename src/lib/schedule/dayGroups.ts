@@ -14,7 +14,7 @@ const countWords = (n: number) => `${n} ${n === 1 ? 'shift' : 'shifts'}`;
  * order (Dennis, 2026-12-12; mockup panel 2, 2026-12-13). A group with no rows is
  * left out, so a day with no priority shift has one group, "Shifts this day".
  * `isPriority` picks the priority rows: the day panel's `priority` by default;
- * the sign-up page's list passes `placePriority`.
+ * the sign-up page's list passes `isVolunteerPriority`.
  */
 export function dayGroups<R>(rows: readonly R[], isPriority: (r: R) => boolean = (r) => !!(r as { priority?: unknown }).priority): DayGroup<R>[] {
 	const pri = rows.filter(isPriority);

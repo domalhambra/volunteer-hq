@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { signatureLine, todayBoard } from '../../src/lib/server/app/today';
 import { headlineOf, homeNumbers } from '../../src/lib/server/app/homeNumbers';
@@ -35,6 +35,7 @@ describe('the Today board', () => {
 	test('unfilled priority spots (★ and ◆) are counted, without a to-check-in tile', async () => {
 		// The made-up events are offered (Send volunteers ticked); an event that is not is counted nowhere.
 		await db.update(schema.event).set({ bookable: true }).where(eq(schema.event.org_id, orgId));
+		await db.update(schema.shift).set({ priority: true }).where(eq(schema.shift.org_id, orgId));
 		const tiles = await todayBoard(db, await group(), NOW);
 		expect(tiles.find((t) => t.key === 'checkin')).toBeUndefined();
 		const priority = tiles.find((t) => t.key === 'priority')!;
@@ -43,11 +44,11 @@ describe('the Today board', () => {
 		expect(priority.sub).toContain('★');
 		expect(priority.sub).toContain('◆');
 		await db.update(schema.place).set({ priority: false }).where(eq(schema.place.org_id, orgId));
-		await db.delete(schema.priority_star).where(eq(schema.priority_star.org_id, orgId));
+		await db.update(schema.shift).set({ priority: false }).where(eq(schema.shift.org_id, orgId));
 		const cleared = (await todayBoard(db, await group(), NOW)).find((t) => t.key === 'priority')!;
 		expect(cleared.n).toBe(0);
 		expect(cleared.state).toBe('done');
-		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'place:test plaza', date: '2025-12-05', row_number: 2 });
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:test plaza')));
 		const withStar = (await todayBoard(db, await group(), NOW)).find((t) => t.key === 'priority')!;
 		expect(withStar.n).toBeGreaterThan(0);
 		expect(withStar.state).toBe('act');

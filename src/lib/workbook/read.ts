@@ -8,13 +8,11 @@ import { parseEvents, type EventRow } from './tabs/events';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
 import { parsePlaces } from './tabs/places';
-import { readPriorityData, type PriorityStarRow } from './tabs/priorityData';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
 import { EMAIL_TEMPLATES, readEmailTemplates, type EmailTemplateRow } from './tabs/emailTemplates';
 import { EMAILS, checkTemplate, usable, type TemplateKey } from '../schedule/templates';
 import { parseShifts } from './tabs/shifts';
-import { PRIORITY_DATA } from './shape';
 
 export type { BookingRecord, ShiftRecord } from './match';
 
@@ -43,7 +41,6 @@ export type EventRecord = Keyed &
 		/** The old Events tab's Confidential is ticked. An event from Places is never private. */
 		private: boolean;
 	};
-export type PriorityStarRecord = PriorityStarRow;
 export type AvailabilityRecord = Keyed & Fields<AvailabilityRow> & { personKey: string };
 /**
  * One Sheet log row, as the sheet request the petition screens read: what the
@@ -145,8 +142,6 @@ export type ReadResult =
 			homeData?: HomeData;
 			/** The optional Email templates tab, as typed. Absent when the workbook has none. */
 			emailTemplates?: EmailTemplateRow[];
-			/** Starred priority spots (Place, Date) from the optional Priority data tab. */
-			priorityStars: PriorityStarRecord[];
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
@@ -461,9 +456,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 		}
 	}
 
-	const priorityData = priorityDataOf(wb);
-	problems.push(...priorityData.problems);
-
 	const order = (tab: string) => {
 		const at = TAB_ORDER.indexOf(tab);
 		return at < 0 ? TAB_ORDER.length : at;
@@ -514,15 +506,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
 		),
 		...homeDataOf(wb),
-		...(templates ? { emailTemplates: templates } : {}),
-		priorityStars: priorityData.rows
+		...(templates ? { emailTemplates: templates } : {})
 	};
-}
-
-/** The Priority data tab when present, found by title as the other tabs are. */
-function priorityDataOf(wb: Workbook): { rows: PriorityStarRecord[]; problems: Problem[] } {
-	const title = Object.keys(wb).find((t) => norm(t) === norm(PRIORITY_DATA.name));
-	return title ? readPriorityData(wb[title]) : { rows: [], problems: [] };
 }
 
 /** The Email templates tab when the workbook has it (found by title), else null. */

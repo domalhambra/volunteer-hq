@@ -969,17 +969,18 @@ describe('day rows: priority first (2026-12-09)', () => {
 	const shift = (key: string, start: string, end: string, where: string, extra: Partial<PublicShift> = {}): PublicShift => ({
 		key, date: '2025-12-05', start, end, where, address: null, part: null, ward: null, filled: 0, spots: 2, open: 2, toConfirm: false, ...extra
 	});
-	const o1 = shift('o1', '09:00', '10:00', 'Example Market');
-	const o2 = shift('o2', '14:00', '15:00', 'Test Plaza', { placePriority: true });
-	const f1 = shift('f1', '08:00', '09:00', 'Sample Library', { placePriority: true, open: 0 });
-	const m1 = shift('m1', '07:00', '08:00', 'Another Place', { placePriority: true });
+	const o1 = shift('o1', '08:00', '09:00', 'Example Market');
+	const o2 = shift('o2', '09:00', '10:00', 'Test Plaza', { placePriority: true });
+	const o3 = shift('o3', '14:00', '15:00', 'Made-up Courthouse', { shiftPriority: true });
+	const f1 = shift('f1', '08:00', '09:00', 'Sample Library', { placePriority: true, shiftPriority: true, open: 0 });
+	const m1 = shift('m1', '07:00', '08:00', 'Another Place', { placePriority: true, shiftPriority: true });
 
 	test('only open-spot rows are priority rows', () => {
-		const rows = dayRows('2025-12-05', [o1, o2], [f1], [m1], [m1], []);
-		expect(Object.fromEntries(rows.map((r) => [r.key, r.priority]))).toEqual({ o1: false, o2: true, f1: false, m1: false });
+		const rows = dayRows('2025-12-05', [o1, o2, o3], [f1], [m1], [m1], []);
+		expect(Object.fromEntries(rows.map((r) => [r.key, r.priority]))).toEqual({ o1: false, o2: true, o3: true, f1: false, m1: false });
 	});
-	test('a priority row leads the day; the rest keep start, then place', () => {
-		expect(dayRows('2025-12-05', [o1, o2], [f1], [m1], [m1], []).map((r) => r.key)).toEqual(['o2', 'm1', 'f1', 'o1']);
+	test('ticked on Shifts leads Places priority, which leads the rest by start then place', () => {
+		expect(dayRows('2025-12-05', [o1, o2, o3], [f1], [m1], [m1], []).map((r) => r.key)).toEqual(['o3', 'o2', 'm1', 'o1', 'f1']);
 	});
 	test('a picked priority spot keeps its star and place', () => {
 		expect(dayRows('2025-12-05', [o1, o2], [], [], [], [o2]).find((r) => r.key === 'o2')).toMatchObject({ kind: 'picked', priority: true });
@@ -1148,7 +1149,30 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(groupHeads(body)).toEqual([expect.stringMatching(/^Shifts this day \d+ shifts?$/)]);
 		expect(body).not.toMatch(/<h3 class="group-head[^"]*\bpri\b/);
 	});
-	test('a Priority data star alone shows nothing to the volunteer', async () => {
+	test('a shift ticked on Shifts tops its day ahead of a Places priority, in one Priority shifts group, and crosses wards', async () => {
+		await tick('place:test plaza');
+		const shiftKey = 'shift:place:example market:2025-12-05:14:00-16:00';
+		await db.insert(schema.shift).values({
+			org_id: orgId,
+			source_key: shiftKey,
+			source_row: 96,
+			place_key: 'place:example market',
+			date: '2025-12-05',
+			start_time: '14:00',
+			end_time: '16:00',
+			spots: 2,
+			priority: true
+		});
+		await db.update(schema.place).set({ area: 'Ward 2' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:example market')));
+		await db.update(schema.place).set({ area: 'Ward 7' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, '?ward=7&day=2025-12-05');
+		// Ward 2 shift ticked on Shifts appears first in Ward 7 ahead of Test Plaza (Places priority in Ward 7).
+		expect(data.rows.map((r) => r.key)).toEqual([shiftKey, PLAZA_FRI]);
+		expect(groupHeads(body)).toEqual(['★ Priority shifts: please consider these first 2 shifts']);
+		expect(body).toMatch(/aria-label="Fri 5 December, 2 shifts open, Priority"/);
+	});
+	test('an unticked shift with no Places priority shows nothing priority to the volunteer', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-05');
 		expect(text(body)).not.toContain('Priority shift');
@@ -1432,5 +1456,49 @@ describe('Suggest a place and time block (2026-12-14)', () => {
 		expect(emptyLinks[0].attrs.href).toBe(`/v/${token}/suggest`);
 		expect(emptyLinks[0].attrs.class).toContain('key-action');
 		expect(emptyLinks[0].attrs.class).not.toContain('key-primary');
+	});
+});
+
+describe('the empty ward line and full ticked shifts (2026-12-22)', () => {
+	test('when a ward is picked and every shown shift is a Shifts priority from another ward, shows the empty ward line; absent when one shown shift is in the ward', async () => {
+		await db.update(schema.place).set({ area: 'Ward 2' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		await db.update(schema.place).set({ area: 'Ward 1' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:example market')));
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.source_key, PLAZA_FRI)));
+		const token = await personToken(db, orgId, DEVON);
+
+		// Ward 7 has no open shifts, but Ward 2's ticked Test Plaza shift shows.
+		const emptyWard = await page(token, '?ward=7&day=2025-12-05');
+		expect(emptyWard.data.rows.map((r) => r.key)).toEqual([PLAZA_FRI]);
+		const emptyText = text(emptyWard.body);
+		expect(emptyText).toContain('No open shift in Ward 7 matches your filters. These priority shifts are in other wards.');
+		expect(emptyWard.body.indexOf('No open shift in Ward 7 matches your filters.')).toBeGreaterThan(emptyWard.body.indexOf('aria-label="Ward"'));
+		expect(emptyWard.body.indexOf('No open shift in Ward 7 matches your filters.')).toBeLessThan(emptyWard.body.indexOf("Pick a day you're available"));
+
+		// Add an open shift in Ward 7: now one shown shift is in Ward 7, so the empty ward line is absent.
+		await db.update(schema.place).set({ area: 'Ward 7' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:example market')));
+		const withWard = await page(token, '?ward=7&day=2025-12-05');
+		expect(text(withWard.body)).not.toContain('No open shift in Ward 7 matches your filters right now.');
+	});
+
+	test('a ticked shift that is full stays hidden when another ward is picked', async () => {
+		await db.update(schema.place).set({ area: 'Ward 2' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		const fullKey = 'shift:place:test plaza:2025-12-05:15:00-17:00';
+		await db.insert(schema.shift).values({
+			org_id: orgId,
+			source_key: fullKey,
+			source_row: 95,
+			place_key: 'place:test plaza',
+			date: '2025-12-05',
+			start_time: '15:00',
+			end_time: '17:00',
+			spots: 1,
+			priority: true
+		});
+		await placePerson(db, orgId, ZONE, { personKey: BLAKE, shiftKey: fullKey, source: 'organizer', by: 'x' });
+		const token = await personToken(db, orgId, DEVON);
+		const otherWard = await page(token, '?ward=7&day=2025-12-05');
+		expect(otherWard.data.rows.map((r) => r.key)).not.toContain(fullKey);
+		const sameWard = await page(token, '?ward=2&day=2025-12-05');
+		expect(sameWard.data.rows.map((r) => r.key)).toContain(fullKey);
 	});
 });

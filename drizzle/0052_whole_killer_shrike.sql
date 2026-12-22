@@ -1,0 +1,1 @@
+ALTER TABLE "shift" ADD COLUMN "priority" boolean DEFAULT false NOT NULL;

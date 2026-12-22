@@ -129,10 +129,12 @@ export type PublicShift = {
 	open: number;
 	/** The place is not set yet: show "Place to be confirmed", no address. */
 	toConfirm: boolean;
-	/** Priority kind (`'star'` for Priority data ★, `'place'` for Places.Priority ◆, or null). */
+	/** Priority kind (`'both'`, `'star'` for Shifts.Priority ★, `'place'` for Places.Priority ◆, or null). */
 	priority?: PriorityKind;
-	/** Places.Priority is ticked for this place: the only priority volunteers see. */
+	/** Places.Priority is ticked for this place. */
 	placePriority?: boolean;
+	/** Shifts.Priority is ticked for this shift: tops its day across every ward when open. */
+	shiftPriority?: boolean;
 };
 
 const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
@@ -145,7 +147,7 @@ export function partOfTown(quadrant: string | null | undefined): string | null {
 	return PARTS[short] ?? null;
 }
 
-export function publicShift(s: ShiftView, priority: PriorityKind = null, placePriority = false): PublicShift {
+export function publicShift(s: ShiftView, priority: PriorityKind = null, placePriority = false, shiftPriority = s.priority): PublicShift {
 	return {
 		key: s.key,
 		date: s.date,
@@ -161,7 +163,8 @@ export function publicShift(s: ShiftView, priority: PriorityKind = null, placePr
 		open: s.open,
 		toConfirm: !!s.where.toConfirm,
 		priority,
-		placePriority
+		placePriority,
+		shiftPriority
 	};
 }
 
@@ -201,7 +204,7 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
 	const [views, prioritySource] = await Promise.all([
 		describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now),
-		loadPrioritySource(db, group.id, today)
+		loadPrioritySource(db, group.id)
 	]);
 	// Synced: a spot is offered only while its shift has a free row on Shifts to
 	// fill (one row per spot), and never more spots than free rows.
@@ -216,7 +219,7 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 		// Send volunteers unticked (a place) or not bookable (an event): offered nowhere.
 		.filter((s) => s.where.offered)
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.date), isPriorityPlace(prioritySource, s.where.name)));
+		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.priority), isPriorityPlace(prioritySource, s.where.name), s.priority));
 }
 
 /** How many of these shifts have no open spot, for the words "taken by someone else first". Private shifts are not counted. */

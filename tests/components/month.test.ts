@@ -17,6 +17,7 @@ function shift(date: string, name: string, over: Partial<ShiftView> = {}): Shift
 		start: '10:00',
 		end: '12:00',
 		spots: 2,
+		priority: false,
 		where: { kind: 'place', key: `place:${name.toLowerCase()}`, name, address: null, private: false, offered: true },
 		people: [],
 		gone: [],

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
@@ -29,6 +29,7 @@ beforeEach(async () => {
 
 describe('the open spots board', () => {
 	test('a grid of places by day, priority first, each spot saying who could go in words', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:example market')));
 		const data = await open.load(await eventFor(db, orgId, { path: '/schedule/open' }));
 		const body = text(render(openPage as never, { props: { data, form: null } as never }).body);
 		expect(body).toContain('Open spots, the next 14 days');
@@ -38,9 +39,8 @@ describe('the open spots board', () => {
 		expect(body).toContain('Tap a spot to see who fits');
 	});
 
-	test('shows ★ for Priority data and ◆ for Places Priority', async () => {
-		await db.delete(schema.priority_star);
-		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 });
+	test('shows ★ for Shifts Priority and ◆ for Places Priority', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:test plaza')));
 		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
 		const data = await open.load(await eventFor(db, orgId, { path: '/schedule/open' }));
 		const body = text(render(openPage as never, { props: { data, form: null } as never }).body);

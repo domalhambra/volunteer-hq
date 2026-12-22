@@ -294,13 +294,6 @@ export function baseWorkbook(): Workbook {
 		'Petition sheets': [['Made-up old tab, hidden in the workbook, ignored by the reader']],
 		Locations: [locationHeaders, ...rows(locationHeaders, locations)],
 		Events: [eventHeaders, ...rows(eventHeaders, events)],
-		'Priority data': [
-			['Place', 'Date'],
-			['Example Market', THU],
-			['Example Street Fair', SAT],
-			['Test Plaza', FRI],
-			['Sample Library', NEXT_MON + 4]
-		],
 		'Form slots': [['Made-up slot list, ignored by the reader']],
 		Calendar: [['Made-up calendar view, ignored by the reader']],
 		Home: [['Made-up home page, ignored by the reader']],

@@ -203,7 +203,7 @@ export async function spotsFor(
 		scoped.select(schema.person_label, eq(schema.person_label.person_key, personKey)),
 		scoped.select(schema.place),
 		scoped.select(schema.contact, eq(schema.contact.person_key, personKey)),
-		loadPrioritySource(db, orgId, today)
+		loadPrioritySource(db, orgId)
 	]);
 	const shiftOf = new Map(allShifts.map((x) => [x.source_key, x]));
 	const holding = bookings.filter((b) => HOLDS_SPOT.includes(b.state));
@@ -245,7 +245,7 @@ export async function spotsFor(
 			ward: s.where.kind === 'place' ? (placeArea.get(s.where.key)?.ward ?? null) : null
 		});
 		if (!reasons.length) continue;
-		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score, priority: priorityOfSpot(prioritySource, s.where.name, s.date) });
+		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score, priority: priorityOfSpot(prioritySource, s.where.name, s.priority) });
 	}
 	out.sort(
 		(a, b) =>

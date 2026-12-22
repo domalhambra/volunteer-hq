@@ -26,7 +26,8 @@ import { groupContact } from '../../../../lib/schedule/contact';
 import { droppedSince } from '../../../../lib/schedule/handoffs';
 import { addressOnFileOf } from '../../../../lib/schedule/address';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
+import { emptyWardLine, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
+import { isVolunteerPriority } from '../../../../lib/schedule/priorities';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayItem } from '../../../../lib/schedule/ownLink';
@@ -288,11 +289,13 @@ export const load: PageServerLoad = async (event) => {
 		/** The filters at the top of the booking area, in the order time, ward: links read here, so they work without script. */
 		filters: filterKeys(token, base, filter, day ? '' : `month=${month}`, open),
 		/** Priority checkbox beside the calendar legend (P-2): hidden fields keep every other filter, pick and day. */
-		hasPriority: open.some((s) => s.placePriority),
+		hasPriority: open.some(isVolunteerPriority),
 		priOnly: filter.pri,
 		priFields: [...new URLSearchParams(linkTo(token, { ...base, filter: narrowsNothing({ ...filter, pri: false }) ? undefined : { ...filter, pri: false } }, day ? '' : `month=${month}`).split('?')[1] ?? '').entries()],
 		/** A filter is on and leaves no open shift in either month. */
 		filteredOut: open.length > 0 && shown.length === 0,
+		/** A ward is picked, some shifts show (ticked Shifts priorities from other wards), and none is in that ward. */
+		emptyWardNote: emptyWardLine(filter.ward, shown),
 		filtering: !narrowsNothing(filter),
 		/** The query of the calendar's links: the picks, with no day. */
 		calQuery: picksQuery({ ...base, day: null }),

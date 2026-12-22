@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
@@ -37,6 +37,7 @@ const page = async () => {
 
 describe('Who to call', () => {
 	test('the best call leads, with its spot, its marks and how to reach them', async () => {
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, 'place:example market')));
 		const body = await page();
 		expect(body).toContain('Said they are free that day');
 		expect(body).toMatch(/Avery Example.*✓ ★ Thu, Dec 4, 9 am to noon, Example Market/);

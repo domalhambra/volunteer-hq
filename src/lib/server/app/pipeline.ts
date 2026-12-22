@@ -247,7 +247,7 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const reads = keepsReading(group.mode);
 	// One person's rows only (the stop before a save), else everyone's.
 	const theirs = (col: Parameters<typeof eq>[0]): SQL | undefined => (only ? eq(col, only) : undefined);
-	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorityStars, suggestions, team, allLines, weeks, asks, settings] =
+	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, suggestions, team, allLines, weeks, asks, settings] =
 		await Promise.all([
 			scoped.select(schema.person, theirs(schema.person.source_key)),
 			scoped.select(schema.booking, theirs(schema.booking.person_key)),
@@ -262,7 +262,6 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 			scoped.select(schema.sheet_stack, theirs(schema.sheet_stack.person_key)),
 			scoped.select(schema.contact, theirs(schema.contact.person_key)),
 			scoped.select(schema.signup_answer, theirs(schema.signup_answer.person_key)),
-			scoped.select(schema.priority_star),
 			only ? Promise.resolve([] as (typeof schema.run_suggestion.$inferSelect)[]) : scoped.select(schema.run_suggestion),
 			scoped.select(schema.member),
 			only ? Promise.resolve([] as (typeof schema.change.$inferSelect)[]) : scoped.select(schema.change, inArray(schema.change.table_name, LINE_TABLES)),
@@ -283,7 +282,7 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const [givers, collectors] = reads
 		? await Promise.all([workbookGivers(db, group.id, pre), workbookCollectors(db, group.id, pre)])
 		: [new Map<string, string>(), new Map<string, string>()];
-	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorityStars, today, suggestions, team, lines, weeks, asks, givers, collectors, settings };
+	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, today, suggestions, team, lines, weeks, asks, givers, collectors, settings };
 }
 
 type All = Awaited<ReturnType<typeof readAll>>;
@@ -328,7 +327,7 @@ function indexes(a: All, group: Group) {
 	const stackById = new Map(a.stacks.map((s) => [s.id, s]));
 	const step = new Map(a.handoffs.map((h) => [h.source_key, h]));
 	const spots: DropSpot[] = group.drop_spots ?? [];
-	const prioritySource = prioritySourceFrom(a.today, a.priorityStars, a.places, a.events);
+	const prioritySource = prioritySourceFrom(a.places, a.events);
 	const runById = new Map(a.runs.map((r) => [r.id, r]));
 	const askedAt = new Map<string, Date>();
 	for (const m of a.asks) {
@@ -926,7 +925,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 		const plan = bookingKey ? ix.planOf.get(bookingKey) : undefined;
 		const s = raw ? ix.shiftOf.get(raw.shift_key) : undefined;
 		const place = s ? (ix.placeName.get(s.place_key ?? s.event_key ?? '') ?? null) : null;
-		const priority = s ? priorityOfSpot(ix.prioritySource, place, s.date) : null;
+		const priority = s ? priorityOfSpot(ix.prioritySource, place, s.priority) : null;
 		const star = priority !== null;
 		const id = stopId(n, group.petition_on);
 		const k = id ? keyFor(id, from, group.mode, line, b, plan, ix, res, group, today) : { key: null, peek: false, note: null };

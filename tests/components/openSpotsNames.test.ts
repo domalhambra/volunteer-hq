@@ -39,18 +39,19 @@ describe('the priority star on the open-spots list', () => {
 		pri('a', '10:00', 'Example Market', {}),
 		pri('b', '14:00', 'Test Plaza', { placePriority: true }),
 		pri('c', '14:00', 'Sample Library', { placePriority: true }),
-		pri('d', '09:00', 'Another Place', { priority: 'star' })
+		pri('e', '16:00', 'Made-up Courthouse', { shiftPriority: true }),
+		pri('d', '09:00', 'Another Place', {})
 	]);
 	const text = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 	const rowFor = (html: string, value: string) => html.split('<li ').find((p) => p.includes(`value="${value}"`))!;
 
-	it('lists ticked places first, then by start and place', () => {
+	it('lists Shifts priority first, then Places priority, then the rest by start and place', () => {
 		const order = [...body.matchAll(/name="shift" value="(\w)"/g)].map((m) => m[1]);
-		expect(order).toEqual(['c', 'b', 'd', 'a']);
+		expect(order).toEqual(['e', 'c', 'b', 'd', 'a']);
 	});
-	it('renders the solid Priority shift badge before <strong> on each ticked-place row with is-priority', () => {
-		expect(body.match(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/g)).toHaveLength(2);
-		for (const val of ['b', 'c']) {
+	it('renders the solid Priority shift badge before <strong> on each priority row with is-priority', () => {
+		expect(body.match(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/g)).toHaveLength(3);
+		for (const val of ['e', 'b', 'c']) {
 			const row = rowFor(body, val);
 			expect(row).toMatch(/class="[^"]*is-priority/);
 			const badgeAt = row.search(/<span class="priority-badge[^"]*">/);
@@ -61,7 +62,7 @@ describe('the priority star on the open-spots list', () => {
 		}
 		expect(body).not.toContain('role="img" aria-label="Priority"');
 	});
-	it('a Priority data star alone does not lift a spot or draw a badge or is-priority', () => {
+	it('an unticked spot does not lift or draw a badge or is-priority', () => {
 		const dRow = rowFor(body, 'd');
 		expect(dRow).not.toContain('★');
 		expect(dRow).not.toContain('priority-badge');
@@ -100,21 +101,49 @@ describe('the priority star on the open-spots list', () => {
 	it('splits the day in two headed groups, priority first, and drops the old legend line (2026-12-13)', () => {
 		expect(body).not.toContain('priority-legend');
 		expect(text).not.toContain('Priority shift: please consider these first.');
-		expect(text).toContain(`${PRI_HEAD} 2 shifts`);
+		expect(text).toContain(`${PRI_HEAD} 3 shifts`);
 		expect(text).toContain('Other shifts this day 2 shifts');
 		const priAt = body.search(/<li class="grouphead[^"]*\bpri\b/);
 		const otherAt = body.indexOf('Other shifts this day');
 		expect(priAt).toBeGreaterThan(body.indexOf('class="dayhead'));
-		expect(priAt).toBeLessThan(body.indexOf('value="c"'));
+		expect(priAt).toBeLessThan(body.indexOf('value="e"'));
 		expect(otherAt).toBeGreaterThan(body.indexOf('value="b"'));
 		expect(otherAt).toBeLessThan(body.indexOf('value="d"'));
 	});
 	it('no ticked spot: no legend and no badge', () => {
-		const other = renderSpots([pri('a', '10:00', 'Example Market', {}), pri('d', '09:00', 'Another Place', { priority: 'star' })]);
+		const other = renderSpots([pri('a', '10:00', 'Example Market', {}), pri('d', '09:00', 'Another Place', {})]);
 		expect(other).not.toContain('Priority shift');
 		expect(other).not.toContain('priority-badge');
 		expect(other).not.toContain('aria-label="Priority"');
 		// A day with no priority shift keeps its date alone: no group headings.
 		expect(other).not.toContain('grouphead');
+	});
+	it('shows the empty-ward line when a ward is picked and every shown shift is in another ward, and omits it when one is in that ward', () => {
+		const otherWard = render(OpenSpots as never, {
+			props: {
+				spots: [pri('e', '09:00', 'Made-up Courthouse', { ward: 'Ward 2', shiftPriority: true })],
+				total: 1,
+				held: [],
+				query: { when: '2w', tod: 'any', ward: 'Ward 7' },
+				wards: ['Ward 2', 'Ward 7'],
+				action: '?/take'
+			} as never
+		}).body;
+		expect(otherWard).toContain('No open shift in Ward 7 matches your filters. These priority shifts are in other wards.');
+
+		const withSameWard = render(OpenSpots as never, {
+			props: {
+				spots: [
+					pri('e', '09:00', 'Made-up Courthouse', { ward: 'Ward 2', shiftPriority: true }),
+					pri('f', '10:00', 'Example Market', { ward: 'Ward 7' })
+				],
+				total: 2,
+				held: [],
+				query: { when: '2w', tod: 'any', ward: 'Ward 7' },
+				wards: ['Ward 2', 'Ward 7'],
+				action: '?/take'
+			} as never
+		}).body;
+		expect(withSameWard).not.toContain('No open shift in Ward 7 matches your filters right now.');
 	});
 });

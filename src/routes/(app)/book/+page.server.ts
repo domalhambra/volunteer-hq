@@ -51,13 +51,13 @@ export const load: PageServerLoad = async (event) => {
 	// Open spots in the next 4 weeks that suit the person, best fit first.
 	const fits = person && !fixedShift ? await spotsFor(db, org.id, personKey, today, org.time_zone, { days: 28, limit: 1000 }) : [];
 	const fitOf = new Map(fits.map((f) => [f.shiftKey, f]));
-	const prioritySource = person && placeKey && !fixedShift ? await loadPrioritySource(db, org.id, today) : null;
-	let shifts: (Awaited<ReturnType<typeof shiftsBetween>>[number] & { priority?: PriorityKind })[] = [];
+	const prioritySource = person && placeKey && !fixedShift ? await loadPrioritySource(db, org.id) : null;
+	let shifts: (Omit<Awaited<ReturnType<typeof shiftsBetween>>[number], 'priority'> & { priority: PriorityKind })[] = [];
 	if (person && placeKey && !fixedShift) {
 		const now = new Date();
 		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true }, org.time_zone, now))
 			.filter((s) => s.where.key === placeKey && zonedInstant(s.date, s.start, org.time_zone) > now)
-			.map((s) => ({ ...s, priority: prioritySource ? priorityOfSpot(prioritySource, s.where.name, s.date) : null }));
+			.map((s) => ({ ...s, priority: prioritySource ? priorityOfSpot(prioritySource, s.where.name, s.priority) : null }));
 		// By fit: a spot that suits the person first, then ★ before ◆, then the soonest.
 		shifts.sort(
 			(a, b) =>
