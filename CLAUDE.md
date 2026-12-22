@@ -44,6 +44,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 
 ## Working here
 
+- Before building something the client asked for, read the transcript of the latest client meeting in Notion, and list anything in it that differs from the plan.
 - Before building, say who does each step: new app code (a screen, a module, a migration with its tests) goes to a worker on Gemini 4 Hydrogen per `docs/runbooks/pi-workers.md`, and to pi only when Dom asks; live workbook, Chrome, secrets and connector work, and the runbooks that drive them, stay in this session.
 - Before a runbook is called done, a fresh reviewer traces each step against the code it runs.
 - Before calling a plan done, check it item by item against the plan and this file's done rules (docs, the pitfalls doc, a live test), and list what is left.
