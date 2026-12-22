@@ -1477,7 +1477,7 @@ describe('the empty ward line and full ticked shifts (2026-12-22)', () => {
 		// Add an open shift in Ward 7: now one shown shift is in Ward 7, so the empty ward line is absent.
 		await db.update(schema.place).set({ area: 'Ward 7' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:example market')));
 		const withWard = await page(token, '?ward=7&day=2025-12-05');
-		expect(text(withWard.body)).not.toContain('No open shift in Ward 7 matches your filters right now.');
+		expect(text(withWard.body)).not.toContain('No open shift in Ward 7 matches your filters.');
 	});
 
 	test('a ticked shift that is full stays hidden when another ward is picked', async () => {
