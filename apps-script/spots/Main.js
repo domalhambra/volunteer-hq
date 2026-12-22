@@ -8,11 +8,12 @@ var SPOTS_SHIFTS_TAB = 'Shifts';
 var SPOTS_LOCK_MS = 20000;
 var SPOTS_FORMULA_HEADERS = ['Time', 'Ward', 'Spots'];
 
-/** Add the Volunteer HQ menu with Refresh all places only. */
+/** Add the Volunteer HQ menu with Refresh all places and Clear Welcome Blast ticks. */
 function onOpen() {
 	SpreadsheetApp.getUi()
 		.createMenu('Volunteer HQ')
 		.addItem('Refresh all places', 'refreshAllPlaces')
+		.addItem('Clear Welcome Blast ticks', 'clearWelcomeBlastTicks')
 		.addToUi();
 }
 

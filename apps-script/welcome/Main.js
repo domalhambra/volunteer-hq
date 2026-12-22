@@ -117,6 +117,7 @@ function onEditWelcome(e) {
 	if (!sheet) return;
 	var name = sheet.getName();
 	if (name === WELCOME_PEOPLE) {
+		if (typeof welcomeBlastPeopleEdit_ === 'function' && welcomeBlastPeopleEdit_(e, sheet)) return;
 		if (welcomePeopleEditMatters_(e, sheet)) {
 			var peopleEdit = welcomePeopleEditTarget_(e);
 			welcomeWithLock_('Welcome email', function (lockMs) {
