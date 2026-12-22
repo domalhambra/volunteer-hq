@@ -91,6 +91,9 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/specs/2026-12-16-sheets-without-a-shift-design.md` | You are changing how a volunteer gets sheets without a shift, the Somewhere else place credit, or anything left of the retired "I need more sheets for this shift". Approved 2026-12-16. |
 | `superpowers/specs/2026-12-17-home-call-list-design.md` | You are changing Home section 4b: who is on the call list, why, what it says to do next, or how someone leaves it. Approved 2026-12-17. |
 | `superpowers/specs/2026-12-18-spot-builder-design.md` | You are changing how Places `Display Shifts (in Shifts tab)`, `Spots per shift`, `Refresh all places`, or Shifts `Ward` generate or maintain open shift spots. Approved 2026-12-18. |
+| `superpowers/specs/2026-12-22-home-volunteer-grid-design.md` | You are changing the volunteer grid on Home: who is in it, which step they are on, how many show, or Show everyone. Approved 2026-12-22. |
+| `superpowers/plans/2026-12-22-home-volunteer-grid.md` | You are building or checking the volunteer grid on Home: the tasks, who does each, and what was settled beyond the spec. |
+| `superpowers/mockups/2026-12-22-home-volunteer-grid/s/proposed-home-volunteer-grid.html` | You want to see the volunteer grid as designed: one static page with made-up people. It is the authority for layout and clicks. |
 | `superpowers/specs/2026-12-21-shifts-priority-column-design.md` | You are changing which shifts are a priority, the Priority column on Shifts, or the ★ on Home. Approved 2026-12-22. |
 | `superpowers/plans/2026-12-10-people-ward-chips.md` | You are applying the People column J ward chips change: Apps Script normalization, live workbook migration and validation, and repo docs. |
 | `superpowers/plans/2026-12-22-shifts-priority-column.md` | You are building or checking the Priority column on Shifts. |
