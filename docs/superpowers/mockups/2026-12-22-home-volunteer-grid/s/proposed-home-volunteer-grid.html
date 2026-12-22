@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home volunteer grid mockup</title>
+<meta name="claude:search" content="A clickable mockup of a spreadsheet Home tab that lists volunteers one per row, with six steps across from onboarding call to returned sheets and what the organizer does next. Tick Show everyone to open the full list. All people and phone numbers are made up. Also known as a volunteer pipeline tracker or progress board.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Layout: a Google Sheets tab at Home's real column widths, with one bar of page chrome above it. */
+:root{
+  color-scheme:light;
+  --ink:#202124; --muted:#5E6267; --line:#E3E6EA; --chrome:#F8FAFC; --paper:#FFFFFF; --link:#0B41A8;
+  --done:#E6F4E9; --done-ink:#137333; --yours:#FDE68A; --wait:#DBEAFE; --wait-ink:#1E3A8A; --rest:#F0F2F4; --bad:#F6B8BE;
+  --font:Arial,"Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EDF0F3;color:var(--ink);font:13.3px/1.3 var(--font)}
+.bar{padding:14px 16px;font-size:15px;line-height:1.45;max-width:900px}
+.bar b{font-size:17px}
+.scroll{overflow-x:auto;background:var(--paper);border-top:1px solid #C9CED4;border-bottom:1px solid #C9CED4}
+table{border-collapse:collapse;table-layout:fixed;width:1981px;background:var(--paper)}
+td,th{height:26px;padding:2px 6px;overflow:hidden;white-space:nowrap;text-overflow:clip;text-align:left;vertical-align:middle;font-weight:400}
+.let th,td.n{background:#F1F3F4;color:#5F6368;text-align:center;font-size:11px;border:1px solid #D5D9DD;padding:0}
+.let th{height:20px}
+tr td.n{font-size:11px!important;font-weight:400!important;color:#5F6368!important;vertical-align:middle!important;border-top:1px solid #D5D9DD!important}
+tr.jump td{background:var(--chrome);font-weight:700;height:30px}
+tr.jump a,.go{color:var(--link);text-decoration:none}
+.title td{font-weight:700;font-size:17px}
+.sig td{background:#ECFDF5;border-top:3px solid #047857}
+.vol td{background:#F1F5F9;border-top:3px solid #334155}
+.open td{background:#EFF6FF;border-top:3px solid #1D4ED8}
+.cap td{color:var(--muted)}
+.big td{font-size:34px;font-weight:700;color:var(--done-ink);height:42px}
+.nums td{height:34px;font-size:27px;font-weight:700;padding-top:4px;vertical-align:bottom}
+.heads td{white-space:normal;vertical-align:bottom;font-weight:700;color:#334155;border-bottom:2px solid #94A3B8}
+.s1{background:#FDF2F8!important;color:#9D174D!important}.s2{background:#EFF6FF!important;color:#1D4ED8!important}
+.s3{background:#DFF2FE!important;color:#075985!important}.s4,.s5{background:#F1F5F9!important;color:#334155!important}
+.s6{background:#EDE9FE!important;color:#5B21B6!important}
+.grp td{background:var(--chrome);border-top:1px solid #CBD5E1;border-bottom:1px solid #CBD5E1;height:28px}
+.grp b{letter-spacing:.02em}
+.grp span{color:var(--muted);margin-left:14px}
+.p td{border-bottom:1px solid var(--line)}
+.p td{height:36px}
+.p td.st{white-space:normal;line-height:1.15;border-left:3px solid #fff;border-right:3px solid #fff}
+.done{background:var(--done);color:var(--done-ink)}
+.yours{background:var(--yours);font-weight:700}
+.wait{background:var(--wait);color:var(--wait-ink);font-weight:700}
+.plan{color:var(--muted)}
+.rest td{color:var(--muted)}.rest .yours{background:var(--rest);font-weight:400}
+.next{font-weight:700}.rest .next,.idle .next{font-weight:400;color:var(--muted)}
+.bad{background:var(--bad)}
+.tick{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:700;cursor:pointer}
+.tick input{width:18px;height:18px;accent-color:#1D4ED8;margin:0}
+.tick input:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}
+.key i{font-style:normal;padding:2px 7px;margin:0 4px 0 12px}
+</style>
+</head>
+<body>
+<div class="bar"><b>Home, with one row per volunteer</b><br>Every person here is made up. Group sizes are close to the real sheet. Tick <b style="font-size:inherit">Show everyone</b> to try it.</div>
+<div class="scroll"><table id="sheet" aria-label="Mockup of the Home tab"></table></div>
+<script>
+const W=[145,130,165,135,145,135,135,145,100,100,100,100,100,100,100,100], L='ABCDEFGHIJKLMNOP';
+const people=(s)=>s.trim().split('\n').map(r=>r.split('|').map(x=>x.trim()));
+// name | phone | current step 1-6 | cells 1..6 (; separated) | do next | note | kind: yours, wait, rest
+const motion=people(`
+Casey Sampleton|202-555-0103|5|✓;✓ Sat, Dec 19;✓ 8 sheets;✓ Sat, Dec 19;● No result yet;|Ask how it went → Shifts › Status||yours
+Devon Testa|202-555-0104|6|✓;✓ Fri, Dec 18;✓ 10 sheets;✓ Fri, Dec 18;✓ 42 signatures;● Pickup Dec 20|Picked up? → Sheet log||yours
+Harper Notreal|202-555-0108|3|✓;✓ Sun, Dec 27;● Needs 10 sheets;◦ Sun, Dec 27;;|Set a handoff date → Sheet log|Can meet near the library|yours
+Ellis Mockridge|202-555-0131|4|✓;✓ Tue, Dec 29;;● Tue, Dec 29?;;|Call to confirm → Shifts › Status||yours
+Rowan Samplefield|202-555-0126|4|✓;✓ Thu, Dec 24;✓ 5 sheets;● Thu, Dec 24;;|Nothing: going out Thursday||wait
+Tatum Stubbrook|202-555-0128|4|✓;✓ Sat, Dec 26;✓ Has sheets;● Sat, Dec 26;;|Nothing: going out Saturday|Wants a buddy|wait`);
+const moreMotion=people(`
+Perry Exemplar|202-555-0132|4|✓;✓ Wed, Dec 30;✓ 6 sheets;● Wed, Dec 30;;|Nothing: going out Wednesday||wait
+Noor Ametson|202-555-0133|4|✓;✓ Sat, Jan 2;✓ Has sheets;● Sat, Jan 2;;|Nothing: going out January 2||wait`);
+const call=people(`
+Blake Mockridge|202-555-0102|1|● Filled out form Dec 13|Call: follow-up was due Dec 21|Asked to talk after work|yours
+★ Nico Testridge|202-555-0134|1|● Added by hand, no form|Call: Priority 1|Knows the farmers market crowd|yours
+Wren Dolorsit|202-555-0122|1|● Filled out form Dec 21|Call||yours
+Morgan Placeholder|No phone|1|● Filled out form Dec 18|Email for a phone number||yours
+Lane Fixture|202-555-0112|1|● Last called Dec 21|Resting until Dec 24|Left a voicemail|rest`);
+const book=people(`
+Avery Fieldstone|202-555-0101|2|● Last shift was Dec 5|Call: follow-up was due Dec 20|Free after the 20th|yours
+★ Quinn Mockett|202-555-0116|2|● Last shift was Dec 12|Priority 1: send booking link|Likes mornings|yours
+Emerson Dummond|202-555-0105|2|● Last shift was Dec 17|Send their booking link||yours
+Uma Lorem|202-555-0120|2|● Filled out form Dec 16|Link sent: offer help booking||yours
+Finley Placewell|202-555-0106|2|● Last shift was Dec 14|Send their booking link|Ask about the library|yours
+Jamie Stubbs|202-555-0110|2|● Filled out form Dec 13|Text their booking link||yours
+Gray Exemplar|202-555-0107|2|● Last called Dec 22|Resting until Dec 25|Checking work schedule|rest`);
+const F='Arden Indigo Jules Skyler Xan Yael Zion Sam Reese Lennon Marlow Ellis Frankie Hollis Kit Linden Merritt Noor Ollie Perry Remy Shiloh Toby Vale Winter Ari Bellamy Cedar'.split(' ');
+const S='Proxyman Draftly Fixton Draftwood Ametson Mockwell Testwell Placeholder Samplefield Notreal Stubbs'.split(' ');
+let k=0; const extra=(n,step,txt,next)=>Array.from({length:n},()=>{const i=k++;return [F[i%F.length]+' '+S[(i*3)%S.length]+(i>=F.length?' II':''),'202-555-0'+(140+i),step,txt(i),next,'','yours']});
+const moreCall=people(`
+Oakley Rehearsal|202-555-0114|1|● Filled out form Dec 17|Call||yours
+Sage Seedwell|202-555-0118|1|● Filled out form Dec 16|Call||yours`).concat(extra(8,'1',i=>i%3?'● Added by hand, no form':'● Filled out form Dec '+(11+i%4),'Call'));
+const moreBook=extra(27,'2',i=>i%4?'● No form or call date':'● Last shift was Nov '+(20+i%9),'Send their booking link');
+const other=[['Skyler Rehearsal','202-555-0190','0','Fundraising','Not on the petition path','Routed to the fundraising lead','rest']];
+let row=0; const out=[]; const td=(html,cls='',span=1)=>`<td class="${cls}" colspan="${span}">${html}</td>`;
+const line=(cls,cells)=>out.push(`<tr class="${cls}"><td class="n">${++row}</td>${cells}</tr>`);
+const pad=n=>td('','',n);
+const email=n=>n==='Jamie Stubbs'?'No email':n.replace('★ ','').toLowerCase().split(' ').join('.')+'@example.com';
+function person(p,full){
+  const [name,phone,step,cells,next,note,kind]=p, at=+step; let c=cells.split(';'); if(!full){ c=['','','','','','']; if(at===2)c[0]='✓'; if(at)c[at-1]=cells; }
+  const st=c.map((t,i)=>td(t.trim().replace('◦','●').replace(/(Nov|Dec|Jan) (\d)/g,'$1&nbsp;$2'),'st '+(t.trim()[0]==='✓'?'done':t.trim()[0]==='●'?(kind==='wait'?'wait':'yours'):t.trim()[0]==='◦'?'wait':'plan'))).join('');
+  const steps=at?st:td(cells,'plan',6);
+  line('p '+(kind==='rest'?'rest':kind==='wait'?'idle':''),td(name)+steps+td(next,'next',2)+td(phone,phone[0]==='N'?'bad':'')+td(email(name),email(name)[0]==='N'?'bad':'',3)+td(note,'',3));
+}
+const group=(t,h)=>line('grp',td(`<b>${t}</b><span>${h}</span>`,'',16));
+function draw(all){
+  row=0; out.length=0;
+  out.push(`<colgroup><col style="width:46px">${W.map(w=>`<col style="width:${w}px">`).join('')}</colgroup><tr class="let"><th></th>${[...L].map(x=>`<th>${x}</th>`).join('')}</tr>`);
+  line('jump',td('Home')+td('<span class="go">↓ Volunteers</span>')+td('<span class="go">↓ Open shifts</span>')+td('<span class="go">↓ All shifts</span>')+td('<span class="go">↓ Counts &amp; Settings</span>','',2)+pad(10));
+  line('',pad(16));
+  line('title sig',td('1&nbsp;&nbsp; Signatures collected (unverified)<span style="font-size:13.3px;font-weight:400;color:#5E6267;margin-left:16px">Mockup note: this section does not change. It is simplified here, only to show what sits above the grid.</span>','',16));
+  line('big',td('1,850','',2)+td('<span style="font-size:14px;color:#5E6267;font-weight:400">of 4,500 goal · 2,650 still needed · 12 days left</span>','',14));
+  line('',pad(16));
+  line('title vol',td('Volunteers: where each one is, and what to do next','',7)+td(`<label class="tick" for="every"><input type="checkbox" id="every"${all?' checked':''}> Show everyone (58)</label>`,'',9));
+  line('cap',td('Read across: what they have done, where they are now, what you do next.<span class="key"><i style="background:var(--done);color:var(--done-ink)">✓ done</i><i style="background:var(--yours)">● your move</i><i style="background:var(--wait);color:var(--wait-ink)">● waiting on them</i></span>','',16));
+  line('nums',td('')+[15,34,1,5,1,1].map((n,i)=>td(n,'s'+(i+1))).join('')+pad(9));
+  line('heads',td('Volunteer')+['1 To call','2 To book','3 Needs sheets','4 Going to a shift','5 Need After-Shift Report','6 Collect their sheets'].map((n,i)=>td(n,'s'+(i+1))).join('')+td('Do next','',2)+td('Phone')+td('Email','',3)+td('Your Next step note','',3));
+  group('IN MOTION: first 6 of 8','People with a shift, a report or sheets still open. The rest are under Show everyone.');
+  motion.forEach(p=>person(p,true));
+  group('TO CALL: next 4 of 15','They filled out the onboarding form, or were added by hand, and are waiting for a call. After you talk, set People › Status to Onboard Call Done, Send Welcome: that emails their booking link. No answer? Fill in People › Last contact, and the next person moves up.');
+  call.forEach(p=>person(p));
+  group('TO BOOK: next 6 of 34','They have had their onboarding call and have no shift booked. Send their booking link (People › Web app link). Once they book, they move to In motion. Not yet? Fill in People › Last contact, and the next person moves up.');
+  book.forEach(p=>person(p));
+  if(all){
+    group('EVERYONE ELSE: also in motion (2)','Untick Show everyone to close this list.'); moreMotion.forEach(p=>person(p,true));
+    group('EVERYONE ELSE: also to call (10)',''); moreCall.forEach(p=>person(p));
+    group('EVERYONE ELSE: also to book (27)',''); moreBook.forEach(p=>person(p));
+    group('HELPING ANOTHER WAY (1)','Said no to collecting signatures.'); other.forEach(p=>person(p));
+  }
+  line('',pad(16)); line('',pad(16));
+  line('title open',td('4&nbsp;&nbsp; Unassigned shifts to fill (next 14 days)','',16));
+  line('heads',['When','Time','Where','Spots open','Best people to call','Area','Priority'].map(x=>td(x)).join('')+pad(9));
+  [['★ Mon, Dec 28','2-4pm','Fixture Park','1','Avery, Quinn +4','Ward 6','★'],['Wed, Dec 23','2-4pm','Test Plaza','1','Uma, Jamie +2','Ward 5',''],['Thu, Dec 24','10am-12pm','Mock Community Ctr','1','Finley, Gray +7','Ward 4','']].forEach(r=>line('p',r.map(x=>td(x)).join('')+pad(9)));
+  document.getElementById('sheet').innerHTML=out.join('');
+  const box=document.getElementById('every'); box.onchange=()=>{draw(box.checked);document.getElementById('every').focus()};
+}
+draw(false);
+</script>
+</body>
+</html>

@@ -1893,3 +1893,14 @@ Spec: `docs/superpowers/specs/2026-12-21-shifts-priority-column-design.md`. Appr
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The workbook's How did it go? email (`emailsReportDue` in `apps-script/emails/Core.js`) goes to confirmed shifts only (`Confirmed with sheets` and `Confirmed, sheets scheduled`), never `Tentative`. It matches the day-before reminder (2026-12-10) and the words already on Email templates. | A shift must be confirmed before the campaign asks how it went (Dom, 2026-12-22). | A volunteer who went out on a Tentative shift is not asked by email. This happens when sheets change hands at the shift and the handoff date is typed after the start, because the date confirms only shifts that have not started. Needs Attention lists that row, and setting Status to `Confirmed with sheets` within 5 days sends the email. |
+
+## 2026-12-22, Home shows one row for each volunteer
+
+Spec: `docs/superpowers/specs/2026-12-22-home-volunteer-grid-design.md`. Approved by Dom, and on Live since 2026-12-22.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Home gets a **Volunteers** section under the signature count: one row for each person, their six steps, and what the organizer does next. To do today, New volunteers to call, Volunteers to call, Petition sheets and This week are hidden, not deleted. | Home was arranged by task, so one person's story was split across sections or missing. Many active volunteers were nowhere on it. | The organizer relearns Home during the structure lock. Ticking the five sections under **Show on Home** brings the old Home back. |
+| The list is short: 6 in motion, 4 to call, 6 to book, and **Show everyone** for the rest. | Seeing every stalled person at once would read as a list of failures. | People further down wait until someone above them is done. The headings say how many there are. |
+| A later **Follow up on** date does not hide a person. Typing **Last contact** rests them for three days instead. | Someone who disappears from a list is confusing. Grey says why they are resting. | If **Last contact** is not typed, the same people stay on top. |
+| The rules are formulas on a hidden tab, `Volunteer steps`. The script only opens and closes **Show everyone**. | Formulas are always current, and need no one to press anything. | 107 formula columns to understand. A second reading of the rules in Python checks them. |
