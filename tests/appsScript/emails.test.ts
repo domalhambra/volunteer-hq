@@ -717,6 +717,16 @@ describe('emailsPlan', () => {
 		]);
 	});
 
+	test('nobody without a real web app link gets a shift email, even when its words use no link', () => {
+		const people = [...peopleGrid(), ['Pat Soon', '', 'pat@example.com', 'link coming soon', '']];
+		const r = ['Lee Chen', 'Pat Soon'].map((v) => shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', v, WITH_SHEETS));
+		const p = plan({ shifts: r, now: now(TODAY, '09:00'), people, over: { 'booked email': 'Hi {first name}. {shift}' } });
+		expect(p.steps.map((s: any) => [s.shiftRow, s.act, s.why])).toEqual([
+			[2, 'hold', 'no-link'],
+			[3, 'hold', 'no-link']
+		]);
+	});
+
 	test('a template the app would not use holds that email and is reported; the others go on', () => {
 		const p = plan({ shifts: confirmedLater(), now: now(TODAY, '09:00'), over: { 'booked email': 'Hi {first name} {sheets link}' } });
 		expect(p.steps.map((s: any) => [s.act, s.why])).toEqual([['hold', 'template']]);
