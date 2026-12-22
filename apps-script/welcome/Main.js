@@ -107,8 +107,9 @@ function runWelcome() {
 	});
 }
 
-/** The edit trigger: handles Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
+/** The edit trigger: handles Welcome Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
 function onEditWelcome(e) {
+	if (typeof welcomeBlastEdit_ === 'function' && welcomeBlastEdit_(e)) return;
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
 	if (typeof emailsFollowUpEdit_ === 'function') emailsFollowUpEdit_(e);
 	if (typeof spotsFillShiftsEdit_ === 'function' && spotsFillShiftsEdit_(e)) return;

@@ -1904,3 +1904,12 @@ Spec: `docs/superpowers/specs/2026-12-22-home-volunteer-grid-design.md`. Approve
 | The list is short: 6 in motion, 4 to call, 6 to book, and **Show everyone** for the rest. | Seeing every stalled person at once would read as a list of failures. | People further down wait until someone above them is done. The headings say how many there are. |
 | A later **Follow up on** date does not hide a person. Typing **Last contact** rests them for three days instead. | Someone who disappears from a list is confusing. Grey says why they are resting. | If **Last contact** is not typed, the same people stay on top. |
 | The rules are formulas on a hidden tab, `Volunteer steps`. The script only opens and closes **Show everyone**. | Formulas are always current, and need no one to press anything. | 107 formula columns to understand. A second reading of the rules in Python checks them. |
+
+## 2026-12-22, the Welcome Blast: a group email to the people the organizer ticks
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `People` gets a tick column after `Email Status`, **Ready to Send Welcome Blast**. Only those ticks decide who gets the email. The `Scheduling email` filter view (2026-12-17) is no longer used, and the box that only marked people as sent is gone. Added during the structure lock on Dom's word. | The organizer wants to choose each person, and to send a personal email to each one instead of using Bcc. | A wrong tick emails the wrong person. The names show before anything goes. |
+| On `Email templates`, **Send Welcome Blast** lists the names and sends nothing. **Confirm** sends one email to each person. If the ticks, an address or the email changed in between, or 30 minutes passed, nothing goes and the names show again. | One click must not email a group by accident. | Two clicks for each send. |
+| Each person's tick clears before their email goes, and comes back if the send fails. `Email Status` gets the `Scheduling link` chip with a dated note. | A run that stops halfway can never email someone twice. | Someone whose send was cut off by a crash has no tick and no chip. |
+| It runs from the installed edit trigger (`onEditWelcome` in `apps-script/welcome/Main.js`), because a simple edit trigger cannot send mail. The rules live only in the private script folder (`~/Backups/volunteer-hq/script/Blast.js`). | The trigger runs as the campaign's sending account. | Whoever ticks the box sends from the campaign account. |
