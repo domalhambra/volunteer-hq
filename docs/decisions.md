@@ -1030,6 +1030,8 @@ The design is `docs/superpowers/specs/2026-12-09-shifts-status-build-design.md`,
 
 ## 2026-12-09, volunteers see the Places Priority tick, not the Priority data star
 
+Superseded on 2026-12-22 (a Priority column on Shifts, below): volunteers now see both kinds of priority.
+
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | On the volunteer pages (the sign-up page's spots and the scheduling link) a spot is a priority when its place has Priority ticked on Places. `openSpots` sets `placePriority` from `isPriorityPlace`; the pages never read `priority`, so the Priority data star (and the staff ◆) is not shown to volunteers. Priority spots come first in each day, then earliest start, then place name. | The Priorities tab is deprecated; the tick is the one place the organizer says which places matter. `priorityOfSpot` returns the star before the place kind, so reading `priority` would hide the star on a ticked place that is also named on Priority data. | A place starred only on Priority data gets no star for volunteers. Staff pages still show it. |
@@ -1875,3 +1877,13 @@ Live sheet script, once pushed with clasp. Dom's wording.
 |---|---|---|
 | `Shifts` gets an `Automatic or Manual` column after `Location`: `Automatic` when the shift builder added the row, `Manual` when a person did (`SPOTS_SOURCE_HEADER` in `apps-script/spots/Core.js`, `vhqMarkManualShifts_` in the workbook's own edit script). A reopened spot keeps the cancelled row's word (`reopenRow` in `src/lib/server/app/book.ts`). | `Display Shifts` clears itself after each run, so the organizer could not tell which shifts the button made. A word was preferred to a color (Dom and the organizer, 2026-12-21 call). | The word is information only. A wrong one misleads the reader and changes no shift. |
 | The date on **Get sheets without picking a shift** is optional. How the sheets come back stays required. A `sheet_ask` with `return_how` is an own-time request, with or without `back_by`. | Volunteers often do not know the date yet (2026-12-21 call). | More requests arrive with no date, and the organizer sets one with the volunteer. |
+
+## 2026-12-22, a Priority column on Shifts
+
+Spec: `docs/superpowers/specs/2026-12-21-shifts-priority-column-design.md`. Approved by Dom.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `Shifts` gets a `Priority` checkbox after `Automatic or Manual`. One ticked row makes the whole shift (date, time and place) a priority: it comes first in its day for every volunteer, whichever ward they picked. The time filter still applies. | The organizer wanted a shift such as Moultrie Courthouse to show to volunteers who pick another ward. Lifting every priority place would lift 117 of the 249 open shifts of the next two weeks, so the ward filter would mean little. | Too many ticks and the ward filter means little again. Unticking undoes it. |
+| The ★ boxes on Home and the `Priority data` tab are retired. Home still lists ★ shifts first, read from `Shifts`. The edit script's toggle code and the app's reading of the tab are removed; the app's `priority_star` table stays until a later migration drops it. | Two places to mark the same thing would disagree. The tab held no ticks. | The one-click ★ on Home is lost: the organizer ticks the row on `Shifts`. |
+| A reopened spot keeps the tick, in the sheet and in the app. The shift builder adds rows unticked and never changes a tick. A row emptied of `Date` and `Location` loses its tick. | It is still the same shift. A tick left on an empty row would make the next shift written there a priority nobody chose. | A copied row copies its tick, so the organizer unticks it by hand. |

@@ -548,36 +548,20 @@ describe('row IDs in the mirror', () => {
 	});
 });
 
-describe('priority_star and Places.Priority storage', () => {
-	test('priority_star replaces whole on each good read and clears on stopReading', async () => {
+describe('Priority storage and retired tab preservation', () => {
+	test('applyRead ignores a Priority data tab when present and never writes priority_star', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
-		const firstWb = makeWorkbook({
+		const wb = makeWorkbook({
 			'Priority data': [
 				['Place', 'Date'],
 				['Example Market', 45995],
-				['Test Plaza', 45996]
+				['Test Plaza', 'bad-date']
 			]
 		});
-		await applyRead(db, a, read(firstWb), NOW);
-		const firstRows = await forOrg(db, a).select(schema.priority_star);
-		expect(firstRows.map((r) => [r.place, r.place_key, r.date]).sort()).toEqual([
-			['Example Market', 'example market', '2025-12-04'],
-			['Test Plaza', 'test plaza', '2025-12-05']
-		]);
-
-		const secondWb = makeWorkbook({
-			'Priority data': [
-				['Place', 'Date'],
-				['Sample Library', 45997]
-			]
-		});
-		await applyRead(db, a, read(secondWb), LATER);
-		const secondRows = await forOrg(db, a).select(schema.priority_star);
-		expect(secondRows.map((r) => [r.place, r.date])).toEqual([['Sample Library', '2025-12-06']]);
-
-		const { stopReading } = await import('../../src/lib/server/mirror/stop');
-		await stopReading(db, a);
+		const parsed = read(wb);
+		expect(parsed.problems).toEqual([]);
+		await applyRead(db, a, parsed, NOW);
 		expect(await forOrg(db, a).select(schema.priority_star)).toEqual([]);
 	});
 
@@ -614,6 +598,23 @@ describe('priority_star and Places.Priority storage', () => {
 		const rows = await forOrg(db, a).select(schema.signup_answer);
 		expect(rows).toHaveLength(1);
 		expect(rows[0].source_key).toBe('app:signup:1');
+	});
+
+	test('applyRead stores shift.priority from the optional Shifts Priority column and updates it on later reads', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const base = makeWorkbook();
+		const withCol = (tickRow: number | null) => ({
+			...base,
+			Shifts: base['Shifts'].map((r, i) => [...r, i === 0 ? 'Priority' : i === tickRow ? true : false])
+		});
+		await applyRead(db, a, read(withCol(1)), NOW);
+		const first = await forOrg(db, a).select(schema.shift);
+		expect(first.filter((s) => s.priority).map((s) => s.source_key)).toEqual(['shift:place:example market:2025-12-04:09:00-12:00']);
+
+		await applyRead(db, a, read(withCol(null)), LATER);
+		const second = await forOrg(db, a).select(schema.shift);
+		expect(second.every((s) => !s.priority)).toBe(true);
 	});
 });
 

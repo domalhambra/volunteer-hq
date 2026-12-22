@@ -253,18 +253,6 @@ async function store(
 
 		await scoped.delete(schema.import_row);
 		await scoped.delete(schema.problem);
-		await scoped.delete(schema.priority_star);
-		for (const part of chunks(result.priorityStars)) {
-			await t.insert(schema.priority_star).values(
-				part.map((s) => ({
-					org_id: orgId,
-					place: s.place,
-					place_key: norm(s.place),
-					date: s.date,
-					row_number: s.row
-				}))
-			);
-		}
 		await scoped.delete(
 			schema.import_run,
 			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
@@ -954,6 +942,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				start_time: s.start,
 				end_time: s.end,
 				spots: s.spots,
+				priority: s.priority,
 				open_sheet_ids: excludedOpenIds.size ? s.openSheetIds.filter((id) => !excludedOpenIds.has(id)) : s.openSheetIds
 			}))
 		),

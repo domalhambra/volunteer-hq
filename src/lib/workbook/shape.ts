@@ -67,6 +67,12 @@ export const WENT_INSTEAD_TO_HEADER = 'Went instead to';
  * The workbook's scripts fill it. The app only copies it onto a reopened spot.
  */
 export const SHIFT_SOURCE_HEADER = 'Automatic or Manual';
+/**
+ * Shifts' optional Priority checkbox column (2026-12-22): ticking any non-cancelled,
+ * non-rescheduled row of a shift puts it first in its day for every volunteer,
+ * whichever ward they picked (★). Optional; a workbook without it reads as false.
+ */
+export const SHIFT_PRIORITY_HEADER = 'Priority';
 
 /** Sheet log's step columns, renamed to match Lea's step words (2026-12-09, spec section 4). */
 export const SCHEDULED_HEADER = 'Drop-off/pickup scheduled';
@@ -139,16 +145,6 @@ export const END_TIME_HEADER = 'End time';
 export const PRIORITY_HEADER = 'Priority';
 
 /**
- * The workbook's hidden Priority data tab: one row per starred spot (Place, Date).
- * Optional: a workbook without the tab or its headers has no starred spots.
- */
-export const PRIORITY_DATA = {
-	name: 'Priority data',
-	headerRow: 1,
-	headers: ['Place', 'Date']
-} as const;
-
-/**
  * Every tab the app reads. `headerRow` is 1-based.
  */
 export const TABS = {
@@ -201,7 +197,7 @@ export const TABS = {
 		// Report note carry the after-shift report's place answer (2026-12-09).
 		// Emails sent is the script's record of Shifts emails (2026-12-09).
 		// Going with a friend (2026-12-11) is no longer read or written (2026-12-12, B8): the column may stay on the tab, or be hidden.
-		optional: ['Start', 'End', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, SHIFT_SOURCE_HEADER]
+		optional: ['Start', 'End', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, EMAILS_SENT_HEADER, WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER, WENT_INSTEAD_TO_HEADER, SHIFT_SOURCE_HEADER, SHIFT_PRIORITY_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
@@ -441,7 +437,7 @@ function matchSpillErrors(
  */
 export function canonicalTabs(workbook: Workbook): Workbook {
 	const out: Workbook = { ...workbook };
-	for (const { name } of [...Object.values(TABS), PRIORITY_DATA]) {
+	for (const { name } of Object.values(TABS)) {
 		if (name in workbook) continue;
 		const loose = Object.keys(workbook).filter((title) => norm(title) === norm(name));
 		if (loose.length !== 1) continue;

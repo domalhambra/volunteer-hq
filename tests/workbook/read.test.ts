@@ -157,6 +157,7 @@ describe('readWorkbook', () => {
 			start: '09:00',
 			end: '12:00',
 			spots: 2,
+			priority: false,
 			openSheetIds: []
 		});
 		expect(result.bookings[0]).toMatchObject({
@@ -950,5 +951,56 @@ describe('People "Preferred areas to volunteer" (renamed 2026-12-09)', () => {
 	test('the new header reads', () => {
 		const r = read(makeWorkbook());
 		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
+	});
+});
+
+describe('Shifts Priority column (2026-12-22)', () => {
+	test('one ticked row of three makes the shift priority true', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Priority', 4);
+		wb = withOnly(
+			'Shifts',
+			[
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', Priority: false },
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', Priority: true },
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', Priority: false }
+			],
+			wb
+		);
+		const result = read(wb);
+		expect(result.problems).toEqual([]);
+		expect(result.shifts).toHaveLength(1);
+		expect(result.shifts[0].priority).toBe(true);
+	});
+
+	test('a tick only on a Cancelled row or only on a Rescheduled row gives priority false', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Priority', 4);
+		wb = withOnly(
+			'Shifts',
+			[
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', Priority: false },
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', Volunteer: 'Avery Example', Status: 'Cancelled', Priority: true },
+				{ Date: FRI, Time: '1–3pm', Location: 'Test Plaza', Priority: false },
+				{ Date: FRI, Time: '1–3pm', Location: 'Test Plaza', Volunteer: 'Blake Sample', Status: 'Rescheduled', Priority: true }
+			],
+			wb
+		);
+		const result = read(wb);
+		expect(result.problems).toEqual([]);
+		expect(result.shifts).toHaveLength(2);
+		for (const s of result.shifts) expect(s.priority).toBe(false);
+	});
+
+	test('no Priority column gives priority false and no problem', () => {
+		const result = read(makeWorkbook());
+		expect(result.problems).toEqual([]);
+		for (const s of result.shifts) expect(s.priority).toBe(false);
+	});
+
+	test('a blank row with only a Priority checkbox is skipped and not counted', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Priority', 4);
+		wb = withAdded('Shifts', [{ Priority: false }, { Priority: true }], wb);
+		const result = read(wb);
+		expect(result.problems).toEqual([]);
+		expect(result.counts['Shifts']).toEqual({ rowsIn: 7, placed: 7, problems: 0 });
 	});
 });

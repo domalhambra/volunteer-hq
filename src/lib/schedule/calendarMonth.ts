@@ -3,6 +3,7 @@
  * the dates of the shifts the person holds, and the dates of their picks.
  */
 import { addDays } from './dates';
+import { isVolunteerPriority } from './priorities';
 import type { OpenSpot } from '../server/app/volunteer';
 
 export type CalDay = {
@@ -14,7 +15,7 @@ export type CalDay = {
 	/** Open shifts that day, not counting ones the person holds. On a runner's calendar: their runs that day. */
 	open: number;
 	today: boolean;
-	/** An open spot that day is at a Priority-ticked place (Places.Priority). Never on a past day. */
+	/** An open spot that day is a priority (Shifts or Places Priority). Never on a past day. */
 	priority: boolean;
 	/** A runner's calendar only (spec 7): runs that day asked of every runner, with the pool on. */
 	asked?: number;
@@ -26,7 +27,7 @@ export function monthDays(month: string, today: string, open: OpenSpot[], booked
 	const days: CalDay[] = [];
 	const openOn = new Map<string, number>();
 	for (const s of open) openOn.set(s.date, (openOn.get(s.date) ?? 0) + 1);
-	const priorityOn = new Set(open.filter((s) => s.placePriority).map((s) => s.date));
+	const priorityOn = new Set(open.filter(isVolunteerPriority).map((s) => s.date));
 	const hasBooked = new Set(booked);
 	const hasPicked = new Set(picked);
 	for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) {

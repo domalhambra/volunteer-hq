@@ -169,6 +169,10 @@ describe('writeRow', () => {
 		expect(same('46366', '2026-12-10')).toBe(true);
 		expect(same(46367, '2026-12-10')).toBe(false);
 		expect(same('Friday', '2026-12-10')).toBe(false);
+		expect(same(true, 'TRUE')).toBe(true);
+		expect(same(false, 'FALSE')).toBe(true);
+		expect(same(true, 'FALSE')).toBe(false);
+		expect(same(false, 'TRUE')).toBe(false);
 	});
 
 	test('a Google error answers google-error and a hung call answers timeout', async () => {
@@ -578,6 +582,42 @@ describe('text stays text', () => {
 		const cells = { Date: '2025-12-05', Start: '7:30pm', Volunteer: 'Pat' };
 		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		expect(g.writes().map((w) => w.body)).toEqual([{ valueInputOption: 'USER_ENTERED', data: [{ range: "'Shifts'!A2", values: [['2025-12-05']] }] }]);
+	});
+
+	test('checkbox booleans TRUE and FALSE go USER_ENTERED as real booleans, never RAW text, and leftover checkboxes on empty rows do not push appends down', async () => {
+		const cols = ['Date', 'Start', 'End', 'Location', 'Priority', 'ID'];
+		// Row 2 is filled; rows 3 and 4 are empty except for leftover checkboxes (one still ticked).
+		const grid = [
+			cols,
+			['45996', '9am', '12pm', 'Example Market', false, 'id1'],
+			['', '', '', '', true, ''],
+			['', '', '', '', false, '']
+		] as unknown as string[][];
+		const g = fake({ Shifts: grid });
+		const cells = { Date: '2025-12-05', Start: '7:30pm', End: '8:30pm', Location: 'Sample Library', Priority: 'FALSE' };
+		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
+		const [raw, typed] = g.writes();
+		expect(raw.body.valueInputOption).toBe('RAW');
+		// Lands on row 3 (right under row 2), not row 5 below the empty checkbox rows.
+		expect(raw.body.data.every((d: { range: string }) => d.range.endsWith('3'))).toBe(true);
+		expect(raw.body.data.some((d: { range: string }) => d.range.startsWith("'Shifts'!E"))).toBe(false);
+		expect(typed.body).toEqual({
+			valueInputOption: 'USER_ENTERED',
+			data: [
+				{ range: "'Shifts'!A3", values: [['2025-12-05']] },
+				{ range: "'Shifts'!E3", values: [[false]] }
+			]
+		});
+
+		const gTrue = fake({ Shifts: grid });
+		expect(await appendRow(SHEET_ID, 'Shifts', 'newid2', { ...cells, Priority: 'TRUE' }, { token, fetch: gTrue.fetch })).toEqual({ ok: true });
+		expect(gTrue.writes()[1].body).toEqual({
+			valueInputOption: 'USER_ENTERED',
+			data: [
+				{ range: "'Shifts'!A3", values: [['2025-12-05']] },
+				{ range: "'Shifts'!E3", values: [[true]] }
+			]
+		});
 	});
 });
 

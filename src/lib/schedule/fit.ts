@@ -62,7 +62,7 @@ export type SpotChoice = {
 	usual: boolean;
 	/** True when the spot is any priority (★ or ◆). */
 	star: boolean;
-	/** Priority kind (`'star'` for Priority data ★, `'place'` for Places.Priority ◆, or null). */
+	/** Priority kind (`'both'`, `'star'` for Shifts.Priority ★, `'place'` for Places.Priority ◆, or null). */
 	priority?: PriorityKind;
 };
 

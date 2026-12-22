@@ -97,7 +97,7 @@ describe('Send volunteers is the on/off switch for a place', () => {
 	});
 });
 
-describe('open spots carry the Places Priority tick (2026-12-09)', () => {
+describe('open spots carry the Places Priority and Shifts Priority ticks', () => {
 	test('a spot at a ticked place has placePriority; others do not', async () => {
 		const orgId = await seededGroup(db, makeWorkbook());
 		await tick(orgId, MARKET);
@@ -109,17 +109,21 @@ describe('open spots carry the Places Priority tick (2026-12-09)', () => {
 		for (const s of again) expect(s.placePriority).toBe(s.where === 'Test Plaza');
 		expect(again.some((s) => s.placePriority)).toBe(true);
 	});
-	test('a Priority data star alone is not a volunteer priority', async () => {
+	test('a shift ticked on Shifts has shiftPriority and star without setting placePriority', async () => {
 		const orgId = await seededGroup(db, makeWorkbook());
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, PLAZA)));
 		const plaza = (await openSpots(db, await group(orgId), WED_EVENING, 14)).find((s) => s.where === 'Test Plaza')!;
 		expect(plaza.priority).toBe('star');
+		expect(plaza.shiftPriority).toBe(true);
 		expect(plaza.placePriority).toBe(false);
 	});
-	test('a ticked place starred on Priority data is a priority twice on the staff side (C4)', async () => {
+	test('a ticked place with Shifts Priority ticked is a priority twice on the staff side (C4)', async () => {
 		const orgId = await seededGroup(db, makeWorkbook());
 		await tick(orgId, PLAZA);
+		await db.update(schema.shift).set({ priority: true }).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.place_key, PLAZA)));
 		const plaza = (await openSpots(db, await group(orgId), WED_EVENING, 14)).find((s) => s.where === 'Test Plaza')!;
 		expect(plaza.priority).toBe('both');
 		expect(plaza.placePriority).toBe(true);
+		expect(plaza.shiftPriority).toBe(true);
 	});
 });

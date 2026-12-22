@@ -104,10 +104,21 @@ describe('runDays (spec 7: a runner\'s Sheet runs calendar)', () => {
 });
 
 describe('priority days', () => {
-	it('flags a day with an open spot at a ticked place, not a Priority data star alone', () => {
-		const days = monthDays('2026-12', '2026-12-07', [{ ...spot('2026-12-10'), placePriority: true }, { ...spot('2026-12-11'), priority: 'star' }], [], []);
+	it('flags a day with an open spot ticked on Places or on Shifts', () => {
+		const days = monthDays(
+			'2026-12',
+			'2026-12-07',
+			[
+				{ ...spot('2026-12-10'), placePriority: true },
+				{ ...spot('2026-12-11'), shiftPriority: true },
+				spot('2026-12-12')
+			],
+			[],
+			[]
+		);
 		expect(days.find((d) => d.date === '2026-12-10')!.priority).toBe(true);
-		expect(days.find((d) => d.date === '2026-12-11')!.priority).toBe(false);
+		expect(days.find((d) => d.date === '2026-12-11')!.priority).toBe(true);
+		expect(days.find((d) => d.date === '2026-12-12')!.priority).toBe(false);
 	});
 	it('a runner calendar day is never a priority day', () => {
 		expect(runDays('2026-12', '2026-12-07', ['2026-12-10'], []).every((d) => d.priority === false)).toBe(true);

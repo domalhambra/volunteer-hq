@@ -15,6 +15,8 @@ export type ShiftRecord = {
 	start: string;
 	end: string;
 	spots: number;
+	/** True when any non-cancelled, non-rescheduled row of this shift has Priority ticked. */
+	priority: boolean;
 	/** The first row's ID, when it has one. */
 	sheetId?: string;
 	/**
@@ -110,6 +112,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 					start: row.start,
 					end: row.end,
 					spots: DEFAULT_SPOTS,
+					priority: false,
 					...(row.sheetId ? { sheetId: row.sheetId } : {}),
 					openSheetIds: []
 				},
@@ -155,6 +158,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 
 	for (const group of groups.values()) {
 		const rowCount = group.rows.filter((r) => r.status !== 'cancelled' && r.status !== 'moved').length;
+		group.shift.priority = group.rows.some((r) => r.priority && r.status !== 'cancelled' && r.status !== 'moved');
 		const mismatched = group.rows.filter((r) => r.spots !== null && r.spots > rowCount);
 		const fromRows = group.rows.find((r) => r.spots !== null)?.spots;
 		if (mismatched.length > 0) {

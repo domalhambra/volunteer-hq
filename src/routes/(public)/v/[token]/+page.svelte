@@ -682,6 +682,7 @@
 				{/if}
 			</div>
 			{#if data.filteredOut}<p class="quiet" role="status">No open shifts match these filters. Change a filter to see more.</p>{/if}
+			{#if data.emptyWardNote}<p class="quiet" role="status">{data.emptyWardNote}</p>{/if}
 			{#if !data.selected && data.priOnly}{@render priFilter('empty')}{/if}
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}

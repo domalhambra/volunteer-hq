@@ -47,10 +47,10 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 		peopleList(db, orgId, zone, today, now),
 		scoped.select(schema.person),
 		mondays.length ? scoped.select(schema.availability, inArray(schema.availability.week_of, mondays)) : Promise.resolve([]),
-		loadPrioritySource(db, orgId, today)
+		loadPrioritySource(db, orgId)
 	]);
 	const record = new Map(people.map((p) => [p.source_key, p]));
-	const priorityOf = (s: ShiftView): PriorityKind => priorityOfSpot(priorities, s.where.name, s.date);
+	const priorityOf = (s: ShiftView): PriorityKind => priorityOfSpot(priorities, s.where.name, s.priority);
 	const isStar = (s: ShiftView) => priorityOf(s) !== null;
 	// Who holds a spot when, to leave out anyone already busy at that time.
 	const holding = new Map<string, { date: string; start: string; end: string; where: string }[]>();

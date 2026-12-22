@@ -1,6 +1,7 @@
 import { shiftEnd } from '../workbook/cells';
 import { addDays } from './dates';
 import { timeOfDay } from './fit';
+import { isVolunteerPriority } from './priorities';
 import type { OpenSpot } from '../server/app/volunteer';
 
 import { WARDS, wardOf, type Ward } from './wards';
@@ -69,13 +70,18 @@ export const narrowsNothing = (n: SpotNarrow): boolean => n.tod === 'any' && !n.
 /**
  * Whether a spot passes the time, ward and priority filters. Time of day uses the
  * one split in fit.ts: before 12:00, 12:00 to before 17:00, from 17:00.
- * An unknown value is no filter. A spot with no ward passes only All.
+ * An unknown value is no filter. A spot with no ward passes only All, unless it
+ * is ticked on Shifts with an open spot (lifted across wards).
  */
-export function spotMatches(s: { date: string; start: string; ward: Ward | null; placePriority?: boolean }, n: Partial<SpotNarrow>): boolean {
+export function spotMatches(
+	s: { date: string; start: string; ward: Ward | null; open?: number; shiftPriority?: boolean; placePriority?: boolean },
+	n: Partial<SpotNarrow>
+): boolean {
 	const part = n.tod && n.tod in PART_OF_DAY ? PART_OF_DAY[n.tod as keyof typeof PART_OF_DAY] : null;
 	if (part && timeOfDay(s.start) !== part) return false;
-	if (n.ward && s.ward !== n.ward) return false;
-	if (n.pri && !s.placePriority) return false;
+	const lifted = !!s.shiftPriority && (s.open ?? 0) > 0;
+	if (n.ward && s.ward !== n.ward && !lifted) return false;
+	if (n.pri && !isVolunteerPriority(s)) return false;
 	return true;
 }
 
@@ -83,6 +89,17 @@ export function spotMatches(s: { date: string; start: string; ward: Ward | null;
 export function wardChoices(spots: { ward: Ward | null; open: number }[], chosen: Ward | null = null): Ward[] {
 	const have = new Set(spots.filter((s) => s.open > 0 && s.ward).map((s) => s.ward));
 	return WARDS.filter((w) => have.has(w) || w === chosen);
+}
+
+/**
+ * Shown under the filters when a ward is picked, some shifts show (ticked
+ * Shifts priorities from other wards), and none of the shown shifts is in
+ * the picked ward (2026-12-22).
+ */
+export function emptyWardLine(ward: Ward | null, shown: readonly { ward: Ward | null }[]): string | null {
+	if (!ward || shown.length === 0) return null;
+	if (shown.some((s) => s.ward === ward)) return null;
+	return `No open shift in ${ward} matches your filters. These priority shifts are in other wards.`;
 }
 
 /**

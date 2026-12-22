@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
+import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAILS_SENT_HEADER, SHIFT_PRIORITY_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase, type RowReader } from './common';
 import { clockOf } from './places';
 
@@ -33,6 +33,8 @@ export type ShiftRow = RowBase & {
 	stackId: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
 	attendance: 'came' | 'no-show' | null;
+	/** Shifts' optional Priority checkbox: TRUE when ticked, false when unticked or the column is missing. */
+	priority: boolean;
 };
 
 /**
@@ -99,7 +101,8 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			validated: null,
 			...buddyOf(r),
 			stackId: r.text(STACK_ID_HEADER),
-			attendance: parseAttendance(r.cell('Status'))
+			attendance: parseAttendance(r.cell('Status')),
+			priority: r.has(SHIFT_PRIORITY_HEADER) && r.yes(SHIFT_PRIORITY_HEADER) === true
 		};
 	});
 }
