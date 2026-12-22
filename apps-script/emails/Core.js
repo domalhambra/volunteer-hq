@@ -996,13 +996,14 @@ function emailsReportEndMinutes_(shift) {
 }
 
 /**
- * How did it go?: a held spot (not yet Went or No-show), once the shift's end
- * time has passed on the shift's own day (Start + 3h with no End), and from
- * the report time on the day after through the 5th day after it. Never for a
- * shift dated before the fresh start (`EMAILS_REPORTS_FROM`), once it has begun.
+ * How did it go?: confirmed spots only (Tentative gets none, 2026-12-22; Went
+ * and No-show are done), once the shift's end time has passed on the shift's
+ * own day (Start + 3h with no End), and from the report time on the day after
+ * through the 5th day after it. Never for a shift dated before the fresh start
+ * (`EMAILS_REPORTS_FROM`), once it has begun.
  */
 function emailsReportDue(shift, now, reportMinutes) {
-	if (!emailsHeld_(shift)) return false;
+	if (!emailsConfirmed_(shift)) return false;
 	if (now.date >= EMAILS_REPORTS_FROM && shift.date < EMAILS_REPORTS_FROM) return false;
 	var ago = emailsDaysBetween(shift.date, now.date);
 	if (ago < 0 || ago > EMAILS_REPORT_DAYS) return false;
