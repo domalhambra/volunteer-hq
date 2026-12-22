@@ -23,6 +23,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 ## Rules that will bite you
 
 - Real volunteer data never enters this repo: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and column headers.
+- This repo is public. Before a push, check the new text for real campaign counts, the client's name and private file paths.
 - The app writes only to the one workbook it is connected to, and only for a synced group: rows found by their hidden ID, never a cell that holds a formula. Reading uses the read-only scope (`https://www.googleapis.com/auth/spreadsheets.readonly`); writing (`src/lib/server/sync/`) asks for edit access.
 - Never log a cell value. Logs carry tab names, row numbers, counts and error kinds only.
 - Every group table carries `org_id`. The two system tables, `org` and `operator_session`, do not: the operator is in no group. Every query on a group table goes through the scoped helper.
