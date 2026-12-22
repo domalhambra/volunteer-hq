@@ -362,18 +362,18 @@ describe('when each email is due', () => {
 	});
 
 	test('How did it go?: when the shift ends (or start + 3h), then from report time on days 2 to 5, while not Went or No-show', () => {
-		const s = shift({ date: TODAY, start: '09:00', end: '15:00' });
+		const s = shift({ date: TODAY, start: '09:00', end: '15:00', status: 'confirmed with sheets' });
 		const at9 = 9 * 60;
 		expect(core.emailsReportDue(s, now(TODAY, '14:59'), at9)).toBe(false);
 		expect(core.emailsReportDue(s, now(TODAY, '15:00'), at9)).toBe(true);
-		const noEnd = shift({ date: TODAY, start: '10:00', end: '' });
+		const noEnd = shift({ date: TODAY, start: '10:00', end: '', status: 'confirmed with sheets' });
 		expect(core.emailsReportDue(noEnd, now(TODAY, '12:59'), at9)).toBe(false);
 		expect(core.emailsReportDue(noEnd, now(TODAY, '13:00'), at9)).toBe(true);
-		const yesterday = shift({ date: '2026-12-09', start: '09:00', end: '15:00' });
+		const yesterday = shift({ date: '2026-12-09', start: '09:00', end: '15:00', status: 'confirmed with sheets' });
 		expect(core.emailsReportDue(yesterday, now(TODAY, '08:59'), at9)).toBe(false);
 		expect(core.emailsReportDue(yesterday, now(TODAY, '09:00'), at9)).toBe(true);
 		// Days 2 to 5, on a shift after the fresh start (B16, test below), so only the window decides.
-		const later = shift({ date: '2026-12-11', start: '09:00', end: '15:00' });
+		const later = shift({ date: '2026-12-11', start: '09:00', end: '15:00', status: 'confirmed with sheets' });
 		expect(core.emailsReportDue(later, now('2026-12-13', '06:00'), at9)).toBe(true);
 		expect(core.emailsReportDue(later, now('2026-12-16', '23:00'), at9)).toBe(true);
 		expect(core.emailsReportDue(later, now('2026-12-17', '09:00'), at9)).toBe(false);
@@ -385,17 +385,25 @@ describe('when each email is due', () => {
 		expect(core.emailsReportDue({ ...later, status: 'confirmed, sheets scheduled' }, next, at9)).toBe(true);
 	});
 
+	test('How did it go?: confirmed spots only (Tentative gets none, 2026-12-22); confirming one after the shift makes it due', () => {
+		const at9 = 9 * 60;
+		const past = shift({ date: '2026-12-11', start: '09:00', end: '15:00', status: 'tentative' });
+		expect(core.emailsReportDue(past, now('2026-12-11', '15:00'), at9)).toBe(false);
+		expect(core.emailsReportDue(past, now('2026-12-12', '10:00'), at9)).toBe(false);
+		expect(core.emailsReportDue({ ...past, status: 'confirmed with sheets' }, now('2026-12-16', '10:00'), at9)).toBe(true);
+	});
+
 	test('How did it go?: never for a shift dated before 11 December 2026, once that day has come (B16)', () => {
 		const at9 = 9 * 60;
 		expect(core.EMAILS_REPORTS_FROM).toBe('2026-12-11');
-		const dec10 = shift({ date: '2026-12-10', start: '09:00', end: '12:00' });
+		const dec10 = shift({ date: '2026-12-10', start: '09:00', end: '12:00', status: 'confirmed with sheets' });
 		// The evening of the 10th, before the fresh start: it still goes, as it did then.
 		expect(core.emailsReportDue(dec10, now('2026-12-10', '18:00'), at9)).toBe(true);
 		// From the 11th, within the 5 days that would have allowed it: never.
 		expect(core.emailsReportDue(dec10, now('2026-12-11', '09:00'), at9)).toBe(false);
-		expect(core.emailsReportDue(shift({ date: '2026-12-07' }), now('2026-12-12', '10:00'), at9)).toBe(false);
+		expect(core.emailsReportDue(shift({ date: '2026-12-07', status: 'confirmed with sheets' }), now('2026-12-12', '10:00'), at9)).toBe(false);
 		// The 11th itself and after: as before.
-		const dec11 = shift({ date: '2026-12-11', start: '09:00', end: '12:00' });
+		const dec11 = shift({ date: '2026-12-11', start: '09:00', end: '12:00', status: 'confirmed with sheets' });
 		expect(core.emailsReportDue(dec11, now('2026-12-11', '12:00'), at9)).toBe(true);
 		expect(core.emailsReportDue(dec11, now('2026-12-12', '09:00'), at9)).toBe(true);
 	});
