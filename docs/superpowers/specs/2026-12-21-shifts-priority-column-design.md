@@ -1,6 +1,6 @@
 # Priority column on Shifts: design
 
-Status: draft, waiting for Dom's approval. The direction is Dom's (2026-12-21); nothing is built.
+Status: approved by Dom, 2026-12-22. The direction is Dom's (2026-12-21). The live sheet change still needs their OK during the structure lock.
 
 ## Why
 
