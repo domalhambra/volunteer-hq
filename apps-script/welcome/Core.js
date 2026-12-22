@@ -46,7 +46,15 @@ var EMAIL_STATUS_CHIPS = [
 	'8 How did it go',
 	'Shift changed',
 	'Spot opened',
-	'Scheduling link'
+	'Welcome Blast Sent',
+	'Blast Error: No Email Address',
+	'Blast Error: Invalid Email',
+	'Blast Error: Duplicate Email',
+	'Blast Error: Missing Name or ID',
+	'Blast Error: Needs Web App Link',
+	'Blast Error: Address Blocked',
+	'Blast Error: Script Problem',
+	'Blast Error: Check Sent Mail'
 ];
 
 /** Non-Welcome email chips that leave a row open for the Welcome email. */
@@ -57,7 +65,15 @@ var EMAIL_STATUS_OTHER_CHIPS = [
 	'8 How did it go',
 	'Shift changed',
 	'Spot opened',
-	'Scheduling link'
+	'Welcome Blast Sent',
+	'Blast Error: No Email Address',
+	'Blast Error: Invalid Email',
+	'Blast Error: Duplicate Email',
+	'Blast Error: Missing Name or ID',
+	'Blast Error: Needs Web App Link',
+	'Blast Error: Address Blocked',
+	'Blast Error: Script Problem',
+	'Blast Error: Check Sent Mail'
 ];
 
 /** The Status that makes a row due for the Welcome email. */

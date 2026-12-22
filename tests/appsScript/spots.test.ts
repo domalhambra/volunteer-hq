@@ -1158,7 +1158,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		'Report note'
 	];
 
-	test('onOpen adds Volunteer HQ menu with Refresh all places only', () => {
+	test('onOpen adds Volunteer HQ menu with Refresh all places and Clear Welcome Blast ticks', () => {
 		const env = makeFakeSheetEnv({
 			placesData: [PLACES_HEADERS],
 			placesNotes: [''],
@@ -1166,7 +1166,13 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 		env.ctx.onOpen();
 		expect(env.menus).toEqual([
-			{ title: 'Volunteer HQ', items: [{ label: 'Refresh all places', fn: 'refreshAllPlaces' }] }
+			{
+				title: 'Volunteer HQ',
+				items: [
+					{ label: 'Refresh all places', fn: 'refreshAllPlaces' },
+					{ label: 'Clear Welcome Blast ticks', fn: 'clearWelcomeBlastTicks' }
+				]
+			}
 		]);
 	});
 
