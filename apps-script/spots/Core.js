@@ -1063,3 +1063,119 @@ function spotsValidateNewRows(added, rules) {
 	}
 	return { ok: true, reason: '' };
 }
+
+/** True for Date objects across vm contexts (instanceof Date fails across realms in tests). */
+function spotsIsDateObj_(v) {
+	return Object.prototype.toString.call(v) === '[object Date]';
+}
+
+/** Compare two sheet cell values: Dates by timestamp, everything else as trimmed text. */
+function spotsCellMatches_(a, b) {
+	var aDate = spotsIsDateObj_(a);
+	var bDate = spotsIsDateObj_(b);
+	if (aDate && bDate) {
+		var at = a.getTime();
+		var bt = b.getTime();
+		return !isNaN(at) && !isNaN(bt) && at === bt;
+	}
+	if (aDate || bDate) return false;
+	return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
+}
+
+/**
+ * Re-check planned Shifts removals against a fresh read right before deleting.
+ * Returns 1-based row numbers in freshValues that are still open and unchanged, highest first.
+ * Unique IDs follow moved rows; blank or repeated IDs only match at the same row number.
+ */
+function spotsRowsStillOpen(plannedRows, firstValues, freshValues, cols) {
+	if (
+		!plannedRows ||
+		!plannedRows.length ||
+		!firstValues ||
+		firstValues.length < 2 ||
+		!freshValues ||
+		freshValues.length < 2 ||
+		!cols
+	) {
+		return [];
+	}
+	if (
+		!(cols.date >= 0) ||
+		!(cols.start >= 0) ||
+		!(cols.end >= 0) ||
+		!(cols.location >= 0) ||
+		!(cols.volunteer >= 0) ||
+		!(cols.status >= 0)
+	) {
+		return [];
+	}
+
+	var hasIdCol = cols.id >= 0;
+	var firstIdCount = Object.create(null);
+	var freshIdCount = Object.create(null);
+	var freshIdRow = Object.create(null);
+	if (hasIdCol) {
+		for (var r = 1; r < firstValues.length; r++) {
+			var fId = String(firstValues[r][cols.id] == null ? '' : firstValues[r][cols.id]).trim();
+			if (fId) firstIdCount[fId] = (firstIdCount[fId] || 0) + 1;
+		}
+		for (var fr = 1; fr < freshValues.length; fr++) {
+			var nId = String(freshValues[fr][cols.id] == null ? '' : freshValues[fr][cols.id]).trim();
+			if (nId) {
+				freshIdCount[nId] = (freshIdCount[nId] || 0) + 1;
+				freshIdRow[nId] = fr + 1;
+			}
+		}
+	}
+
+	var seen = Object.create(null);
+	var out = [];
+	for (var i = 0; i < plannedRows.length; i++) {
+		var rowNum = plannedRows[i];
+		if (
+			typeof rowNum !== 'number' ||
+			!isFinite(rowNum) ||
+			Math.floor(rowNum) !== rowNum ||
+			rowNum < 2 ||
+			rowNum > firstValues.length
+		) {
+			continue;
+		}
+		var firstRow = firstValues[rowNum - 1];
+		if (!firstRow) continue;
+
+		var firstId = hasIdCol ? String(firstRow[cols.id] == null ? '' : firstRow[cols.id]).trim() : '';
+		var targetRowNum;
+		if (firstId && firstIdCount[firstId] === 1) {
+			if (freshIdCount[firstId] !== 1) continue;
+			targetRowNum = freshIdRow[firstId];
+		} else {
+			// Blank or repeated ID: only the same row number may be deleted, and only if its ID stayed unchanged.
+			targetRowNum = rowNum;
+			if (targetRowNum > freshValues.length) continue;
+			var freshCheckRow = freshValues[targetRowNum - 1];
+			if (!freshCheckRow) continue;
+			var freshId = hasIdCol ? String(freshCheckRow[cols.id] == null ? '' : freshCheckRow[cols.id]).trim() : '';
+			if (freshId !== firstId) continue;
+		}
+
+		if (targetRowNum < 2 || targetRowNum > freshValues.length || seen[targetRowNum]) continue;
+		var freshRow = freshValues[targetRowNum - 1];
+		if (!freshRow) continue;
+
+		if (String(freshRow[cols.volunteer] == null ? '' : freshRow[cols.volunteer]).trim() !== '') continue;
+		if (String(freshRow[cols.status] == null ? '' : freshRow[cols.status]).trim() !== '') continue;
+		if (!spotsCellMatches_(firstRow[cols.date], freshRow[cols.date])) continue;
+		if (!spotsCellMatches_(firstRow[cols.start], freshRow[cols.start])) continue;
+		if (!spotsCellMatches_(firstRow[cols.end], freshRow[cols.end])) continue;
+		if (!spotsCellMatches_(firstRow[cols.location], freshRow[cols.location])) continue;
+
+		seen[targetRowNum] = true;
+		out.push(targetRowNum);
+	}
+
+	out.sort(function (a, b) {
+		return b - a;
+	});
+	return out;
+}

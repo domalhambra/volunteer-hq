@@ -78,6 +78,20 @@ type SpotsCore = {
 		}
 	): { ok: boolean; reason: string };
 	spotsNewId(existingSet?: Record<string, boolean>): string;
+	spotsRowsStillOpen(
+		plannedRows: number[],
+		firstValues: unknown[][],
+		freshValues: unknown[][],
+		cols: {
+			id: number;
+			date: number;
+			start: number;
+			end: number;
+			location: number;
+			volunteer: number;
+			status: number;
+		}
+	): number[];
 };
 
 function loadCore(extra: Record<string, unknown> = {}): SpotsCore & vm.Context {
@@ -832,6 +846,121 @@ describe('spotsNote round-trip & spotsSelectRefreshRows', () => {
 	});
 });
 
+describe('spotsRowsStillOpen', () => {
+	const cols = { date: 0, start: 1, end: 2, location: 3, volunteer: 4, status: 5, id: 6 };
+	const header = ['Date', 'Start', 'End', 'Location', 'Volunteer', 'Status', 'ID'];
+
+	test('follows unique IDs when rows move and returns row numbers highest first', () => {
+		const first = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_A'],
+			['2026-12-22', '9am', '11am', 'Cedar Cafe', 'Taylor Kim', 'Confirmed with sheets', 'ID_B'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'ID_C']
+		];
+		// Sorted / shifted: new row inserted at top, ID_A moved to row 5, ID_C moved to row 3
+		const fresh = [
+			header,
+			['2026-12-20', '1pm', '3pm', 'Pine Library', 'Jordan Lee', 'Tentative', 'ID_NEW'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'ID_C'],
+			['2026-12-22', '9am', '11am', 'Cedar Cafe', 'Taylor Kim', 'Confirmed with sheets', 'ID_B'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_A']
+		];
+		expect([...core.spotsRowsStillOpen([4, 2], first, fresh, cols)]).toEqual([5, 3]);
+	});
+
+	test('leaves alone unique IDs that disappear or become duplicated in freshValues', () => {
+		const first = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_GONE'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'ID_DUP']
+		];
+		const fresh = [
+			header,
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'ID_DUP'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'ID_DUP']
+		];
+		expect([...core.spotsRowsStillOpen([3, 2], first, fresh, cols)]).toEqual([]);
+	});
+
+	test('handles repeated IDs in firstValues only at the same row number with unchanged ID', () => {
+		const first = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'DUP_ID'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'DUP_ID']
+		];
+		// Row 2 stayed at row 2 unchanged; row 3 moved to row 4 (must NOT follow a repeated ID)
+		const freshMoved = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'DUP_ID'],
+			['2026-12-20', '9am', '11am', 'Cedar Cafe', 'Taylor Kim', '', 'OTHER_ID'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'DUP_ID']
+		];
+		expect([...core.spotsRowsStillOpen([3, 2], first, freshMoved, cols)]).toEqual([2]);
+
+		// If the ID cell at row 2 changed, even with identical shift fields, leave it alone
+		const freshIdChanged = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'NEW_ID'],
+			['2026-12-28', '10am', '12pm', 'Oak Library', '', '', 'DUP_ID']
+		];
+		expect([...core.spotsRowsStillOpen([2], first, freshIdChanged, cols)]).toEqual([]);
+
+		// Blank ID that gains an ID cell at the same row number is also left alone
+		const firstBlank = [header, ['2026-12-21', '10am', '12pm', 'Oak Library', '', '', '']];
+		const freshFilledId = [header, ['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ADDED_ID']];
+		expect([...core.spotsRowsStillOpen([2], firstBlank, freshFilledId, cols)]).toEqual([]);
+	});
+
+	test('compares cross-realm Date objects by getTime() and everything else as trimmed text', () => {
+		const d1 = new Date('2026-12-21T05:00:00.000Z');
+		const d1Same = new Date('2026-12-21T05:00:00.000Z');
+		const d2 = new Date('2026-12-22T05:00:00.000Z');
+		const dInvalid = new Date('invalid');
+		const first = [
+			header,
+			[d1, '10am', '12pm', 'Oak Library', '', '', 'ID_1'],
+			[d1, '10am', '12pm', 'Oak Library', '', '', 'ID_2'],
+			[d1, '10am', '12pm', 'Oak Library', '', '', 'ID_3'],
+			[dInvalid, '10am', '12pm', 'Oak Library', '', '', 'ID_4']
+		];
+		const fresh = [
+			header,
+			// Same timestamp Date + whitespace differences on text fields -> still matches
+			[d1Same, ' 10am ', '12pm ', ' Oak Library ', '  ', '', 'ID_1'],
+			// Different Date timestamp -> left alone
+			[d2, '10am', '12pm', 'Oak Library', '', '', 'ID_2'],
+			// Date turned into string -> left alone
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_3'],
+			// Invalid Date -> left alone
+			[new Date('invalid'), '10am', '12pm', 'Oak Library', '', '', 'ID_4']
+		];
+		expect([...core.spotsRowsStillOpen([5, 4, 3, 2], first, fresh, cols)]).toEqual([2]);
+	});
+
+	test('never returns the header row or duplicates, and checks volunteer, status, start, end, and location', () => {
+		const first = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_VOL'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_STAT'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_START'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_END'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID_LOC']
+		];
+		const fresh = [
+			header,
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', '', 'ID'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', 'Alex Reed', '', 'ID_VOL'],
+			['2026-12-21', '10am', '12pm', 'Oak Library', '', 'Tentative', 'ID_STAT'],
+			['2026-12-21', '11am', '12pm', 'Oak Library', '', '', 'ID_START'],
+			['2026-12-21', '10am', '1pm', 'Oak Library', '', '', 'ID_END'],
+			['2026-12-21', '10am', '12pm', 'Pine Library', '', '', 'ID_LOC']
+		];
+		// Planned rows include header (1), invalid (0, -1, 99), and duplicate row 2
+		expect([...core.spotsRowsStillOpen([1, 0, -1, 99, 2, 2, 3, 4, 5, 6, 7], first, fresh, cols)]).toEqual([2]);
+	});
+});
+
 describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => {
 	function makeFakeSheetEnv(opts: {
 		placesData: unknown[][];
@@ -842,12 +971,15 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		alertChoice?: 'OK' | 'CANCEL';
 		throwOnShiftsSetValues?: Error;
 		throwOnSecondFlush?: Error;
+		onGetFrozenRows?: () => void;
 	}) {
 		const logs: string[] = [];
 		const menus: { title: string; items: { label: string; fn: string }[] }[] = [];
 		const alerts: { title: string; body: string }[] = [];
 		const toasts: string[] = [];
 		const shiftsSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
+		const shiftsDeleteRowsCalls: { start: number; count: number }[] = [];
+		const shiftsOps: string[] = [];
 		const placesSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
 		const placesGetRangeCalls: { row: number; col: number; rows: number; cols: number }[] = [];
 		const shiftsGetRangeCalls: { row: number; col: number; rows: number; cols: number }[] = [];
@@ -875,11 +1007,27 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			const sheetObj = {
 				getName: () => name,
 				getParent: () => ssObj,
-				getFrozenRows: () => 1,
-				getMaxRows: () => grid.length,
-				getLastRow: () => grid.length,
-				getLastColumn: () => grid[0].length,
+				getFrozenRows: () => {
+					if (name === 'Shifts') {
+						shiftsOps.push('getFrozenRows');
+						if (opts.onGetFrozenRows) opts.onGetFrozenRows();
+					}
+					return 1;
+				},
+				getMaxRows: () => {
+					if (name === 'Shifts') shiftsOps.push('getMaxRows');
+					return grid.length;
+				},
+				getLastRow: () => {
+					if (name === 'Shifts') shiftsOps.push('getLastRow');
+					return grid.length;
+				},
+				getLastColumn: () => {
+					if (name === 'Shifts') shiftsOps.push('getLastColumn');
+					return grid[0].length;
+				},
 				insertRowsAfter: (after: number, howMany: number) => {
+					if (name === 'Shifts') shiftsOps.push(`insertRowsAfter:${after},${howMany}`);
 					for (let k = 0; k < howMany; k++) {
 						grid.splice(after + k, 0, new Array(grid[0].length).fill(''));
 						notesGrid.splice(after + k, 0, new Array(grid[0].length).fill(''));
@@ -888,13 +1036,32 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 				},
 				insertRowAfter: (after: number) => sheetObj.insertRowsAfter(after, 1),
 				deleteRow: (rowNum: number) => {
+					if (name === 'Shifts') shiftsOps.push(`deleteRow:${rowNum}`);
 					grid.splice(rowNum - 1, 1);
 					notesGrid.splice(rowNum - 1, 1);
 					if (formulaGrid) formulaGrid.splice(rowNum - 1, 1);
 				},
+				deleteRows: (start: number, count: number) => {
+					if (count < 1 || start < 1 || start + count - 1 > grid.length) {
+						throw new Error(`Invalid deleteRows(${start}, ${count}) for ${grid.length} rows`);
+					}
+					if (grid.length - count <= 1) {
+						throw new Error('Cannot delete all non-frozen rows');
+					}
+					if (name === 'Shifts') {
+						shiftsDeleteRowsCalls.push({ start, count });
+						shiftsOps.push(`deleteRows:${start},${count}`);
+					}
+					grid.splice(start - 1, count);
+					notesGrid.splice(start - 1, count);
+					if (formulaGrid) formulaGrid.splice(start - 1, count);
+				},
 				getRange: (row: number, col: number, numRows = 1, numCols = 1) => {
 					if (name === 'Places') placesGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
-					if (name === 'Shifts') shiftsGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
+					if (name === 'Shifts') {
+						shiftsGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
+						shiftsOps.push(`getRange:${row},${col},${numRows},${numCols}`);
+					}
 					return {
 					getSheet: () => sheetObj,
 					getRow: () => row,
@@ -1094,6 +1261,17 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 				refreshAllPlaces: () => void;
 				spotsSweepTicked_: () => number;
 				spotsFillShiftsEdit_: (e: unknown) => boolean;
+				spotsRunPlaceRows_: (
+					ss: unknown,
+					rowNumbers: number[]
+				) => {
+					processedCount: number;
+					refusedCount: number;
+					notDisplayedCount: number;
+					totalAdded: number;
+					totalRemoved: number;
+					keptBookedCount: number;
+				};
 				emailsShiftsFingerprint: (grid: unknown[][]) => Record<string, string>;
 				emailsCheckShiftsSort: (
 					stored: Record<string, string> | null,
@@ -1105,6 +1283,8 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			placesData: opts.placesData,
 			shiftsData: opts.shiftsData,
 			shiftsSetValuesCalls,
+			shiftsDeleteRowsCalls,
+			shiftsOps,
 			placesSetValuesCalls,
 			placesGetRangeCalls,
 			shiftsGetRangeCalls,
@@ -2005,5 +2185,388 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		envAbsent.ctx.onEditWelcome({ range: envAbsent.placesSheet.getRange(2, absentFillCol, 1, 1), value: 'TRUE' });
 		expect(envAbsent.placesSheet.getRange(2, absentFillCol).getNote()).toContain('Displayed 10am–12pm');
 		expect(envAbsent.placesSetValuesCalls).toEqual([]);
+	});
+
+	function makeShiftGridRow(overrides: {
+		date: unknown;
+		start: string;
+		end: string;
+		location: string;
+		volunteer?: string;
+		status?: string;
+		id?: string;
+	}): unknown[] {
+		const row: unknown[] = new Array(SHIFTS_HEADERS.length).fill('');
+		row[SHIFTS_HEADERS.indexOf('Date')] = overrides.date;
+		row[SHIFTS_HEADERS.indexOf('Start')] = overrides.start;
+		row[SHIFTS_HEADERS.indexOf('End')] = overrides.end;
+		row[SHIFTS_HEADERS.indexOf('Location')] = overrides.location;
+		row[SHIFTS_HEADERS.indexOf('Volunteer')] = overrides.volunteer ?? '';
+		row[SHIFTS_HEADERS.indexOf('Status')] = overrides.status ?? '';
+		row[SHIFTS_HEADERS.indexOf('ID')] = overrides.id ?? '';
+		return row;
+	}
+
+	function makeUndoOakPlaceRow(): unknown[] {
+		return [
+			'Oak Library',
+			'Location',
+			'Active',
+			'Ward 2',
+			'NW',
+			'100 Oak St',
+			'Mon',
+			'',
+			'10am',
+			'12pm',
+			'10am–12pm',
+			0,
+			true,
+			'',
+			true,
+			'',
+			0,
+			'Oak Library'
+		];
+	}
+
+	test('row planned for removal gets a Volunteer during the run: row stays and totalRemoved drops by one', () => {
+		const volCol = SHIFTS_HEADERS.indexOf('Volunteer');
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const fillCol = PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1;
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			makeShiftGridRow({
+				date: '2026-12-20',
+				start: '9am',
+				end: '11am',
+				location: 'Cedar Cafe',
+				volunteer: 'Taylor Kim',
+				status: 'Confirmed with sheets',
+				id: 'BookedRow001'
+			})
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData,
+			onGetFrozenRows: () => {
+				// Someone books row 2 while Display Shifts is planning
+				shiftsData[1][volCol] = 'Jordan Lee';
+			}
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(1);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['OpenShift001', 'BookedRow001']);
+		expect(env.shiftsData[1][volCol]).toBe('Jordan Lee');
+		// Planner note text stays as the planner wrote it
+		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Removed 2.');
+		expect(env.logs).toContain('spotsRunPlaceRows: left 1 Shifts row that changed during the run.');
+		expect(env.logs.join('\n')).not.toContain('Jordan Lee');
+		expect(env.logs.join('\n')).not.toContain('Oak Library');
+		expect(env.logs.join('\n')).not.toContain('OpenShift001');
+	});
+
+	test('row planned for removal gets only a Status during the run: row stays', () => {
+		const statusCol = SHIFTS_HEADERS.indexOf('Status');
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			makeShiftGridRow({
+				date: '2026-12-20',
+				start: '9am',
+				end: '11am',
+				location: 'Cedar Cafe',
+				volunteer: 'Taylor Kim',
+				status: 'Confirmed with sheets',
+				id: 'BookedRow001'
+			})
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData,
+			onGetFrozenRows: () => {
+				shiftsData[1][statusCol] = 'Tentative';
+			}
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(1);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['OpenShift001', 'BookedRow001']);
+		expect(env.shiftsData[1][statusCol]).toBe('Tentative');
+		expect(env.logs).toContain('spotsRunPlaceRows: left 1 Shifts row that changed during the run.');
+		expect(env.logs.join('\n')).not.toContain('Tentative');
+	});
+
+	test('Shifts is sorted during the run: every booked row stays and only planned open rows are deleted', () => {
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({
+				date: '2026-12-20',
+				start: '9am',
+				end: '11am',
+				location: 'Cedar Cafe',
+				volunteer: 'Taylor Kim',
+				status: 'Confirmed with sheets',
+				id: 'BookedRow001'
+			}),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			makeShiftGridRow({
+				date: '2026-12-21',
+				start: '10am',
+				end: '12pm',
+				location: 'Oak Library',
+				volunteer: 'Morgan Wu',
+				status: 'Confirmed with sheets',
+				id: 'BookedRow002'
+			})
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData,
+			onGetFrozenRows: () => {
+				// Reverse data rows so booked rows now occupy old planned row numbers 2 and 4
+				const dataRows = shiftsData.slice(1).reverse();
+				shiftsData.splice(1, dataRows.length, ...dataRows);
+			}
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(2);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['BookedRow002', 'BookedRow001']);
+		expect(env.logs.some((l) => l.includes('changed during the run'))).toBe(false);
+	});
+
+	test('a row is inserted above during the run: every booked row stays and planned open rows are deleted at their new positions', () => {
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			makeShiftGridRow({
+				date: '2026-12-20',
+				start: '9am',
+				end: '11am',
+				location: 'Cedar Cafe',
+				volunteer: 'Taylor Kim',
+				status: 'Confirmed with sheets',
+				id: 'BookedRow001'
+			})
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData,
+			onGetFrozenRows: () => {
+				shiftsData.splice(
+					1,
+					0,
+					makeShiftGridRow({
+						date: '2026-12-19',
+						start: '9am',
+						end: '11am',
+						location: 'Pine Library',
+						volunteer: 'Samira Patel',
+						status: 'Confirmed with sheets',
+						id: 'NewBooked001'
+					})
+				);
+			}
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(2);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['NewBooked001', 'BookedRow001']);
+		expect(env.shiftsDeleteRowsCalls).toEqual([{ start: 3, count: 2 }]);
+	});
+
+	test('a person deletes one of the planned rows during the run: nothing else is deleted in its place', () => {
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			makeShiftGridRow({
+				date: '2026-12-20',
+				start: '9am',
+				end: '11am',
+				location: 'Cedar Cafe',
+				volunteer: 'Taylor Kim',
+				status: 'Confirmed with sheets',
+				id: 'BookedRow001'
+			})
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData,
+			onGetFrozenRows: () => {
+				// Delete row 2 (OpenShift001); OpenShift002 shifts to row 2 and BookedRow001 shifts to row 3
+				shiftsData.splice(1, 1);
+			}
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(1);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['BookedRow001']);
+		expect(env.logs).toContain('spotsRunPlaceRows: left 1 Shifts row that changed during the run.');
+	});
+
+	test('planned row with blank ID is deleted when unchanged and kept when the row at that number is now different', () => {
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const locCol = SHIFTS_HEADERS.indexOf('Location');
+		const booked = makeShiftGridRow({
+			date: '2026-12-20',
+			start: '9am',
+			end: '11am',
+			location: 'Cedar Cafe',
+			volunteer: 'Taylor Kim',
+			status: 'Confirmed with sheets',
+			id: 'BookedRow001'
+		});
+
+		// Unchanged blank-ID row is deleted
+		const envSame = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData: [
+				SHIFTS_HEADERS,
+				makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: '' }),
+				[...booked]
+			]
+		});
+		const resSame = envSame.ctx.spotsRunPlaceRows_(envSame.placesSheet.getParent(), [2]);
+		expect(resSame.totalRemoved).toBe(1);
+		expect(envSame.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['BookedRow001']);
+
+		// Blank-ID row replaced by a different row at the same row number is kept
+		const shiftsChanged = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: '' }),
+			[...booked]
+		];
+		const envDiff = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData: shiftsChanged,
+			onGetFrozenRows: () => {
+				shiftsChanged[1] = makeShiftGridRow({
+					date: '2026-12-22',
+					start: '1pm',
+					end: '3pm',
+					location: 'Pine Library',
+					id: ''
+				});
+			}
+		});
+		const resDiff = envDiff.ctx.spotsRunPlaceRows_(envDiff.placesSheet.getParent(), [2]);
+		expect(resDiff.totalRemoved).toBe(0);
+		expect(envDiff.shiftsDeleteRowsCalls).toEqual([]);
+		expect(envDiff.shiftsData.slice(1).map((r) => r[locCol])).toEqual(['Pine Library', 'Cedar Cafe']);
+		expect(envDiff.logs).toContain('spotsRunPlaceRows: left 1 Shifts row that changed during the run.');
+	});
+
+	test('when every planned row changes during the run, nothing is deleted and the plural count is logged', () => {
+		const volCol = SHIFTS_HEADERS.indexOf('Volunteer');
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' })
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData,
+			onGetFrozenRows: () => {
+				shiftsData[1][volCol] = 'Jordan Lee';
+				shiftsData[2][volCol] = 'Samira Patel';
+			}
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(0);
+		expect(env.shiftsDeleteRowsCalls).toEqual([]);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['OpenShift001', 'OpenShift002']);
+		expect(env.logs).toContain('spotsRunPlaceRows: left 2 Shifts rows that changed during the run.');
+	});
+
+	test('nothing changes during the run: final Shifts grid matches and neighbouring rows go in one deleteRows call', () => {
+		const idCol = SHIFTS_HEADERS.indexOf('ID');
+		const booked = makeShiftGridRow({
+			date: '2026-12-20',
+			start: '9am',
+			end: '11am',
+			location: 'Cedar Cafe',
+			volunteer: 'Taylor Kim',
+			status: 'Confirmed with sheets',
+			id: 'BookedRow001'
+		});
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			[...booked],
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift003' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift004' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift005' })
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalRemoved).toBe(5);
+		expect(env.shiftsData).toEqual([SHIFTS_HEADERS, booked]);
+		expect(env.shiftsData.slice(1).map((r) => r[idCol])).toEqual(['BookedRow001']);
+		expect(env.shiftsDeleteRowsCalls).toEqual([
+			{ start: 5, count: 3 },
+			{ start: 2, count: 2 }
+		]);
+		// Frozen/maxRows read before fresh getRange, and no reads/writes between fresh read and deletes
+		const frozenIdx = env.shiftsOps.indexOf('getFrozenRows');
+		expect(frozenIdx).toBeGreaterThan(-1);
+		expect(env.shiftsOps.slice(frozenIdx)).toEqual([
+			'getFrozenRows',
+			'getMaxRows',
+			'getLastRow',
+			'getLastColumn',
+			`getRange:1,1,7,${SHIFTS_HEADERS.length}`,
+			'deleteRows:5,3',
+			'deleteRows:2,2'
+		]);
+	});
+
+	test('all open rows below the header are removed and none are added: no error and one blank row remains', () => {
+		const shiftsData = [
+			SHIFTS_HEADERS,
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift001' }),
+			makeShiftGridRow({ date: '2026-12-21', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift002' }),
+			makeShiftGridRow({ date: '2026-12-28', start: '10am', end: '12pm', location: 'Oak Library', id: 'OpenShift003' })
+		];
+		const env = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS, makeUndoOakPlaceRow()],
+			placesNotes: ['', ''],
+			shiftsData
+		});
+
+		const result = env.ctx.spotsRunPlaceRows_(env.placesSheet.getParent(), [2]);
+		expect(result.totalAdded).toBe(0);
+		expect(result.totalRemoved).toBe(3);
+		expect(env.shiftsDeleteRowsCalls).toEqual([{ start: 2, count: 3 }]);
+		expect(env.shiftsData.length).toBe(2);
+		expect(env.shiftsData[0]).toEqual(SHIFTS_HEADERS);
+		expect(env.shiftsData[1].every((v) => v === '')).toBe(true);
 	});
 });

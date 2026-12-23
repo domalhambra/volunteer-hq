@@ -705,22 +705,54 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		}
 	}
 
-	// Delete existing empty Shifts rows bottom-to-top before appending new ones
+	// Re-check planned removals right before deleting: edits during planning can book or move rows.
 	var toDelete = Object.keys(allRemovedExisting)
 		.map(Number)
 		.sort(function (a, b) {
 			return b - a;
 		});
 	if (toDelete.length) {
+		// Read sheet bounds before the fresh snapshot so no extra reads sit between it and the deletes.
 		var frozen = shiftsSheet.getFrozenRows();
-		for (var di = 0; di < toDelete.length; di++) {
-			if (shiftsSheet.getMaxRows() <= frozen + 1) {
-				shiftsSheet.insertRowAfter(shiftsSheet.getMaxRows());
+		var maxRows = shiftsSheet.getMaxRows();
+		var freshLastRow = shiftsSheet.getLastRow();
+		var freshLastCol = shiftsSheet.getLastColumn();
+		var freshValues =
+			freshLastRow >= 1 && freshLastCol >= 1
+				? shiftsSheet.getRange(1, 1, freshLastRow, freshLastCol).getValues()
+				: [];
+		var stillOpen = spotsRowsStillOpen(toDelete, shifts.values, freshValues, sc);
+		if (stillOpen.length) {
+			// Sheets refuses to delete every row below the frozen header; add a blank row at the bottom first.
+			if (maxRows - stillOpen.length <= frozen) {
+				shiftsSheet.insertRowAfter(maxRows);
 			}
-			shiftsSheet.deleteRow(toDelete[di]);
+			// Delete bottom-to-top in neighbouring runs so earlier row numbers never shift.
+			var di = 0;
+			while (di < stillOpen.length) {
+				var runEnd = stillOpen[di];
+				var runStart = runEnd;
+				while (di + 1 < stillOpen.length && stillOpen[di + 1] === runStart - 1) {
+					di += 1;
+					runStart = stillOpen[di];
+				}
+				shiftsSheet.deleteRows(runStart, runEnd - runStart + 1);
+				di += 1;
+			}
+			if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+				SpreadsheetApp.flush();
+			}
 		}
-		if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
-			SpreadsheetApp.flush();
+		var leftAlone = toDelete.length - stillOpen.length;
+		if (leftAlone > 0) {
+			totalRemoved -= leftAlone;
+			console.log(
+				'spotsRunPlaceRows: left ' +
+					leftAlone +
+					' Shifts ' +
+					(leftAlone === 1 ? 'row' : 'rows') +
+					' that changed during the run.'
+			);
 		}
 	}
 
