@@ -820,7 +820,15 @@ describe('Main.js', () => {
 		yes?: boolean;
 		failOn?: string;
 		failWriteOnRow?: number;
+		failWrite?: (tab: string, row: number, col: number) => boolean;
 		failOnFlush?: boolean;
+		failSearch?: boolean;
+		nowMs?: number;
+		quota?: number;
+		gmailMessages?: { to: string; subject: string; dateMs: number; isDraft: boolean }[];
+		onBeforeRead?: (tab: string, row: number, col: number, rows: number, cols: number) => void;
+		onBeforeSend?: (kind: string, to: string, subject: string) => void;
+		onAfterSend?: (kind: string, to: string, subject: string) => void;
 		dropTabs?: string[];
 		withWelcomeMain?: boolean;
 		spreadsheetId?: string;
@@ -839,12 +847,24 @@ describe('Main.js', () => {
 		const writes: { tab: string; row: number; col: number; value: unknown }[] = [];
 		const noteWrites: { tab: string; row: number; col: number; note: string }[] = [];
 		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string; name?: string; htmlBody?: string } }[] = [];
+		const gmailMessages: { to: string; subject: string; dateMs: number; isDraft: boolean }[] = [...(o.gmailMessages ?? [])];
+		const gmailSearches: { query: string; start: number; max: number }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const alerts: string[] = [];
 		const dialogs: { title: string; html: string }[] = [];
 		const events: string[] = [];
+		const propOps: { op: string; key?: string }[] = [];
 		const geocoded: string[] = [];
+		let currentNowMs = o.nowMs ?? Date.parse('2026-12-10T14:00:00Z');
+		let currentNow = o.now ?? `${TODAY} 09:00`;
+		let quota = o.quota ?? 100;
+		let failSearch = o.failSearch ?? false;
+		let failWrite = o.failWrite;
+		let failOnFlush = o.failOnFlush ?? false;
+		let onBeforeRead = o.onBeforeRead;
+		let onBeforeSend = o.onBeforeSend;
+		let onAfterSend = o.onAfterSend;
 		const props: Record<string, string> =
 			o.baselineDone === false
 				? { liveSpreadsheetId: o.liveId ?? 'made-up-live-id', ...(o.props ?? {}) }
@@ -869,10 +889,25 @@ describe('Main.js', () => {
 				}),
 				getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 					getValue: () => t.values[row - 1]?.[col - 1] ?? '',
-					getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (__, j) => t.values[row - 1 + i]?.[col - 1 + j] ?? '')),
+					getValues: () => {
+						if (onBeforeRead) onBeforeRead(name, row, col, rows, cols);
+						return Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (__, j) => t.values[row - 1 + i]?.[col - 1 + j] ?? ''));
+					},
+					getDisplayValues: () => {
+						if (onBeforeRead) onBeforeRead(name, row, col, rows, cols);
+						return Array.from({ length: rows }, (_, i) =>
+							Array.from({ length: cols }, (__, j) => {
+								const r = row - 1 + i;
+								const c = col - 1 + j;
+								if (t.display && t.display[r] && t.display[r][c] !== undefined) return t.display[r][c];
+								const v = t.values[r]?.[c];
+								return v == null ? '' : String(v);
+							})
+						);
+					},
 					setValue: (value: unknown) => {
 						if (name !== 'People' && name !== 'Shifts' && name !== 'Email templates') throw new Error('writes only People, Shifts, and Email templates');
-						if (o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) {
+						if ((o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) || (failWrite && failWrite(name, row, col))) {
 							throw new RangeError('rejected cell value Secret Value XYZ');
 						}
 						writes.push({ tab: name, row, col, value });
@@ -897,6 +932,9 @@ describe('Main.js', () => {
 					getFormulas: () => Array.from({ length: rows }, (_, i) => [t.formulas?.[row - 1 + i]?.[col - 1] ?? '']),
 					getNote: () => notesOf(t)[row - 1]?.[col - 1] ?? '',
 					setNote: (note: string) => {
+						if ((o.failWriteOnRow && name === 'Shifts' && row === o.failWriteOnRow) || (failWrite && failWrite(name, row, col))) {
+							throw new RangeError('rejected note value Secret Value XYZ');
+						}
 						noteWrites.push({ tab: name, row, col, note });
 						notesOf(t)[row - 1][col - 1] = note;
 					}
@@ -963,7 +1001,7 @@ describe('Main.js', () => {
 				getActiveSpreadsheet: () => ss,
 				flush: () => {
 					events.push('flush');
-					if (o.failOnFlush) throw new Error('flush failed with secret row data');
+					if (failOnFlush) throw new Error('flush failed with secret row data');
 				},
 				getUi: () => ui
 			},
@@ -979,40 +1017,87 @@ describe('Main.js', () => {
 			},
 			Utilities: {
 				formatDate: (_d?: unknown, _tz?: unknown, fmt?: string) =>
-					fmt === 'yyyy-MM-dd HH:mm' ? (o.now ?? `${TODAY} 09:00`) : TODAY,
+					fmt === 'yyyy-MM-dd HH:mm' ? currentNow : currentNow.slice(0, 10),
 				DigestAlgorithm: { SHA_256: 'SHA_256' },
 				Charset: { UTF_8: 'UTF_8' },
 				computeDigest: () => [1, 2, 3, 4]
 			},
 			Maps: { newGeocoder: () => geocoder },
-			MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body }) },
+			MailApp: {
+				getRemainingDailyQuota: () => quota,
+				sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body })
+			},
 			GmailApp: {
 				getAliases: () => o.aliases ?? [],
+				search: (query: string, start = 0, max = 20) => {
+					gmailSearches.push({ query, start, max });
+					if (failSearch) throw new Error(`search failed for ${query}`);
+					const wantDraft = /\bin:drafts\b/i.test(query);
+					const wantSent = /\bin:sent\b/i.test(query);
+					const toMatch = /\bto:(\S+)/i.exec(query);
+					const afterMatch = /\bafter:(\d+)/i.exec(query);
+					const afterMs = afterMatch ? Number(afterMatch[1]) * 1000 : 0;
+					const matched = gmailMessages.filter((m) => {
+						if (wantDraft && !m.isDraft) return false;
+						if (wantSent && m.isDraft) return false;
+						if (toMatch && !m.to.toLowerCase().includes(toMatch[1].toLowerCase())) return false;
+						if (afterMatch && m.dateMs < afterMs) return false;
+						return true;
+					});
+					return matched.slice(start, start + max).map((m) => ({
+						getMessages: () => [
+							{
+								getTo: () => m.to,
+								getSubject: () => m.subject,
+								getDate: () => new Date(m.dateMs),
+								isDraft: () => m.isDraft
+							}
+						]
+					}));
+				},
 				sendEmail: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
+					if (onBeforeSend) onBeforeSend('sent', to, subject);
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
+					quota--;
 					gmail.push(options !== undefined ? { kind: 'sent', to, subject, body, options } : { kind: 'sent', to, subject, body });
+					gmailMessages.push({ to, subject, dateMs: currentNowMs, isDraft: false });
+					if (onAfterSend) onAfterSend('sent', to, subject);
 				},
 				createDraft: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
+					if (onBeforeSend) onBeforeSend('draft', to, subject);
 					if (to === o.failOn) throw new Error(`bad address ${to}`);
 					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body });
+					gmailMessages.push({ to, subject, dateMs: currentNowMs, isDraft: true });
+					if (onAfterSend) onAfterSend('draft', to, subject);
 				}
 			},
 			PropertiesService: {
 				getScriptProperties: () => ({
-					getProperty: (k: string) => props[k] ?? null,
+					getProperty: (k: string) => {
+						propOps.push({ op: 'getProperty', key: k });
+						return props[k] ?? null;
+					},
 					setProperty: (k: string, v: string) => {
+						propOps.push({ op: 'setProperty', key: k });
 						events.push(`property ${k}`);
 						props[k] = v;
 					},
 					setProperties: (map: Record<string, string>) => {
+						propOps.push({ op: 'setProperties' });
 						for (const [k, v] of Object.entries(map)) {
 							events.push(`property ${k}`);
 							props[k] = v;
 						}
 					},
-					getProperties: () => ({ ...props }),
+					getProperties: () => {
+						propOps.push({ op: 'getProperties' });
+						return { ...props };
+					},
 					getKeys: () => Object.keys(props),
-					deleteProperty: (k: string) => delete props[k]
+					deleteProperty: (k: string) => {
+						propOps.push({ op: 'deleteProperty', key: k });
+						delete props[k];
+					}
 				})
 			},
 			ScriptApp: {
@@ -1025,6 +1110,7 @@ describe('Main.js', () => {
 			}
 		};
 		const ctx = load(globals, true, o.withWelcomeMain ?? true);
+		vm.runInContext('Date', ctx).now = () => currentNowMs;
 		const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
 		const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
 		const lockStats = () => ({ lockCalls, lockBlocked, lockHeld });
@@ -1040,7 +1126,57 @@ describe('Main.js', () => {
 				setValue: (v: unknown) => sheet(tabName).getRange(row, col).setValue(v)
 			}
 		});
-		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, geocoded, sentCell, sentNote, lockStats, editEvent };
+		return {
+			ctx,
+			tabs,
+			writes,
+			noteWrites,
+			gmail,
+			gmailMessages,
+			gmailSearches,
+			mailed,
+			logs,
+			alerts,
+			dialogs,
+			events,
+			props,
+			propOps,
+			geocoded,
+			sentCell,
+			sentNote,
+			lockStats,
+			editEvent,
+			setNowMs: (ms: number) => {
+				currentNowMs = ms;
+			},
+			advanceMs: (ms: number) => {
+				currentNowMs += ms;
+			},
+			setNow: (stamp: string) => {
+				currentNow = stamp;
+			},
+			setQuota: (n: number) => {
+				quota = n;
+			},
+			setFailSearch: (v: boolean) => {
+				failSearch = v;
+			},
+			setFailWrite: (fn?: (tab: string, row: number, col: number) => boolean) => {
+				failWrite = fn;
+			},
+			setFailOnFlush: (v: boolean) => {
+				failOnFlush = v;
+			},
+			setOnBeforeRead: (fn?: (tab: string, row: number, col: number, rows: number, cols: number) => void) => {
+				onBeforeRead = fn;
+			},
+			setOnBeforeSend: (fn?: (kind: string, to: string, subject: string) => void) => {
+				onBeforeSend = fn;
+			},
+			setOnAfterSend: (fn?: (kind: string, to: string, subject: string) => void) => {
+				onAfterSend = fn;
+			}
+		};
 	}
 
 	const booked = (status = WITH_SHEETS) => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', status)];
@@ -2588,6 +2724,486 @@ describe('Main.js', () => {
 			expect(log).toContain('Shifts row 2');
 			expect(log).not.toContain('Secret Value XYZ');
 			for (const s of SECRETS) expect(log).not.toContain(s);
+		});
+	});
+
+	describe('no duplicate sends and live row verification', () => {
+		const idRow = (date: string, start: string, end: string, place: string, volunteer: string, status: string, id = 'sh-1', stack = '', sent = '') => [
+			date, start, end, '', place, '1 of 1', volunteer, status, sent, id, stack
+		];
+
+		test('1. normal send writes the sending record before send, keeps exact cell writes/notes, and deletes it after flush', () => {
+			let seenRecordDuringSend: string | undefined;
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				onBeforeSend: () => {
+					seenRecordDuringSend = f.props['emailsSending:sh-1:booked'];
+				}
+			});
+			f.ctx.runEmails();
+			expect(seenRecordDuringSend).toBeDefined();
+			const parsed = JSON.parse(seenRecordDuringSend!);
+			expect(parsed).toEqual({
+				at: Date.parse('2026-12-10T14:00:00Z'),
+				mode: 'send',
+				person: 'p-2',
+				stamp: '2026-12-10 09:00'
+			});
+			expect('outcome' in parsed).toBe(false);
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+			expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
+			expect(f.noteWrites).toEqual([
+				{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation sent 2026-12-10 09:00 [id:p-2 v:44bcc2]' }
+			]);
+			expect(f.propOps.filter((o) => o.op === 'setProperty' && o.key === 'emailsSending:sh-1:booked')).toHaveLength(1);
+			expect(f.propOps.filter((o) => o.op === 'deleteProperty' && o.key === 'emailsSending:sh-1:booked')).toHaveLength(1);
+			expect(f.gmailSearches).toEqual([]);
+		});
+
+		test('2. chip write fails five runs in a row, then works: one email total, exact chip/note, new alert wording, no record left', () => {
+			let failCount = 5;
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				failWrite: (tab) => tab === 'Shifts' && failCount > 0
+			});
+			for (let run = 0; run < 5; run++) {
+				f.ctx.runEmails();
+				failCount--;
+				f.advanceMs(5 * 60 * 1000);
+			}
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeDefined();
+			expect(JSON.parse(f.props['emailsSending:sh-1:booked']).outcome).toBe('sent');
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].body).toContain(
+				'Emails went for Shifts rows 2, but their Emails sent cells could not be written. The script tries again on its next run and does not send them twice.'
+			);
+
+			// Sixth run succeeds (even with quota 0) and writes original stamp.
+			f.setNow('2026-12-10 09:25');
+			f.setQuota(0);
+			f.ctx.runEmails();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
+			expect(f.noteWrites).toEqual([
+				{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation sent 2026-12-10 09:00 [id:p-2 v:44bcc2]' }
+			]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+			expect(f.logs.some((l) => l.includes('1 finished from an earlier run'))).toBe(true);
+		});
+
+		test('3. run dies right after send: Gmail has the message, so the next run writes the chip, sets bookedRows, and sends nothing', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send', reminder: 'Send' }),
+				shifts: [idRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				now: '2026-12-10 18:00',
+				onAfterSend: () => {
+					throw new Error('simulated 6-minute kill');
+				}
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeDefined();
+			expect(JSON.parse(f.props['emailsSending:sh-1:booked']).outcome).toBeUndefined();
+
+			f.setOnAfterSend(undefined);
+			f.setQuota(0);
+			f.advanceMs(5 * 60 * 1000);
+			f.ctx.runEmails();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmailSearches).toHaveLength(1);
+			expect(f.gmailSearches[0].query).toMatch(/^in:sent to:alex@example\.com after:\d+$/);
+			// booked finished from earlier run AND set bookedRows[2] so reminder marks "not sent, booked".
+			expect(f.sentCell(2)).toBe('Confirmation, Day-before');
+			expect(f.sentNote(2)).toBe(
+				'Confirmation sent 2026-12-10 18:00 [id:p-2 v:44bcc2]\nDay-before not sent, booked 2026-12-10 [id:p-2 v:44bcc2]'
+			);
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+			expect(f.logs.some((l) => l.includes('1 finished from an earlier run'))).toBe(true);
+		});
+
+		test('4. run dies before send: Gmail has nothing; waits under 3 minutes, sends once at 3+ minutes keeping first at', () => {
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				nowMs: startMs,
+				props: {
+					'emailsSending:sh-1:booked': JSON.stringify({
+						at: startMs,
+						mode: 'send',
+						person: 'p-2',
+						stamp: '2026-12-10 09:00'
+					})
+				}
+			});
+			f.advanceMs(3 * 60 * 1000 - 1000);
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeDefined();
+
+			let seenAtDuringRetry: number | undefined;
+			f.setOnBeforeSend(() => {
+				seenAtDuringRetry = JSON.parse(f.props['emailsSending:sh-1:booked']).at;
+			});
+			f.advanceMs(1000);
+			f.ctx.runEmails();
+			expect(seenAtDuringRetry).toBe(startMs);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sentCell(2)).toBe('Confirmation');
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
+		test('5. Gmail search throws: nothing sent, record kept, recovers on a later run', () => {
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				nowMs: startMs + 5 * 60 * 1000,
+				failSearch: true,
+				props: {
+					'emailsSending:sh-1:booked': JSON.stringify({
+						at: startMs,
+						mode: 'send',
+						person: 'p-2',
+						stamp: '2026-12-10 09:00'
+					})
+				},
+				gmailMessages: [
+					{
+						to: 'Alex Kim <alex@example.com>',
+						subject: "you're  booked: made-up market, december 12th",
+						dateMs: startMs,
+						isDraft: false
+					}
+				]
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeDefined();
+			expect(f.mailed).toEqual([]);
+
+			f.setFailSearch(false);
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.sentCell(2)).toBe('Confirmation');
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
+		test('6. tab sorted during the run before send: email goes once to the right person and chip lands on their moved row', () => {
+			let sorted = false;
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [
+					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'sh-2'),
+					idRow('2026-12-12', '3pm', '5pm', 'Made-up Market', 'Max Ortiz', 'Tentative', 'sh-3')
+				],
+				onBeforeRead: (tab, row, _col, rows, cols) => {
+					if (!sorted && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
+						sorted = true;
+						const header = f.tabs.Shifts.values[0];
+						const body = f.tabs.Shifts.values.slice(1).reverse();
+						f.tabs.Shifts.values = [header, ...body];
+					}
+				}
+			});
+			f.ctx.runEmails();
+			expect(sorted).toBe(true);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0].to).toBe('alex@example.com');
+			expect(f.writes).toEqual([{ tab: 'Shifts', row: 4, col: SENT_COL, value: 'Confirmation' }]);
+			expect(f.sentCell(2)).toBe('');
+			expect(f.sentCell(3)).toBe('');
+			expect(f.sentCell(4)).toBe('Confirmation');
+		});
+
+		test('7. booking removed during the run: no email, no chip; next run plans afresh', () => {
+			let mutated = false;
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				onBeforeRead: (tab, row, _col, rows, cols) => {
+					if (!mutated && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
+						mutated = true;
+						f.tabs.Shifts.values[1][6] = '';
+						f.tabs.Shifts.values[1][7] = '';
+					}
+				}
+			});
+			f.ctx.runEmails();
+			expect(mutated).toBe(true);
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+			expect(f.logs).toContain('Volunteer emails: Shifts row 2 changed during the run; left for the next run.');
+
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+		});
+
+		test('8. a record for another person on the same shift is ignored and removed', () => {
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				nowMs: startMs,
+				props: {
+					'emailsSending:sh-1:booked': JSON.stringify({
+						at: startMs,
+						mode: 'send',
+						person: 'p-1',
+						outcome: 'sent',
+						stamp: '2026-12-10 09:00'
+					})
+				}
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0].to).toBe('alex@example.com');
+			expect(f.sentCell(2)).toBe('Confirmation');
+			expect(f.sentNote(2)).toContain('[id:p-2');
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
+		test('9. old records with nothing due are removed after 7 days, not before', () => {
+			const dayMs = 24 * 60 * 60 * 1000;
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [
+					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'sh-2')
+				],
+				nowMs: startMs + 7 * dayMs - 60 * 1000,
+				props: {
+					'emailsSending:sh-old:booked': JSON.stringify({
+						at: startMs,
+						mode: 'send',
+						person: 'p-5',
+						outcome: 'sent',
+						stamp: '2026-12-10 09:00'
+					})
+				}
+			});
+			f.ctx.runEmails();
+			expect(f.props['emailsSending:sh-old:booked']).toBeDefined();
+
+			// Add another due shift and advance past 7 days: old record is removed.
+			f.tabs.Shifts.values.push(idRow('2026-12-12', '3pm', '5pm', 'Made-up Market', 'Max Ortiz', WITH_SHEETS, 'sh-3'));
+			f.advanceMs(2 * 60 * 1000);
+			f.ctx.runEmails();
+			expect(f.props['emailsSending:sh-old:booked']).toBeUndefined();
+		});
+
+		test('10. no name, address, link or subject in any property or log line', () => {
+			const capturedProps: string[] = [];
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [
+					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'sh-2')
+				],
+				nowMs: startMs,
+				failSearch: true,
+				props: {
+					'emailsSending:sh-2:booked': JSON.stringify({
+						at: startMs - 5 * 60 * 1000,
+						mode: 'send',
+						person: 'p-1',
+						stamp: '2026-12-10 09:00'
+					})
+				},
+				onBeforeSend: () => {
+					capturedProps.push(JSON.stringify(f.props));
+				}
+			});
+			f.ctx.runEmails();
+			capturedProps.push(JSON.stringify(f.props));
+			const allPropsText = capturedProps.join('\n');
+			const allLogsText = f.logs.join('\n');
+			for (const s of [...SECRETS, "You're booked", 'December 12th']) {
+				expect(allPropsText).not.toContain(s);
+				expect(allLogsText).not.toContain(s);
+			}
+		});
+
+		test('11. a row with no ID sends as today without writing a sending record', () => {
+			let sendingPropsDuringSend: string[] = [];
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, '')],
+				onBeforeSend: () => {
+					sendingPropsDuringSend = Object.keys(f.props).filter((k) => k.startsWith('emailsSending:'));
+				}
+			});
+			f.ctx.runEmails();
+			expect(sendingPropsDuringSend).toEqual([]);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sentCell(2)).toBe('Confirmation');
+		});
+
+		test('12. draft mode finds the draft in drafts and ignores sent messages', () => {
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			const f = fakes({
+				templates: templateGrid({ booked: 'Draft' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				nowMs: startMs + 5 * 60 * 1000,
+				props: {
+					'emailsSending:sh-1:booked': JSON.stringify({
+						at: startMs,
+						mode: 'draft',
+						person: 'p-2',
+						stamp: '2026-12-10 09:00'
+					})
+				},
+				gmailMessages: [
+					{
+						to: 'alex@example.com',
+						subject: "You're booked: Made-up Market, December 12th",
+						dateMs: startMs,
+						isDraft: true
+					}
+				]
+			});
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.gmailSearches).toHaveLength(1);
+			expect(f.gmailSearches[0].query).toMatch(/^in:drafts to:alex@example\.com after:\d+$/);
+			expect(f.sentCell(2)).toBe('Confirmation');
+			expect(f.sentNote(2)).toBe('Confirmation drafted 2026-12-10 09:00 [id:p-2 v:44bcc2]');
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
+		test('sort during the run before a mark step writes to the moved row and nothing to the wrong row', () => {
+			let sorted = false;
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off' }),
+				shifts: [
+					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'sh-2')
+				],
+				onBeforeRead: (tab, row, _col, rows, cols) => {
+					if (!sorted && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
+						sorted = true;
+						const header = f.tabs.Shifts.values[0];
+						f.tabs.Shifts.values = [header, f.tabs.Shifts.values[2], f.tabs.Shifts.values[1]];
+					}
+				}
+			});
+			f.ctx.runEmails();
+			expect(sorted).toBe(true);
+			expect(f.writes).toEqual([{ tab: 'Shifts', row: 3, col: SENT_COL, value: 'Confirmation' }]);
+			expect(f.sentCell(2)).toBe('');
+			expect(f.sentCell(3)).toBe('Confirmation');
+		});
+
+		test('sort during the run before No report flag and chip steps writes to the moved row and nothing to the wrong row', () => {
+			const fuHeader = [...PEOPLE_HEADER, 'Follow up on'];
+			const fuPeople = [
+				fuHeader,
+				['Sam Rivera', 'Onboarding call done', 'sam@example.com', LINK, 'Welcome', 'p-1', ''],
+				['Alex Kim', 'Onboarding call done', 'alex@example.com', `${LINK}-2`, '', 'p-2', '2026-12-20']
+			];
+			let sorted = false;
+			const f = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Off', report: 'Off' }),
+				shifts: [
+					idRow('2026-12-13', '10am', '12pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'sh-1', '', 'Confirmation, After-shift'),
+					idRow('2026-12-13', '1pm', '3pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-2', '', 'Confirmation, After-shift'),
+					idRow('2026-12-13', '3pm', '5pm', 'Made-up Market', 'Sam Rivera', 'Went', 'sh-3', '', '')
+				],
+				people: fuPeople,
+				now: '2026-12-15 15:00',
+				onBeforeRead: (tab, row, _col, rows, cols) => {
+					if (!sorted && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
+						sorted = true;
+						const header = f.tabs.Shifts.values[0];
+						const body = f.tabs.Shifts.values.slice(1).reverse();
+						f.tabs.Shifts.values = [header, ...body];
+					}
+				}
+			});
+			f.ctx.runEmails();
+			expect(sorted).toBe(true);
+			// sh-3 is now row 2 (Went, untouched), sh-2 is row 3 (Alex, chip), sh-1 is row 4 (Sam, flag).
+			expect(f.sentCell(2)).toBe('');
+			expect(f.sentCell(3)).toBe('Confirmation, After-shift, No report');
+			expect(f.sentCell(4)).toBe('Confirmation, After-shift, No report');
+			expect(f.tabs.People.values[1][fuHeader.length - 1]).toBe('2026-12-15');
+			expect(f.tabs.People.values[2][fuHeader.length - 1]).toBe('2026-12-20');
+		});
+
+		test('two steps for one row in one run (booked mark + reminder email, and booked email + reminder mark) both record correctly', () => {
+			// Case A: booked Off (mark) + reminder Send (email) on the same row.
+			const a = fakes({
+				templates: templateGrid({ booked: 'Off', reminder: 'Send' }),
+				shifts: [idRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				now: '2026-12-10 18:00'
+			});
+			a.ctx.runEmails();
+			expect(a.gmail).toHaveLength(1);
+			expect(a.sentCell(2)).toBe('Confirmation, Day-before');
+			expect(a.sentNote(2)).toBe(
+				'Confirmation not sent, Off 2026-12-10 18:00 [id:p-2 v:44bcc2]\nDay-before sent 2026-12-10 [id:p-2 v:44bcc2]'
+			);
+			expect(a.props['emailsSending:sh-1:reminder']).toBeUndefined();
+
+			// Case B: booked Send (email) + reminder mark (not sent, booked) on the same row, even after a sort before the run's first write.
+			let sorted = false;
+			const b = fakes({
+				templates: templateGrid({ booked: 'Send', reminder: 'Send' }),
+				shifts: [
+					idRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'sh-2')
+				],
+				now: '2026-12-10 18:00',
+				onBeforeRead: (tab, row, _col, rows, cols) => {
+					if (!sorted && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
+						sorted = true;
+						const header = b.tabs.Shifts.values[0];
+						b.tabs.Shifts.values = [header, b.tabs.Shifts.values[2], b.tabs.Shifts.values[1]];
+					}
+				}
+			});
+			b.ctx.runEmails();
+			expect(sorted).toBe(true);
+			expect(b.gmail).toHaveLength(1);
+			expect(b.sentCell(2)).toBe('');
+			expect(b.sentCell(3)).toBe('Confirmation, Day-before');
+			expect(b.sentNote(3)).toBe(
+				'Confirmation sent 2026-12-10 18:00 [id:p-2 v:44bcc2]\nDay-before not sent, booked 2026-12-10 [id:p-2 v:44bcc2]'
+			);
+			expect(b.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
+		test('no-due run makes no sending-record getProperties call; due run makes exactly one regardless of how many emails are due', () => {
+			const noDue = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Tentative', 'sh-1')]
+			});
+			noDue.ctx.runEmails();
+			const noDueGets = noDue.propOps.filter((o) => o.op === 'getProperties').length;
+
+			const twoDue = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [
+					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'sh-2')
+				]
+			});
+			twoDue.ctx.runEmails();
+			const twoDueGets = twoDue.propOps.filter((o) => o.op === 'getProperties').length;
+			// Exactly 1 extra getProperties call for the entire run, even with 2 due emails.
+			expect(twoDueGets - noDueGets).toBe(1);
 		});
 	});
 });

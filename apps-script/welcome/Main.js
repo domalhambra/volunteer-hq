@@ -6,8 +6,12 @@
  * - docs/superpowers/specs/2026-12-10-piggyback-emails-on-welcome-triggers-design.md
  * Install guide: docs/runbooks/welcome-email-script.md
  *
- * It writes only People's Email Status (or Welcome email sent) column. Logs carry
- * row numbers and counts, never a name, an email or a link.
+ * It writes only People's Email Status (or Welcome email sent) column. Script
+ * Properties hold only the baseline date, alert dates, the live workbook ID,
+ * the hashed People fingerprint, and in-progress sending records
+ * (`welcomeSending:<People ID>`, holding timestamp, mode, outcome and date
+ * text only, never a name, address, link or subject). Logs carry row numbers
+ * and counts, never a name, an email, an address, a link or a subject.
  */
 
 var WELCOME_PEOPLE = 'People';
@@ -279,8 +283,9 @@ function welcomeRun_(edit) {
 		welcomeFail_('People is missing these columns: ' + columns.missing.join(', ') + '.');
 		return;
 	}
+	var idCol = welcomePeopleIdColumn(values[0]);
 	var props = PropertiesService.getScriptProperties();
-	if (welcomePeopleIdColumn(values[0]) < 0) {
+	if (idCol < 0) {
 		console.log('Welcome email: People has no ID column; the People sort guard is off.');
 		welcomeAlertOnce_(props, WELCOME_NO_ID_KEY, WELCOME_NO_ID_WORDS);
 	} else if (typeof props.deleteProperty === 'function' && props.getProperty(WELCOME_NO_ID_KEY)) {
@@ -297,30 +302,48 @@ function welcomeRun_(edit) {
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
 	var due = dueRows(rows, columns, formulas);
+	var uniqueIds = welcomeUniqueIdCounts(values, idCol);
+
+	var dueSendKeys = {};
+	var hasDueSend = false;
+	for (var dIdx = 0; dIdx < due.length; dIdx++) {
+		if (due[dIdx] !== 'send') continue;
+		hasDueSend = true;
+		if (idCol >= 0) {
+			var dueId = welcomeTrim_((rows[dIdx] || [])[idCol]);
+			if (dueId && uniqueIds[dueId] === 1) dueSendKeys[welcomeSendingKey(dueId)] = true;
+		}
+	}
+	var sending = hasDueSend ? welcomeLoadSending_(props, dueSendKeys, Date.now()) : {};
 
 	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-	var counts = { sent: 0, drafted: 0, error: 0, held: 0, failed: 0 };
+	var counts = { sent: 0, drafted: 0, finished: 0, error: 0, held: 0, failed: 0 };
 	var failedRows = [];
+	var unrecordedRows = [];
+	var quotaOut = false;
 	var gate = null;
 	for (var i = 0; i < rows.length; i++) {
 		if (due[i] === 'skip') continue;
 		var rowNumber = i + 2;
-		var stampCell = people.getRange(rowNumber, columns.stamp + 1);
 		if (due[i] !== 'send') {
+			if (quotaOut) continue;
 			if (welcomeSkipEditError_(edit, columns, rowNumber, due[i])) continue;
-			var errPlan = welcomePlanErrorCell(stampCell.getValue(), stampCell.getNote(), due[i], today);
-			if (errPlan.changedValue) stampCell.setValue(errPlan.value);
-			if (errPlan.changedNote) stampCell.setNote(errPlan.note);
+			var errLiveRow = welcomeLivePeopleRow_(people, values, columns, idCol, uniqueIds, rowNumber);
+			if (!errLiveRow) {
+				console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
+				continue;
+			}
+			var errCell = people.getRange(errLiveRow, columns.stamp + 1);
+			if (errLiveRow !== rowNumber && welcomeCellHasFormula_(errCell)) continue;
+			var errPlan = welcomePlanErrorCell(errCell.getValue(), errCell.getNote(), due[i], today);
+			if (errPlan.changedValue) errCell.setValue(errPlan.value);
+			if (errPlan.changedNote) errCell.setNote(errPlan.note);
 			if (errPlan.changedValue || errPlan.changedNote) {
 				SpreadsheetApp.flush();
 				counts.error++;
-				console.log('Welcome email: row ' + rowNumber + ' ' + due[i] + '.');
+				console.log('Welcome email: row ' + errLiveRow + ' ' + due[i] + '.');
 			}
 			continue;
-		}
-		if (t.mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
-			console.log('Welcome email: the daily quota is used up; stopped for today.');
-			break;
 		}
 		var cells = rows[i];
 		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
@@ -336,11 +359,85 @@ function welcomeRun_(edit) {
 			console.log('Welcome email: row ' + rowNumber + ' held: recipient not allowed on this copy.');
 			continue;
 		}
+		var rowId = idCol >= 0 ? welcomeTrim_(cells[idCol]) : '';
+		var sendKey = rowId && uniqueIds[rowId] === 1 ? welcomeSendingKey(rowId) : '';
+		var rec = sendKey && Object.prototype.hasOwnProperty.call(sending, sendKey) ? sending[sendKey] : null;
+		var finishOutcome = null;
+		var finishStamp = null;
+		var keepAt = null;
+		if (rec) {
+			var gmailWent = false;
+			if (!rec.outcome) {
+				try {
+					gmailWent = welcomeMailWent_(rec.mode, to, mail.subject, rec.at);
+				} catch (err) {
+					console.log('Welcome email: row ' + rowNumber + ' could not check Gmail: ' + welcomeErrorKind_(err) + '; left for the next run.');
+					continue;
+				}
+			}
+			var action = welcomeSendingAction(rec, gmailWent, Date.now());
+			if (action.act === 'wait') {
+				console.log('Welcome email: row ' + rowNumber + ' waiting for earlier run; left for the next run.');
+				continue;
+			}
+			if (action.act === 'finish') {
+				finishOutcome = action.outcome;
+				finishStamp = action.stamp || today;
+			} else if (action.act === 'send') {
+				keepAt = action.at;
+			}
+		}
+		if (finishOutcome) {
+			var finRow = welcomeLivePeopleRow_(people, values, columns, idCol, uniqueIds, rowNumber);
+			if (!finRow) {
+				console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
+				continue;
+			}
+			var finCell = people.getRange(finRow, columns.stamp + 1);
+			if (finRow !== rowNumber && welcomeCellHasFormula_(finCell)) continue;
+			try {
+				var finPlan = welcomePlanSentCell(finCell.getValue(), finCell.getNote(), finishOutcome, finishStamp);
+				if (finPlan.changedValue) finCell.setValue(finPlan.value);
+				if (finPlan.changedNote) finCell.setNote(finPlan.note);
+				SpreadsheetApp.flush();
+			} catch (err) {
+				if (sendKey && !rec.outcome) {
+					try {
+						props.setProperty(sendKey, JSON.stringify(welcomeMakeSendingRecord(rec.at, rec.mode, finishStamp, finishOutcome)));
+					} catch (_propErr) {}
+				}
+				unrecordedRows.push(finRow);
+				console.log('Welcome email: row ' + finRow + ' ' + finishOutcome + ', but Email Status could not be written: ' + welcomeErrorKind_(err) + '.');
+				continue;
+			}
+			if (sendKey && typeof props.deleteProperty === 'function') props.deleteProperty(sendKey);
+			delete sending[sendKey];
+			counts.finished++;
+			console.log('Welcome email: row ' + finRow + ' done (finished from an earlier run).');
+			continue;
+		}
+		if (quotaOut) continue;
+		if (t.mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
+			console.log('Welcome email: the daily quota is used up; stopped for today.');
+			quotaOut = true;
+			continue;
+		}
+		var liveRow = welcomeLivePeopleRow_(people, values, columns, idCol, uniqueIds, rowNumber);
+		if (!liveRow) {
+			console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
+			continue;
+		}
+		var stampCell = people.getRange(liveRow, columns.stamp + 1);
+		if (liveRow !== rowNumber && welcomeCellHasFormula_(stampCell)) continue;
 		var options = { htmlBody: mail.html };
 		if (t.fromAddress) options.from = t.fromAddress;
 		if (t.fromName) options.name = t.fromName;
+		var atMs = keepAt != null ? keepAt : Date.now();
+		if (sendKey) {
+			props.setProperty(sendKey, JSON.stringify(welcomeMakeSendingRecord(atMs, t.mode, today)));
+		}
+		var outcome = t.mode === 'send' ? 'sent' : 'drafted';
 		try {
-			var outcome = t.mode === 'send' ? 'sent' : 'drafted';
 			if (outcome === 'sent') {
 				GmailApp.sendEmail(to, mail.subject, mail.body, options);
 				counts.sent++;
@@ -348,25 +445,142 @@ function welcomeRun_(edit) {
 				GmailApp.createDraft(to, mail.subject, mail.body, options);
 				counts.drafted++;
 			}
+		} catch (err) {
+			counts.failed++;
+			failedRows.push(liveRow);
+			console.log('Welcome email: row ' + liveRow + ' failed: ' + welcomeErrorKind_(err) + '.');
+			continue;
+		}
+		try {
 			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), outcome, today);
 			if (sentPlan.changedValue) stampCell.setValue(sentPlan.value);
 			if (sentPlan.changedNote) stampCell.setNote(sentPlan.note);
 			SpreadsheetApp.flush();
-			console.log('Welcome email: row ' + rowNumber + ' done.');
 		} catch (err) {
-			counts.failed++;
-			failedRows.push(rowNumber);
-			console.log('Welcome email: row ' + rowNumber + ' failed: ' + welcomeErrorKind_(err) + '.');
+			if (sendKey) {
+				try {
+					props.setProperty(sendKey, JSON.stringify(welcomeMakeSendingRecord(atMs, t.mode, today, outcome)));
+				} catch (_propErr) {}
+			}
+			unrecordedRows.push(liveRow);
+			console.log('Welcome email: row ' + liveRow + ' ' + outcome + ', but Email Status could not be written: ' + welcomeErrorKind_(err) + '.');
+			continue;
 		}
+		if (sendKey && typeof props.deleteProperty === 'function') props.deleteProperty(sendKey);
+		delete sending[sendKey];
+		console.log('Welcome email: row ' + liveRow + ' done.');
 	}
 	console.log(
 		'Welcome email: ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
+		counts.finished + ' finished from an earlier run, ' +
 		counts.error + ' missing contact/link, ' + counts.held + ' held, ' + counts.failed + ' failed.'
 	);
+	var report = [];
 	if (failedRows.length) {
-		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
+		report.push('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
 	}
+	if (unrecordedRows.length) {
+		report.push(
+			'The Welcome email went for People rows ' + unrecordedRows.join(', ') +
+			', but Email Status could not be written. The script tries again on its next run and does not send them twice.'
+		);
+	}
+	if (report.length) welcomeFail_(report.join('\n'));
 	if (Object.keys(currentFp).length > 0) welcomeWritePeopleFp_(props, currentFp);
+}
+
+/**
+ * Shared Gmail lookup used by both senders: asks whether an email in `mode`
+ * ('send' or 'draft') to `to` with `subject` went on or after `sinceMs - 1 min`.
+ * Lets errors through to the caller and never logs address, subject or query.
+ */
+function welcomeMailWent_(mode, to, subject, sinceMs) {
+	var query = welcomeMailQuery(mode, to, sinceMs);
+	if (!query) return false;
+	var threads = GmailApp.search(query, 0, 20) || [];
+	for (var i = 0; i < threads.length; i++) {
+		var msgs = threads[i].getMessages() || [];
+		for (var j = 0; j < msgs.length; j++) {
+			var msg = msgs[j];
+			var d = msg.getDate();
+			var dateMs = d && typeof d.getTime === 'function' ? d.getTime() : Number(d);
+			var info = {
+				to: msg.getTo(),
+				subject: msg.getSubject(),
+				dateMs: dateMs,
+				isDraft: typeof msg.isDraft === 'function' ? Boolean(msg.isDraft()) : false
+			};
+			if (welcomeMailMessageMatches(info, mode, to, subject, sinceMs)) return true;
+		}
+	}
+	return false;
+}
+
+/** Reads all welcomeSending:* records in one getProperties() call and prunes those >7 days old not due. */
+function welcomeLoadSending_(props, dueKeys, nowMs) {
+	if (!props || typeof props.getProperties !== 'function') return {};
+	var planned = welcomeSendingPlan(props.getProperties(), WELCOME_SENDING_PREFIX, dueKeys, nowMs);
+	if (typeof props.deleteProperty === 'function') {
+		planned.staleKeys.forEach(function (k) {
+			props.deleteProperty(k);
+		});
+	}
+	return planned.records;
+}
+
+function welcomeCellHasFormula_(cell) {
+	if (!cell) return false;
+	if (typeof cell.getFormula === 'function') return String(cell.getFormula() || '').trim() !== '';
+	if (typeof cell.getFormulas === 'function') {
+		var f = cell.getFormulas();
+		return !!(f && f[0] && String(f[0][0] || '').trim() !== '');
+	}
+	return false;
+}
+
+/**
+ * Re-reads one People row before writing or sending. Returns the row number to
+ * use now (same row, or moved row found by unique ID), or 0 if the row changed.
+ */
+function welcomeLivePeopleRow_(people, values, columns, idCol, uniqueIds, rowNumber) {
+	var width = (values[0] || []).length;
+	var colIndices = welcomeRowCompareCols_(columns, idCol);
+	var loadedRow = values[rowNumber - 1];
+	if (!loadedRow || !width) return 0;
+	function getLastRow() {
+		if (typeof people.getLastRow === 'function') return people.getLastRow();
+		return values.length;
+	}
+	function readRow(r) {
+		var lastRow = getLastRow();
+		if (r < 2 || r > lastRow) return null;
+		var rng = people.getRange(r, 1, 1, width);
+		if (typeof rng.getValues === 'function') {
+			var got = rng.getValues();
+			return got && got[0] ? got[0] : null;
+		}
+		var all = people.getDataRange().getValues();
+		return all && all[r - 1] ? all[r - 1] : null;
+	}
+	var live = readRow(rowNumber);
+	if (live && welcomeRowsEqual(loadedRow, live, colIndices)) return rowNumber;
+	if (idCol < 0) return 0;
+	var targetId = welcomeTrim_(loadedRow[idCol]);
+	if (!targetId || uniqueIds[targetId] !== 1) return 0;
+	var lastRow = getLastRow();
+	if (lastRow < 2) return 0;
+	var idRng = people.getRange(2, idCol + 1, lastRow - 1, 1);
+	var idCells;
+	if (typeof idRng.getValues === 'function') {
+		idCells = idRng.getValues();
+	} else {
+		var all = people.getDataRange().getValues();
+		idCells = all.slice(1).map(function (r) { return [r[idCol]]; });
+	}
+	var foundRow = welcomeFindUniqueIdRow(idCells, targetId);
+	if (!foundRow || foundRow === rowNumber) return 0;
+	var movedLive = readRow(foundRow);
+	return movedLive && welcomeRowsEqual(loadedRow, movedLive, colIndices) ? foundRow : 0;
 }
 
 /** Reads the stored People fingerprint from Script Properties, or null on the first run. */
