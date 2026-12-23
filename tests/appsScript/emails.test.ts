@@ -3185,25 +3185,100 @@ describe('Main.js', () => {
 			expect(b.props['emailsSending:sh-1:booked']).toBeUndefined();
 		});
 
-		test('no-due run makes no sending-record getProperties call; due run makes exactly one regardless of how many emails are due', () => {
-			const noDue = fakes({
-				templates: templateGrid({ booked: 'Send' }),
-				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Tentative', 'sh-1')]
-			});
-			noDue.ctx.runEmails();
-			const noDueGets = noDue.propOps.filter((o) => o.op === 'getProperties').length;
+		test('reads the sending records once on a timed run, and on an edit only when an email is due', () => {
+			const count = (status: string, how: 'timed' | 'edit') => {
+				const f = fakes({
+					templates: templateGrid({ booked: 'Send' }),
+					shifts: [
+						idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', status, 'sh-1'),
+						idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', status, 'sh-2')
+					]
+				});
+				let loads = 0;
+				const real = f.ctx.welcomeLoadSending_;
+				f.ctx.welcomeLoadSending_ = (...args: unknown[]) => {
+					loads++;
+					return real(...args);
+				};
+				f.ctx.emailsRunLocked_(how === 'edit', null);
+				return loads;
+			};
+			expect(count('Tentative', 'timed')).toBe(1);
+			expect(count(WITH_SHEETS, 'timed')).toBe(1);
+			expect(count('Tentative', 'edit')).toBe(0);
+			expect(count(WITH_SHEETS, 'edit')).toBe(1);
+		});
 
-			const twoDue = fakes({
+		test('clearing the chip sends again, even when an earlier run stopped before it deleted its record', () => {
+			const startMs = Date.parse('2026-12-10T14:00:00Z');
+			for (const outcome of [undefined, 'sent']) {
+				const row = idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1');
+				row[SENT_COL - 1] = 'Confirmation';
+				const f = fakes({
+					templates: templateGrid({ booked: 'Send' }),
+					shifts: [row],
+					nowMs: startMs,
+					gmailMessages: [{ to: 'alex@example.com', subject: "You're booked: Made-up Market, December 12th", dateMs: startMs - 60_000, isDraft: false }],
+					props: { 'emailsSending:sh-1:booked': JSON.stringify({ at: startMs - 60_000, mode: 'send', person: 'p-2', stamp: '2026-12-10 08:59', outcome }) }
+				});
+				f.ctx.runEmails();
+				expect(f.gmail).toEqual([]);
+				expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+				f.tabs.Shifts.values[1][SENT_COL - 1] = '';
+				f.ctx.runEmails();
+				expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+				expect(f.sentCell(2)).toBe('Confirmation');
+			}
+		});
+
+		test('a property store error before a send leaves that email for the next run, with no alert and the others unharmed', () => {
+			const f = fakes({
 				templates: templateGrid({ booked: 'Send' }),
 				shifts: [
 					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
 					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', WITH_SHEETS, 'sh-2')
 				]
 			});
-			twoDue.ctx.runEmails();
-			const twoDueGets = twoDue.propOps.filter((o) => o.op === 'getProperties').length;
-			// Exactly 1 extra getProperties call for the entire run, even with 2 due emails.
-			expect(twoDueGets - noDueGets).toBe(1);
+			const store = f.ctx.PropertiesService.getScriptProperties();
+			let failing = true;
+			f.ctx.PropertiesService.getScriptProperties = () => ({
+				...store,
+				setProperty: (k: string, v: string) => {
+					if (failing && k === 'emailsSending:sh-1:booked') throw new Error('store error');
+					store.setProperty(k, v);
+				}
+			});
+			f.ctx.runEmails();
+			expect(f.gmail.map((g) => g.to)).toEqual(['sam@example.com']);
+			expect(f.sentCell(2)).toBe('');
+			expect(f.mailed).toEqual([]);
+			failing = false;
+			f.ctx.runEmails();
+			expect(f.gmail.map((g) => g.to)).toEqual(['sam@example.com', 'alex@example.com']);
+		});
+
+		test('a property store error after a send sends no alert and no second email, and the record goes on the next run', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')]
+			});
+			const store = f.ctx.PropertiesService.getScriptProperties();
+			let failing = true;
+			f.ctx.PropertiesService.getScriptProperties = () => ({
+				...store,
+				deleteProperty: (k: string) => {
+					if (failing) throw new Error('store error');
+					store.deleteProperty(k);
+				}
+			});
+			f.ctx.runEmails();
+			expect(f.sentCell(2)).toBe('Confirmation');
+			expect(f.mailed).toEqual([]);
+			expect(f.props['emailsSending:sh-1:booked']).toBeDefined();
+			failing = false;
+			f.ctx.runEmails();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
 		});
 	});
 });

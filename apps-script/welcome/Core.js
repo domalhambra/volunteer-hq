@@ -1529,172 +1529,105 @@ function welcomeCheckShiftsSort(storedFp, currentFp) {
 	return welcomeCheckTabSort_(storedFp, currentFp, 7);
 }
 
-/* ---------- Sending records, Gmail verification and live row check ---------- */
+/* ---------- Never send twice (the Welcome and shift emails both use this) ---------- */
 
+/*
+ * A sending record is a Script Property written just before an email and deleted
+ * once its chip is on the sheet: { at, mode, person, stamp, outcome }. `outcome`
+ * is there only when the email is known to have gone. It holds IDs and times,
+ * never a name, address, link or subject.
+ */
 var WELCOME_SENDING_PREFIX = 'welcomeSending:';
+/** Gmail's search can lag behind a send, so an email it does not find is sent again only after this long. */
 var WELCOME_SENDING_RETRY_MS = 3 * 60 * 1000;
 var WELCOME_SENDING_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Gmail's clock and the script's can differ a little. */
 var WELCOME_MAIL_LAG_MS = 60 * 1000;
 
-/** Script Property key for a Welcome email in progress, or '' when People row has no ID. */
-function welcomeSendingKey(personId) {
-	var id = welcomeTrim_(personId);
-	return id ? WELCOME_SENDING_PREFIX + id : '';
-}
-
-/** Builds a sending record holding no name, address, link or subject. */
-function welcomeMakeSendingRecord(atMs, mode, stamp, outcome) {
-	var rec = { at: Number(atMs), mode: mode, stamp: String(stamp == null ? '' : stamp) };
-	if (outcome === 'sent' || outcome === 'drafted') rec.outcome = outcome;
-	return rec;
-}
-
-/** Parses one sending record JSON string, or null when invalid. */
-function welcomeParseSendingRecord(raw) {
-	if (!raw || typeof raw !== 'string') return null;
+/** One sending record from its JSON, or null when it cannot be read. */
+function welcomeParseSending(raw) {
+	var o;
 	try {
-		var o = JSON.parse(raw);
-		if (!o || typeof o !== 'object') return null;
-		if (typeof o.at !== 'number' || !isFinite(o.at)) return null;
-		if (o.mode !== 'send' && o.mode !== 'draft') return null;
-		var out = {
-			at: o.at,
-			mode: o.mode,
-			stamp: typeof o.stamp === 'string' ? o.stamp : ''
-		};
-		if (typeof o.person === 'string') out.person = o.person;
-		if (o.outcome === 'sent' || o.outcome === 'drafted') out.outcome = o.outcome;
-		return out;
+		o = JSON.parse(raw);
 	} catch (_err) {
 		return null;
 	}
+	if (!o || typeof o.at !== 'number' || (o.mode !== 'send' && o.mode !== 'draft')) return null;
+	return {
+		at: o.at,
+		mode: o.mode,
+		person: welcomeTrim_(o.person),
+		stamp: welcomeTrim_(o.stamp),
+		outcome: o.outcome === 'sent' || o.outcome === 'drafted' ? o.outcome : ''
+	};
 }
 
 /**
- * Splits stored sending records under `prefix` into those due in this run and
- * stale keys older than 7 days whose email is not due in this run.
+ * Sorts the stored records: `records` are those whose email is due in this run,
+ * `drop` those to delete. `isDone(key)` says an email's chip is on the sheet. Its
+ * record must go: clearing the chip is how a person asks for the email again.
  */
-function welcomeSendingPlan(allProps, prefix, dueKeys, nowMs) {
-	var all = allProps || {};
-	var due = dueKeys || {};
-	var records = {};
-	var staleKeys = [];
-	Object.keys(all).forEach(function (k) {
+function welcomeSendingPlan(allProps, prefix, dueKeys, isDone, nowMs) {
+	var out = { records: {}, drop: [] };
+	Object.keys(allProps || {}).forEach(function (k) {
 		if (k.indexOf(prefix) !== 0) return;
-		var rec = welcomeParseSendingRecord(all[k]);
-		if (!rec) {
-			if (!due[k]) staleKeys.push(k);
-			return;
-		}
-		if (due[k]) {
-			records[k] = rec;
-		} else if (nowMs - rec.at > WELCOME_SENDING_EXPIRE_MS) {
-			staleKeys.push(k);
-		}
+		var rec = welcomeParseSending(allProps[k]);
+		if (rec && dueKeys[k]) out.records[k] = rec;
+		else if (!rec || isDone(k) || nowMs - rec.at > WELCOME_SENDING_EXPIRE_MS) out.drop.push(k);
 	});
-	return { records: records, staleKeys: staleKeys };
+	return out;
 }
 
-/** Decides what to do with a matched sending record: 'finish', 'send' (keeping `at`), or 'wait'. */
-function welcomeSendingAction(rec, gmailWent, nowMs) {
-	if (rec.outcome === 'sent' || rec.outcome === 'drafted') {
-		return { act: 'finish', outcome: rec.outcome, stamp: rec.stamp };
-	}
-	if (gmailWent) {
-		return { act: 'finish', outcome: rec.mode === 'send' ? 'sent' : 'drafted', stamp: rec.stamp };
-	}
-	if (nowMs - rec.at >= WELCOME_SENDING_RETRY_MS) {
-		return { act: 'send', at: rec.at };
-	}
-	return { act: 'wait' };
+/** What to do about an email an earlier run started: 'finish' (write its chip), 'send', or 'wait'. */
+function welcomeSendingAction(rec, gmailHasIt, nowMs) {
+	if (rec.outcome) return { act: 'finish', outcome: rec.outcome, stamp: rec.stamp };
+	if (gmailHasIt) return { act: 'finish', outcome: rec.mode === 'send' ? 'sent' : 'drafted', stamp: rec.stamp };
+	return { act: nowMs - rec.at >= WELCOME_SENDING_RETRY_MS ? 'send' : 'wait' };
 }
 
 function welcomeNormSubject_(s) {
-	return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
+	return welcomeNorm_(String(s == null ? '' : s).replace(/\s+/g, ' '));
 }
 
-function welcomeMailToHas_(toHeader, target) {
-	var want = welcomeNorm_(target);
-	if (!want) return false;
-	var parts = String(toHeader == null ? '' : toHeader).split(/[,;]/);
-	for (var i = 0; i < parts.length; i++) {
-		var p = parts[i].trim();
-		if (!p) continue;
-		var angle = /<([^>]+)>/.exec(p);
-		var addr = welcomeNorm_(angle ? angle[1] : p.replace(/^["']|["']$/g, ''));
-		if (addr === want) return true;
-	}
-	return false;
+/** Whether a To header ("Name <address>, address") holds exactly this address. */
+function welcomeMailToHas_(toHeader, address) {
+	var want = welcomeNorm_(address);
+	return !!want && String(toHeader == null ? '' : toHeader).split(/[,;]/).some(function (part) {
+		var angle = /<([^>]+)>/.exec(part);
+		return welcomeNorm_(angle ? angle[1] : part) === want;
+	});
 }
 
-/** Gmail search query for one in-progress email, starting one minute before `sinceMs`. */
 function welcomeMailQuery(mode, to, sinceMs) {
-	var folder = mode === 'send' ? 'in:sent' : mode === 'draft' ? 'in:drafts' : '';
-	var addr = welcomeTrim_(to);
-	if (!folder || !addr) return '';
-	var afterSec = Math.max(0, Math.floor((sinceMs - WELCOME_MAIL_LAG_MS) / 1000));
-	return folder + ' to:' + addr + ' after:' + afterSec;
+	return (mode === 'send' ? 'in:sent' : 'in:drafts') + ' to:' + welcomeTrim_(to) + ' after:' + Math.floor((sinceMs - WELCOME_MAIL_LAG_MS) / 1000);
 }
 
-/** True when one Gmail message matches mode, recipient, subject and date >= sinceMs - 1 min. */
-function welcomeMailMessageMatches(msgInfo, mode, to, subject, sinceMs) {
-	if (!msgInfo) return false;
-	if (mode === 'draft' && !msgInfo.isDraft) return false;
-	if (mode === 'send' && msgInfo.isDraft) return false;
-	if (typeof msgInfo.dateMs !== 'number' || isNaN(msgInfo.dateMs)) return false;
-	if (msgInfo.dateMs < sinceMs - WELCOME_MAIL_LAG_MS) return false;
-	if (!welcomeMailToHas_(msgInfo.to, to)) return false;
-	return welcomeNormSubject_(msgInfo.subject) === welcomeNormSubject_(subject);
+/** Whether one Gmail message, { to, subject, dateMs, isDraft }, is the email started at `sinceMs`. */
+function welcomeMailMessageMatches(msg, mode, to, subject, sinceMs) {
+	return msg.isDraft === (mode === 'draft') &&
+		msg.dateMs >= sinceMs - WELCOME_MAIL_LAG_MS &&
+		welcomeMailToHas_(msg.to, to) &&
+		welcomeNormSubject_(msg.subject) === welcomeNormSubject_(subject);
 }
 
-/** Counts non-empty IDs in rows 2..N of a grid so unique IDs can be identified. */
-function welcomeUniqueIdCounts(values, idCol) {
+/** How many rows hold each ID in a grid with a header row. */
+function welcomeIdCounts(grid, idCol) {
 	var counts = {};
-	if (idCol < 0 || !values) return counts;
-	for (var i = 1; i < values.length; i++) {
-		var id = welcomeTrim_((values[i] || [])[idCol]);
+	for (var i = 1; idCol >= 0 && i < grid.length; i++) {
+		var id = welcomeTrim_((grid[i] || [])[idCol]);
 		if (id) counts[id] = (counts[id] || 0) + 1;
 	}
 	return counts;
 }
 
-function welcomeRowCompareCols_(columns, idCol) {
-	var cols = [columns.name, columns.email, columns.status, columns.link, columns.stamp];
-	if (idCol >= 0) cols.push(idCol);
-	return cols.filter(function (c) { return c >= 0; });
+/** Whether two reads of a row agree in the given 0-based columns. */
+function welcomeRowsEqual(a, b, cols) {
+	return !!a && !!b && cols.every(function (c) {
+		return String(a[c] == null ? '' : a[c]) === String(b[c] == null ? '' : b[c]);
+	});
 }
 
-function welcomeCellValEqual_(a, b) {
-	var aDate = Object.prototype.toString.call(a) === '[object Date]';
-	var bDate = Object.prototype.toString.call(b) === '[object Date]';
-	if (aDate || bDate) {
-		if (!aDate || !bDate) return false;
-		return a.getTime() === b.getTime() || (isNaN(a.getTime()) && isNaN(b.getTime()));
-	}
-	return String(a == null ? '' : a) === String(b == null ? '' : b);
-}
-
-/** True when all compared columns match between the loaded row and the live row. */
-function welcomeRowsEqual(loadedRow, liveRow, colIndices) {
-	if (!loadedRow || !liveRow) return false;
-	for (var i = 0; i < colIndices.length; i++) {
-		var c = colIndices[i];
-		if (!welcomeCellValEqual_(loadedRow[c], liveRow[c])) return false;
-	}
-	return true;
-}
-
-/** Returns the 1-based sheet row holding `targetId` in a 2D ID column starting at row 2, or 0 if missing/duplicate. */
-function welcomeFindUniqueIdRow(idColValues, targetId) {
-	var want = welcomeTrim_(targetId);
-	if (!want || !idColValues) return 0;
-	var found = 0;
-	for (var i = 0; i < idColValues.length; i++) {
-		var cell = idColValues[i] ? idColValues[i][0] : '';
-		if (welcomeTrim_(cell) === want) {
-			if (found) return 0;
-			found = i + 2;
-		}
-	}
-	return found;
+/** The People columns that decide the Welcome email, 0-based. */
+function welcomeCompareCols(columns, idCol) {
+	return [columns.name, columns.email, columns.status, columns.link, columns.stamp, idCol].filter(function (c) { return c >= 0; });
 }

@@ -142,7 +142,9 @@ function fakes(o: {
 				getDisplayValues: () => t.values.map((r) => r.map((c) => String(c ?? ''))),
 				getNotes: () => notesOf(t).map((r) => [...r])
 			}),
-			getRange: (row: number, col: number) => ({
+			getRange: (row: number, col: number, rows = 1, cols = 1) => ({
+				getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_c, j) => t.values[row - 1 + i]?.[col - 1 + j] ?? '')),
+				getDisplayValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_c, j) => String(t.values[row - 1 + i]?.[col - 1 + j] ?? ''))),
 				getValue: () => t.values[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					writes.push({ tab: name, row, col, value });

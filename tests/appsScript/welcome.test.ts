@@ -1627,7 +1627,7 @@ describe('Main.js', () => {
 			expect(f.props['welcomeSending:p-1']).toBeUndefined();
 		});
 
-		test('sort during the run before an error-chip row writes the error chip to the moved row, and no-due run skips sending-record getProperties', () => {
+		test('a sort during the run before an error chip writes nothing to the wrong row; the next run writes it to the right one', () => {
 			const p = [
 				[...HEADER, 'ID'],
 				['Sam Rivera', '', '', DONE, LINK, '', 'p-1'],
@@ -1647,12 +1647,76 @@ describe('Main.js', () => {
 			});
 			f.ctx.runWelcome();
 			expect(sorted).toBe(true);
+			expect(f.writes).toEqual([]);
+			f.ctx.runWelcome();
 			expect(f.gmail).toEqual([]);
 			expect(f.writes).toEqual([{ row: 3, col: 6, value: 'Email Error: No Email Address' }]);
 			expect(f.sheets.People.values[1][5]).toBe('');
 			expect(f.sheets.People.values[2][5]).toBe('Email Error: No Email Address');
-			// No send row was due, so getProperties was called only for fingerprint read/write (2 calls), not for sending records.
-			expect(f.propOps.filter((o) => o.op === 'getProperties')).toHaveLength(2);
+		});
+
+		test('an error chip that is already there costs no extra read of its row', () => {
+			let wideReads = 0;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [[...HEADER, 'ID'], ['Sam Rivera', '', '', DONE, LINK, '', 'p-1']],
+				onBeforeRead: (_row, _col, rows, cols) => {
+					if (rows === 1 && cols > 1) wideReads++;
+				}
+			});
+			f.ctx.runWelcome();
+			expect(f.sheets.People.values[1][5]).toBe('Email Error: No Email Address');
+			expect(wideReads).toBe(1);
+			f.ctx.runWelcome();
+			expect(wideReads).toBe(1);
+		});
+
+		test('clearing Email Status sends again, even when an earlier run stopped before it deleted its record', () => {
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, 'Welcome Sent', 'p-1']],
+				nowMs: startMs,
+				props: { 'welcomeSending:p-1': JSON.stringify({ at: startMs - 60_000, mode: 'send', stamp: '2026-12-08', outcome: 'sent' }) }
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			f.sheets.People.values[1][5] = '';
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][5]).toBe('Welcome Sent');
+		});
+
+		test('a property store error before a send leaves it for the next run with no alert; one after a send sends nothing twice', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']]
+			});
+			const store = f.ctx.PropertiesService.getScriptProperties();
+			let failing = 'set';
+			f.ctx.PropertiesService.getScriptProperties = () => ({
+				...store,
+				setProperty: (k: string, v: string) => {
+					if (failing === 'set' && k.startsWith('welcomeSending:')) throw new Error('store error');
+					store.setProperty(k, v);
+				},
+				deleteProperty: (k: string) => {
+					if (failing === 'delete' && k.startsWith('welcomeSending:')) throw new Error('store error');
+					store.deleteProperty(k);
+				}
+			});
+			f.ctx.runWelcome();
+			expect([f.gmail, f.mailed]).toEqual([[], []]);
+			failing = 'delete';
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.mailed).toEqual([]);
+			expect(f.sheets.People.values[1][5]).toBe('Welcome Sent');
+			failing = '';
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
 		});
 
 		test('welcomeMailMessageMatches checks draft/sent flag, 1-minute date window, case-insensitive recipient, and collapsed-whitespace subject', () => {
@@ -1987,8 +2051,10 @@ describe('People one-column sort guard', () => {
 		const peopleSheet = {
 			getName: () => 'People',
 			getMaxRows: () => grid.length,
+			getLastRow: () => grid.length,
 			getDataRange: () => ({ getValues: () => grid.map((r) => [...r]) }),
-			getRange: (row: number, col: number, rows?: number) => ({
+			getRange: (row: number, col: number, rows = 1, cols = 1) => ({
+				getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_c, j) => grid[row - 1 + i]?.[col - 1 + j] ?? '')),
 				getValue: () => grid[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					writes.push({ row, col, value });
@@ -1998,8 +2064,8 @@ describe('People one-column sort guard', () => {
 				setNote: (note: string) => {
 					notes[row - 1][col - 1] = note;
 				},
-				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
-				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
+				getFormulas: () => Array.from({ length: rows }, () => ['']),
+				getNotes: () => Array.from({ length: rows }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
 			})
 		};
 		const templatesSheet = {
@@ -2151,8 +2217,10 @@ describe('People one-column sort guard', () => {
 		const peopleSheet = {
 			getName: () => 'People',
 			getMaxRows: () => currentGrid.length,
+			getLastRow: () => currentGrid.length,
 			getDataRange: () => ({ getValues: () => currentGrid.map((r) => [...r]) }),
-			getRange: (row: number, col: number, rows?: number) => ({
+			getRange: (row: number, col: number, rows = 1, cols = 1) => ({
+				getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_c, j) => currentGrid[row - 1 + i]?.[col - 1 + j] ?? '')),
 				getValue: () => currentGrid[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					currentGrid[row - 1][col - 1] = String(value);
@@ -2161,8 +2229,8 @@ describe('People one-column sort guard', () => {
 				setNote: (note: string) => {
 					notes[row - 1][col - 1] = note;
 				},
-				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
-				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
+				getFormulas: () => Array.from({ length: rows }, () => ['']),
+				getNotes: () => Array.from({ length: rows }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
 			})
 		};
 		const templatesSheet = {
