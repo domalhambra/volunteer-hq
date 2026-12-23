@@ -1655,6 +1655,28 @@ describe('Main.js', () => {
 			expect(f.sheets.People.values[2][5]).toBe('Email Error: No Email Address');
 		});
 
+		test('People sorted while the email is on its way: Email Status lands on the right person, and nothing goes twice', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					[...HEADER, 'ID'],
+					['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1'],
+					['Alex Kim', '', 'alex@example.com', UNINTERESTED, `${LINK}-2`, '', 'p-2']
+				],
+				onBeforeSend: () => {
+					const v = f.sheets.People.values;
+					[v[1], v[2]] = [v[2], v[1]];
+				}
+			});
+			f.ctx.runWelcome();
+			f.setOnBeforeSend(undefined);
+			f.advanceMs(5 * 60 * 1000);
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values.slice(1).map((r) => [r[6], r[5]])).toEqual([['p-2', ''], ['p-1', 'Welcome Sent']]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
 		test('an error chip that is already there costs no extra read of its row', () => {
 			let wideReads = 0;
 			const f = fakes({

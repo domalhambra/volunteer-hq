@@ -3231,6 +3231,46 @@ describe('Main.js', () => {
 			}
 		});
 
+		test('Shifts sorted while the email is on its way: the chip lands on its own shift, and nothing goes twice', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [
+					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
+					idRow('2026-12-20', '1pm', '3pm', 'Made-up Market', '', '', 'sh-2')
+				],
+				onBeforeSend: () => {
+					const v = f.tabs.Shifts.values;
+					[v[1], v[2]] = [v[2], v[1]];
+				}
+			});
+			f.ctx.runEmails();
+			f.setOnBeforeSend(undefined);
+			f.advanceMs(5 * 60 * 1000);
+			f.ctx.runEmails();
+			expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+			expect([f.sentCell(2), f.sentCell(3)]).toEqual(['', 'Confirmation']);
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
+		test('a shift edited while its email is on its way: no alert, no second email, and the next run adds the chip', () => {
+			const f = fakes({
+				templates: templateGrid({ booked: 'Send' }),
+				shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1')],
+				onBeforeSend: () => {
+					f.tabs.Shifts.values[1][2] = '1pm';
+				}
+			});
+			f.ctx.runEmails();
+			expect(f.sentCell(2)).toBe('');
+			expect(JSON.parse(f.props['emailsSending:sh-1:booked']).outcome).toBe('sent');
+			f.setOnBeforeSend(undefined);
+			f.ctx.runEmails();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.mailed).toEqual([]);
+			expect(f.sentCell(2)).toBe('Confirmation');
+			expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+		});
+
 		test('a property store error before a send leaves that email for the next run, with no alert and the others unharmed', () => {
 			const f = fakes({
 				templates: templateGrid({ booked: 'Send' }),

@@ -828,6 +828,17 @@ function emailsRun_(baseline, edit, fromEdit) {
 			counts[outcome]++;
 		}
 		if (isBooked) bookedRows[s.shiftRow] = true;
+		if (!earlier && key) {
+			// Sending takes a second or more, and someone may have sorted Shifts meanwhile.
+			liveRow = emailsLiveShiftRow_(data, s.shiftRow);
+			if (!liveRow) {
+				started.outcome = outcome;
+				welcomePutSending_(props, key, started);
+				changedRow(s.shiftRow);
+				continue;
+			}
+			record = data.shiftsGrid.sheet.getRange(liveRow, sentCol);
+		}
 		try {
 			// The chip first, straight after the email; until it is on the sheet, the sending record stands in for it.
 			emailsRecord_(record, s.key, outcome, stamp, personId, s.volunteer);

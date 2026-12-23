@@ -406,6 +406,15 @@ function welcomeRun_(edit) {
 				console.log('Welcome email: row ' + liveRow + ' failed: ' + welcomeErrorKind_(err) + '.');
 				continue;
 			}
+			// Sending takes a second or more, and someone may have sorted People meanwhile.
+			liveRow = key ? welcomeLiveRow_(people, values, rowNumber, live) : liveRow;
+			if (!liveRow) {
+				record.outcome = outcome;
+				welcomePutSending_(props, key, record);
+				changedRow(rowNumber);
+				continue;
+			}
+			stampCell = people.getRange(liveRow, columns.stamp + 1);
 		}
 		try {
 			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), outcome, record.stamp);
