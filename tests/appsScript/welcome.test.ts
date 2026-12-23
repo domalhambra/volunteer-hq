@@ -353,6 +353,7 @@ describe('dueRows', () => {
 		['old stamp Drafted', { 'Email Status': 'Drafted 2026-12-07' }, 'skip'],
 		['stamp typed to stop it', { 'Email Status': 'leave it' }, 'skip'],
 		['link blank', { 'Web app link': ' ' }, 'missing-link'],
+		['link not a web address', { 'Web app link': 'link coming soon' }, 'missing-link'],
 		['email blank', { Email: '' }, 'missing-email'],
 		['link and email blank', { Email: '', 'Web app link': '' }, 'missing-both']
 	])('%s', (_name, over, want) => {

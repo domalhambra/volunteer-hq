@@ -526,6 +526,14 @@ function welcomeOpen_(cellText) {
 }
 
 /**
+ * Whether a Web app link cell holds a real link. No email goes to a person
+ * without one, even when the email's words don't use it (Dom, 2026-12-22).
+ */
+function welcomeHasLink_(c) {
+	return /^https?:\/\/\S+$/i.test(String(c == null ? '' : c).trim());
+}
+
+/**
  * What to do with each People row (data rows, no header): 'send' (draft or send
  * the email), 'missing-email', 'missing-link', 'missing-both' (write the
  * corresponding Email Error chip(s) with dated notes) or 'skip' (leave it alone).
@@ -540,7 +548,7 @@ function dueRows(rows, columns, stampFormulas) {
 		if (!welcomeCallDone_(cells[columns.status])) return 'skip';
 		if (!welcomeOpen_(cells[columns.stamp])) return 'skip';
 		var noEmail = welcomeBlank_(cells[columns.email]);
-		var noLink = welcomeBlank_(cells[columns.link]);
+		var noLink = !welcomeHasLink_(cells[columns.link]);
 		if (noEmail && noLink) return 'missing-both';
 		if (noEmail) return 'missing-email';
 		if (noLink) return 'missing-link';

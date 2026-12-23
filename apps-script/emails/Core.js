@@ -1104,6 +1104,8 @@ function emailsPlan(input) {
 		s.person = person;
 		s.volunteer = shift.volunteer;
 		if (!person.email) return hold(s, 'no-email');
+		// Whatever the words use: nobody without a real Web app link gets an email (2026-12-22).
+		if (!/^https?:\/\/\S+$/i.test(person.link)) return hold(s, 'no-link');
 		var mail = emailsRender(t.emails[key].subject, t.emails[key].body, emailsValues(key, person, shift, ctx));
 		if (!mail) return hold(s, 'no-link');
 		s.act = 'email';
