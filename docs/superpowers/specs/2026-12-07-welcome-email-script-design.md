@@ -59,7 +59,7 @@ Fill-ins are the app's: `{first name}` (the first word of Name) and `{your link}
 ## Safety
 
 - **Wrong account:** if the account running the script is not the `send as` address (case ignored), or `send as` is blank, nothing is drafted or sent.
-- **Two runs at once:** a script lock makes runs one at a time. The stamp is written straight after each email, so a run that stops partway never sends twice.
+- **Two runs at once:** a script lock makes runs one at a time. The stamp is written straight after each email. A run that stops between the two is picked up from its sending record (2026-12-23, `docs/runbooks/workbook-email-sender.md`), so it never sends twice.
 - **Quota:** before each send, the script checks the remaining daily quota and stops for the day at zero.
 - **Failures:** a run that stops on an error emails the installing account once a day at most, naming the problem and never a cell value.
 - **What it writes:** only Welcome email sent, and only on People. It never adds a column, and it stops if Welcome email sent is missing.
