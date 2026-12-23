@@ -2786,6 +2786,26 @@ describe('Main.js', () => {
 			expect(f.gmailSearches).toEqual([]);
 		});
 
+		test('a chip that could not be written, then a Status change to the other template: still one email (2026-12-23)', () => {
+			for (const from of ['Tentative', SCHEDULED]) {
+				let broken = true;
+				const f = fakes({
+					templates: templateGrid({ booked: 'Send' }),
+					shifts: [idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', from, 'sh-1')],
+					failWrite: (tab) => tab === 'Shifts' && broken
+				});
+				f.ctx.runEmails();
+				expect(f.gmail).toHaveLength(1);
+				broken = false;
+				f.tabs.Shifts.values[1][STATUS_COL - 1] = WITH_SHEETS;
+				f.ctx.runEmails();
+				f.ctx.runEmails();
+				expect(f.gmail).toHaveLength(1);
+				expect(f.sentCell(2)).toBe('Confirmation');
+				expect(f.props['emailsSending:sh-1:booked']).toBeUndefined();
+			}
+		});
+
 		test('2. chip write fails five runs in a row, then works: one email total, exact chip/note, new alert wording, no record left', () => {
 			let failCount = 5;
 			const f = fakes({

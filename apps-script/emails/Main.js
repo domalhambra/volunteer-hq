@@ -698,9 +698,10 @@ function emailsRun_(baseline, edit, fromEdit) {
 		cols: emailsShiftCompareCols(data.shiftsGrid.values[0]),
 		counts: welcomeIdCounts(data.shiftsGrid.display, idCol)
 	};
+	// Both You're booked templates share one record, as they share one chip: the Status can change before the chip is on.
 	function sendingKey(shiftRow, key) {
 		var id = idCol >= 0 ? emailsTrim_(data.shiftsGrid.display[shiftRow - 1][idCol]) : '';
-		return id && data.live.counts[id] === 1 ? EMAILS_SENDING_PREFIX + id + ':' + key : '';
+		return id && data.live.counts[id] === 1 ? EMAILS_SENDING_PREFIX + id + ':' + (key === 'booked-scheduled' ? 'booked' : key) : '';
 	}
 	var dueKeys = {};
 	plan.steps.forEach(function (s) {
