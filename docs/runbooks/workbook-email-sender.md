@@ -114,6 +114,23 @@ The script emails the running account, at most once a day, when it cannot do som
 
 Open **Executions** in Apps Script to see each run's log: how many were sent, drafted, marked without an email, and held, with the Shifts row numbers of any held, and why (no People row with that name, two rows with that name, no email, no Web app link yet).
 
+## When a run is cut off, or a chip cannot be written
+
+Google stops a run at 6 minutes, and a cell can refuse a write. Neither sends an email twice. Just before each send, the script stores a Script Property: `emailsSending:<Shifts ID>:<email>` here, `welcomeSending:<People ID>` for the Welcome email. It holds IDs, a mode and times, never a name, an address or a link. It is deleted once the chip and note are on the sheet, so on a normal day there are none.
+
+The next run that finds one does this:
+
+- **The email went, only the chip is missing:** it writes the chip and note as usual, and sends nothing.
+- **It is not known whether the email went:** it looks in the campaign Gmail's Sent mail (Drafts, in Draft mode). Found, it writes the chip. Not found, it sends once the record is 3 minutes old.
+- **Gmail gives no answer:** it does nothing, and the next run tries again.
+- **The chip is already there:** it deletes the record, so clearing the chip later sends the email again.
+
+If the record itself cannot be stored, that email is not sent, and the next run tries again.
+
+The log counts these as `finished from an earlier run`. Nothing shows on the sheet. To make an email go again on purpose, clear its chip, as always.
+
+Right before each email, and again before its chip, the script reads the row and finds it by its `ID`. If someone sorted, moved or changed it during the run, the log says `changed during the run`, and the next run plans it afresh.
+
 ## Address check
 
 Lea asked for it; Dom approved it as **read and flag only**. On each timed run, after the emails and inside the same lock, the script looks up People's **Home address** (found by its header) with Apps Script's built-in Maps geocoder, held to Washington, DC (`setBounds` south 38.79, west -77.12, north 39.00, east -76.90, and `setRegion('us')`). An address is fine when the first result is a building or street address in Washington, DC (state `DC`; result type `street_address`, `premise`, `subpremise`, `establishment` or `point_of_interest`). An address with no result, a first result outside DC, or a first result that is only the city, a street, a ZIP code or a neighborhood is flagged as not found: the geocoder answers that way for an address that does not exist. Blank addresses are skipped.

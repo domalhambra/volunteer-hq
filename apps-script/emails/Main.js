@@ -22,10 +22,11 @@
  * checkbox resets on Email templates, and its own hidden Address check tab.
  * People's Email Status records the Welcome email only (2026-12-10), which the
  * Welcome script writes. Script Properties hold only the baseline date, the
- * failure email's date, the hashed fingerprints, latched stale-chip Shifts IDs
- * and the address check's cache. The address check reads People's Home address
- * and never writes to People. Logs carry row numbers and counts, never a name,
- * an email, an address or a link.
+ * failure email's date, the hashed fingerprints, latched stale-chip Shifts IDs,
+ * a sending record (`emailsSending:<Shifts ID>:<email>`) while an email is on
+ * its way, and the address check's cache. The address check reads People's Home
+ * address and never writes to People. Logs carry row numbers and counts, never a
+ * name, an email, an address or a link.
  */
 
 var EMAILS_TABS = {
@@ -82,6 +83,21 @@ function emailsRunLocked_(fromEdit, edit) {
 		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
 	}
 	if (!fromEdit && ok) emailsAddressRun_();
+}
+
+/** Whether a Shifts or Sheet log edit can change an email (emailsEditTouches). If that can't be read, the pass runs. */
+function emailsEditMatters_(e, sheet, tabName) {
+	try {
+		var r = e.range;
+		var firstRow = r.getRow();
+		var firstCol = r.getColumn();
+		var lastCol = r.getLastColumn();
+		var width = Math.max(sheet.getLastColumn(), lastCol);
+		var headerRow = sheet.getRange(1, 1, 1, width).getValues()[0];
+		return emailsEditTouches(tabName, headerRow, firstRow, firstCol, lastCol);
+	} catch (err) {
+		return true;
+	}
 }
 
 /** Single-cell edit target { tab, row, col } when available, else null. */
@@ -666,7 +682,7 @@ function emailsRun_(baseline, edit, fromEdit) {
 		staleRows: staleRows
 	});
 
-	var counts = { sent: 0, drafted: 0, marked: 0, held: 0, failed: 0 };
+	var counts = { sent: 0, drafted: 0, finished: 0, marked: 0, held: 0, failed: 0 };
 	var held = {};
 	var failedRows = [];
 	var unrecordedRows = [];
@@ -676,11 +692,48 @@ function emailsRun_(baseline, edit, fromEdit) {
 	var gate = null;
 	var sentColIdx = data.shiftColumns.sent;
 	var sentCol = sentColIdx + 1;
+	var idCol = emailsShiftsIdColumn_(data.shiftsGrid.values[0]);
+	data.live = {
+		id: idCol,
+		cols: emailsShiftCompareCols(data.shiftsGrid.values[0]),
+		counts: welcomeIdCounts(data.shiftsGrid.display, idCol)
+	};
+	function sendingKey(shiftRow, key) {
+		var id = idCol >= 0 ? emailsTrim_(data.shiftsGrid.display[shiftRow - 1][idCol]) : '';
+		return id && data.live.counts[id] === 1 ? EMAILS_SENDING_PREFIX + id + ':' + key : '';
+	}
+	var dueKeys = {};
+	plan.steps.forEach(function (s) {
+		if (s.act === 'email') dueKeys[sendingKey(s.shiftRow, s.key)] = true;
+	});
+	// An edit reads the records only when an email is due; every timed run also tidies them.
+	var sending = {};
+	if (!baseline && (!fromEdit || Object.keys(dueKeys).length) && typeof welcomeLoadSending_ === 'function') {
+		var doneKeys = {};
+		data.shifts.forEach(function (sh) {
+			if (!sh || !sh.sent) return;
+			Object.keys(EMAILS_KINDS).forEach(function (key) {
+				if (sh.sent.indexOf(emailsKey_(EMAILS_KINDS[key].shiftChip)) >= 0) doneKeys[sendingKey(sh.row, key)] = true;
+			});
+		});
+		sending = welcomeLoadSending_(props, EMAILS_SENDING_PREFIX, dueKeys, function (k) { return !!doneKeys[k]; });
+	}
+	function changedRow(shiftRow) {
+		console.log('Volunteer emails: Shifts row ' + shiftRow + ' changed during the run; left for the next run.');
+	}
 	function holdStep(s, why) {
 		(held[why] = held[why] || []).push(s.shiftRow);
 		counts.held++;
 	}
-	function patchSent(shiftRow, key, outcome, personId, volunteerName) {
+	/** The Emails sent cell on `row`, or null, with the step held, when it holds a formula. */
+	function sentCell(s, row) {
+		var cell = data.shiftsGrid.sheet.getRange(row, sentCol);
+		if (String(cell.getFormula() || '').trim() === '') return cell;
+		console.log('Volunteer emails: Shifts row ' + row + ' Emails sent holds a formula; held.');
+		holdStep(s, 'no-record');
+		return null;
+	}
+	function patchSent(shiftRow, key, outcome, personId, volunteerName, stamp) {
 		var rIdx = shiftRow - 1;
 		var curVal = data.shiftsGrid.display[rIdx] ? data.shiftsGrid.display[rIdx][sentColIdx] : '';
 		var curNote = data.shiftsGrid.notes && data.shiftsGrid.notes[rIdx] ? data.shiftsGrid.notes[rIdx][sentColIdx] : '';
@@ -689,7 +742,7 @@ function emailsRun_(baseline, edit, fromEdit) {
 			shiftRow,
 			sentColIdx,
 			addEmailChip(curVal, EMAILS_KINDS[key].shiftChip),
-			addEmailNote(curNote, emailsShiftNoteFor(key, outcome, emailsNoteStamp(key, now), personId, volunteerName))
+			addEmailNote(curNote, emailsShiftNoteFor(key, outcome, stamp || emailsNoteStamp(key, now), personId, volunteerName))
 		);
 	}
 	for (var i = 0; i < plan.steps.length; i++) {
@@ -698,62 +751,115 @@ function emailsRun_(baseline, edit, fromEdit) {
 			holdStep(s, s.why);
 			continue;
 		}
-		if (s.act === 'email' && (s.key === 'booked' || s.key === 'booked-scheduled')) bookedPlannedRows[s.shiftRow] = true;
-		var record = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
-		if (String(record.getFormula() || '').trim() !== '') {
-			console.log('Volunteer emails: Shifts row ' + s.shiftRow + ' Emails sent holds a formula; held.');
-			holdStep(s, 'no-record');
-			continue;
-		}
 		if (s.act === 'mark') {
 			// A reminder is left out only once You're booked, or You're booked late, really went for that row in this run.
 			if (bookedPlannedRows[s.shiftRow] && !bookedRows[s.shiftRow] && (s.outcome === 'not sent, booked' || s.outcome === 'not sent, booked late')) {
 				holdStep(s, 'booked-failed');
 				continue;
 			}
-			emailsRecord_(record, s.key, s.outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
+			var markRow = baseline ? s.shiftRow : emailsLiveShiftRow_(data, s.shiftRow);
+			if (!markRow) {
+				changedRow(s.shiftRow);
+				continue;
+			}
+			var markRecord = sentCell(s, markRow);
+			if (!markRecord) continue;
+			emailsRecord_(markRecord, s.key, s.outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
 			patchSent(s.shiftRow, s.key, s.outcome, s.person && s.person.id, s.volunteer);
 			counts.marked++;
 			continue;
 		}
+		var isBooked = s.key === 'booked' || s.key === 'booked-scheduled';
+		if (isBooked) bookedPlannedRows[s.shiftRow] = true;
 		if (!gate) gate = emailsMailGate_();
 		if (!mailAllowed(gate, s.mail.to)) {
 			holdStep(s, 'not-allowed');
 			continue;
 		}
-		if (quotaOut) continue;
+		var personId = emailsTrim_(s.person && s.person.id);
+		var key = sendingKey(s.shiftRow, s.key);
+		var rec = sending[key];
+		if (rec && rec.person !== personId) {
+			welcomeDropSending_(props, key);
+			rec = null;
+		}
+		var earlier = null;
+		if (rec) {
+			var next = welcomeCheckSending_(rec, s.mail.to, s.mail.subject);
+			if (next.act === 'wait') {
+				console.log('Volunteer emails: ' + s.key + ' for Shifts row ' + s.shiftRow + ' was started by an earlier run (' + next.why + '); left for the next run.');
+				continue;
+			}
+			if (next.act === 'finish') earlier = next;
+		}
 		var mode = t.emails[s.key].mode;
-		if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
-			console.log('Volunteer emails: the daily quota is used up; stopped sending for today.');
-			quotaOut = true;
+		if (!earlier) {
+			if (quotaOut) continue;
+			if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
+				console.log('Volunteer emails: the daily quota is used up; stopped sending for today.');
+				quotaOut = true;
+				continue;
+			}
+		}
+		var liveRow = emailsLiveShiftRow_(data, s.shiftRow);
+		if (!liveRow) {
+			changedRow(s.shiftRow);
 			continue;
 		}
-		var outcome;
-		try {
-			outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress, t.fromName);
-		} catch (err) {
-			counts.failed++;
-			failedRows.push(s.shiftRow);
-			console.log('Volunteer emails: ' + s.key + ' for Shifts row ' + s.shiftRow + ' failed: ' + emailsErrorKind_(err) + '.');
-			continue;
+		var record = sentCell(s, liveRow);
+		if (!record) continue;
+		var stamp = earlier ? earlier.stamp : emailsNoteStamp(s.key, now);
+		var started = { at: rec ? rec.at : Date.now(), mode: earlier ? rec.mode : mode, person: personId, stamp: stamp };
+		var outcome = earlier ? earlier.outcome : '';
+		if (!earlier) {
+			if (key && !welcomePutSending_(props, key, started)) {
+				console.log('Volunteer emails: ' + s.key + ' for Shifts row ' + liveRow + ' could not be recorded, so it was not sent; left for the next run.');
+				continue;
+			}
+			try {
+				outcome = emailsDeliver_(mode, s.mail, gate, t.fromAddress, t.fromName);
+			} catch (err) {
+				// The sending record stays: a Gmail error can come after the email went.
+				counts.failed++;
+				failedRows.push(liveRow);
+				console.log('Volunteer emails: ' + s.key + ' for Shifts row ' + liveRow + ' failed: ' + emailsErrorKind_(err) + '.');
+				continue;
+			}
+			counts[outcome]++;
 		}
-		counts[outcome]++;
-		if (s.key === 'booked' || s.key === 'booked-scheduled') bookedRows[s.shiftRow] = true;
+		if (isBooked) bookedRows[s.shiftRow] = true;
+		if (!earlier && key) {
+			// Sending takes a second or more, and someone may have sorted Shifts meanwhile.
+			liveRow = emailsLiveShiftRow_(data, s.shiftRow);
+			if (!liveRow) {
+				started.outcome = outcome;
+				welcomePutSending_(props, key, started);
+				changedRow(s.shiftRow);
+				continue;
+			}
+			record = data.shiftsGrid.sheet.getRange(liveRow, sentCol);
+		}
 		try {
-			// The record first, straight after the email, so a run that stops never sends twice.
-			emailsRecord_(record, s.key, outcome, emailsNoteStamp(s.key, now), s.person && s.person.id, s.volunteer);
-			patchSent(s.shiftRow, s.key, outcome, s.person && s.person.id, s.volunteer);
+			// The chip first, straight after the email; until it is on the sheet, the sending record stands in for it.
+			emailsRecord_(record, s.key, outcome, stamp, personId, s.volunteer);
 			SpreadsheetApp.flush();
-			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
+			patchSent(s.shiftRow, s.key, outcome, personId, s.volunteer, stamp);
 		} catch (err) {
-			unrecordedRows.push(s.shiftRow);
-			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + ', but the record failed: ' + emailsErrorKind_(err) + '.');
+			started.outcome = outcome;
+			if (key) welcomePutSending_(props, key, started);
+			unrecordedRows.push(liveRow);
+			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + liveRow + ', but the record failed: ' + emailsErrorKind_(err) + '.');
+			continue;
 		}
+		if (key) welcomeDropSending_(props, key);
+		if (earlier) counts.finished++;
+		console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + liveRow + (earlier ? ' (finished from an earlier run)' : '') + '.');
 	}
 	if (counts.marked) SpreadsheetApp.flush();
 
 	console.log(
 		'Volunteer emails' + (baseline ? ' baseline' : '') + ': ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
+		counts.finished + ' finished from an earlier run, ' +
 		counts.marked + ' recorded without an email, ' + counts.held + ' held, ' + counts.failed + ' failed.'
 	);
 	Object.keys(held).forEach(function (why) {
@@ -762,7 +868,12 @@ function emailsRun_(baseline, edit, fromEdit) {
 	var report = plan.problems.map(function (p) { return p.words; });
 	if (held['send-as']) report.push('The script is not running as the send as address on Email templates, so nothing was drafted or sent.');
 	if (failedRows.length) report.push('Gmail refused emails for Shifts rows ' + failedRows.join(', ') + '. Check the email address of the volunteer on those rows.');
-	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
+	if (unrecordedRows.length) {
+		report.push(
+			'Emails went for Shifts rows ' + unrecordedRows.join(', ') +
+			', but their Emails sent cells could not be written. The script tries again on its next run and does not send them twice.'
+		);
+	}
 	if (report.length) emailsFail_(report.join('\n'));
 	var noReportShiftsChanged = false;
 	if (!baseline && !fromEdit) {
@@ -770,12 +881,17 @@ function emailsRun_(baseline, edit, fromEdit) {
 	}
 	if (Object.keys(currentFp).length > 0) emailsWritePeopleFp_(props, currentFp);
 	var finalShiftsFp =
-		clearedRows.length || counts.sent || counts.drafted || counts.marked || noReportShiftsChanged
+		clearedRows.length || counts.sent || counts.drafted || counts.finished || counts.marked || noReportShiftsChanged
 			? emailsShiftsFingerprint(data.shiftsGrid)
 			: currentShiftsFp;
 	if (Object.keys(finalShiftsFp).length > 0) emailsWriteShiftsFp_(props, finalShiftsFp);
 	if (currentSheetLogFp && Object.keys(currentSheetLogFp).length > 0) emailsWriteSheetLogFp_(props, currentSheetLogFp);
 	return true;
+}
+
+/** The Shifts row number to write or send for now, or 0 when the row changed since the run read it. */
+function emailsLiveShiftRow_(data, row) {
+	return welcomeLiveRow_(data.shiftsGrid.sheet, data.shiftsGrid.display, row, data.live, true);
 }
 
 function emailsFollowUpLiveValue_(raw, zone) {
@@ -838,7 +954,12 @@ function emailsApplyNoReport_(ss, data, now, staleRows, patchSent) {
 			var person = emailsFindPerson(data.people, sh.volunteer);
 			var personId = person.ok ? person.id : '';
 			if (s.act === 'flag') {
-				var recCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+				var flagShiftRow = emailsLiveShiftRow_(data, s.shiftRow);
+				if (!flagShiftRow) {
+					console.log('Volunteer emails: Shifts row ' + s.shiftRow + ' changed during the run; left for the next run.');
+					continue;
+				}
+				var recCell = data.shiftsGrid.sheet.getRange(flagShiftRow, sentCol);
 				if (String(recCell.getFormula() || '').trim() !== '') continue;
 				emailsRecord_(recCell, 'noReport', 'flagged', s.date, personId, sh.volunteer);
 				patchSent(s.shiftRow, 'noReport', 'flagged', personId, sh.volunteer);
@@ -851,7 +972,12 @@ function emailsApplyNoReport_(ss, data, now, staleRows, patchSent) {
 				if (typeof fuCell.setBackground === 'function') fuCell.setBackground(EMAILS_FOLLOW_UP_PINK);
 				flagged++;
 			} else if (s.act === 'chip') {
-				var chipCell = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+				var chipShiftRow = emailsLiveShiftRow_(data, s.shiftRow);
+				if (!chipShiftRow) {
+					console.log('Volunteer emails: Shifts row ' + s.shiftRow + ' changed during the run; left for the next run.');
+					continue;
+				}
+				var chipCell = data.shiftsGrid.sheet.getRange(chipShiftRow, sentCol);
 				if (String(chipCell.getFormula() || '').trim() !== '') continue;
 				emailsRecord_(chipCell, 'noReport', 'not flagged', s.date, personId, sh.volunteer);
 				patchSent(s.shiftRow, 'noReport', 'not flagged', personId, sh.volunteer);

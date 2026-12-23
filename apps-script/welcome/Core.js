@@ -1528,3 +1528,106 @@ function welcomeCheckPeopleSort(storedFp, currentFp) {
 function welcomeCheckShiftsSort(storedFp, currentFp) {
 	return welcomeCheckTabSort_(storedFp, currentFp, 7);
 }
+
+/* ---------- Never send twice (the Welcome and shift emails both use this) ---------- */
+
+/*
+ * A sending record is a Script Property written just before an email and deleted
+ * once its chip is on the sheet: { at, mode, person, stamp, outcome }. `outcome`
+ * is there only when the email is known to have gone. It holds IDs and times,
+ * never a name, address, link or subject.
+ */
+var WELCOME_SENDING_PREFIX = 'welcomeSending:';
+/** Gmail's search can lag behind a send, so an email it does not find is sent again only after this long. */
+var WELCOME_SENDING_RETRY_MS = 3 * 60 * 1000;
+var WELCOME_SENDING_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Gmail's clock and the script's can differ a little. */
+var WELCOME_MAIL_LAG_MS = 60 * 1000;
+
+/** One sending record from its JSON, or null when it cannot be read. */
+function welcomeParseSending(raw) {
+	var o;
+	try {
+		o = JSON.parse(raw);
+	} catch (_err) {
+		return null;
+	}
+	if (!o || typeof o.at !== 'number' || (o.mode !== 'send' && o.mode !== 'draft')) return null;
+	return {
+		at: o.at,
+		mode: o.mode,
+		person: welcomeTrim_(o.person),
+		stamp: welcomeTrim_(o.stamp),
+		outcome: o.outcome === 'sent' || o.outcome === 'drafted' ? o.outcome : ''
+	};
+}
+
+/**
+ * Sorts the stored records: `records` are those whose email is due in this run,
+ * `drop` those to delete. `isDone(key)` says an email's chip is on the sheet. Its
+ * record must go: clearing the chip is how a person asks for the email again.
+ */
+function welcomeSendingPlan(allProps, prefix, dueKeys, isDone, nowMs) {
+	var out = { records: {}, drop: [] };
+	Object.keys(allProps || {}).forEach(function (k) {
+		if (k.indexOf(prefix) !== 0) return;
+		var rec = welcomeParseSending(allProps[k]);
+		if (rec && dueKeys[k]) out.records[k] = rec;
+		else if (!rec || isDone(k) || nowMs - rec.at > WELCOME_SENDING_EXPIRE_MS) out.drop.push(k);
+	});
+	return out;
+}
+
+/** What to do about an email an earlier run started: 'finish' (write its chip), 'send', or 'wait'. */
+function welcomeSendingAction(rec, gmailHasIt, nowMs) {
+	if (rec.outcome) return { act: 'finish', outcome: rec.outcome, stamp: rec.stamp };
+	if (gmailHasIt) return { act: 'finish', outcome: rec.mode === 'send' ? 'sent' : 'drafted', stamp: rec.stamp };
+	return { act: nowMs - rec.at >= WELCOME_SENDING_RETRY_MS ? 'send' : 'wait' };
+}
+
+function welcomeNormSubject_(s) {
+	return welcomeNorm_(String(s == null ? '' : s).replace(/\s+/g, ' '));
+}
+
+/** Whether a To header ("Name <address>, address") holds exactly this address. */
+function welcomeMailToHas_(toHeader, address) {
+	var want = welcomeNorm_(address);
+	return !!want && String(toHeader == null ? '' : toHeader).split(/[,;]/).some(function (part) {
+		var angle = /<([^>]+)>/.exec(part);
+		return welcomeNorm_(angle ? angle[1] : part) === want;
+	});
+}
+
+function welcomeMailQuery(mode, to, sinceMs) {
+	return (mode === 'send' ? 'in:sent' : 'in:drafts') + ' to:' + welcomeTrim_(to) + ' after:' + Math.floor((sinceMs - WELCOME_MAIL_LAG_MS) / 1000);
+}
+
+/** Whether one Gmail message, { to, subject, dateMs, isDraft }, is the email started at `sinceMs`. */
+function welcomeMailMessageMatches(msg, mode, to, subject, sinceMs) {
+	return msg.isDraft === (mode === 'draft') &&
+		msg.dateMs >= sinceMs - WELCOME_MAIL_LAG_MS &&
+		welcomeMailToHas_(msg.to, to) &&
+		welcomeNormSubject_(msg.subject) === welcomeNormSubject_(subject);
+}
+
+/** How many rows hold each ID in a grid with a header row. */
+function welcomeIdCounts(grid, idCol) {
+	var counts = {};
+	for (var i = 1; idCol >= 0 && i < grid.length; i++) {
+		var id = welcomeTrim_((grid[i] || [])[idCol]);
+		if (id) counts[id] = (counts[id] || 0) + 1;
+	}
+	return counts;
+}
+
+/** Whether two reads of a row agree in the given 0-based columns. */
+function welcomeRowsEqual(a, b, cols) {
+	return !!a && !!b && cols.every(function (c) {
+		return String(a[c] == null ? '' : a[c]) === String(b[c] == null ? '' : b[c]);
+	});
+}
+
+/** The People columns that decide the Welcome email, 0-based. */
+function welcomeCompareCols(columns, idCol) {
+	return [columns.name, columns.email, columns.status, columns.link, columns.stamp, idCol].filter(function (c) { return c >= 0; });
+}

@@ -523,6 +523,17 @@ describe('Main.js', () => {
 		quota?: number;
 		sheetZone?: string;
 		failOn?: string;
+		failWriteOnRow?: number;
+		failWrite?: (row: number, col: number) => boolean;
+		failOnFlush?: boolean;
+		failSearch?: boolean;
+		props?: Record<string, string>;
+		nowMs?: number;
+		today?: string;
+		gmailMessages?: { to: string; subject: string; dateMs: number; isDraft: boolean }[];
+		onBeforeRead?: (row: number, col: number, rows: number, cols: number) => void;
+		onBeforeSend?: (kind: string, to: string, subject: string) => void;
+		onAfterSend?: (kind: string, to: string, subject: string) => void;
 		spreadsheetId?: string;
 		liveId?: string;
 	}) {
@@ -530,9 +541,20 @@ describe('Main.js', () => {
 		const noteWrites: { row: number; col: number; note: string }[] = [];
 		const validations: { row: number; col: number; rows: number; values: string[]; showDropdown: boolean; allowInvalid: boolean }[] = [];
 		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string; name?: string; htmlBody?: string } }[] = [];
+		const gmailMessages: { to: string; subject: string; dateMs: number; isDraft: boolean }[] = [...(opts.gmailMessages ?? [])];
+		const gmailSearches: { query: string; start: number; max: number }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
-		const props: Record<string, string> = { liveSpreadsheetId: opts.liveId ?? 'made-up-live-id' };
+		const propOps: { op: string; key?: string }[] = [];
+		const props: Record<string, string> = { liveSpreadsheetId: opts.liveId ?? 'made-up-live-id', ...(opts.props ?? {}) };
+		let currentNowMs = opts.nowMs ?? Date.parse('2026-12-08T14:00:00Z');
+		let currentToday = opts.today ?? '2026-12-08';
+		let failSearch = opts.failSearch ?? false;
+		let failWrite = opts.failWrite;
+		let failOnFlush = opts.failOnFlush ?? false;
+		let onBeforeRead = opts.onBeforeRead;
+		let onBeforeSend = opts.onBeforeSend;
+		let onAfterSend = opts.onAfterSend;
 		let lockCalls = 0;
 		let quota = opts.quota ?? 100;
 		const sheets: Record<string, Sheet> = {
@@ -554,21 +576,30 @@ describe('Main.js', () => {
 		};
 		const sheet = (s: Sheet) => ({
 			getName: () => s.name,
+			getLastRow: () => s.values.length,
 			getMaxRows: () => s.maxRows ?? s.values.length,
 			getLastColumn: () => Math.max(0, ...s.values.map((r) => r.length)),
 			getDataRange: () => ({ getValues: () => s.values.map((r) => [...r]) }),
 			getRange: (row: number, col: number, rows = 1, cols = 1) => ({
 				getValue: () => s.values[row - 1]?.[col - 1] ?? '',
-				getValues: () =>
-					Array.from({ length: rows }, (_, dr) =>
+				getValues: () => {
+					if (s.name === 'People' && onBeforeRead) onBeforeRead(row, col, rows, cols);
+					return Array.from({ length: rows }, (_, dr) =>
 						Array.from({ length: cols }, (_, dc) => s.values[row - 1 + dr]?.[col - 1 + dc] ?? '')
-					),
+					);
+				},
 				setValue: (value: unknown) => {
+					if ((opts.failWriteOnRow && row === opts.failWriteOnRow) || (failWrite && failWrite(row, col))) {
+						throw new RangeError('rejected cell value Secret Value XYZ');
+					}
 					writes.push({ row, col, value });
 					s.values[row - 1][col - 1] = value;
 				},
 				getNote: () => ensureNotes(s)[row - 1]?.[col - 1] ?? '',
 				setNote: (note: string) => {
+					if ((opts.failWriteOnRow && row === opts.failWriteOnRow) || (failWrite && failWrite(row, col))) {
+						throw new RangeError('rejected note value Secret Value XYZ');
+					}
 					noteWrites.push({ row, col, note });
 					ensureNotes(s)[row - 1][col - 1] = note;
 				},
@@ -598,7 +629,9 @@ describe('Main.js', () => {
 			},
 			SpreadsheetApp: {
 				getActiveSpreadsheet: () => ss,
-				flush: () => {},
+				flush: () => {
+					if (failOnFlush) throw new Error('flush failed with secret row data');
+				},
 				newDataValidation: () => {
 					let values: string[] = [];
 					let showDropdown = false;
@@ -622,30 +655,75 @@ describe('Main.js', () => {
 				getEffectiveUser: () => ({ getEmail: () => opts.me ?? 'Organizer@Example.com' }),
 				getScriptTimeZone: () => 'America/New_York'
 			},
-			Utilities: { formatDate: () => '2026-12-08' },
+			Utilities: { formatDate: () => currentToday },
 			MailApp: {
 				getRemainingDailyQuota: () => quota,
 				sendEmail: (to: string, subject: string, body: string) => mailed.push({ to, subject, body })
 			},
 			GmailApp: {
 				getAliases: () => opts.aliases ?? [],
+				search: (query: string, start = 0, max = 20) => {
+					gmailSearches.push({ query, start, max });
+					if (failSearch) throw new Error(`search failed for ${query}`);
+					const wantDraft = /\bin:drafts\b/i.test(query);
+					const wantSent = /\bin:sent\b/i.test(query);
+					const toMatch = /\bto:(\S+)/i.exec(query);
+					const afterMatch = /\bafter:(\d+)/i.exec(query);
+					const afterMs = afterMatch ? Number(afterMatch[1]) * 1000 : 0;
+					const matched = gmailMessages.filter((m) => {
+						if (wantDraft && !m.isDraft) return false;
+						if (wantSent && m.isDraft) return false;
+						if (toMatch && !m.to.toLowerCase().includes(toMatch[1].toLowerCase())) return false;
+						if (afterMatch && m.dateMs < afterMs) return false;
+						return true;
+					});
+					return matched.slice(start, start + max).map((m) => ({
+						getMessages: () => [
+							{
+								getTo: () => m.to,
+								getSubject: () => m.subject,
+								getDate: () => new Date(m.dateMs),
+								isDraft: () => m.isDraft
+							}
+						]
+					}));
+				},
 				sendEmail: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
+					if (onBeforeSend) onBeforeSend('sent', to, subject);
 					if (to === opts.failOn) throw new Error(`bad address ${to}`);
 					quota--;
 					gmail.push(options !== undefined ? { kind: 'sent', to, subject, body, options } : { kind: 'sent', to, subject, body });
+					gmailMessages.push({ to, subject, dateMs: currentNowMs, isDraft: false });
+					if (onAfterSend) onAfterSend('sent', to, subject);
 				},
-				createDraft: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) =>
-					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body })
+				createDraft: (to: string, subject: string, body: string, options?: { from?: string; name?: string; htmlBody?: string }) => {
+					if (onBeforeSend) onBeforeSend('draft', to, subject);
+					if (to === opts.failOn) throw new Error(`bad address ${to}`);
+					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body });
+					gmailMessages.push({ to, subject, dateMs: currentNowMs, isDraft: true });
+					if (onAfterSend) onAfterSend('draft', to, subject);
+				}
 			},
 			PropertiesService: {
 				getScriptProperties: () => ({
-					getProperty: (k: string) => props[k] ?? null,
-					setProperty: (k: string, v: string) => (props[k] = v),
+					getProperty: (k: string) => {
+						propOps.push({ op: 'getProperty', key: k });
+						return props[k] ?? null;
+					},
+					setProperty: (k: string, v: string) => {
+						propOps.push({ op: 'setProperty', key: k });
+						props[k] = v;
+					},
 					setProperties: (map: Record<string, string>) => {
+						propOps.push({ op: 'setProperties' });
 						for (const [k, v] of Object.entries(map)) props[k] = v;
 					},
-					getProperties: () => ({ ...props }),
+					getProperties: () => {
+						propOps.push({ op: 'getProperties' });
+						return { ...props };
+					},
 					deleteProperty: (k: string) => {
+						propOps.push({ op: 'deleteProperty', key: k });
 						delete props[k];
 					}
 				})
@@ -660,7 +738,52 @@ describe('Main.js', () => {
 				welcomeMailGate_(): { spreadsheetId: string; liveId: string; allowed: string[]; hasTab: boolean };
 				welcomeFail_(words: string): void;
 			};
-		return { ctx, writes, noteWrites, validations, gmail, mailed, logs, sheets, props, lockCalls: () => lockCalls };
+		vm.runInContext('Date', ctx).now = () => currentNowMs;
+		return {
+			ctx,
+			writes,
+			noteWrites,
+			validations,
+			gmail,
+			gmailMessages,
+			gmailSearches,
+			mailed,
+			logs,
+			sheets,
+			props,
+			propOps,
+			lockCalls: () => lockCalls,
+			setNowMs: (ms: number) => {
+				currentNowMs = ms;
+			},
+			advanceMs: (ms: number) => {
+				currentNowMs += ms;
+			},
+			setToday: (iso: string) => {
+				currentToday = iso;
+			},
+			setQuota: (n: number) => {
+				quota = n;
+			},
+			setFailSearch: (v: boolean) => {
+				failSearch = v;
+			},
+			setFailWrite: (fn?: (row: number, col: number) => boolean) => {
+				failWrite = fn;
+			},
+			setFailOnFlush: (v: boolean) => {
+				failOnFlush = v;
+			},
+			setOnBeforeRead: (fn?: (row: number, col: number, rows: number, cols: number) => void) => {
+				onBeforeRead = fn;
+			},
+			setOnBeforeSend: (fn?: (kind: string, to: string, subject: string) => void) => {
+				onBeforeSend = fn;
+			},
+			setOnAfterSend: (fn?: (kind: string, to: string, subject: string) => void) => {
+				onAfterSend = fn;
+			}
+		};
 	}
 
 	const templates = (mode: string, over: Record<string, string> = {}) =>
@@ -1015,11 +1138,12 @@ describe('Main.js', () => {
 		).toBe(true);
 	});
 
-	test('runWelcome skips spotsSweepTicked_ with a log line after 4 minutes and catches vhqCheckFilterGaps_ errors by kind only', () => {
+	test('runWelcome skips spotsSweepTicked_ and the filter check with a log line after 4 minutes', () => {
 		const f = fakes({ templates: templates('Off'), people: people() });
 		let now = 1_000_000;
 		f.ctx.Date = { now: () => now };
 		let sweepCalled = false;
+		let filterCalled = false;
 		f.ctx.emailsRunLocked_ = () => {
 			now += 4 * 60 * 1000 + 500;
 		};
@@ -1027,13 +1151,24 @@ describe('Main.js', () => {
 			sweepCalled = true;
 		};
 		f.ctx.vhqCheckFilterGaps_ = () => {
+			filterCalled = true;
+		};
+		f.ctx.runWelcome();
+		expect(sweepCalled).toBe(false);
+		expect(filterCalled).toBe(false);
+		expect(f.logs.some((l) => l.includes('skipped Display Shifts sweep'))).toBe(true);
+		expect(f.logs.some((l) => l.includes('skipped filter check after 240500ms'))).toBe(true);
+	});
+
+	test('runWelcome catches vhqCheckFilterGaps_ errors by kind only', () => {
+		const f = fakes({ templates: templates('Off'), people: people() });
+		f.ctx.emailsRunLocked_ = () => {};
+		f.ctx.vhqCheckFilterGaps_ = () => {
 			const e = new Error('SecretFilterCellValue');
 			e.name = 'TypeError';
 			throw e;
 		};
 		expect(() => f.ctx.runWelcome()).not.toThrow();
-		expect(sweepCalled).toBe(false);
-		expect(f.logs.some((l) => l.includes('skipped Display Shifts sweep'))).toBe(true);
 		expect(f.logs.some((l) => l.includes('runWelcome filter check error: TypeError.'))).toBe(true);
 		expect(f.logs.join('\n')).not.toContain('SecretFilterCellValue');
 		expect(
@@ -1178,6 +1313,445 @@ describe('Main.js', () => {
 			expect(f.mailed).toHaveLength(1);
 			expect(f.mailed[0].to).toBe('runner@example.com');
 			expect(f.props.welcomeFailureMailedOn).toBe('2026-12-08');
+		});
+	});
+
+	describe('no duplicate sends and live row verification', () => {
+		const oneDue = (id = 'p-1') => [
+			[...HEADER, 'ID'],
+			['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', id]
+		];
+		const SECRETS = ['Sam', 'Rivera', 'Alex', 'Kim', 'sam@example.com', 'alex@example.com', LINK, 'Welcome, Sam', 'Welcome, Alex'];
+
+		test('1. normal send writes the sending record before send, keeps exact cell writes/notes, and removes the record after flush', () => {
+			let seenRecordDuringSend: string | undefined;
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				onBeforeSend: () => {
+					seenRecordDuringSend = f.props['welcomeSending:p-1'];
+				}
+			});
+			f.ctx.runWelcome();
+			expect(seenRecordDuringSend).toBeDefined();
+			const parsed = JSON.parse(seenRecordDuringSend!);
+			expect(parsed).toEqual({ at: Date.parse('2026-12-08T14:00:00Z'), mode: 'send', stamp: '2026-12-08' });
+			expect('outcome' in parsed).toBe(false);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.noteWrites).toEqual([{ row: 2, col: 6, note: 'Welcome sent 2026-12-08' }]);
+			expect(f.propOps.filter((o) => o.op === 'setProperty' && o.key === 'welcomeSending:p-1')).toHaveLength(1);
+			expect(f.propOps.filter((o) => o.op === 'deleteProperty' && o.key === 'welcomeSending:p-1')).toHaveLength(1);
+			expect(f.gmailSearches).toEqual([]);
+		});
+
+		test('2. chip write fails five runs in a row, then works: one email total, exact chip/note, new alert wording, no record left', () => {
+			let failCount = 5;
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				failWrite: () => failCount > 0
+			});
+			for (let run = 0; run < 5; run++) {
+				f.ctx.runWelcome();
+				failCount--;
+				f.advanceMs(5 * 60 * 1000);
+			}
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeDefined();
+			expect(JSON.parse(f.props['welcomeSending:p-1']).outcome).toBe('sent');
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].body).toContain(
+				'The Welcome email went for People rows 2, but Email Status could not be written. The script tries again on its next run and does not send them twice.'
+			);
+			expect(f.mailed[0].body).not.toContain('Gmail refused');
+
+			// Sixth run succeeds (even with quota 0, since finishing an earlier run needs no mail quota) and uses original stamp.
+			f.setToday('2026-12-09');
+			f.setQuota(0);
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.noteWrites).toEqual([{ row: 2, col: 6, note: 'Welcome sent 2026-12-08' }]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			expect(f.logs.some((l) => l.includes('1 finished from an earlier run'))).toBe(true);
+		});
+
+		test('3. run dies right after send: Gmail has the message, so the next run writes the chip and sends nothing', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				onAfterSend: () => {
+					throw new Error('simulated 6-minute kill');
+				}
+			});
+			// Simulate uncatchable kill by throwing after send (record stays without outcome, message is in Gmail).
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeDefined();
+			expect(JSON.parse(f.props['welcomeSending:p-1']).outcome).toBeUndefined();
+
+			f.setOnAfterSend(undefined);
+			f.setQuota(0);
+			f.advanceMs(5 * 60 * 1000);
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmailSearches).toHaveLength(1);
+			expect(f.gmailSearches[0].query).toMatch(/^in:sent to:sam@example\.com after:\d+$/);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.noteWrites).toEqual([{ row: 2, col: 6, note: 'Welcome sent 2026-12-08' }]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			expect(f.logs.some((l) => l.includes('1 finished from an earlier run'))).toBe(true);
+		});
+
+		test('4. run dies before send: Gmail has nothing; waits under 3 minutes, sends once at 3+ minutes keeping first at', () => {
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				nowMs: startMs,
+				props: {
+					'welcomeSending:p-1': JSON.stringify({ at: startMs, mode: 'send', stamp: '2026-12-08' })
+				}
+			});
+			// At 2m59s: Gmail has nothing -> wait, do not send, keep record.
+			f.advanceMs(3 * 60 * 1000 - 1000);
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeDefined();
+
+			// At 3m00s: sends once, keeping original `at` in the sending record before send.
+			let seenAtDuringRetry: number | undefined;
+			f.setOnBeforeSend(() => {
+				seenAtDuringRetry = JSON.parse(f.props['welcomeSending:p-1']).at;
+			});
+			f.advanceMs(1000);
+			f.ctx.runWelcome();
+			expect(seenAtDuringRetry).toBe(startMs);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('5. Gmail search throws: nothing sent, record kept, recovers on a later run', () => {
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				nowMs: startMs + 5 * 60 * 1000,
+				failSearch: true,
+				props: {
+					'welcomeSending:p-1': JSON.stringify({ at: startMs, mode: 'send', stamp: '2026-12-08' })
+				},
+				gmailMessages: [{ to: 'Sam Rivera <sam@example.com>', subject: 'Welcome,  sam', dateMs: startMs, isDraft: false }]
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeDefined();
+			expect(f.mailed).toEqual([]);
+
+			// Next run Gmail search works -> finds the message, writes chip, sends nothing.
+			f.setFailSearch(false);
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('6. tab sorted during the run before send: email goes once to the right person and chip lands on their moved row', () => {
+			const p = [
+				[...HEADER, 'ID'],
+				['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1'],
+				['Alex Kim', '', 'alex@example.com', UNINTERESTED, `${LINK}-2`, '', 'p-2'],
+				['Jo Park', '', 'jo@example.com', FORM, `${LINK}-3`, '', 'p-3']
+			];
+			let sorted = false;
+			const f = fakes({
+				templates: templates('Send'),
+				people: p,
+				onBeforeRead: (row, _col, rows, cols) => {
+					// Sort whole rows right before the live row check reads row 2 (full row width).
+					if (!sorted && row === 2 && rows === 1 && cols > 1) {
+						sorted = true;
+						const header = f.sheets.People.values[0];
+						const body = f.sheets.People.values.slice(1).reverse();
+						f.sheets.People.values = [header, ...body];
+					}
+				}
+			});
+			f.ctx.runWelcome();
+			expect(sorted).toBe(true);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0].to).toBe('sam@example.com');
+			// Sam moved from row 2 to row 4; only row 4 gets Welcome Sent.
+			expect(f.writes).toEqual([{ row: 4, col: 6, value: 'Welcome Sent' }]);
+			expect(f.sheets.People.values[1][5]).toBe('');
+			expect(f.sheets.People.values[2][5]).toBe('');
+			expect(f.sheets.People.values[3][5]).toBe('Welcome Sent');
+		});
+
+		test('7. person Status changed during the run: no email, no chip; next run plans afresh', () => {
+			let mutated = false;
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue(),
+				onBeforeRead: (row, _col, rows, cols) => {
+					if (!mutated && row === 2 && rows === 1 && cols > 1) {
+						mutated = true;
+						f.sheets.People.values[1][3] = DONT_WELCOME;
+					}
+				}
+			});
+			f.ctx.runWelcome();
+			expect(mutated).toBe(true);
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			expect(f.logs.some((l) => l.includes('People row 2 changed during the run'))).toBe(true);
+
+			// Next run sees Don't Welcome and sends nothing.
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+		});
+
+		test('8. a sending record for another People ID is ignored and does not block the due person', () => {
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue('p-1'),
+				nowMs: startMs,
+				props: {
+					'welcomeSending:p-other': JSON.stringify({ at: startMs, mode: 'send', outcome: 'sent', stamp: '2026-12-08' })
+				}
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail[0].to).toBe('sam@example.com');
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			expect(f.props['welcomeSending:p-other']).toBeDefined();
+		});
+
+		test('9. old records with nothing due for them are removed after 7 days, not before', () => {
+			const dayMs = 24 * 60 * 60 * 1000;
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					[...HEADER, 'ID'],
+					['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1'],
+					['Alex Kim', '', 'alex@example.com', DONE, `${LINK}-2`, '', 'p-2']
+				],
+				nowMs: startMs + 7 * dayMs - 60 * 1000,
+				props: {
+					'welcomeSending:p-old': JSON.stringify({ at: startMs, mode: 'send', outcome: 'sent', stamp: '2026-12-08' })
+				}
+			});
+			// At 6d 23h 59m: still kept.
+			f.ctx.runWelcome();
+			expect(f.props['welcomeSending:p-old']).toBeDefined();
+
+			// Make p-2 due again and advance past 7 days: p-old is removed in the single getProperties pass.
+			f.sheets.People.values[2][5] = '';
+			f.advanceMs(2 * 60 * 1000);
+			f.ctx.runWelcome();
+			expect(f.props['welcomeSending:p-old']).toBeUndefined();
+		});
+
+		test('10. no name, address, link or subject in any property or log line across normal, error, search-fail and row-changed paths', () => {
+			const capturedProps: string[] = [];
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					[...HEADER, 'ID'],
+					['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1'],
+					['Alex Kim', '', 'alex@example.com', DONE, `${LINK}-2`, '', 'p-2']
+				],
+				nowMs: startMs,
+				failSearch: true,
+				props: {
+					'welcomeSending:p-2': JSON.stringify({ at: startMs - 5 * 60 * 1000, mode: 'send', stamp: '2026-12-08' })
+				},
+				onBeforeSend: () => {
+					capturedProps.push(JSON.stringify(f.props));
+				}
+			});
+			f.ctx.runWelcome();
+			capturedProps.push(JSON.stringify(f.props));
+			const allPropsText = capturedProps.join('\n');
+			const allLogsText = f.logs.join('\n');
+			for (const secret of SECRETS) {
+				expect(allPropsText).not.toContain(secret);
+				expect(allLogsText).not.toContain(secret);
+			}
+		});
+
+		test('11. a row with no ID sends as today without writing a sending record', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: oneDue('')
+			});
+			let sendingPropsDuringSend: string[] = [];
+			f.setOnBeforeSend(() => {
+				sendingPropsDuringSend = Object.keys(f.props).filter((k) => k.startsWith('welcomeSending:'));
+			});
+			f.ctx.runWelcome();
+			expect(sendingPropsDuringSend).toEqual([]);
+			expect(f.gmail).toHaveLength(1);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+		});
+
+		test('12. draft mode finds the draft in drafts and ignores sent messages', () => {
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Draft'),
+				people: oneDue(),
+				nowMs: startMs + 5 * 60 * 1000,
+				props: {
+					'welcomeSending:p-1': JSON.stringify({ at: startMs, mode: 'draft', stamp: '2026-12-08' })
+				},
+				gmailMessages: [{ to: 'sam@example.com', subject: 'Welcome, Sam', dateMs: startMs, isDraft: true }]
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.gmailSearches).toHaveLength(1);
+			expect(f.gmailSearches[0].query).toMatch(/^in:drafts to:sam@example\.com after:\d+$/);
+			expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Sent' }]);
+			expect(f.noteWrites).toEqual([{ row: 2, col: 6, note: 'Welcome drafted 2026-12-08' }]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('a sort during the run before an error chip writes nothing to the wrong row; the next run writes it to the right one', () => {
+			const p = [
+				[...HEADER, 'ID'],
+				['Sam Rivera', '', '', DONE, LINK, '', 'p-1'],
+				['Alex Kim', '', 'alex@example.com', UNINTERESTED, `${LINK}-2`, '', 'p-2']
+			];
+			let sorted = false;
+			const f = fakes({
+				templates: templates('Send'),
+				people: p,
+				onBeforeRead: (row, _col, rows, cols) => {
+					if (!sorted && row === 2 && rows === 1 && cols > 1) {
+						sorted = true;
+						const header = f.sheets.People.values[0];
+						f.sheets.People.values = [header, f.sheets.People.values[2], f.sheets.People.values[1]];
+					}
+				}
+			});
+			f.ctx.runWelcome();
+			expect(sorted).toBe(true);
+			expect(f.writes).toEqual([]);
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([{ row: 3, col: 6, value: 'Email Error: No Email Address' }]);
+			expect(f.sheets.People.values[1][5]).toBe('');
+			expect(f.sheets.People.values[2][5]).toBe('Email Error: No Email Address');
+		});
+
+		test('People sorted while the email is on its way: Email Status lands on the right person, and nothing goes twice', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					[...HEADER, 'ID'],
+					['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1'],
+					['Alex Kim', '', 'alex@example.com', UNINTERESTED, `${LINK}-2`, '', 'p-2']
+				],
+				onBeforeSend: () => {
+					const v = f.sheets.People.values;
+					[v[1], v[2]] = [v[2], v[1]];
+				}
+			});
+			f.ctx.runWelcome();
+			f.setOnBeforeSend(undefined);
+			f.advanceMs(5 * 60 * 1000);
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values.slice(1).map((r) => [r[6], r[5]])).toEqual([['p-2', ''], ['p-1', 'Welcome Sent']]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('an error chip that is already there costs no extra read of its row', () => {
+			let wideReads = 0;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [[...HEADER, 'ID'], ['Sam Rivera', '', '', DONE, LINK, '', 'p-1']],
+				onBeforeRead: (_row, _col, rows, cols) => {
+					if (rows === 1 && cols > 1) wideReads++;
+				}
+			});
+			f.ctx.runWelcome();
+			expect(f.sheets.People.values[1][5]).toBe('Email Error: No Email Address');
+			expect(wideReads).toBe(1);
+			f.ctx.runWelcome();
+			expect(wideReads).toBe(1);
+		});
+
+		test('clearing Email Status sends again, even when an earlier run stopped before it deleted its record', () => {
+			const startMs = Date.parse('2026-12-08T14:00:00Z');
+			const f = fakes({
+				templates: templates('Send'),
+				people: [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, 'Welcome Sent', 'p-1']],
+				nowMs: startMs,
+				props: { 'welcomeSending:p-1': JSON.stringify({ at: startMs - 60_000, mode: 'send', stamp: '2026-12-08', outcome: 'sent' }) }
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			f.sheets.People.values[1][5] = '';
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][5]).toBe('Welcome Sent');
+		});
+
+		test('a property store error before a send leaves it for the next run with no alert; one after a send sends nothing twice', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']]
+			});
+			const store = f.ctx.PropertiesService.getScriptProperties();
+			let failing = 'set';
+			f.ctx.PropertiesService.getScriptProperties = () => ({
+				...store,
+				setProperty: (k: string, v: string) => {
+					if (failing === 'set' && k.startsWith('welcomeSending:')) throw new Error('store error');
+					store.setProperty(k, v);
+				},
+				deleteProperty: (k: string) => {
+					if (failing === 'delete' && k.startsWith('welcomeSending:')) throw new Error('store error');
+					store.deleteProperty(k);
+				}
+			});
+			f.ctx.runWelcome();
+			expect([f.gmail, f.mailed]).toEqual([[], []]);
+			failing = 'delete';
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.mailed).toEqual([]);
+			expect(f.sheets.People.values[1][5]).toBe('Welcome Sent');
+			failing = '';
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('welcomeMailMessageMatches checks draft/sent flag, 1-minute date window, case-insensitive recipient, and collapsed-whitespace subject', () => {
+			const since = Date.parse('2026-12-08T14:00:00Z');
+			const base = { to: 'Sam Rivera <SAM@Example.com>', subject: '  welcome,   sam ', dateMs: since - 60000, isDraft: false };
+			expect(fakes({ templates: templates('Off'), people: oneDue() }).ctx.welcomeMailMessageMatches(base, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(true);
+			const ctx = load();
+			expect(ctx.welcomeMailMessageMatches({ ...base, isDraft: true }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
+			expect(ctx.welcomeMailMessageMatches({ ...base, isDraft: true }, 'draft', 'sam@example.com', 'Welcome, Sam', since)).toBe(true);
+			expect(ctx.welcomeMailMessageMatches({ ...base, isDraft: false }, 'draft', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
+			expect(ctx.welcomeMailMessageMatches({ ...base, dateMs: since - 60001 }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
+			expect(ctx.welcomeMailMessageMatches({ ...base, to: 'notsam@example.com' }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
+			expect(ctx.welcomeMailMessageMatches({ ...base, subject: 'Other subject' }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
 		});
 	});
 });
@@ -1499,8 +2073,10 @@ describe('People one-column sort guard', () => {
 		const peopleSheet = {
 			getName: () => 'People',
 			getMaxRows: () => grid.length,
+			getLastRow: () => grid.length,
 			getDataRange: () => ({ getValues: () => grid.map((r) => [...r]) }),
-			getRange: (row: number, col: number, rows?: number) => ({
+			getRange: (row: number, col: number, rows = 1, cols = 1) => ({
+				getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_c, j) => grid[row - 1 + i]?.[col - 1 + j] ?? '')),
 				getValue: () => grid[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					writes.push({ row, col, value });
@@ -1510,8 +2086,8 @@ describe('People one-column sort guard', () => {
 				setNote: (note: string) => {
 					notes[row - 1][col - 1] = note;
 				},
-				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
-				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
+				getFormulas: () => Array.from({ length: rows }, () => ['']),
+				getNotes: () => Array.from({ length: rows }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
 			})
 		};
 		const templatesSheet = {
@@ -1663,8 +2239,10 @@ describe('People one-column sort guard', () => {
 		const peopleSheet = {
 			getName: () => 'People',
 			getMaxRows: () => currentGrid.length,
+			getLastRow: () => currentGrid.length,
 			getDataRange: () => ({ getValues: () => currentGrid.map((r) => [...r]) }),
-			getRange: (row: number, col: number, rows?: number) => ({
+			getRange: (row: number, col: number, rows = 1, cols = 1) => ({
+				getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_c, j) => currentGrid[row - 1 + i]?.[col - 1 + j] ?? '')),
 				getValue: () => currentGrid[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					currentGrid[row - 1][col - 1] = String(value);
@@ -1673,8 +2251,8 @@ describe('People one-column sort guard', () => {
 				setNote: (note: string) => {
 					notes[row - 1][col - 1] = note;
 				},
-				getFormulas: () => Array.from({ length: rows ?? 1 }, () => ['']),
-				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
+				getFormulas: () => Array.from({ length: rows }, () => ['']),
+				getNotes: () => Array.from({ length: rows }, (_, i) => [notes[row - 1 + i]?.[col - 1] ?? ''])
 			})
 		};
 		const templatesSheet = {
