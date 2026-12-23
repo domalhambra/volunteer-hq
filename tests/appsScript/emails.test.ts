@@ -385,12 +385,16 @@ describe('when each email is due', () => {
 		expect(core.emailsReportDue({ ...later, status: 'confirmed, sheets scheduled' }, next, at9)).toBe(true);
 	});
 
-	test('How did it go?: confirmed spots only (Tentative gets none, 2026-12-22); confirming one after the shift makes it due', () => {
+	test('How did it go?: Tentative spots get it too (2026-12-23), but never an open spot, Went, No-show or Cancelled', () => {
 		const at9 = 9 * 60;
 		const past = shift({ date: '2026-12-11', start: '09:00', end: '15:00', status: 'tentative' });
-		expect(core.emailsReportDue(past, now('2026-12-11', '15:00'), at9)).toBe(false);
-		expect(core.emailsReportDue(past, now('2026-12-12', '10:00'), at9)).toBe(false);
-		expect(core.emailsReportDue({ ...past, status: 'confirmed with sheets' }, now('2026-12-16', '10:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(past, now('2026-12-11', '14:59'), at9)).toBe(false);
+		expect(core.emailsReportDue(past, now('2026-12-11', '15:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(past, now('2026-12-16', '10:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(past, now('2026-12-17', '10:00'), at9)).toBe(false);
+		expect(core.emailsReportDue({ ...past, volunteer: '' }, now('2026-12-12', '10:00'), at9)).toBe(false);
+		for (const status of ['went', 'no-show', 'cancelled', 'rescheduled'])
+			expect(core.emailsReportDue({ ...past, status }, now('2026-12-12', '10:00'), at9)).toBe(false);
 	});
 
 	test('How did it go?: never for a shift dated before 11 December 2026, once that day has come (B16)', () => {
