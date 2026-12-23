@@ -84,6 +84,21 @@ function emailsRunLocked_(fromEdit, edit) {
 	if (!fromEdit && ok) emailsAddressRun_();
 }
 
+/** Whether a Shifts or Sheet log edit can change an email (emailsEditTouches). If that can't be read, the pass runs. */
+function emailsEditMatters_(e, sheet, tabName) {
+	try {
+		var r = e.range;
+		var firstRow = r.getRow();
+		var firstCol = r.getColumn();
+		var lastCol = r.getLastColumn();
+		var width = Math.max(sheet.getLastColumn(), lastCol);
+		var headerRow = sheet.getRange(1, 1, 1, width).getValues()[0];
+		return emailsEditTouches(tabName, headerRow, firstRow, firstCol, lastCol);
+	} catch (err) {
+		return true;
+	}
+}
+
 /** Single-cell edit target { tab, row, col } when available, else null. */
 function emailsEditTarget_(e) {
 	var range = e && e.range;

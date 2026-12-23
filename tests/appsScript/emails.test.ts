@@ -1796,6 +1796,102 @@ describe('Main.js', () => {
 			expect(onOther.lockStats().lockCalls).toBe(0);
 			expect(onOther.gmail).toEqual([]);
 		});
+
+		const editCols = (f: ReturnType<typeof fakes>, tab: string, row: number, first: number, last = first) => {
+			const e = f.editEvent(tab, row, first);
+			e.range.getLastColumn = () => last;
+			return e;
+		};
+
+		test('a Shifts edit starts the emails pass only when it touches a column the emails read', () => {
+			const header = [...SHIFTS_HEADER, 'Notes', 'Priority'];
+			const notes = header.indexOf('Notes') + 1;
+			const make = () =>
+				fakes({
+					templates: templateGrid({ booked: 'Draft' }),
+					shiftsHeader: header,
+					shifts: [[...shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS), 'x', false]]
+				});
+			const onNotes = make();
+			onNotes.ctx.onEditWelcome(editCols(onNotes, 'Shifts', 2, notes, notes + 1));
+			expect(onNotes.lockStats().lockCalls).toBe(0);
+			expect(onNotes.gmail).toEqual([]);
+			// Nothing is lost: the timed run still sends it.
+			onNotes.ctx.runWelcome();
+			expect(onNotes.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+
+			for (const h of ['Date', 'Start', 'End', 'Location', 'Volunteer', 'Status', 'Stack ID', 'Emails sent', 'ID']) {
+				const col = header.indexOf(h) + 1;
+				if (!col) continue;
+				const f = make();
+				f.ctx.onEditWelcome(editCols(f, 'Shifts', 2, col));
+				expect([h, f.lockStats().lockCalls]).toEqual([h, 1]);
+			}
+			const wide = make();
+			wide.ctx.onEditWelcome(editCols(wide, 'Shifts', 2, 1, header.length));
+			expect(wide.gmail).toHaveLength(1);
+			const headerRow = make();
+			headerRow.ctx.onEditWelcome(editCols(headerRow, 'Shifts', 1, notes));
+			expect(headerRow.lockStats().lockCalls).toBe(1);
+		});
+
+		test('a Sheet log edit starts the emails pass only when it touches a column the emails read', () => {
+			const head = ['ID', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on', 'Notes'];
+			const make = () =>
+				fakes({
+					templates: templateGrid({ booked: 'Draft' }),
+					shifts: [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1')],
+					sheetLog: [head, ['S-1', 'Sam Rivera', '20', '2026-12-11', 'Kit Runner', 'the market gate', '', '']]
+				});
+			const onNotes = make();
+			onNotes.ctx.onEditWelcome(editCols(onNotes, 'Sheet log', 2, head.length));
+			expect(onNotes.lockStats().lockCalls).toBe(0);
+			for (let col = 1; col < head.length; col++) {
+				const f = make();
+				f.ctx.onEditWelcome(editCols(f, 'Sheet log', 2, col));
+				expect([head[col - 1], f.lockStats().lockCalls]).toEqual([head[col - 1], 1]);
+			}
+		});
+
+		test('emailsEditTouches runs the pass whenever it cannot be sure', () => {
+			const touches = core.emailsEditTouches;
+			const shifts = ['Date', 'Start', 'End', 'Location', 'Volunteer', 'Status', 'Notes', 'ID'];
+			expect(touches('Shifts', shifts, 2, 7, 7)).toBe(false);
+			expect(touches('Shifts', shifts, 2, 8, 8)).toBe(true);
+			expect(touches('Shifts', shifts, 1, 7, 7)).toBe(true);
+			expect(touches('Shifts', shifts.map((h) => (h === 'Status' ? 'State' : h)), 2, 7, 7)).toBe(true);
+			expect(touches('Shifts', [], 2, 7, 7)).toBe(true);
+			expect(touches('Some other tab', shifts, 2, 7, 7)).toBe(true);
+			expect(touches('Sheet log', ['ID', 'Blank sheets needed', 'Notes'], 5, 3, 3)).toBe(false);
+			expect(touches('Sheet log', ['ID', 'Blank sheets needed', 'Notes'], 5, 2, 3)).toBe(true);
+			expect(touches('Sheet log', ['Blank sheets needed', 'Notes'], 5, 2, 2)).toBe(true);
+		});
+
+		test('the filter check runs every time, except in a run that has already taken 2 minutes', () => {
+			const run = (emailsMs: number) => {
+				const f = fakes({ templates: templateGrid({ booked: 'Draft' }), shifts: booked() });
+				let now = 1_000_000;
+				let checks = 0;
+				f.ctx.Date = class extends Date {
+					static now() {
+						return now;
+					}
+				} as DateConstructor;
+				f.ctx.emailsRunLocked_ = () => {
+					now += emailsMs;
+				};
+				f.ctx.vhqCheckFilterGaps_ = () => {
+					checks++;
+				};
+				f.ctx.runWelcome();
+				return { checks, log: f.logs.join('\n') };
+			};
+			expect(run(30_000).checks).toBe(1);
+			expect(run(119_000).checks).toBe(1);
+			const slow = run(121_000);
+			expect(slow.checks).toBe(0);
+			expect(slow.log).toContain('skipped filter check after 121000ms');
+		});
 	});
 
 	describe('recipient guard', () => {

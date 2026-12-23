@@ -1015,11 +1015,12 @@ describe('Main.js', () => {
 		).toBe(true);
 	});
 
-	test('runWelcome skips spotsSweepTicked_ with a log line after 4 minutes and catches vhqCheckFilterGaps_ errors by kind only', () => {
+	test('runWelcome skips spotsSweepTicked_ and the filter check with a log line after 4 minutes', () => {
 		const f = fakes({ templates: templates('Off'), people: people() });
 		let now = 1_000_000;
 		f.ctx.Date = { now: () => now };
 		let sweepCalled = false;
+		let filterCalled = false;
 		f.ctx.emailsRunLocked_ = () => {
 			now += 4 * 60 * 1000 + 500;
 		};
@@ -1027,13 +1028,24 @@ describe('Main.js', () => {
 			sweepCalled = true;
 		};
 		f.ctx.vhqCheckFilterGaps_ = () => {
+			filterCalled = true;
+		};
+		f.ctx.runWelcome();
+		expect(sweepCalled).toBe(false);
+		expect(filterCalled).toBe(false);
+		expect(f.logs.some((l) => l.includes('skipped Display Shifts sweep'))).toBe(true);
+		expect(f.logs.some((l) => l.includes('skipped filter check after 240500ms'))).toBe(true);
+	});
+
+	test('runWelcome catches vhqCheckFilterGaps_ errors by kind only', () => {
+		const f = fakes({ templates: templates('Off'), people: people() });
+		f.ctx.emailsRunLocked_ = () => {};
+		f.ctx.vhqCheckFilterGaps_ = () => {
 			const e = new Error('SecretFilterCellValue');
 			e.name = 'TypeError';
 			throw e;
 		};
 		expect(() => f.ctx.runWelcome()).not.toThrow();
-		expect(sweepCalled).toBe(false);
-		expect(f.logs.some((l) => l.includes('skipped Display Shifts sweep'))).toBe(true);
 		expect(f.logs.some((l) => l.includes('runWelcome filter check error: TypeError.'))).toBe(true);
 		expect(f.logs.join('\n')).not.toContain('SecretFilterCellValue');
 		expect(

@@ -560,6 +560,26 @@ function emailsShiftColumns(headerRow) {
 }
 
 /**
+ * Whether an edit on Shifts or Sheet log touches a column the emails pass or its
+ * sort guard reads. An edit anywhere else (such as Notes) cannot change an email,
+ * so its pass is skipped; the timed run still covers every row. True whenever
+ * that is not certain: a header edit, a needed column that is missing (the pass
+ * then reports it), or another tab. Rows and columns are 1-based. Pure.
+ */
+function emailsEditTouches(tabName, headerRow, firstRow, firstCol, lastCol) {
+	if (firstRow < 2) return true;
+	var wanted = tabName === 'Shifts' ? EMAILS_HEADERS.shifts : tabName === 'Sheet log' ? EMAILS_HEADERS.sheetLog : null;
+	if (!wanted) return true;
+	var c = emailsColumns_(headerRow, wanted);
+	c.id = emailsColumns_(headerRow, { id: 'ID' }).id;
+	if (c.id < 0) return true;
+	if (tabName === 'Shifts' && emailsShiftColumns(headerRow).missing.length) return true;
+	return Object.keys(c).some(function (k) {
+		return c[k] >= 0 && c[k] + 1 >= firstCol && c[k] + 1 <= lastCol;
+	});
+}
+
+/**
  * Each Shifts data row as facts. `tab` is { values, display, notes? }: values
  * hold each date cell as "yyyy-MM-dd" (Main.js turns dates into that), display
  * holds what each cell shows, and notes (optional) holds cell notes; all

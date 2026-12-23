@@ -19,6 +19,8 @@ var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
 var WELCOME_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
 var WELCOME_SWEEP_BUDGET_MS = 4 * 60 * 1000;
+/** Google stops a run at 6 minutes. A run already this long leaves the filter check to the next one, 5 minutes later. */
+var WELCOME_FILTER_BUDGET_MS = 2 * 60 * 1000;
 
 function welcomeWithLock_(logPrefix, fn) {
 	var lock = LockService.getScriptLock();
@@ -83,12 +85,16 @@ function runWelcome() {
 		var filterMs = 0;
 		if (typeof vhqCheckFilterGaps_ === 'function') {
 			var tFilter = Date.now();
-			try {
-				vhqCheckFilterGaps_();
-			} catch (err) {
-				console.log('runWelcome filter check error: ' + welcomeErrorKind_(err) + '.');
+			if (tFilter - runStart > WELCOME_FILTER_BUDGET_MS) {
+				console.log('runWelcome: skipped filter check after ' + (tFilter - runStart) + 'ms.');
+			} else {
+				try {
+					vhqCheckFilterGaps_();
+				} catch (err) {
+					console.log('runWelcome filter check error: ' + welcomeErrorKind_(err) + '.');
+				}
+				filterMs = Date.now() - tFilter;
 			}
-			filterMs = Date.now() - tFilter;
 		}
 
 		var totalMs = Date.now() - runStart;
@@ -133,6 +139,7 @@ function onEditWelcome(e) {
 		typeof EMAILS_TABS !== 'undefined' &&
 		(name === EMAILS_TABS.shifts || name === EMAILS_TABS.sheetLog)
 	) {
+		if (typeof emailsEditMatters_ === 'function' && !emailsEditMatters_(e, sheet, name)) return;
 		var edit = typeof emailsEditTarget_ === 'function' ? emailsEditTarget_(e) : null;
 		welcomeWithLock_('Volunteer emails', function (lockMs) {
 			var passStart = Date.now();
