@@ -1890,6 +1890,8 @@ Spec: `docs/superpowers/specs/2026-12-21-shifts-priority-column-design.md`. Appr
 
 ## 2026-12-22, How did it go? goes to confirmed shifts only
 
+Superseded on 2026-12-23 (below).
+
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The workbook's How did it go? email (`emailsReportDue` in `apps-script/emails/Core.js`) goes to confirmed shifts only (`Confirmed with sheets` and `Confirmed, sheets scheduled`), never `Tentative`. It matches the day-before reminder (2026-12-10) and the words already on Email templates. | A shift must be confirmed before the campaign asks how it went (Dom, 2026-12-22). | A volunteer who went out on a Tentative shift is not asked by email. This happens when sheets change hands at the shift and the handoff date is typed after the start, because the date confirms only shifts that have not started. Needs Attention lists that row, and setting Status to `Confirmed with sheets` within 5 days sends the email. |
@@ -1916,3 +1918,9 @@ Spec: `docs/superpowers/specs/2026-12-22-home-volunteer-grid-design.md`. Approve
 | Each tick sends once. A note on the tick records the send: `Sending started` before the email goes, `Sent` after. Unticking clears the note. | Ticks that stay on would otherwise email everyone again on the next send. A run that stops halfway can never email someone twice. | To send again, the organizer unticks and ticks again. |
 | The script finds each person by `ID` for every write. | A sort in the middle of a send put labels on the wrong people. | A person with no `ID`, or a repeated one, is not sent to. |
 | It runs from the installed edit trigger (`onEditWelcome` in `apps-script/welcome/Main.js`), because a simple edit trigger cannot send mail. The rules live only in the private script folder. | The trigger runs as the campaign's sending account. | Whoever ticks the box sends from the campaign account. |
+
+## 2026-12-23, How did it go? goes to Tentative shifts again
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The workbook's How did it go? email (`emailsReportDue` in `apps-script/emails/Core.js`) goes to `Tentative` shifts as well as confirmed ones, as it did before 2026-12-22. You're booked and the day-before reminder still go to confirmed shifts only. | A volunteer who gets sheets at the shift itself stays `Tentative` unless the organizer changes the Status, so nobody asked for their signature count (Dom, 2026-12-23). | Someone whose Tentative shift never happened is asked how it went. The email's first question is whether they made it, and their answer sets `Went` or `No-show`. |
