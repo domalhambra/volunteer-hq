@@ -123,10 +123,13 @@ The next run that finds one does this:
 - **The email went, only the chip is missing:** it writes the chip and note as usual, and sends nothing.
 - **It is not known whether the email went:** it looks in the campaign Gmail's Sent mail (Drafts, in Draft mode). Found, it writes the chip. Not found, it sends once the record is 3 minutes old.
 - **Gmail gives no answer:** it does nothing, and the next run tries again.
+- **The chip is already there:** it deletes the record, so clearing the chip later sends the email again.
+
+If the record itself cannot be stored, that email is not sent, and the next run tries again.
 
 The log counts these as `finished from an earlier run`. Nothing shows on the sheet. To make an email go again on purpose, clear its chip, as always.
 
-Right before each email or chip, the script also reads the row again and finds it by its `ID`. If someone sorted, moved or changed it during the run, the log says `changed during the run`, and the next run plans it afresh.
+Right before each email, and again before its chip, the script reads the row and finds it by its `ID`. If someone sorted, moved or changed it during the run, the log says `changed during the run`, and the next run plans it afresh.
 
 ## Address check
 
