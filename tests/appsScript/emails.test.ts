@@ -334,18 +334,27 @@ describe('status words', () => {
 });
 
 describe('when each email is due', () => {
-	test("You're booked: a confirmed spot whose shift has not started; Tentative gets none", () => {
+	test("You're booked: every held spot whose shift has not started, Tentative too (2026-12-23)", () => {
 		const n = now(TODAY, '09:00');
 		const c = { status: 'confirmed with sheets' };
 		expect(core.emailsBookedDue(shift(c), n)).toBe(true);
 		expect(core.emailsBookedDue(shift({ status: 'confirmed, sheets scheduled' }), n)).toBe(true);
+		expect(core.emailsBookedDue(shift({ status: 'tentative' }), n)).toBe(true);
+		expect(core.emailsBookedDue(shift({ status: 'tentative', date: TODAY, start: '08:00' }), n)).toBe(false);
+		expect(core.emailsBookedDue(shift({ status: 'tentative', volunteer: '' }), n)).toBe(false);
 		expect(core.emailsBookedDue(shift({ status: 'confirmed' }), n)).toBe(false);
 		expect(core.emailsBookedDue(shift({ ...c, date: TODAY, start: '10:00' }), n)).toBe(true);
 		expect(core.emailsBookedDue(shift({ ...c, date: TODAY, start: '08:00' }), n)).toBe(false);
 		expect(core.emailsBookedDue(shift({ ...c, date: '2026-12-09' }), n)).toBe(false);
-		for (const status of ['tentative', 'asked', 'cancelled', 'rescheduled', 'went', 'no-show', ''])
+		for (const status of ['asked', 'cancelled', 'rescheduled', 'went', 'no-show', ''])
 			expect(core.emailsBookedDue(shift({ status }), n)).toBe(false);
 		expect(core.emailsBookedDue(shift({ ...c, volunteer: '' }), n)).toBe(false);
+	});
+
+	test('which words: Confirmed with sheets gets booked; Tentative and sheets scheduled still need sheets', () => {
+		expect(core.emailsBookedKey_(shift({ status: 'confirmed with sheets' }))).toBe('booked');
+		expect(core.emailsBookedKey_(shift({ status: 'confirmed, sheets scheduled' }))).toBe('booked-scheduled');
+		expect(core.emailsBookedKey_(shift({ status: 'tentative' }))).toBe('booked-scheduled');
 	});
 
 	test('the reminder: confirmed spots only (Tentative gets none, 2026-12-10), the day before, from the reminder time to midnight', () => {
@@ -593,8 +602,10 @@ describe('emailsPlan', () => {
 		r[1] = shiftRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS);
 		const p = plan({ shifts: r, now: now(TODAY, '18:00'), modes: { booked: 'Send', reminder: 'Send', report: 'Send' }, baseline: true, sendAsOk: false });
 		expect(p.steps.map((s: any) => [s.key, s.chip, s.shiftRow, s.act, s.outcome])).toEqual([
+			['booked-scheduled', 'Confirmation', 2, 'mark', 'not sent, baseline'],
 			['booked', 'Confirmation', 3, 'mark', 'not sent, baseline'],
 			['reminder', 'Day-before', 3, 'mark', 'not sent, baseline'],
+			['booked-scheduled', 'Confirmation', 4, 'mark', 'not sent, baseline'],
 			['report', 'After-shift', 5, 'mark', 'not sent, baseline']
 		]);
 	});
@@ -604,7 +615,7 @@ describe('emailsPlan', () => {
 		r[1][SENT_COL - 1] = 'Confirmation';
 		const p = plan({ shifts: r, now: now(TODAY, '18:00') });
 		const byKey = Object.fromEntries(p.steps.map((s: any) => [`${s.key}:${s.shiftRow}`, s]));
-		expect(Object.keys(byKey)).toEqual(['reminder:3', 'report:5']);
+		expect(Object.keys(byKey)).toEqual(['booked-scheduled:2', 'reminder:3', 'booked-scheduled:4', 'report:5']);
 		expect(byKey['reminder:3'].mail).toMatchObject({
 			to: 'alex@example.com',
 			subject: 'See you tomorrow at Made-up Market',
@@ -650,8 +661,22 @@ describe('emailsPlan', () => {
 		expect(p.steps[0].mail.html).toContain('<p>Hi Sam. You\'re booked.</p>');
 	});
 
-	test("a Tentative booking gets no You're booked", () => {
-		expect(plan({ shifts: rows().slice(0, 1), now: now(TODAY, '09:00') }).steps).toEqual([]);
+	test("a Tentative booking gets You're booked for someone who needs sheets, once, with no handoff date (2026-12-23)", () => {
+		const row = (status: string, sent = '') => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', status, 'S-7', sent)];
+		const stacks = (date: string) =>
+			core.emailsReadStacks({
+				values: [
+					['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on'],
+					['S-7', '10', date, '', '', '']
+				]
+			});
+		const p = plan({ shifts: row('Tentative'), now: now(TODAY, '09:00'), stacks: stacks('') });
+		expect(p.steps.map((s: any) => [s.key, s.chip, s.act])).toEqual([['booked-scheduled', 'Confirmation', 'email']]);
+		expect(p.steps[0].mail.to).toBe('sam@example.com');
+		expect(p.steps[0].mail.body).not.toMatch(/\{|undefined|null/);
+		// The handoff date later moves the row on, and sheets in hand after that: the chip is there, so nothing more goes.
+		for (const status of [SCHEDULED, WITH_SHEETS])
+			expect(plan({ shifts: row(status, 'Confirmation'), now: now(TODAY, '09:00'), stacks: stacks('2026-12-11') }).steps).toEqual([]);
 	});
 
 	test("a confirmed booking that arrives inside the reminder window (>24h out) gets You're booked, and its reminder is only marked", () => {
@@ -1578,7 +1603,7 @@ describe('Main.js', () => {
 			expect(f.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
 			expect(f.tabs.Shifts.values[2][STATUS_COL - 1]).toBe('Tentative');
 			expect(f.events.indexOf(`write Shifts 2,${STATUS_COL}`)).toBeLessThan(f.events.indexOf(`write Shifts 2,${SENT_COL}`));
-			expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+			expect(f.gmail.map((g) => g.to)).toEqual(['alex@example.com', 'max@example.com']);
 			expect(f.sentCell(2)).toBe('Confirmation');
 			for (const s of SECRETS) expect(f.logs.join('\n')).not.toContain(s);
 			// Idempotent: a second run writes no Status.
@@ -1591,7 +1616,7 @@ describe('Main.js', () => {
 			const f = fakes({ templates: templateGrid({ booked: 'Draft' }), shifts: r(), sheetLog: sheetLog() });
 			f.ctx.onEditEmails({ range: { getSheet: () => ({ getName: () => 'Sheet log' }) } });
 			expect(f.tabs.Shifts.values[1][STATUS_COL - 1]).toBe(SCHEDULED);
-			expect(f.gmail).toHaveLength(1);
+			expect(f.gmail).toHaveLength(2);
 		});
 
 		test('with every mode Off it still moves, and records the confirmation "not sent, Off"', () => {
@@ -2902,8 +2927,8 @@ describe('Main.js', () => {
 				templates: templateGrid({ booked: 'Send' }),
 				shifts: [
 					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
-					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'sh-2'),
-					idRow('2026-12-12', '3pm', '5pm', 'Made-up Market', 'Max Ortiz', 'Tentative', 'sh-3')
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Went', 'sh-2'),
+					idRow('2026-12-12', '3pm', '5pm', 'Made-up Market', 'Max Ortiz', 'Went', 'sh-3')
 				],
 				onBeforeRead: (tab, row, _col, rows, cols) => {
 					if (!sorted && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
@@ -3089,7 +3114,7 @@ describe('Main.js', () => {
 				templates: templateGrid({ booked: 'Off' }),
 				shifts: [
 					idRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
-					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'sh-2')
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Went', 'sh-2')
 				],
 				onBeforeRead: (tab, row, _col, rows, cols) => {
 					if (!sorted && tab === 'Shifts' && row === 2 && rows === 1 && cols > 1) {
@@ -3163,7 +3188,7 @@ describe('Main.js', () => {
 				templates: templateGrid({ booked: 'Send', reminder: 'Send' }),
 				shifts: [
 					idRow('2026-12-11', '7pm', '9pm', 'Made-up Market', 'Alex Kim', WITH_SHEETS, 'sh-1'),
-					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'sh-2')
+					idRow('2026-12-12', '1pm', '3pm', 'Made-up Market', 'Sam Rivera', 'Went', 'sh-2')
 				],
 				now: '2026-12-10 18:00',
 				onBeforeRead: (tab, row, _col, rows, cols) => {
@@ -3205,7 +3230,8 @@ describe('Main.js', () => {
 			};
 			expect(count('Tentative', 'timed')).toBe(1);
 			expect(count(WITH_SHEETS, 'timed')).toBe(1);
-			expect(count('Tentative', 'edit')).toBe(0);
+			expect(count('Tentative', 'edit')).toBe(1);
+			expect(count('Went', 'edit')).toBe(0);
 			expect(count(WITH_SHEETS, 'edit')).toBe(1);
 		});
 

@@ -1923,7 +1923,7 @@ Spec: `docs/superpowers/specs/2026-12-22-home-volunteer-grid-design.md`. Approve
 
 | Decision | Why | Cost if wrong |
 |---|---|---|
-| The workbook's How did it go? email (`emailsReportDue` in `apps-script/emails/Core.js`) goes to `Tentative` shifts as well as confirmed ones, as it did before 2026-12-22. You're booked and the day-before reminder still go to confirmed shifts only. | A volunteer who gets sheets at the shift itself stays `Tentative` unless the organizer changes the Status, so nobody asked for their signature count (Dom, 2026-12-23). | Someone whose Tentative shift never happened is asked how it went. The email's first question is whether they made it, and their answer sets `Went` or `No-show`. |
+| The workbook's How did it go? email (`emailsReportDue` in `apps-script/emails/Core.js`) goes to `Tentative` shifts as well as confirmed ones, as it did before 2026-12-22. The day-before reminder still goes to confirmed shifts only. | A volunteer who gets sheets at the shift itself stays `Tentative` unless the organizer changes the Status, so nobody asked for their signature count (Dom, 2026-12-23). | Someone whose Tentative shift never happened is asked how it went. The email's first question is whether they made it, and their answer sets `Went` or `No-show`. |
 
 ## 2026-12-23, The workbook script: safe deletes, no repeat emails, faster edits
 
@@ -1938,3 +1938,11 @@ Source: a speed and reliability audit of the workbook's script. Dom approved fiv
 | An edit on `Shifts` or `Sheet log` starts the email check only when it touches a column the emails read (`emailsEditTouches` in `apps-script/emails/Core.js`). | Every note or tick started a full pass, and edits close together timed out waiting for each other. | An email that came due for another reason waits for the 5-minute run instead of the next edit. |
 | The filter check stays in every 5-minute run, and is skipped only in a run that has already taken 2 minutes. Running it once an hour was dropped: Home's filter warning would come and clear up to an hour late. | A run that sent nothing took almost 6 minutes, Google's limit, and a quarter of that was the filter check. | In a slow stretch the warning waits for the next quick run. |
 | Inside one edit, the sheet's own `onEdit` reads each tab's header row once (`vhqHeaders_`, in the private script folder). | One date typed on `Shifts` read the headers ten times, and Google stops `onEdit` at 30 seconds. | None known: nothing in `onEdit` moves a header, and the headers are read again on the next edit. |
+
+## 2026-12-23, You're booked goes out at booking, for Tentative too
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| You're booked goes to every held shift that has not started, `Tentative` included (`emailsBookedDue` in `apps-script/emails/Core.js`). `Tentative` and `Confirmed, sheets scheduled` get the `booked-scheduled` words, `Confirmed with sheets` gets `booked` (`emailsBookedKey_`). Supersedes the 2026-12-09 rule that Tentative gets none. | A volunteer who needs sheets books as `Tentative`, so they heard nothing by email until the organizer typed a handoff date. The email itself says the organizer will be in touch about sheets (Dom, 2026-12-23). | A phone ask typed as `Tentative` on `Shifts` gets the email within seconds, so the organizer types a name there only once the person has said yes. |
+| It goes once. A handoff date typed later moves the row to `Confirmed, sheets scheduled` and sends nothing, because the `Confirmation` chip is there. The day-before reminder carries the `{sheets line}` when its words use it. | Two You're booked emails for one shift would confuse people. | Nobody is emailed the handoff date by itself; the organizer arranges it by phone or text. |
+| The day-before reminder still goes to confirmed shifts only. | Not part of this change. | The words of `booked-scheduled` promise a reminder, and a shift still `Tentative` the day before gets none. |

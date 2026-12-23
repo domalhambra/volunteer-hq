@@ -975,14 +975,23 @@ function emailsValues(key, person, shift, ctx) {
 
 /* ---------- When each email is due ---------- */
 
-/** Which confirmation template a confirmed shift uses: sheets scheduled vs with sheets. */
+/**
+ * Which You're booked template a held shift uses: `booked` only for Confirmed with
+ * sheets. Tentative and "Confirmed, sheets scheduled" still need sheets, so both
+ * use `booked-scheduled` (2026-12-23).
+ */
 function emailsBookedKey_(shift) {
-	return shift && shift.status === emailsKey_(EMAILS_CONFIRMED_SCHEDULED) ? 'booked-scheduled' : 'booked';
+	if (!shift) return 'booked';
+	return shift.status === EMAILS_TENTATIVE || shift.status === emailsKey_(EMAILS_CONFIRMED_SCHEDULED) ? 'booked-scheduled' : 'booked';
 }
 
-/** You're booked: a confirmed spot whose shift has not started. Tentative gets none. */
+/**
+ * You're booked: every held spot whose shift has not started, Tentative too
+ * (2026-12-23). It goes once: a later move to "Confirmed, sheets scheduled" or
+ * "Confirmed with sheets" finds the Confirmation chip and sends nothing.
+ */
 function emailsBookedDue(shift, now) {
-	return emailsConfirmed_(shift) && emailsNotStarted_(shift, now);
+	return emailsHeld_(shift) && emailsNotStarted_(shift, now);
 }
 
 /**
