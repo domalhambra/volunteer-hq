@@ -1539,7 +1539,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.shiftsData.slice(1).map((r) => r[at])).toEqual(['Manual', 'Automatic', 'Automatic', 'Automatic', 'Automatic']);
 	});
 
-	test('rows the shift builder adds start with Priority unticked, even over a leftover tick, and existing ticks stay (2026-12-22)', () => {
+	test.each(['Prioritize just this shift', 'Priority'])('rows the shift builder adds start unticked under %s, even over a leftover tick, and existing ticks stay (2026-12-22)', (heading) => {
 		const at = SHIFTS_HEADERS.indexOf('Location') + 1;
 		const put = (row: unknown[], v: unknown) => [...row.slice(0, at), v, ...row.slice(at)];
 		const place = ['Oak Library', 'Location', 'Active', 'Ward 2', 'NW', '100 Oak St', 'Mon', '', '10am', '12pm', '10am–12pm', 2, true, '', true, '1', 0, 'Oak Library'];
@@ -1547,7 +1547,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		const env = makeFakeSheetEnv({
 			placesData: [PLACES_HEADERS, place],
 			placesNotes: ['', ''],
-			shiftsData: [put(SHIFTS_HEADERS, 'Priority'), put(typed, true), put(SHIFTS_HEADERS.map(() => ''), true)]
+			shiftsData: [put(SHIFTS_HEADERS, heading), put(typed, true), put(SHIFTS_HEADERS.map(() => ''), true)]
 		});
 		env.ctx.onEditWelcome({
 			range: env.placesSheet.getRange(2, PLACES_HEADERS.indexOf('Display Shifts (in Shifts tab)') + 1, 1, 1),

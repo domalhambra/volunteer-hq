@@ -19,7 +19,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 - People **Email Status** (column D) only reports the Welcome email outcome: `Welcome Sent`, `Email Error: No Email Address`, or `Email Error: Needs Web App Link` (plus dated cell note lines; error chips clear automatically once the missing email or link is filled and the email goes). Other emails' chips (`1 Onboarding form`, `4 Booked`, `6 Reminder`, `8 How did it go`, `Shift changed`, `Spot opened`, `Scheduling link`) stay in the dropdown. Retired Welcome chips (`Welcome`, `No Welcome`, `Already onboarded`, `Not sent: no email`, `skip`) are gone, though any legacy stop or sent word still blocks a Welcome send if present.
 - People **Volunteer prospect** (hidden): `N` marks staff or someone out of town, left off the call lists.
 
-## 2. Shifts Status (Shifts column H)
+## 2. Shifts Status (Shifts column L)
 
 | Value | Meaning | Who sets it | What moves a row there | Email |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ Email: none of these steps sends one by itself. Column E sends one indirectly, t
 
 - **Delivery instructions** (column H, after G Handoff location) comes from the delivery instructions typed on the sheets question or own-time request form, or People's Drop-off instructions. **For shift** holds `No shift` for an own-time request or a manual row outside a shift (or a legacy top-up Shifts row ID).
 
-## 4. Emails sent chips (Shifts column I)
+## 4. Emails sent chips (Shifts column M)
 
 The chips are the script's no-repeat record. A chip on the row means that email will not go. Clear a chip to resend, if it is still due. Adding a chip by hand blocks the email.
 
@@ -86,7 +86,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - The app writes People's Buddy column (falling back to Shifts' Buddy column only on older workbooks without People Buddy). It never writes a name here, and never writes over a name or anything else someone typed. Lea finds the buddy by phone.
 - Any other word, such as an old Yes, No, "Wants one" or a name, is listed on the app's Problems screen as an unknown Buddy word and reads as not asked.
 
-## 5b. Going with a friend (Shifts column J, added 2026-12-11, unused since 2026-12-12)
+## 5b. Going with a friend (Shifts column N, added 2026-12-11, unused since 2026-12-12)
 
 The app no longer reads or writes this column (2026-12-12): the volunteer's toggle is gone. The column may stay on Shifts, or be hidden; the app reads the tab either way. Any word in it is Lea's or Dennis's own.
 

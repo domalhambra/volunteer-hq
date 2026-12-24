@@ -6,7 +6,8 @@
 var SPOTS_PLACES_TAB = 'Places';
 var SPOTS_SHIFTS_TAB = 'Shifts';
 var SPOTS_LOCK_MS = 20000;
-var SPOTS_FORMULA_HEADERS = ['Time', 'Ward', 'Spots'];
+/** Shifts columns that fill themselves, by their key in spotsReadShiftsGrid_. */
+var SPOTS_FORMULA_KEYS = ['time', 'ward', 'spots', 'placePriority'];
 
 /** Add the Volunteer HQ menu with Refresh all places and Clear Welcome Blast ticks. */
 function onOpen() {
@@ -483,7 +484,8 @@ function spotsReadShiftsGrid_(shiftsSheet) {
 		volunteer: 'Volunteer',
 		status: 'Status',
 		source: { header: SPOTS_SOURCE_HEADER, required: false },
-		priority: { header: SPOTS_PRIORITY_HEADER, required: false },
+		priority: { header: SPOTS_PRIORITY_HEADER, aliases: SPOTS_PRIORITY_OLD_HEADERS, required: false },
+		placePriority: { header: SPOTS_PLACE_PRIORITY_HEADER, required: false },
 		id: 'ID'
 	});
 	if (found.missing.length) {
@@ -848,9 +850,8 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 				var tmpl = shiftsSheet.getRange(templateRow, 1, 1, numCols);
 				var dest = shiftsSheet.getRange(oldMaxRows + 1, 1, insertedCount, numCols);
 				tmpl.copyTo(dest, { formatOnly: true });
-				for (var f = 0; f < SPOTS_FORMULA_HEADERS.length; f++) {
-					var fh = SPOTS_FORMULA_HEADERS[f].toLowerCase();
-					var fc = sc[fh];
+				for (var f = 0; f < SPOTS_FORMULA_KEYS.length; f++) {
+					var fc = sc[SPOTS_FORMULA_KEYS[f]];
 					if (typeof fc === 'number' && fc >= 0) {
 						var aboveF = shiftsSheet.getRange(templateRow, fc + 1);
 						if (aboveF.getFormula()) {
@@ -872,9 +873,8 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 
 		// Ensure pre-filled formula columns have formulas in the target range before reading getFormulas()
 		var copiedFormula = false;
-		for (var fi = 0; fi < SPOTS_FORMULA_HEADERS.length; fi++) {
-			var key = SPOTS_FORMULA_HEADERS[fi].toLowerCase();
-			var fCol = sc[key];
+		for (var fi = 0; fi < SPOTS_FORMULA_KEYS.length; fi++) {
+			var fCol = sc[SPOTS_FORMULA_KEYS[fi]];
 			if (typeof fCol !== 'number' || fCol < 0 || startRow <= 2) continue;
 			var formulaSlice = shiftsSheet.getRange(startRow, fCol + 1, added.length, 1).getFormulas();
 			var aboveCell = shiftsSheet.getRange(startRow - 1, fCol + 1);
