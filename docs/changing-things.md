@@ -135,6 +135,14 @@ Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svel
 - Never log cell values; log tab names, row numbers, counts, and error kinds only.
 - The spec is `docs/superpowers/specs/2026-12-18-spot-builder-design.md`, and the test suite is `tests/appsScript/spots.test.ts`.
 
+## Change what the workbook does on an edit
+
+Two scripts run on every edit a person makes. `onEdit` does the small jobs at once: marking a shift Manual, reopening a cancelled spot, renaming a place on `Shifts`, the `Location` dropdown, the onboarding note, a `Home` count or section. It lives in the private script folder, not here. `onEditWelcome` in `apps-script/welcome/Main.js` does the emails and `Display Shifts`.
+
+- Google stops `onEdit` at 30 seconds and `onEditWelcome` at 6 minutes. When `onEdit` was stopped, `onEditWelcome` ends by doing its small jobs (`vhqFinishStoppedEdit_`, in the private folder too), and logs `Small jobs: finished for` with the tab and row.
+- A new small job must be safe to do twice, and to pick up after half of it was done. Add its column to `VHQ_FINISH_COLUMNS` and its call to `vhqRedoJobs_`.
+- The tests are `tests/appsScript/emails.test.ts` here, and the edit tests in the private script folder.
+
 ## Change a place's repeating shifts
 
 - Edit `src/lib/server/app/places.ts`. `extendShifts` keeps 28 days ahead; a future shift with people on it never follows a change by itself.

@@ -1954,3 +1954,10 @@ Source: a speed and reliability audit of the workbook's script. Dom approved fiv
 |---|---|---|
 | The `Priority` checkbox on `Shifts` is renamed `Prioritize just this shift` (`SHIFT_PRIORITY_HEADER` in `src/lib/workbook/shape.ts`). The app and the workbook's scripts read the old heading too. `Priority` on `Places` keeps its name. | An empty box under `Priority` read as "this place is not a priority", when it only says nobody lifted that one shift (Dom, 2026-12-23). | A longer heading, on two lines. |
 | A new column after it, `Place is a priority`, shows ◆ when the shift's place is ticked `Priority` on `Places`. It is a formula in each row, like `Ward`; the scripts copy it to new rows, and the app does not read it. | The organizer sees both kinds of priority on the row, without going to `Places`. Copying the place's tick into the checkbox would lose which one was chosen for the shift alone. | Every `Shifts` column from `Ward` on moves one letter to the right, so the workbook's notes that name those letters change with it. |
+
+## 2026-12-23, an edit's small jobs survive a stopped script
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| When Google stops `onEdit` at 30 seconds, `onEditWelcome` finishes that edit's small jobs (`vhqFinishStoppedEdit_`, called at the end of `onEditWelcome` in `apps-script/welcome/Main.js`). `onEdit` leaves a mark in the script's own storage once its changes are saved. No mark after 40 seconds means it was stopped. | On a busy sheet the whole workbook can stop answering for minutes. What starts it is not known: neither quiet hours nor the hidden backup tabs explain it. The second script has 6 minutes and finished every run that was checked (Dom, 2026-12-23). | A job can land minutes after the edit. The jobs look at the sheet as it is then, and an old value is used only if the cell has not changed since. |
+| Not finished later: putting back `Onboard Call Done, Send Welcome` on a row with no email address. | Minutes later that would undo the organizer's own pick. The five-minute run writes `Email Error: No Email Address`, and no email goes. | The organizer sees the error chip and not the message. |

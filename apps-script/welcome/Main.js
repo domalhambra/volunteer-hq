@@ -116,8 +116,22 @@ function runWelcome() {
 	});
 }
 
-/** The edit trigger: handles Welcome Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
+/**
+ * The edit trigger. Its own work first (welcomeOnEdit_). Then, when Google stopped
+ * onEdit at 30 seconds, it finishes that edit's small jobs (vhqFinishStoppedEdit_ in
+ * the workbook script's Code.js), also when its own work failed.
+ */
 function onEditWelcome(e) {
+	var startedMs = Date.now();
+	try {
+		welcomeOnEdit_(e);
+	} finally {
+		if (typeof vhqFinishStoppedEdit_ === 'function') vhqFinishStoppedEdit_(e, startedMs);
+	}
+}
+
+/** Handles Welcome Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
+function welcomeOnEdit_(e) {
 	if (typeof welcomeBlastEdit_ === 'function' && welcomeBlastEdit_(e)) return;
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
 	if (typeof emailsFollowUpEdit_ === 'function') emailsFollowUpEdit_(e);

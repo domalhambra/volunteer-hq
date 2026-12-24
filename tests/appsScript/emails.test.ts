@@ -1912,6 +1912,27 @@ describe('Main.js', () => {
 			expect(g.props.welcomeFailureMailedOn).toBeUndefined();
 		});
 
+		test('onEditWelcome ends by handing the edit and its own start time to vhqFinishStoppedEdit_, whatever path it took', () => {
+			const f = fakes({ templates: templateGrid({ welcome: 'Off', booked: 'Off' }), shifts: booked(), withWelcomeMain: true });
+			const calls: { e: unknown; startedMs: number; locks: number }[] = [];
+			f.ctx.vhqFinishStoppedEdit_ = (e: unknown, startedMs: number) => calls.push({ e, startedMs, locks: f.lockStats().lockCalls });
+			const edits = [...['People', 'Shifts', 'Places', 'Home'].map((name) => ({ range: { getSheet: () => ({ getName: () => name }) } })), {}, undefined];
+			edits.forEach((e) => f.ctx.onEditWelcome(e));
+			expect(calls.map((c) => c.e)).toEqual(edits);
+			expect(calls.every((c) => typeof c.startedMs === 'number')).toBe(true);
+			// Its own passes ran first: one lock for People, one for Shifts.
+			expect(calls.map((c) => c.locks)).toEqual([1, 2, 2, 2, 2, 2]);
+
+			const failing = fakes({ templates: templateGrid({ welcome: 'Off', booked: 'Off' }), shifts: booked(), withWelcomeMain: true });
+			let finished = 0;
+			failing.ctx.vhqFinishStoppedEdit_ = () => finished++;
+			failing.ctx.welcomeOnEdit_ = () => {
+				throw new RangeError('made up');
+			};
+			expect(() => failing.ctx.onEditWelcome({})).toThrow('made up');
+			expect(finished).toBe(1);
+		});
+
 		test('onEditWelcome dispatches strictly by tab: People -> Welcome only, Shifts/Sheet log -> Emails without address check, others -> no lock', () => {
 			const peopleWithAddress = () => welcomePeopleGrid().map((row, idx) => (idx === 0 ? [...row, 'Home address'] : [...row, '100 Example St NW']));
 			const onPeople = fakes({
