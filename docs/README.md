@@ -94,7 +94,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/specs/2026-12-22-home-volunteer-grid-design.md` | You are changing the volunteer grid on Home: who is in it, which step they are on, how many show, or Show everyone. Approved 2026-12-22. |
 | `superpowers/plans/2026-12-22-home-volunteer-grid.md` | You are building or checking the volunteer grid on Home: the tasks, who does each, and what was settled beyond the spec. |
 | `superpowers/mockups/2026-12-22-home-volunteer-grid/s/proposed-home-volunteer-grid.html` | You want to see the volunteer grid as designed: one static page with made-up people. It is the authority for layout and clicks. |
-| `superpowers/specs/2026-12-21-shifts-priority-column-design.md` | You are changing which shifts are a priority, the Priority column on Shifts, or the ★ on Home. Approved 2026-12-22. |
+| `superpowers/specs/2026-12-21-shifts-priority-column-design.md` | You are changing which shifts are a priority, the Priority column on Shifts, or the ★ on Home. Approved 2026-12-22; the column is called Prioritize just this shift since 2026-12-23. |
 | `superpowers/plans/2026-12-10-people-ward-chips.md` | You are applying the People column J ward chips change: Apps Script normalization, live workbook migration and validation, and repo docs. |
 | `superpowers/plans/2026-12-22-shifts-priority-column.md` | You are building or checking the Priority column on Shifts. |
 | `superpowers/specs/2026-12-07-settings-questions-redesign-design.md` | You are changing Settings: plain questions with live previews and hideable pages. Approved. |

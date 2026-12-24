@@ -36,7 +36,7 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	setup: { name: 'Onboarding form', may: ['first name', 'form link'], must: ['form link'], bcc: false, optional: true },
 	sheets: { name: 'Sheets question', may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'], bcc: false, optional: true },
 	booked: { name: "You're booked (with sheets)", may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [], bcc: false },
-	/** Confirmation when sheets drop-off/pickup is scheduled but not yet in hand (2026-12-10). */
+	/** Confirmation for someone who still needs sheets: Tentative (2026-12-23), or a drop-off/pickup is scheduled. */
 	'booked-scheduled': {
 		name: "You're booked (sheets scheduled)",
 		may: ['first name', 'shift', 'place', 'date', 'time', 'sheets line', 'your link'],
@@ -44,7 +44,7 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		bcc: false,
 		optional: true
 	},
-	// One day-before reminder for confirmed bookings (2026-12-10; Tentative gets none).
+	// One day-before reminder for every held booking, Tentative or confirmed (2026-12-23).
 	reminder: {
 		name: 'Day-before reminder',
 		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],

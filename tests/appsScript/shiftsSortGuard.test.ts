@@ -518,7 +518,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 		});
 		// First run establishes baseline while rows 2-4 are Tentative (no Sheet log scheduled date yet).
 		h.ctx.runEmails();
-		expect(h.gmail).toEqual([]);
+		expect(h.gmail).toHaveLength(3); // You're booked goes at booking, Tentative too (2026-12-23)
 
 		// Schedule all 3 stacks and advance row 5 to Confirmed with sheets and row 6 to Went in one window.
 		h.tabs['Sheet log'].values.push(
@@ -526,6 +526,7 @@ describe('Main.js Shifts sort guard (end-to-end)', () => {
 			['S-2', '10', '2026-12-11', 'Kit Runner', 'Gate', ''],
 			['S-3', '10', '2026-12-11', 'Kit Runner', 'Gate', '']
 		);
+		for (const s of shifts.slice(0, 3)) s.sent = 'Confirmation';
 		shifts[3].status = 'Confirmed with sheets';
 		shifts[4].status = 'Went';
 		h.tabs.Shifts.values = shiftsGrid(shifts);

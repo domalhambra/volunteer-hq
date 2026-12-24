@@ -1,5 +1,7 @@
 # Priority column on Shifts: design
 
+Changed on 2026-12-23 (`../../decisions.md`, 2026-12-23): the column is called **Prioritize just this shift**, and **Place is a priority** (◆, a formula) sits beside it. Below, Priority on Shifts means the first of these.
+
 Status: approved by Dom, 2026-12-22. The direction is Dom's (2026-12-21). The live sheet change still needs their OK during the structure lock.
 
 ## Why

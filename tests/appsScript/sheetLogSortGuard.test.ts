@@ -397,7 +397,7 @@ describe('Main.js Sheet log sort guard (end-to-end)', () => {
 		});
 
 		h.ctx.runEmails();
-		expect(h.gmail).toHaveLength(1);
+		expect(h.gmail).toHaveLength(2); // both booked, Tentative too (2026-12-23)
 		expect(h.tabs.Shifts.values[2][7]).toBe('Tentative');
 		expect(h.props['emailsSheetLogFp:99']).toBeUndefined();
 
@@ -410,7 +410,7 @@ describe('Main.js Sheet log sort guard (end-to-end)', () => {
 		expect(h.ctx.emailsApplyConfirmMoves_(h.ctx.SpreadsheetApp.getActiveSpreadsheet())).toBe(0);
 		h.ctx.runEmails();
 		expect(h.tabs.Shifts.values[2][7]).toBe('Tentative');
-		expect(h.gmail).toHaveLength(1);
+		expect(h.gmail).toHaveLength(2);
 		expect(h.mailed).toHaveLength(1);
 		expect(h.mailed[0].body).toContain('on Sheet log, this may be a one-column sort, or several values moved or pasted at once.');
 
@@ -454,7 +454,7 @@ describe('Main.js Sheet log sort guard (end-to-end)', () => {
 			modes: { booked: 'Send' }
 		});
 		h.ctx.runEmails();
-		expect(h.gmail).toEqual([]);
+		expect(h.gmail).toHaveLength(3); // You're booked goes at booking (2026-12-23), not again with the date
 
 		// Organizer schedules dates on all 3 rows, sets Who delivers, marks row 4 delivered, and adds row 5.
 		logs[0].plan = '2026-12-11';

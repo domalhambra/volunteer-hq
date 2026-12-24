@@ -317,20 +317,24 @@ describe('changes to a booking in a synced group', () => {
 		await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
 		expect(w.calls[1].args[3]).toMatchObject({ Location: 'Sample Library', 'Automatic or Manual': 'Automatic' });
 		expect(w.calls[1].args[3]).not.toHaveProperty('Priority');
+		expect(w.calls[1].args[3]).not.toHaveProperty('Prioritize just this shift');
 	});
 
 	test('the reopened spot copies Priority TRUE when ticked and writes FALSE when unticked (2026-12-22)', async () => {
-		for (const [label, cell, expected] of [
-			['ticked', true, 'TRUE'],
-			['unticked', false, 'FALSE'],
-			['blank', null, 'FALSE']
+		// The old heading, Priority, still reads (renamed 2026-12-23).
+		for (const [label, heading, cell, expected] of [
+			['ticked', 'Prioritize just this shift', true, 'TRUE'],
+			['unticked', 'Prioritize just this shift', false, 'FALSE'],
+			['blank', 'Prioritize just this shift', null, 'FALSE'],
+			['ticked, old heading', 'Priority', true, 'TRUE'],
+			['unticked, old heading', 'Priority', false, 'FALSE']
 		] as const) {
 			const withPriority = synced();
 			const head = withPriority['Shifts'][0] as string[];
 			const [idCol, at] = [head.indexOf('ID'), head.indexOf('Location') + 1];
 			withPriority['Shifts'] = withPriority['Shifts'].map((r, i) => {
 				const copy = r.slice();
-				copy.splice(at, 0, i === 0 ? 'Priority' : r[idCol] === 'id4' ? cell : false);
+				copy.splice(at, 0, i === 0 ? heading : r[idCol] === 'id4' ? cell : false);
 				return copy;
 			});
 			db = await testDb();
@@ -338,7 +342,7 @@ describe('changes to a booking in a synced group', () => {
 			await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 			const w = scripted();
 			await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
-			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', Priority: expected });
+			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', 'Prioritize just this shift': expected });
 		}
 	});
 

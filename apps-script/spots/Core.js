@@ -14,8 +14,11 @@ var SPOTS_TZ = 'America/New_York';
 /** Shifts column that says who added a row (2026-12-21). Optional: without it nothing is written. */
 var SPOTS_SOURCE_HEADER = 'Automatic or Manual';
 var SPOTS_SOURCE_AUTOMATIC = 'Automatic';
-/** Shifts' checkbox (2026-12-22): a person ticks it. The builder only starts its new rows unticked. */
-var SPOTS_PRIORITY_HEADER = 'Priority';
+/** Shifts' checkbox (2026-12-22, renamed from Priority 2026-12-23): a person ticks it. The builder only starts its new rows unticked. */
+var SPOTS_PRIORITY_HEADER = 'Prioritize just this shift';
+var SPOTS_PRIORITY_OLD_HEADERS = ['Priority'];
+/** Shifts' formula column beside it (2026-12-23): ◆ when the place is ticked Priority on Places. */
+var SPOTS_PLACE_PRIORITY_HEADER = 'Place is a priority';
 
 var SPOTS_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 var SPOTS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

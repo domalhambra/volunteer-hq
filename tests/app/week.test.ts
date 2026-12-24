@@ -121,7 +121,7 @@ describe('Shifts Priority and Places Priority on week plan', () => {
 		const rendered = text(render(weekPage as never, { props: { data, form: null } as never }).body);
 		expect(rendered).toContain('★ Test Plaza');
 		expect(rendered).toContain('◆ Example Market');
-		expect(rendered).toContain('Priorities come from the Priority column on Shifts (★) and the Priority column on Places (◆) in the workbook.');
+		expect(rendered).toContain('Priorities come from Prioritize just this shift on Shifts (★) and Priority on Places (◆) in the workbook.');
 	});
 });
 

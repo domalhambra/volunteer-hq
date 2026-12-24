@@ -68,11 +68,14 @@ export const WENT_INSTEAD_TO_HEADER = 'Went instead to';
  */
 export const SHIFT_SOURCE_HEADER = 'Automatic or Manual';
 /**
- * Shifts' optional Priority checkbox column (2026-12-22): ticking any non-cancelled,
+ * Shifts' optional checkbox column (2026-12-22): ticking any non-cancelled,
  * non-rescheduled row of a shift puts it first in its day for every volunteer,
  * whichever ward they picked (★). Optional; a workbook without it reads as false.
+ * Renamed from Priority (Dom, 2026-12-23), so nobody reads it as the place's
+ * Priority; the old name still reads. The column beside it, Place is a priority,
+ * is a formula for the organizer (◆), and the app does not read it.
  */
-export const SHIFT_PRIORITY_HEADER = 'Priority';
+export const SHIFT_PRIORITY_HEADER = 'Prioritize just this shift';
 
 /** Sheet log's step columns, renamed to match Lea's step words (2026-12-09, spec section 4). */
 export const SCHEDULED_HEADER = 'Drop-off/pickup scheduled';
@@ -102,6 +105,10 @@ export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> =
 	// TODO (2026-12-20): remove after the Live and Sandbox Places renames.
 	Places: {
 		'Info is in Order': ['Ready for Shifts', 'Send volunteers']
+	},
+	// TODO (2026-12-23): remove after the Live Shifts rename.
+	Shifts: {
+		'Prioritize just this shift': ['Priority']
 	}
 };
 

@@ -972,6 +972,22 @@ describe('Shifts Priority column (2026-12-22)', () => {
 		expect(result.shifts[0].priority).toBe(true);
 	});
 
+	test('the new heading reads, and Place is a priority beside it is left alone (2026-12-23)', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Prioritize just this shift', 4);
+		wb = withExtraColumn(wb, 'Shifts', 'Place is a priority', 5);
+		wb = withOnly(
+			'Shifts',
+			[
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', 'Prioritize just this shift': true, 'Place is a priority': '' },
+				{ Date: FRI, Time: '1–3pm', Location: 'Test Plaza', 'Prioritize just this shift': false, 'Place is a priority': '◆' }
+			],
+			wb
+		);
+		const result = read(wb);
+		expect(result.problems).toEqual([]);
+		expect(result.shifts.map((s) => s.priority)).toEqual([true, false]);
+	});
+
 	test('a tick only on a Cancelled row or only on a Rescheduled row gives priority false', () => {
 		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Priority', 4);
 		wb = withOnly(
