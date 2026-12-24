@@ -995,11 +995,11 @@ function emailsBookedDue(shift, now) {
 }
 
 /**
- * The day-before reminder: confirmed spots only (Tentative gets none, 2026-12-10),
+ * The day-before reminder: every held spot, Tentative or confirmed (2026-12-23),
  * on the day before the shift, from the reminder time to midnight.
  */
 function emailsReminderDue(shift, now, reminderMinutes) {
-	if (!emailsConfirmed_(shift)) return false;
+	if (!emailsHeld_(shift)) return false;
 	return emailsAddDays(shift.date, -1) === now.date && now.minutes >= reminderMinutes;
 }
 

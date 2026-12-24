@@ -10,6 +10,8 @@ Changed on 2026-12-10 (`2026-12-10-piggyback-emails-on-welcome-triggers-design.m
 
 Changed on 2026-12-11 (`../../decisions.md`, 2026-12-11): `lost-link` and the workbook's `Volunteer HQ` menu (`emailsMenuItems_`) were removed; `How did it go?` goes at shift end (or start + 3 hours) on the shift's day with `report time` on days 2 to 5; day-before reminders skip bookings made under 24 hours before shift start (`Day-before not sent, booked late`); `{date}` reads like `"December 12th"`; and `Email templates` adds an optional `from address` row.
 
+Changed on 2026-12-23 (`../../decisions.md`, 2026-12-23): You're booked and the day-before reminder go to Tentative shifts too.
+
 ## Why
 
 Dennis and Lea work only in the workbook. They do not open the app's Messages page. Every volunteer email's words already live on the workbook's **Email templates** tab, but only the Welcome email is sent by a script; every other email is copied into Gmail by hand. This script sends four more from the same tab, and fills in a fifth to copy, from the same campaign Gmail, the way the Welcome script does.

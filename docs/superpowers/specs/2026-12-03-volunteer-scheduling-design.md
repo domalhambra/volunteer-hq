@@ -282,7 +282,7 @@ says.
 |---|---|---|
 | Your link | One volunteer | They sign up, or the organizer asks for it on the person's page. After the move. |
 | You're booked | One volunteer | They are booked. Never when pencilled in. |
-| Day-before reminder | One volunteer | From 5 pm two days before a shift, on the Messages to send list. The workbook email script sends to confirmed bookings only and skips any booking made under 24 hours before the shift's start (`Day-before not sent, booked late`). |
+| Day-before reminder | One volunteer | From 5 pm two days before a shift, on the Messages to send list. The workbook email script sends to Tentative and confirmed bookings and skips any booking made under 24 hours before the shift's start (`Day-before not sent, booked late`). |
 | Shift changed | One volunteer | An organizer moves or removes them. |
 | Can you take this spot | One volunteer | Gone 2026-12-10 (`../../decisions.md`): Refill has no Ask. The `lost-link` email that briefly replaced it and the workbook's `Volunteer HQ` menu were removed on 2026-12-11. |
 | Who is free | Many, in Bcc | Screen 35. One message, addresses in Bcc, a shared link. |

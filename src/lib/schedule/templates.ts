@@ -44,7 +44,7 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		bcc: false,
 		optional: true
 	},
-	// One day-before reminder for confirmed bookings (2026-12-10; Tentative gets none).
+	// One day-before reminder for every held booking, Tentative or confirmed (2026-12-23).
 	reminder: {
 		name: 'Day-before reminder',
 		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],

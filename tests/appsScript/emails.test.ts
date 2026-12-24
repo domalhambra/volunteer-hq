@@ -357,14 +357,14 @@ describe('when each email is due', () => {
 		expect(core.emailsBookedKey_(shift({ status: 'tentative' }))).toBe('booked-scheduled');
 	});
 
-	test('the reminder: confirmed spots only (Tentative gets none, 2026-12-10), the day before, from the reminder time to midnight', () => {
+	test('the reminder: every held spot, Tentative too (2026-12-23), the day before, from the reminder time to midnight', () => {
 		const s = shift({ date: '2026-12-11', status: 'confirmed with sheets' });
 		expect(core.emailsReminderDue(s, now(TODAY, '16:59'), 17 * 60)).toBe(false);
 		expect(core.emailsReminderDue(s, now(TODAY, '17:00'), 17 * 60)).toBe(true);
 		expect(core.emailsReminderDue(s, now(TODAY, '23:59'), 17 * 60)).toBe(true);
 		for (const status of ['confirmed, sheets scheduled', 'confirmed with sheets'])
 			expect(core.emailsReminderDue({ ...s, status }, now(TODAY, '18:00'), 17 * 60)).toBe(true);
-		expect(core.emailsReminderDue({ ...s, status: 'tentative' }, now(TODAY, '18:00'), 17 * 60)).toBe(false);
+		expect(core.emailsReminderDue({ ...s, status: 'tentative' }, now(TODAY, '18:00'), 17 * 60)).toBe(true);
 		expect(core.emailsReminderDue(s, now('2026-12-11', '08:00'), 17 * 60)).toBe(false);
 		expect(core.emailsReminderDue(shift({ date: '2026-12-12', status: 'confirmed with sheets' }), now(TODAY, '18:00'), 17 * 60)).toBe(false);
 		expect(core.emailsReminderDue({ ...s, status: 'went' }, now(TODAY, '18:00'), 17 * 60)).toBe(false);
@@ -606,16 +606,19 @@ describe('emailsPlan', () => {
 			['booked', 'Confirmation', 3, 'mark', 'not sent, baseline'],
 			['reminder', 'Day-before', 3, 'mark', 'not sent, baseline'],
 			['booked-scheduled', 'Confirmation', 4, 'mark', 'not sent, baseline'],
+			['reminder', 'Day-before', 4, 'mark', 'not sent, baseline'],
 			['report', 'After-shift', 5, 'mark', 'not sent, baseline']
 		]);
 	});
 
-	test('in Draft, each due email is planned with its words; Tentative gets no reminder (2026-12-10)', () => {
+	test('in Draft, each due email is planned with its words; Tentative gets the reminder too (2026-12-23)', () => {
 		const r = rows();
 		r[1][SENT_COL - 1] = 'Confirmation';
 		const p = plan({ shifts: r, now: now(TODAY, '18:00') });
 		const byKey = Object.fromEntries(p.steps.map((s: any) => [`${s.key}:${s.shiftRow}`, s]));
-		expect(Object.keys(byKey)).toEqual(['booked-scheduled:2', 'reminder:3', 'booked-scheduled:4', 'report:5']);
+		expect(Object.keys(byKey)).toEqual(['booked-scheduled:2', 'reminder:3', 'booked-scheduled:4', 'reminder:4', 'report:5']);
+		// Row 4 is Tentative and booked in this run, so its reminder is only marked: You're booked already says it.
+		expect([byKey['reminder:4'].act, byKey['reminder:4'].outcome]).toEqual(['mark', 'not sent, booked late']);
 		expect(byKey['reminder:3'].mail).toMatchObject({
 			to: 'alex@example.com',
 			subject: 'See you tomorrow at Made-up Market',
@@ -692,6 +695,16 @@ describe('emailsPlan', () => {
 			['booked', 'mark', 'not sent, Off'],
 			['reminder', 'email', undefined]
 		]);
+	});
+
+	test('a Tentative shift booked days ahead gets the reminder, once', () => {
+		const noteGrid = [Array(SHIFTS_HEADER.length).fill(''), Array.from({ length: SHIFTS_HEADER.length }, (_, i) => (i === SENT_COL - 1 ? 'Confirmation sent 2026-12-08 11:20' : ''))];
+		const row = (sent: string) => [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Alex Kim', 'Tentative', '', sent)];
+		const p = plan({ shifts: row('Confirmation'), now: now(TODAY, '18:00'), shiftNotes: noteGrid });
+		expect(p.steps.map((s: any) => [s.key, s.act, s.mail?.to])).toEqual([['reminder', 'email', 'alex@example.com']]);
+		expect(p.steps[0].mail.body).not.toMatch(/\{|undefined|null/);
+		expect(plan({ shifts: row('Confirmation'), now: now(TODAY, '16:59'), shiftNotes: noteGrid }).steps).toEqual([]);
+		expect(plan({ shifts: row('Confirmation, Day-before'), now: now(TODAY, '18:00'), shiftNotes: noteGrid }).steps).toEqual([]);
 	});
 
 	test('a booking made less than 24 hours before the shift start gets no day-before reminder, recorded as booked late', () => {

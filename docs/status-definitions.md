@@ -23,7 +23,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 
 | Value | Meaning | Who sets it | What moves a row there | Email |
 |---|---|---|---|---|
-| Tentative | Not confirmed yet. A phone ask, or an online booking that needs sheets. Holds the spot. | Lea by hand; the self-scheduler on "I need sheets"; the app's Pencil in | The booking is made. | Confirmation (`booked-scheduled`), once, when they book (2026-12-23), and How did it go? after the shift. No day-before reminder (2026-12-10). |
+| Tentative | Not confirmed yet. A phone ask, or an online booking that needs sheets. Holds the spot. | Lea by hand; the self-scheduler on "I need sheets"; the app's Pencil in | The booking is made. | Confirmation (`booked-scheduled`), once, when they book (2026-12-23), Day-before reminder (2026-12-23), and How did it go? after the shift. |
 | Confirmed, sheets scheduled | Confirmed. A drop-off or pickup has a date. Holds the spot. | The script; or Lea by hand | A date goes into Sheet log column E (Drop-off/pickup scheduled) for the shift's stack, on a Tentative shift that has not started. | Confirmation (`booked-scheduled`), once (none if it already went while Tentative), and Day-before reminder |
 | Confirmed with sheets | Confirmed and holding sheets. Holds the spot. | The self-scheduler on "I already have sheets"; or Lea by hand | The volunteer answers "I already have sheets". | Confirmation (`booked`), once (none if it already went), and Day-before reminder |
 | Went | The volunteer went. Does not hold the spot. | The after-shift report, or Lea | The report says yes, or Lea types it. | None. Stops After-shift. |
@@ -63,7 +63,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 | Chip | Meaning | Who sets it | Due when |
 |---|---|---|---|
 | Confirmation | You're booked (`booked` for Confirmed with sheets, or `booked-scheduled` for Tentative and Confirmed, sheets scheduled) is done. | The script, or Lea by hand | Tentative (2026-12-23) or a confirmed value, on a shift that has not started |
-| Day-before | The day-before reminder is done. | The script, or Lea by hand | A confirmed value (Tentative gets none, 2026-12-10), the day before, from the reminder time, when booked at least 24 hours before the shift starts (late bookings get the chip with `Day-before not sent, booked late`) |
+| Day-before | The day-before reminder is done. | The script, or Lea by hand | Tentative or a confirmed value (2026-12-23), the day before, from the reminder time, when booked at least 24 hours before the shift starts (late bookings get the chip with `Day-before not sent, booked late`) |
 | After-shift | How did it go? is done. | The script, or Lea by hand | Tentative or a confirmed value (2026-12-23), once the shift ends on its own day (start plus 3 hours if no End time), and from the report time on days 2 to 5 |
 | No report | Unreported shift follow-up is recorded (writes today's date in pink to People's Follow up on if blank). | The script, or Lea by hand | A confirmed value (`Confirmed, sheets scheduled` or `Confirmed with sheets`), on or after 2026-12-11, ended 2 or more days ago |
 
