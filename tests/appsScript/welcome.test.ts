@@ -94,6 +94,7 @@ const core = load();
 const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Email Status'];
 const HEADER_OLD = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
 const DONE = 'Onboard Call Done, Send Welcome';
+const NO_CALL = 'No Call Yet, Send Welcome';
 const DONT_WELCOME = "Onboard Call Done, Don't Welcome";
 const FORM = 'Filled Out Onboard Form';
 const UNINTERESTED = 'Currently Uninterested';
@@ -331,6 +332,15 @@ describe('dueRows', () => {
 	test.each([
 		['Onboard Call Done, Send Welcome with link and email', {}, 'send'],
 		['Status with odd spaces and case', { Status: '  onboard  call done,   send welcome ' }, 'send'],
+		['No Call Yet, Send Welcome with link and email', { Status: NO_CALL }, 'send'],
+		['No Call Yet with odd spaces and case', { Status: ' no call  yet,  SEND welcome ' }, 'send'],
+		['No Call Yet with email blank', { Status: NO_CALL, Email: '' }, 'missing-email'],
+		['No Call Yet with link blank', { Status: NO_CALL, 'Web app link': '' }, 'missing-link'],
+		['No Call Yet already welcomed', { Status: NO_CALL, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['called after a no-call Welcome gets no second one', { Status: DONE, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['No Call Yet after a Welcome Blast still gets the Welcome', { Status: NO_CALL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['called after a Welcome Blast still gets the Welcome', { Status: DONE, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['No Call Yet without Send Welcome', { Status: 'No Call Yet' }, 'skip'],
 		['other email chips only still trigger Welcome', { 'Email Status': '1 Onboarding form, 4 Booked' }, 'send'],
 		['error chip Email Error: No Email Address still triggers once email is filled', { 'Email Status': 'Email Error: No Email Address' }, 'send'],
 		['error chip Email Error: Needs Web App Link with 4 Booked still triggers once link is filled', { 'Email Status': '4 Booked, Email Error: Needs Web App Link' }, 'send'],
