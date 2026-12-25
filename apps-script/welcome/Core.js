@@ -76,8 +76,10 @@ var EMAIL_STATUS_OTHER_CHIPS = [
 	'Blast Error: Check Sent Mail'
 ];
 
-/** The Status that makes a row due for the Welcome email. */
+/** The Status that makes a row due for the Welcome email after the onboarding call. */
 var WELCOME_STATUS = 'onboard call done, send welcome';
+/** The Status that sends the same Welcome email to someone nobody has called yet (Dom, 2026-12-25). */
+var WELCOME_STATUS_NO_CALL = 'no call yet, send welcome';
 
 var WELCOME_FILL = /\{([^{}]*)\}/g;
 var WELCOME_BRACKETED = /\[[^\]]*\]/;
@@ -450,6 +452,11 @@ function welcomeCallDone_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS;
 }
 
+/** Whether a row's Status asks for the Welcome email: after the onboarding call, or before it. */
+function welcomeWanted_(c) {
+	return welcomeCallDone_(c) || welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS_NO_CALL;
+}
+
 /**
  * Removes `chip` (trimmed, case ignored) from a comma-and-space separated
  * Email Status cell value, keeping remaining chips in order. Pure.
@@ -537,15 +544,15 @@ function welcomeHasLink_(c) {
  * What to do with each People row (data rows, no header): 'send' (draft or send
  * the email), 'missing-email', 'missing-link', 'missing-both' (write the
  * corresponding Email Error chip(s) with dated notes) or 'skip' (leave it alone).
- * A row is due when its Status is Onboard Call Done, Send Welcome and Email Status
- * has no Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
+ * A row is due when its Status is Onboard Call Done, Send Welcome or No Call Yet,
+ * Send Welcome, and Email Status has no Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
  * each row's formula in that column: a row with a formula there is skipped.
  */
 function dueRows(rows, columns, stampFormulas) {
 	return (rows || []).map(function (cells, i) {
 		cells = cells || [];
 		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return 'skip';
-		if (!welcomeCallDone_(cells[columns.status])) return 'skip';
+		if (!welcomeWanted_(cells[columns.status])) return 'skip';
 		if (!welcomeOpen_(cells[columns.stamp])) return 'skip';
 		var noEmail = welcomeBlank_(cells[columns.email]);
 		var noLink = !welcomeHasLink_(cells[columns.link]);

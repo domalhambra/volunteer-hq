@@ -15,7 +15,9 @@ When you set a volunteer's **Status** on People to `Onboard Call Done, Send Welc
 
 Picking `Onboard Call Done, Send Welcome` on a row with blank Email as a single-cell edit is blocked by the workbook's simple `onEdit` trigger: it restores the old Status and shows a toast ("Add an email address first, then pick Send Welcome."). Pastes are not blocked and fall to the error chip. On a People edit, `onEditWelcome` runs only when the edit touches `Name`, `Email`, `Status`, `Web app link`, `Email Status`, or `ID` (edits to other columns like `Next step` or `Notes` skip the edit pass; the five-minute run still checks every row). When `Status` was edited and Email is blank, the edit pass skips writing `Email Error: No Email Address` so it does not race the simple `onEdit` revert; the five-minute run writes it if needed. When Google stops the simple `onEdit` trigger before it can revert, the Status stays and the five-minute run writes that chip.
 
-To send the email again to someone, clear the `Welcome Sent` chip in their Email Status cell while Status stays `Onboard Call Done, Send Welcome`. To skip the Welcome email, use `Onboard Call Done, Don't Welcome` in Status instead. Legacy stop or sent words (`Welcome`, `No Welcome`, `Already onboarded`, `skip`, `Not sent: no email`) still block a send if left in Email Status.
+`No Call Yet, Send Welcome` (2026-12-25) sends the same email, under the same rules, to someone nobody has called yet. After the call, changing Status to `Onboard Call Done, Send Welcome` sends nothing more, because `Welcome Sent` is already there.
+
+To send the email again to someone, clear the `Welcome Sent` chip in their Email Status cell while Status stays on either Send Welcome choice. To skip the Welcome email, use `Onboard Call Done, Don't Welcome` in Status instead. Legacy stop or sent words (`Welcome`, `No Welcome`, `Already onboarded`, `skip`, `Not sent: no email`) still block a send if left in Email Status.
 
 ## Moving from Welcome email sent to Email Status (retired 2026-12-18)
 

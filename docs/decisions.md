@@ -1961,3 +1961,20 @@ Source: a speed and reliability audit of the workbook's script. Dom approved fiv
 |---|---|---|
 | When Google stops `onEdit` at 30 seconds, `onEditWelcome` finishes that edit's small jobs (`vhqFinishStoppedEdit_`, called at the end of `onEditWelcome` in `apps-script/welcome/Main.js`). `onEdit` leaves a mark in the script's own storage once its changes are saved. No mark after 40 seconds means it was stopped. | On a busy sheet the whole workbook can stop answering for minutes. What starts it is not known: neither quiet hours nor the hidden backup tabs explain it. The second script has 6 minutes and finished every run that was checked (Dom, 2026-12-23). | A job can land minutes after the edit. The jobs look at the sheet as it is then, and an old value is used only if the cell has not changed since. |
 | Not finished later: putting back `Onboard Call Done, Send Welcome` on a row with no email address. | Minutes later that would undo the organizer's own pick. The five-minute run writes `Email Error: No Email Address`, and no email goes. | The organizer sees the error chip and not the message. |
+
+## 2026-12-25, a Welcome email before the onboarding call
+
+Source: the organizer's email of 2026-12-25. Dom approved the fifth Status and its name the same day.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| People **Status** gets a fifth choice, `No Call Yet, Send Welcome`. It sends the Welcome email under the same rules as `Onboard Call Done, Send Welcome` (`welcomeWanted_` in `apps-script/welcome/Core.js`). Amends the four choices of 2026-12-18. | The only way to send the Welcome email recorded a call that had not happened, so the person left the list to call. | Someone gets the Welcome email and is never called, if the organizer stops reading To call on Home. |
+| The person stays under **To call** until Status starts with `Onboard Call Done`. The formulas on `Volunteer steps` already work this way and do not change. | The email does not replace the call. | None known. |
+| After the call, changing Status to `Onboard Call Done, Send Welcome` sends nothing more, because Email Status holds `Welcome Sent`. | One Welcome email for each person. | Clearing the chip sends it again, as before. |
+
+To put it live, in this order, on the Sandbox and then on Live:
+
+1. Push the script (`changing-things.md`, **Change the workbook's live script**). The same push widens the check in the private `onEdit` that refuses Send Welcome on a row with no Email. Until the script is live, the new choice would send nothing and say nothing.
+2. Add the new Status beside `Filled Out Onboard Form` in every formula that treats that word as not called yet: on Home, the New volunteers count under To do today, the lists in sections 3 and 4b, and Best people to call in section 4; on Needs Attention, the two checks for people who went out, or have sheets, before a call. Without this the person drops out of those places.
+3. Add the choice to the dropdown on People **Status**, and to the header's note and the Welcome email's description on Email templates.
+4. Test with a made-up person on the Sandbox: one email, the person still under To call, then no second email after Status changes to `Onboard Call Done, Send Welcome`.
