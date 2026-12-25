@@ -338,6 +338,8 @@ describe('dueRows', () => {
 		['No Call Yet with link blank', { Status: NO_CALL, 'Web app link': '' }, 'missing-link'],
 		['No Call Yet already welcomed', { Status: NO_CALL, 'Email Status': 'Welcome Sent' }, 'skip'],
 		['called after a no-call Welcome gets no second one', { Status: DONE, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['No Call Yet after a Welcome Blast still gets the Welcome', { Status: NO_CALL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['called after a Welcome Blast still gets the Welcome', { Status: DONE, 'Email Status': 'Welcome Blast Sent' }, 'send'],
 		['No Call Yet without Send Welcome', { Status: 'No Call Yet' }, 'skip'],
 		['other email chips only still trigger Welcome', { 'Email Status': '1 Onboarding form, 4 Booked' }, 'send'],
 		['error chip Email Error: No Email Address still triggers once email is filled', { 'Email Status': 'Email Error: No Email Address' }, 'send'],

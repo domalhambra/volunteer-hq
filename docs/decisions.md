@@ -1971,6 +1971,7 @@ Source: the organizer's email of 2026-12-25. Dom approved the fifth Status and i
 | People **Status** gets a fifth choice, `No Call Yet, Send Welcome`. It sends the Welcome email under the same rules as `Onboard Call Done, Send Welcome` (`welcomeWanted_` in `apps-script/welcome/Core.js`). Amends the four choices of 2026-12-18. | The only way to send the Welcome email recorded a call that had not happened, so the person left the list to call. | Someone gets the Welcome email and is never called, if the organizer stops reading To call on Home. |
 | The person stays under **To call** until Status starts with `Onboard Call Done`. The formulas on `Volunteer steps` already work this way and do not change. | The email does not replace the call. | None known. |
 | After the call, changing Status to `Onboard Call Done, Send Welcome` sends nothing more, because Email Status holds `Welcome Sent`. | One Welcome email for each person. | Clearing the chip sends it again, as before. |
+| Someone who already got the Welcome Blast still gets the Welcome email from either Send Welcome choice. `Welcome Blast Sent` does not hold it back. | The Welcome Blast is a general call to action with the shared link. The Welcome email carries the person's own link (Dom, 2026-12-25). | The person gets two emails whose words are close to the same. |
 
 To put it live, in this order, on the Sandbox and then on Live:
 
