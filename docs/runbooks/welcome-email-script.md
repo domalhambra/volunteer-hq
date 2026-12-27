@@ -17,7 +17,7 @@ Picking `Onboard Call Done, Send Welcome` on a row with blank Email as a single-
 
 `Not Called, Send Welcome` (2026-12-25) sends the same email, under the same rules, to someone nobody has called yet. After the call, changing Status to `Onboard Call Done, Send Welcome` sends nothing more, because `Welcome Sent` is already there. `Welcome Blast Sent` does not hold the Welcome email back: someone who got the Welcome Blast still gets the Welcome email.
 
-`Not Called, Draft Personal Welcome` (2026-12-27) saves that one person's Welcome email in Gmail Drafts, whatever `welcome mode` says, unless it is `Off`. Email Status gets `Personal Email in Draft`, which holds back any other Welcome email. The script does not see the draft being sent, so the organizer changes the label to `Welcome Sent`.
+`Draft Personal Welcome` (2026-12-27) saves that one person's Welcome email in Gmail Drafts, whatever `welcome mode` says, unless it is `Off`. Email Status gets `Personal Email in Draft`, which holds back any other Welcome email. The script does not see the draft being sent, so the organizer changes the label to `Welcome Sent`.
 
 To send the email again to someone, clear the `Welcome Sent` chip in their Email Status cell while Status stays on either Send Welcome choice. To skip the Welcome email, use `Onboard Call Done, Don't Welcome` in Status instead. Legacy stop or sent words (`Welcome`, `No Welcome`, `Already onboarded`, `skip`, `Not sent: no email`) still block a send if left in Email Status.
 

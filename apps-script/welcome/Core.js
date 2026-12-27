@@ -83,8 +83,8 @@ var EMAIL_STATUS_OTHER_CHIPS = [
 var WELCOME_STATUS = 'onboard call done, send welcome';
 /** The Status that sends the same Welcome email to someone nobody has called yet (Dom, 2026-12-25). */
 var WELCOME_STATUS_NO_CALL = 'not called, send welcome';
-/** The Status that drafts that email for the organizer to edit and send, even when Welcome mode is Send (Dom, 2026-12-27). */
-var WELCOME_STATUS_PERSONAL = 'not called, draft personal welcome';
+/** The Status that drafts that email for the organizer to edit and send, called or not, even when Welcome mode is Send (Dom, 2026-12-27). */
+var WELCOME_STATUS_PERSONAL = 'draft personal welcome';
 
 var WELCOME_FILL = /\{([^{}]*)\}/g;
 var WELCOME_BRACKETED = /\[[^\]]*\]/;
@@ -457,7 +457,7 @@ function welcomeCallDone_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS;
 }
 
-/** Whether a row's Status is Not Called, Draft Personal Welcome: trimmed, case and inner spaces ignored. */
+/** Whether a row's Status is Draft Personal Welcome: trimmed, case and inner spaces ignored. */
 function welcomePersonal_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS_PERSONAL;
 }
@@ -556,7 +556,7 @@ function welcomeHasLink_(c) {
  * the email), 'missing-email', 'missing-link', 'missing-both' (write the
  * corresponding Email Error chip(s) with dated notes) or 'skip' (leave it alone).
  * A row is due when its Status is Onboard Call Done, Send Welcome; Not Called, Send
- * Welcome; or Not Called, Draft Personal Welcome, and Email Status has no Welcome Sent,
+ * Welcome; or Draft Personal Welcome, and Email Status has no Welcome Sent,
  * Personal Email in Draft or legacy stop/sent word. `stampFormulas`, when given, holds
  * each row's formula in that column: a row with a formula there is skipped.
  */

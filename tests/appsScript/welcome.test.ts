@@ -95,7 +95,7 @@ const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Email Statu
 const HEADER_OLD = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
 const DONE = 'Onboard Call Done, Send Welcome';
 const NO_CALL = 'Not Called, Send Welcome';
-const PERSONAL = 'Not Called, Draft Personal Welcome';
+const PERSONAL = 'Draft Personal Welcome';
 const DONT_WELCOME = "Onboard Call Done, Don't Welcome";
 const FORM = 'Filled Out Onboard Form';
 const UNINTERESTED = 'Currently Uninterested';
@@ -341,8 +341,8 @@ describe('dueRows', () => {
 		['called after a no-call Welcome gets no second one', { Status: DONE, 'Email Status': 'Welcome Sent' }, 'skip'],
 		['Not Called after a Welcome Blast still gets the Welcome', { Status: NO_CALL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
 		['called after a Welcome Blast still gets the Welcome', { Status: DONE, 'Email Status': 'Welcome Blast Sent' }, 'send'],
-		['Not Called, Draft Personal Welcome with link and email', { Status: PERSONAL }, 'send'],
-		['Draft Personal Welcome with odd spaces and case', { Status: ' not called,  draft PERSONAL welcome ' }, 'send'],
+		['Draft Personal Welcome with link and email', { Status: PERSONAL }, 'send'],
+		['Draft Personal Welcome with odd spaces and case', { Status: '  draft  PERSONAL welcome ' }, 'send'],
 		['Draft Personal Welcome with email blank', { Status: PERSONAL, Email: '' }, 'missing-email'],
 		['Draft Personal Welcome with link blank', { Status: PERSONAL, 'Web app link': '' }, 'missing-link'],
 		['Draft Personal Welcome after a Welcome Blast', { Status: PERSONAL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
@@ -1242,7 +1242,7 @@ describe('Main.js', () => {
 	describe('recipient guard', () => {
 		const oneDue = () => [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']];
 
-		describe('Not Called, Draft Personal Welcome (Dom, 2026-12-27)', () => {
+		describe('Draft Personal Welcome (Dom, 2026-12-27)', () => {
 			const two = () => [
 				[...HEADER, 'ID'],
 				['Sam Rivera', '', 'sam@example.com', PERSONAL, LINK, 'Welcome Blast Sent', 'p-1'],
