@@ -4,7 +4,7 @@ Status: Draft revision, 2026-12-27. Dom approved the first version on 2026-12-20
 
 What changed: React instead of Svelte (Dom's choice, 2026-12-27), native phone apps, and rules that keep the code small and readable (Dom, 2026-12-27).
 The database, hosting, secrets, web address and cost decisions are the ones Dom already approved.
-The new parts are sections 2, 2b, 2c, 4, 5, 6, 7, 9, 10, 12 and 14. Section 14 lists what Dom still has to decide.
+The new parts are sections 2, 2b, 2c, 4, 5, 6, 7, 9, 10, 12, 13c and 14. Section 13c lists what Dom has settled about the phone apps, and section 14 what is still open.
 
 ## 1. How to read this
 
@@ -19,8 +19,8 @@ A senior-engineer reviewer checked this page against current practice on 2026-12
 
 | Part | Choice | Why |
 |---|---|---|
-| Website and server | React 19 with React Router 8 in framework mode, TypeScript | Dom chose React on 2026-12-27, because the phone apps are native. Section 2b says why React Router. |
-| Phone apps | React Native with Expo, TypeScript. One app for iPhone and Android. | It shares React and TypeScript with the website, and draws the phone's own controls. React Native's own guide [recommends starting with a framework such as Expo](https://reactnative.dev/docs/environment-setup). |
+| Website and server | React 19, TypeScript. React Router 8 in framework mode is recommended and still open. | Dom chose React on 2026-12-27, because the phone apps are native. Section 2b compares the frameworks. |
+| Phone apps | React Native with Expo, TypeScript. One app for iPhone and Android. | Dom agreed to Expo on 2026-12-27. It shares React and TypeScript with the website, and draws the phone's own controls. React Native's own guide [recommends starting with a framework such as Expo](https://reactnative.dev/docs/environment-setup). |
 | Database | Cloud SQL for PostgreSQL, reached with `node-postgres` through the Cloud SQL Node.js Connector, signing in with the service's Google identity and no password | Postgres can keep the schedule's promises itself (section 3), and Cloud SQL supports the `btree_gist` extension they need. ([Cloud SQL extensions](https://docs.cloud.google.com/sql/docs/postgres/extensions), [Node.js connector](https://codelabs.developers.google.com/codelabs/cloud-sql-nodejs-connector)) |
 | Migrations | One migration tool, chosen in Change 1. A Cloud Run job runs them on each deploy, before the new version takes traffic. Never a person by hand. | Every database is then in the state its branch says. |
 | Host | Cloud Run, from React Router's Node and Docker template, in `us-east4` (Virginia, nearest the campaign) | One container that runs the same on Local and on Google Cloud. React Router [names Cloud Run](https://reactrouter.com/start/framework/deploying) as a place its template runs. |
@@ -42,7 +42,9 @@ A senior-engineer reviewer checked this page against current practice on 2026-12
 
 Add a dependency only when writing it ourselves would take longer than a day, and say why in the pull request.
 
-### 2b. Why React Router
+### 2b. Why React Router is recommended
+
+Dom has not decided this one. The other sections are written as if the answer is yes, and change if it is not.
 
 Three frameworks could run the website. All three are free and in active use.
 
@@ -67,7 +69,7 @@ Leave out its server components, which its makers still call unstable.
 2. The website and the phone app have their own screens. They share rules and words, not buttons.
 3. The phone app never reaches the database. It asks the server, through a small set of addresses that call the same functions the website uses. The server checks everything again.
 4. **Old phone apps stay in use.** People update when they like. The server therefore keeps answering the last released phone app: add first, remove later, as in section 3.7. The app can tell someone it is too old and send them to the store.
-5. A volunteer's link opens the phone app if they have it and the website if they don't. ([Expo linking](https://docs.expo.dev/linking/overview/)) Nobody has to install an app to volunteer.
+5. The phone app is for the organizer first, so a volunteer's link opens the website. If volunteers get an app later, the same link can open it for those who have it. ([Expo linking](https://docs.expo.dev/linking/overview/)) Nobody has to install an app to volunteer.
 6. Stores review each release, so a phone fix can take longer to reach people than a website fix. Put rules on the server when there is a choice.
 
 ## 3. The database keeps the promises
@@ -118,7 +120,7 @@ Dom, 2026-12-27: "Minimal, easily human-readable code so we're not creating a mo
 3. **Database promises** are tested against a real Postgres, including two connections racing for the last spot. On GitHub, Postgres runs as a service beside the tests.
 4. **Random use.** A property-based test runs random actions and checks the promises after each: no overfilling, no overlap, totals equal their records, every list line can be cleared. A short run on every pull request, a long run at each release.
 5. **The first path** is tested end to end in a browser with Playwright, with an accessibility scan on every page, and once with JavaScript turned off.
-   In the phone app it is tested on an iPhone simulator and an Android emulator. The tool is chosen in the Change that starts the phone app. A person also tries each phone release on a real iPhone and a real Android phone.
+   The phone app's own path, which is the organizer's, is tested on an iPhone simulator and an Android emulator. The tool is chosen in the Change that starts the phone app. A person also tries each phone release on a real iPhone and a real Android phone.
 6. **Speed.** Tests count database calls for each tap. Change 1 sets the limit.
 7. **Prove the tests bite.** Before a Change merges, break one rule it protects on purpose and see its test fail.
 8. Tests use the made-up campaign only.
@@ -174,7 +176,7 @@ This starts after the demo, once Dom has marked the screens agreed.
 
 1. **Change 1: the foundation.** The repository, the checks, the database with the promises in section 3, the made-up campaign, `shared/`, and an empty website on the Sandbox. No feature and no phone app.
 2. **Changes 2 onward: the first path on the website,** one step of it per Change, in the brief's order.
-3. **Then the first path in the phone app.** By then the rules and the server are proven, so this is mostly screens.
+3. **Then the phone app, for the organizer.** It covers alerts, next steps and volunteer tracking (section 13c). By then the rules and the server are proven, so next steps is mostly screens. Alerts need new server work.
 4. **Then the second campaign,** fitted by settings and words only.
 
 ## 13. Decided (Dom, 2026-12-20)
@@ -205,11 +207,17 @@ In Dom's words (2026-12-20): "Use a Plateworks address". This settles the choice
 4. **DNS for plateworks.org is in Cloudflare.** Today `vhq.plateworks.org` sends visitors on to the current app. At cutover that redirect is replaced by the Firebase Hosting custom domain. The record is set to DNS only, so Firebase can issue its certificate.
 5. **No volunteer's link breaks.** Volunteers of the current campaign hold links on `volunteer.ankitdc.org`, such as `/join/<slug>`. After cutover each one lands, by a permanent (301) redirect, on the matching VHQ 2.0 page. The redirect stays for as long as that campaign runs. The list of link shapes is taken at cutover from the links that were sent, as shapes and counts only, never from the old code.
 
-## 14. For Dom to decide
+### 13c. The phone apps (Dom, 2026-12-27)
+
+1. **They are for the organizer first.** Volunteers already have a link that needs no app.
+2. **They do three things:** in Dom's words, "Alerts, next steps, and volunteer tracking." What volunteer tracking means is still open (section 14).
+3. **They are built with React Native and Expo,** as one app for iPhone and Android. The other native route was two separate apps, in Swift and Kotlin, with every phone screen built twice.
+4. **The website comes first, then the phone apps,** as in section 12.
+5. **Plateworks owns the store accounts,** as an organization if it can. Apple charges a yearly fee and Google charges once. Google makes [new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) run a test with at least 12 people for 14 days before release. Check both prices before paying.
+
+Alerts are a new kind of message. Before they are built, they need written rules for what sets one off, who gets it and how to turn it off. Section 3.3 applies to them too, so each alert goes once.
+
+## 14. Still open
 
 1. **Is React Router right for the website?** Recommended: yes, for the reasons in section 2b. Next.js is the choice if finding a developer who already knows the framework matters more than less code.
-2. **Is Expo right for the phone apps?** Recommended: yes. The other native route is two separate apps, in Swift and Kotlin, which means building every phone screen twice.
-3. **Who are the phone apps for first?** Recommended: the organizer, who uses the app every day. Volunteers already have a link that needs no app.
-4. **What will the phone apps do that the website can't?** This decides how much they are worth building. Alerts and working without a signal are the likely answers. Alerts would be a new kind of message, so they need their own rules.
-5. **Website first, then phone apps?** Recommended: yes, as in section 12. Building both at once doubles each change while the rules are still settling.
-6. **Who owns the store accounts?** Recommended: Plateworks, as an organization if it can. Apple charges a yearly fee and Google charges once. Google makes [new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) run a test with at least 12 people for 14 days before release. Check both prices before paying.
+2. **What does volunteer tracking mean?** It could mean where each volunteer is in their journey, such as asked, booked or done. It could mean where they are on a map. The first uses records the app already keeps. The second collects a new and private kind of data, asks each volunteer for permission, and needs something on the volunteer's own phone.
