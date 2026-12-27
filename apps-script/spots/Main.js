@@ -485,7 +485,7 @@ function spotsReadShiftsGrid_(shiftsSheet) {
 		status: 'Status',
 		source: { header: SPOTS_SOURCE_HEADER, required: false },
 		priority: { header: SPOTS_PRIORITY_HEADER, aliases: SPOTS_PRIORITY_OLD_HEADERS, required: false },
-		placePriority: { header: SPOTS_PLACE_PRIORITY_HEADER, required: false },
+		placePriority: { header: SPOTS_PLACE_PRIORITY_HEADER, aliases: SPOTS_PLACE_PRIORITY_OLD_HEADERS, required: false },
 		id: 'ID'
 	});
 	if (found.missing.length) {

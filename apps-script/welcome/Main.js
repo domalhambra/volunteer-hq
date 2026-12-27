@@ -361,7 +361,11 @@ function welcomeRun_(edit) {
 			continue;
 		}
 		var cells = rows[i];
-		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
+		var mail = fillWelcome(t.subject, t.body, {
+			name: cells[columns.name],
+			link: cells[columns.link],
+			note: columns.note >= 0 ? cells[columns.note] : ''
+		});
 		var to = String(cells[columns.email]).trim();
 		if (!gate) {
 			gate = welcomeMailGate_();

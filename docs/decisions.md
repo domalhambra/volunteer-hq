@@ -1968,7 +1968,7 @@ Source: the organizer's email of 2026-12-25. Dom approved the fifth Status and i
 
 | Decision | Why | Cost if wrong |
 |---|---|---|
-| People **Status** gets a fifth choice, `No Call Yet, Send Welcome`. It sends the Welcome email under the same rules as `Onboard Call Done, Send Welcome` (`welcomeWanted_` in `apps-script/welcome/Core.js`). Amends the four choices of 2026-12-18. | The only way to send the Welcome email recorded a call that had not happened, so the person left the list to call. | Someone gets the Welcome email and is never called, if the organizer stops reading To call on Home. |
+| People **Status** gets a fifth choice, `Not Called, Send Welcome` (first named `No Call Yet, Send Welcome`; renamed by Dom, 2026-12-27, before it was live). It sends the Welcome email under the same rules as `Onboard Call Done, Send Welcome` (`welcomeWanted_` in `apps-script/welcome/Core.js`). Amends the four choices of 2026-12-18. | The only way to send the Welcome email recorded a call that had not happened, so the person left the list to call. | Someone gets the Welcome email and is never called, if the organizer stops reading To call on Home. |
 | The person stays under **To call** until Status starts with `Onboard Call Done`. The formulas on `Volunteer steps` already work this way and do not change. | The email does not replace the call. | None known. |
 | After the call, changing Status to `Onboard Call Done, Send Welcome` sends nothing more, because Email Status holds `Welcome Sent`. | One Welcome email for each person. | Clearing the chip sends it again, as before. |
 | Someone who already got the Welcome Blast still gets the Welcome email from either Send Welcome choice. `Welcome Blast Sent` does not hold it back. | The Welcome Blast is a general call to action with the shared link. The Welcome email carries the person's own link (Dom, 2026-12-25). | The person gets two emails whose words are close to the same. |
@@ -1979,3 +1979,25 @@ To put it live, in this order, on the Sandbox and then on Live:
 2. Add the new Status beside `Filled Out Onboard Form` in every formula that treats that word as not called yet: on Home, the New volunteers count under To do today, the lists in sections 3 and 4b, and Best people to call in section 4; on Needs Attention, the two checks for people who went out, or have sheets, before a call. Without this the person drops out of those places.
 3. Add the choice to the dropdown on People **Status**, and to the header's note and the Welcome email's description on Email templates.
 4. Test with a made-up person on the Sandbox: one email, the person still under To call, then no second email after Status changes to `Onboard Call Done, Send Welcome`.
+
+## 2026-12-27, clearer names, a personal note, and suggested places that fit their menus
+
+Source: the organizer's email of 2026-12-26. Dom approved each on 2026-12-27, and said not to wait for the layout freeze to end.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On `Shifts`, `Prioritize just this shift` becomes `Priority shift` (`SHIFT_PRIORITY_HEADER` in `src/lib/workbook/shape.ts`) and `Place is a priority` becomes `Priority location`. The app and the script read the old headings too. Replaces the first heading of 2026-12-23. | The two headings were worded differently, which made the pair hard to understand. | An empty `Priority shift` could again be read as the place not being a priority. `Priority location` beside it says that. |
+| People gets an optional `Personal note`. The Welcome email's new fill-in `{personal note}` puts it in that one person's email, and its line is left out for everyone else. Not allowed in the subject. | The only way to add a line for one person was to edit the shared email and change it back, and anyone due in between got it too. | A note typed after the Status is picked is too late: the email may have gone. |
+| A suggested place is saved with times worded as the Places menus word them (`2pm`), and with `Quadrant` when the address names exactly one. The form asks nothing new. | The sheet marked `2:00 PM` as invalid. Most DC addresses already name the quadrant, and the form is long enough. | An address with no quadrant leaves the cell blank for the organizer. A time after 10pm is still marked, because the menus stop there. |
+| `Spots per shift` stays blank on a suggested place. | How many people a place needs is the organizer's call. | The organizer fills it in before Display Shifts works, as now. |
+| On `Email templates`, the two welcome emails are titled `Welcome email: one person, with their own link` and `Welcome Blast: everyone you tick, with the shared link`. The subject lines stay the same. Done on Live 2026-12-27. | They looked the same except for the link. | None known. |
+| `Shifts` has a saved filter, `Booked shifts`: today and later, a volunteer named, not Cancelled or Rescheduled. Done on Live 2026-12-27. | The organizer works from `Shifts` and does not use Home. | A new column on `Shifts` must be added inside this filter's range too. |
+
+To put the rest live, in this order, on the Sandbox and then on Live:
+
+1. Merge, so the Live app reads the new headings and knows `{personal note}`.
+2. Push the script, with the steps of 2026-12-25 above. First search the private script files for the two old headings, and make any match read both.
+3. Rename the two headings on `Shifts`, and the words that name them: the header notes on `Shifts` and `Places`, and the line above Home's open shifts.
+4. Add `Personal note` to People, inside the filter and every saved filter view.
+5. Add `{personal note}` to the fill-in list, the check and the preview on `Email templates`, then to the Welcome email on a line of its own. Read back that the tab still says every email is ready.
+6. Test with two made-up people on the Sandbox, one with a note: only that person's email has it.

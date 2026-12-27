@@ -9,7 +9,7 @@ export type FillIn =
 	| 'first name' | 'shift' | 'place' | 'date' | 'day' | 'time' | 'start time' | 'when'
 	| 'your link' | 'yes or no link' | 'form link' | 'sheets link' | 'report link'
 	| 'sheets line' | 'with line' | 'old shift' | 'new shift' | 'week'
-	| 'schedule';
+	| 'schedule' | 'personal note';
 
 export type TemplateKey =
 	| 'setup' | 'sheets' | 'booked' | 'booked-scheduled' | 'reminder' | 'report'
@@ -19,11 +19,11 @@ export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week',
-	'schedule'
+	'schedule', 'personal note'
 ];
 
 /** Several lines, so not for a subject. */
-export const MANY_LINE: FillIn[] = ['shift', 'new shift', 'schedule'];
+export const MANY_LINE: FillIn[] = ['shift', 'new shift', 'schedule', 'personal note'];
 
 /** A link the volunteer taps; with no value the email is written in the app's own words. */
 export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link'];
@@ -62,8 +62,8 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	/** Plain copy-paste email with the generic scheduling link (/join/...) for 1:1 replies or blasts (2026-12-10). */
 	'generic-link': { name: 'Generic scheduling link', may: ['first name'], must: [], bcc: false, optional: true },
 	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false, optional: true },
-	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
-	welcome: { name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false }
+	/** Sent by the workbook's Welcome email script, never offered in Messages (2026-12-07). `personal note` is People's Personal note (2026-12-27). */
+	welcome: { name: 'Welcome email', may: ['first name', 'your link', 'personal note'], must: ['your link'], bcc: false }
 };
 
 export type Template = { subject: string; body: string };
