@@ -361,6 +361,8 @@ function welcomeRun_(edit) {
 			continue;
 		}
 		var cells = rows[i];
+		var personal = welcomePersonal_(cells[columns.status]);
+		var mode = personal ? 'draft' : t.mode;
 		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
 		var to = String(cells[columns.email]).trim();
 		if (!gate) {
@@ -386,8 +388,8 @@ function welcomeRun_(edit) {
 			if (next.act === 'finish') earlier = next;
 		}
 		if (!earlier) {
-			if (quotaOut) continue;
-			if (t.mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
+			if (quotaOut && mode === 'send') continue;
+			if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
 				console.log('Welcome email: the daily quota is used up; stopped for today.');
 				quotaOut = true;
 				continue;
@@ -399,8 +401,8 @@ function welcomeRun_(edit) {
 			continue;
 		}
 		var stampCell = people.getRange(liveRow, columns.stamp + 1);
-		var record = { at: rec ? rec.at : Date.now(), mode: earlier ? rec.mode : t.mode, stamp: earlier ? earlier.stamp : today };
-		var outcome = earlier ? earlier.outcome : t.mode === 'send' ? 'sent' : 'drafted';
+		var record = { at: rec ? rec.at : Date.now(), mode: earlier ? rec.mode : mode, stamp: earlier ? earlier.stamp : today };
+		var outcome = earlier ? earlier.outcome : mode === 'send' ? 'sent' : 'drafted';
 		if (!earlier) {
 			var options = { htmlBody: mail.html };
 			if (t.fromAddress) options.from = t.fromAddress;
@@ -431,7 +433,7 @@ function welcomeRun_(edit) {
 			stampCell = people.getRange(liveRow, columns.stamp + 1);
 		}
 		try {
-			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), outcome, record.stamp);
+			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), personal && outcome === 'drafted' ? 'personal' : outcome, record.stamp);
 			if (sentPlan.changedValue) stampCell.setValue(sentPlan.value);
 			if (sentPlan.changedNote) stampCell.setNote(sentPlan.note);
 			SpreadsheetApp.flush();

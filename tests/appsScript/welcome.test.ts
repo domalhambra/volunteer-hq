@@ -95,6 +95,7 @@ const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Email Statu
 const HEADER_OLD = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
 const DONE = 'Onboard Call Done, Send Welcome';
 const NO_CALL = 'Not Called, Send Welcome';
+const PERSONAL = 'Not Called, Draft Personal Welcome';
 const DONT_WELCOME = "Onboard Call Done, Don't Welcome";
 const FORM = 'Filled Out Onboard Form';
 const UNINTERESTED = 'Currently Uninterested';
@@ -340,6 +341,14 @@ describe('dueRows', () => {
 		['called after a no-call Welcome gets no second one', { Status: DONE, 'Email Status': 'Welcome Sent' }, 'skip'],
 		['Not Called after a Welcome Blast still gets the Welcome', { Status: NO_CALL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
 		['called after a Welcome Blast still gets the Welcome', { Status: DONE, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['Not Called, Draft Personal Welcome with link and email', { Status: PERSONAL }, 'send'],
+		['Draft Personal Welcome with odd spaces and case', { Status: ' not called,  draft PERSONAL welcome ' }, 'send'],
+		['Draft Personal Welcome with email blank', { Status: PERSONAL, Email: '' }, 'missing-email'],
+		['Draft Personal Welcome with link blank', { Status: PERSONAL, 'Web app link': '' }, 'missing-link'],
+		['Draft Personal Welcome after a Welcome Blast', { Status: PERSONAL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['Draft Personal Welcome already drafted', { Status: PERSONAL, 'Email Status': 'Personal Email in Draft' }, 'skip'],
+		['Draft Personal Welcome already welcomed', { Status: PERSONAL, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['called after a personal draft gets no second email', { Status: DONE, 'Email Status': 'Welcome Blast Sent, Personal Email in Draft' }, 'skip'],
 		['Not Called without Send Welcome', { Status: 'Not Called' }, 'skip'],
 		['other email chips only still trigger Welcome', { 'Email Status': '1 Onboarding form, 4 Booked' }, 'send'],
 		['error chip Email Error: No Email Address still triggers once email is filled', { 'Email Status': 'Email Error: No Email Address' }, 'send'],
@@ -1232,6 +1241,53 @@ describe('Main.js', () => {
 
 	describe('recipient guard', () => {
 		const oneDue = () => [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']];
+
+		describe('Not Called, Draft Personal Welcome (Dom, 2026-12-27)', () => {
+			const two = () => [
+				[...HEADER, 'ID'],
+				['Sam Rivera', '', 'sam@example.com', PERSONAL, LINK, 'Welcome Blast Sent', 'p-1'],
+				['Alex Kim', '', 'alex@example.com', NO_CALL, `${LINK}-2`, '', 'p-2']
+			];
+
+			test('drafts for that person while everyone else\'s email sends, and says so in Email Status', () => {
+				const f = fakes({ templates: templates('Send'), people: two() });
+				f.ctx.runWelcome();
+				expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com'], ['sent', 'alex@example.com']]);
+				expect(f.writes).toEqual([
+					{ row: 2, col: 6, value: 'Welcome Blast Sent, Personal Email in Draft' },
+					{ row: 3, col: 6, value: 'Welcome Sent' }
+				]);
+				f.ctx.runWelcome();
+				f.sheets.People.values[1][3] = DONE;
+				f.ctx.runWelcome();
+				expect(f.gmail).toHaveLength(2);
+			});
+
+			test('a used-up send quota does not hold back a draft', () => {
+				const f = fakes({ templates: templates('Send'), people: two(), quota: 0 });
+				f.ctx.runWelcome();
+				expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+			});
+
+			test('Off still makes nothing', () => {
+				const f = fakes({ templates: templates('Off'), people: two() });
+				f.ctx.runWelcome();
+				expect(f.gmail).toEqual([]);
+				expect(f.writes).toEqual([]);
+			});
+
+			test('a run that stopped after the draft was made finishes the label and drafts nothing more', () => {
+				const at = Date.parse('2026-12-08T13:50:00Z');
+				const f = fakes({
+					templates: templates('Send'),
+					people: two().slice(0, 2),
+					props: { 'welcomeSending:p-1': JSON.stringify({ at, mode: 'draft', stamp: '2026-12-08', outcome: 'drafted' }) }
+				});
+				f.ctx.runWelcome();
+				expect(f.gmail).toEqual([]);
+				expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Blast Sent, Personal Email in Draft' }]);
+			});
+		});
 
 		test('on live, sends the email and writes the Welcome Sent chip', () => {
 			const f = fakes({ templates: templates('Send'), people: oneDue() });
