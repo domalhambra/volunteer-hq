@@ -8,7 +8,7 @@ import { renderTemplate } from '../../src/lib/schedule/templates';
 const CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
 const MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
 
-type Columns = { name: number; email: number; status: number; link: number; stamp: number; note?: number; missing: string[] };
+type Columns = { name: number; email: number; status: number; link: number; stamp: number; missing: string[] };
 type MigrationRow = { kind: string; value: string; note: string; changedValue: boolean; changedNote: boolean };
 type MigrationPlan = {
 	headerNeedsRename: boolean;
@@ -32,7 +32,7 @@ type Core = {
 	readTemplateRows(grid: unknown[][]): { subject: string; body: string; mode: string; sendAs: string; fromAddress: string; fromName: string };
 	welcomeFromOk(fromAddress: unknown, me: unknown, aliases: unknown[]): boolean;
 	checkTemplate(subject: string, body: string): { kind: string; fillIn?: string; words: string }[];
-	fillWelcome(subject: string, body: string, person: { name?: unknown; link?: unknown; note?: unknown }): { subject: string; body: string; html: string };
+	fillWelcome(subject: string, body: string, person: { name?: unknown; link?: unknown }): { subject: string; body: string; html: string };
 	findColumns(header: unknown[]): Columns;
 	removeEmailChip(cellText: unknown, chip: unknown): string;
 	addEmailChip(cellText: unknown, chip: unknown): string;
@@ -175,11 +175,6 @@ describe('checkTemplate', () => {
 		expect(core.checkTemplate('Hi', '{your link} {form link}').map((x) => x.fillIn)).toEqual(['form link']);
 	});
 
-	test('a personal note is fine in the email and refused in the subject (2026-12-27)', () => {
-		expect(core.checkTemplate('Welcome', 'Hi {first name}. {Personal Note} {your link}')).toEqual([]);
-		expect(core.checkTemplate('Welcome {personal note}', '{your link}').map((x) => [x.kind, x.fillIn])).toEqual([['subject-lines', 'personal note']]);
-	});
-
 	test('missing your link is reported', () => {
 		const p = core.checkTemplate('Welcome', 'Hi {first name}.');
 		expect(p).toHaveLength(1);
@@ -222,21 +217,6 @@ describe('fillWelcome', () => {
 		expect(core.fillWelcome('Hi {first name}', '{your link}', { name: '  ', link: LINK }).subject).toBe('Hi there');
 	});
 
-	test('{personal note} is one person\'s own line, and the line goes when their note is blank (2026-12-27)', () => {
-		const body = 'Hi {first name}.\n\n{personal note}\n\nYour page: {your link}';
-		const noted = core.fillWelcome('Hi', body, { ...sam, note: ' Your Spanish will be a huge help! ' });
-		expect(noted.body).toBe(`Hi Sam.\n\nYour Spanish will be a huge help!\n\nYour page: ${LINK}`);
-		for (const note of ['', '   ', null, undefined]) {
-			expect(core.fillWelcome('Hi', body, { ...sam, note }).body, String(note)).toBe(`Hi Sam.\n\nYour page: ${LINK}`);
-		}
-	});
-
-	test('a personal note goes in as typed: its own braces and tags are plain words', () => {
-		const out = core.fillWelcome('Hi', '{personal note}\n{your link}', { ...sam, note: 'See {your link} <b>soon</b>' });
-		expect(out.body).toContain('See {your link} <b>soon</b>');
-		expect(out.html).toContain('&lt;b&gt;soon&lt;/b&gt;');
-	});
-
 	test('matches the app for the same words and marks', () => {
 		const cases = [
 			{ subject: '  Welcome,   {first name} ', body: 'Hi {first name}.\n[held]\n\n\n{your link}\n\nThanks' },
@@ -256,18 +236,12 @@ describe('fillWelcome', () => {
 describe('findColumns', () => {
 	test('finds columns by header text, trimmed and case ignored', () => {
 		const c = core.findColumns([' name', 'Phone', 'EMAIL', 'Status ', 'Web app link', 'Email Status']);
-		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 2, status: 3, link: 4, stamp: 5, note: -1, missing: [] });
+		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 2, status: 3, link: 4, stamp: 5, missing: [] });
 	});
 
 	test('accepts the old Welcome email sent header as well', () => {
 		const c = core.findColumns(['Name', 'Email', 'Status', 'Web app link', 'welcome email sent ']);
-		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 1, status: 2, link: 3, stamp: 4, note: -1, missing: [] });
-	});
-
-	test('Personal note is found when it is there, and is not missing when it is not (2026-12-27)', () => {
-		const head = ['Name', 'Email', 'Status', 'Web app link', 'Email Status'];
-		expect(core.findColumns([...head, 'Personal note']).note).toBe(5);
-		expect([...core.findColumns(head).missing]).toEqual([]);
+		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 1, status: 2, link: 3, stamp: 4, missing: [] });
 	});
 
 	test('prefers Email Status if both headers are present', () => {
@@ -1258,29 +1232,6 @@ describe('Main.js', () => {
 
 	describe('recipient guard', () => {
 		const oneDue = () => [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']];
-
-		test('a Personal note goes only to the person it is beside; everyone else gets the email without that line (2026-12-27)', () => {
-			const f = fakes({
-				templates: templates('Send', { 'welcome email': 'Hi {first name}.\n\n{personal note}\n\nYour page: {your link}' }),
-				people: [
-					[...HEADER, 'ID', 'Personal note'],
-					['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1', 'Your Spanish will be a huge help!'],
-					['Alex Kim', '', 'alex@example.com', NO_CALL, `${LINK}-2`, '', 'p-2', '']
-				]
-			});
-			f.ctx.runWelcome();
-			expect(f.gmail.map((g) => [g.to, g.body])).toEqual([
-				['sam@example.com', `Hi Sam.\n\nYour Spanish will be a huge help!\n\nYour page: ${LINK}`],
-				['alex@example.com', `Hi Alex.\n\nYour page: ${LINK}-2`]
-			]);
-			expect(f.logs.join('\n')).not.toContain('Spanish');
-		});
-
-		test('{personal note} in the email before People has the column: the line is left out and the email still goes', () => {
-			const f = fakes({ templates: templates('Send', { 'welcome email': 'Hi {first name}.\n{personal note}\n{your link}' }), people: oneDue() });
-			f.ctx.runWelcome();
-			expect(f.gmail.map((g) => g.body)).toEqual([`Hi Sam.\n${LINK}`]);
-		});
 
 		test('on live, sends the email and writes the Welcome Sent chip', () => {
 			const f = fakes({ templates: templates('Send'), people: oneDue() });

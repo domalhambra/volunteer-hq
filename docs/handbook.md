@@ -65,7 +65,12 @@ Once the tab is there, each email has two yellow cells: its subject and the whol
 
 Fill-ins are names in curly braces, such as {first name} or {your link}. The app swaps each one for the real thing when it writes the email. Capital letters do not matter, and neither do spaces around the name. The right-hand column lists the fill-ins each email can use, and the gold ones are the ones it needs, such as the link the volunteer taps.
 
-To say something to one person in their Welcome email, type it beside their name in **Personal note** on **People**, before you pick a Send Welcome choice: the email can go out within moments of the pick. It appears where {personal note} sits in the Welcome email. Someone with no note gets the same email without that line, so there is no need to change the shared email for one person. (Works once the steps in `decisions.md`, 2026-12-27, are done.)
+To write something special to one person in their Welcome email, make a draft and edit it, and leave the shared email alone:
+
+1. On **Email templates**, under Automation settings, set **Welcome email** to `Draft`.
+2. On **People**, pick a Send Welcome choice for that person. Email and Web app link must be filled.
+3. When **Email Status** says `Welcome Sent`, open Drafts in the campaign's Gmail, edit the email and send it. `Welcome Sent` shows as soon as the draft is made, so an unsent draft looks sent.
+4. Set **Welcome email** back to `Send`. Until then, everyone's Welcome email waits in Drafts.
 
 What the colours say, in the check cell under each email's name:
 

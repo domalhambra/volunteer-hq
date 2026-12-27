@@ -15,11 +15,11 @@ var EMAILS_FILL_INS = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week',
-	'volunteer', 'runner', 'runs link', 'schedule', 'sheets', 'personal note'
+	'volunteer', 'runner', 'runs link', 'schedule', 'sheets'
 ];
 
 /** Several lines, so not for a subject. */
-var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule', 'personal note'];
+var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule'];
 
 /** A link the volunteer taps: with no value, the email is held back. */
 var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
@@ -48,8 +48,7 @@ var EMAILS_EXAMPLE_VALUES = {
 	runner: 'Sam',
 	'runs link': 'https://volunteer.ankitdc.org/v/r9Tp4w',
 	schedule: 'Here is who is out this week.\n\nMonday, December 14\n  Fixture Park, 1 to 3 pm: Jordan, Sky\nTuesday, December 15\n  Example Market, 10 am to 12 pm: Robin',
-	sheets: '40',
-	'personal note': 'Your Spanish will be a huge help!'
+	sheets: '40'
 };
 
 /**

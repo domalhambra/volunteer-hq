@@ -207,8 +207,7 @@ function emailsTestDraftEdit_(e) {
 			if (!wt || (!wt.subject.trim() && !wt.body.trim())) return false;
 			mail = fillWelcome(wt.subject, wt.body, {
 				name: EMAILS_EXAMPLE_VALUES['first name'],
-				link: EMAILS_EXAMPLE_VALUES['your link'],
-				note: EMAILS_EXAMPLE_VALUES['personal note']
+				link: EMAILS_EXAMPLE_VALUES['your link']
 			});
 		} else {
 			var tpl = Object.prototype.hasOwnProperty.call(et.emails, kindKey) ? et.emails[kindKey] : null;

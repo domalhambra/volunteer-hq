@@ -95,7 +95,7 @@ describe("People's Welcome email sent column", () => {
 
 describe('the Welcome email template', () => {
 	test('is listed like every other email', () => {
-		expect(EMAILS.welcome).toEqual({ name: 'Welcome email', may: ['first name', 'your link', 'personal note'], must: ['your link'], bcc: false });
+		expect(EMAILS.welcome).toEqual({ name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false });
 	});
 
 	test('without {your link} it is a problem', () => {

@@ -18,7 +18,7 @@ describe('EMAILS', () => {
 			expect(key in EMAILS).toBe(false);
 		}
 		expect(EMAILS.link.name).toBe('Your scheduling link');
-		expect(MANY_LINE).toEqual(['shift', 'new shift', 'schedule', 'personal note']);
+		expect(MANY_LINE).toEqual(['shift', 'new shift', 'schedule']);
 		for (const f of LINK_FILL_INS) expect(FILL_INS).toContain(f);
 	});
 });
@@ -57,11 +57,6 @@ describe('checkTemplate', () => {
 		const c = checkTemplate('booked', t('Hi', 'Hi {first name}\n[one]\n[two] more'));
 		expect(c).toMatchObject({ kind: 'held', held: 2, tone: 'amber' });
 		expect(usable(c)).toBe(true);
-	});
-	it('a personal note fits the Welcome email only, and never a subject (2026-12-27)', () => {
-		expect(checkTemplate('welcome', t('s', '{personal note} {your link}')).kind).toBe('ok');
-		expect(checkTemplate('welcome', t('{personal note}', '{your link}'))).toMatchObject({ kind: 'subject-lines', fillIn: 'personal note' });
-		expect(checkTemplate('booked', t('s', '{personal note}'))).toMatchObject({ kind: 'unfit', fillIn: 'personal note' });
 	});
 	it('is ok otherwise, green', () => {
 		const c = checkTemplate('booked', t("You're booked: {place}", 'Hi {first name}\n{shift}'));

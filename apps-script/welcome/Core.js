@@ -12,10 +12,8 @@
  */
 
 /** The fill-ins the Welcome email may use, and the one it must use. */
-var WELCOME_FILL_INS = ['first name', 'your link', 'personal note'];
+var WELCOME_FILL_INS = ['first name', 'your link'];
 var WELCOME_MUST = 'your link';
-/** One person's own words, from People's Personal note (2026-12-27): may be blank or several lines, so never in the subject. */
-var WELCOME_NOTE = 'personal note';
 
 var EMAIL_STATUS_HEADER = 'Email Status';
 var WELCOME_STAMP_HEADER_OLD = 'Welcome email sent';
@@ -28,9 +26,6 @@ var WELCOME_HEADERS = {
 	link: 'Web app link',
 	stamp: EMAIL_STATUS_HEADER
 };
-
-/** People's optional Personal note column (2026-12-27). Without it, a {personal note} line is left out for everyone. */
-var WELCOME_NOTE_HEADER = 'Personal note';
 
 var WELCOME_CHIP = 'Welcome Sent';
 var WELCOME_ERROR_NO_EMAIL_CHIP = 'Email Error: No Email Address';
@@ -175,9 +170,6 @@ function checkTemplate(subject, body) {
 	if (brace) {
 		problems.push({ kind: 'unknown', fillIn: brace[0], words: 'The Welcome email has a stray curly bracket.' });
 	}
-	if (welcomeFillNames_(s).indexOf(WELCOME_NOTE) >= 0) {
-		problems.push({ kind: 'subject-lines', fillIn: WELCOME_NOTE, words: 'The Welcome subject cannot use {personal note}. Put it in the email instead.' });
-	}
 	if (used.indexOf(WELCOME_MUST) < 0) {
 		problems.push({ kind: 'needs', fillIn: WELCOME_MUST, words: 'The Welcome email is missing {your link}.' });
 	}
@@ -190,17 +182,16 @@ function welcomeFirstName_(name) {
 }
 
 /**
- * The subject and body with {first name}, {your link} and {personal note} put in, in one pass.
+ * The subject and body with {first name} and {your link} put in, in one pass.
  * A line in [square brackets] is held out, and a line whose fill-in has no value
  * is left out; then no two blank lines in a row and no blank line at either end.
- * `person` is { name, link, note }.
+ * `person` is { name, link }.
  */
 function fillWelcome(subject, body, person) {
 	var p = person || {};
 	var values = {
 		'first name': welcomeFirstName_(p.name),
-		'your link': String(p.link == null ? '' : p.link).trim(),
-		'personal note': welcomeText_(p.note).trim()
+		'your link': String(p.link == null ? '' : p.link).trim()
 	};
 	function has(n) {
 		return Object.prototype.hasOwnProperty.call(values, n) && values[n] !== '';
@@ -435,8 +426,8 @@ function emailStripMarks(text) {
 /**
  * Where each column People needs is, by header text (trimmed, case ignored).
  * For `stamp`, accepts Email Status first, else Welcome email sent.
- * Returns { name, email, status, link, stamp, note } as 0-based indexes, or -1,
- * and `missing`: the headers not found. `note` is optional, so never in `missing`.
+ * Returns { name, email, status, link, stamp } as 0-based indexes, or -1,
+ * and `missing`: the headers not found.
  */
 function findColumns(headerRow) {
 	var heads = (headerRow || []).map(welcomeNorm_);
@@ -449,7 +440,6 @@ function findColumns(headerRow) {
 		out[k] = i;
 		if (i < 0) out.missing.push(WELCOME_HEADERS[k]);
 	});
-	out.note = heads.indexOf(welcomeNorm_(WELCOME_NOTE_HEADER));
 	return out;
 }
 
@@ -1646,5 +1636,5 @@ function welcomeRowsEqual(a, b, cols) {
 
 /** The People columns that decide the Welcome email, 0-based. */
 function welcomeCompareCols(columns, idCol) {
-	return [columns.name, columns.email, columns.status, columns.link, columns.stamp, columns.note, idCol].filter(function (c) { return c >= 0; });
+	return [columns.name, columns.email, columns.status, columns.link, columns.stamp, idCol].filter(function (c) { return c >= 0; });
 }
