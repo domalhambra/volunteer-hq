@@ -19,6 +19,8 @@ Picking `Onboard Call Done, Send Welcome` on a row with blank Email as a single-
 
 The two Draft Personal Welcome choices (2026-12-27) save that one person's Welcome email in Gmail Drafts, whatever `welcome mode` says, unless it is `Off`. Email Status gets `Personal Email in Draft`. On each five-minute run the script looks for that draft in Gmail (`welcomeFollowDrafts_` in `apps-script/welcome/Main.js`): once it was sent to the person's address, the label becomes `Personal Welcome Sent`. If it is in neither Drafts nor Sent, which a scheduled send also looks like, the label stays and gets a note. When Gmail does not answer, nothing changes. Both labels hold back any other Welcome email.
 
+A change of Status by hand to a Draft choice, from any Status but the other Draft choice, makes a new draft even for someone already emailed (2026-12-28). `welcomeAskNewDraft_` stores the request in Script Properties as `welcomeRedraft:<People ID>`, and the run that makes the draft removes it, so a busy or failed run only delays the draft. The request is dropped, with no draft, when the last draft is still in Gmail Drafts or Status has moved off the Draft choices.
+
 To send the email again to someone, clear the `Welcome Sent` chip in their Email Status cell while Status stays on either Send Welcome choice. To skip the Welcome email, use `Onboard Call Done, Don't Welcome` in Status instead. Legacy stop or sent words (`Welcome`, `No Welcome`, `Already onboarded`, `skip`, `Not sent: no email`) still block a send if left in Email Status.
 
 ## Moving from Welcome email sent to Email Status (retired 2026-12-18)
