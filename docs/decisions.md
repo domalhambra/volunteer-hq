@@ -2013,3 +2013,15 @@ To put the rest live, in this order, on the Sandbox and then on Live:
 | The Welcome Blast is called the **Email Blast** everywhere the organizer sees it: **Ready for Email Blast** and `Email Blast Sent` on `People`, **Send Email Blast** on `Email templates`, and **Volunteer HQ > Clear Email Blast**. Only the box that sends has "Send" in its name. Dated notes from before keep the old name. | It sends any group email, not only a welcome, and the old name read as a one-time email. A People column called "Send" could be taken for the box that sends. | Anyone with older instructions looks for the old name. |
 | Ticks are still never cleared by the script. Before a new blast, the organizer chooses **Clear Email Blast**. | Dom, 2026-12-27: clearing them automatically confuses the organizer. | If nobody clears them, the people who got the last blast are skipped, and the message beside the box says so. |
 | The script still reads the old column name and the old label (`apps-script/welcome/Core.js`, and `Blast` in the private script folder), with a dated TODO. | The script had to go live before the sheet was renamed. | Two names to read until the TODO is done. |
+
+## 2026-12-27, the Email Blast is easier to see
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The Email Blast stays as it is: ticks on `People`, the words and **Send Email Blast** on `Email templates`. A new tab with a column for each blast, and a single list with a history cell, were both designed and turned down. | The current steps work, and either change meant a new place to learn during the campaign (Dom, 2026-12-27). | `Email Blast Sent` does not say which blast. The cell's note has the date. |
+| On `Email templates`, the boxes say which email they belong to: `Welcome individual subject`, `Welcome individual words`, `Email Blast subject`, `Email Blast words`. The Email Blast section has its own blue-green color, which means nothing else in the workbook. | The two emails had the same subject and nearly the same words, and their titles scroll out of view. The organizer could not tell them apart. | None known. The app and the script find each line by its key in column A, never by these labels. |
+| The Email Blast's title bar has a **Go to Send** link, and the heading **Ready for Email Blast** on `People` is the same link. | The Send box is below the whole email, on another tab from the ticks. An address in a note cannot be clicked, so the heading carries the link. | None known. The heading's words did not change. |
+| Both links go to the label beside the Send box, not to the box. | With the box selected, a press of the space bar ticks it, and a tick sends at once. | None known. |
+| **Email Status** on `People` is 250 pixels wide. | Its labels were cut off. | `People` is 128 pixels wider. |
+
+Done on the Sandbox and on Live, 2026-12-27. No script or app change.
