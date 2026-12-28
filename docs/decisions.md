@@ -2070,3 +2070,11 @@ Done on the Sandbox and on Live, 2026-12-28, and tried by hand on both. No app c
 | Only a change to one cell counts, not a paste. | Google does not tell the script what each pasted cell held before. | Change those one at a time. |
 
 Done on the Sandbox and on Live, 2026-12-28. Tried by hand on the Sandbox only. No app change.
+
+## 2026-12-28, the Volunteer heading opens Booked shifts
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On `Shifts`, the heading **Volunteer** links to the saved filter `Booked shifts`. The word stays the same, because the app and the script find the column by it. | The filter was in a menu and nothing on the tab pointed to it, so booked rows were hard to find among the open ones (Dom, 2026-12-28). | The link names the filter by its ID. If the filter is deleted and made again, the link must be set again. |
+
+Done on the Sandbox and on Live, 2026-12-28. No app or script change.
