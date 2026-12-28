@@ -34,7 +34,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 
 4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Before you rename, move or reword, find what depends on it and change it all together.
 
-5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished.
+5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished. When the app or a script can't decide, it says why and who can fix it. It never answers "not found" or does nothing.
 
 6. **People's own entries win.** Automation adds and suggests. It never overwrites, clears, merges or hides what someone typed or ticked.
 
@@ -52,7 +52,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 - This repo is public. Real volunteer data never enters it: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and headers. Before a push, check for real campaign counts, the client's name and private file paths.
 - Never log a cell value. Logs carry tab names, row numbers, counts and error kinds only.
 - Secrets live in Netlify settings and the macOS Keychain. `.env.example` holds names only.
-- No model identifier in any commit, pull request or file.
+- No model identifier in any commit, pull request or file. Leave out the `Co-Authored-By` line that names one, even when the tool's default asks for it.
 
 **Live and Sandbox**
 - On Live, never tick a box that sends as a test. It emails real people at once. Test volunteers use only Dom's own addresses.
