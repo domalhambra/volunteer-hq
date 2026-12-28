@@ -10,7 +10,8 @@
  * Properties hold only the baseline date, alert dates, the live workbook ID, the
  * hashed People fingerprint, and a sending record (`welcomeSending:<People ID>`)
  * while an email is on its way. Logs carry row numbers and counts, never a name,
- * an email or a link.
+ * an email or a link. A new draft that was asked for is kept there too, by People ID,
+ * until it is made (`welcomeRedraft:<People ID>`).
  */
 
 var WELCOME_PEOPLE = 'People';
@@ -141,6 +142,7 @@ function welcomeOnEdit_(e) {
 	var name = sheet.getName();
 	if (name === WELCOME_PEOPLE) {
 		if (typeof welcomeBlastPeopleEdit_ === 'function' && welcomeBlastPeopleEdit_(e, sheet)) return;
+		welcomeAskNewDraft_(e, sheet);
 		if (welcomePeopleEditMatters_(e, sheet)) {
 			var peopleEdit = welcomePeopleEditTarget_(e);
 			welcomeWithLock_('Welcome email', function (lockMs) {
@@ -164,6 +166,60 @@ function welcomeOnEdit_(e) {
 			console.log('timing onEditWelcome pass=emails lock=' + lockMs + ' run=' + (Date.now() - passStart));
 		});
 	}
+}
+
+/**
+ * When one person's Status was changed to a Draft Personal Welcome choice, stores that
+ * a new draft is wanted (welcomeAsksNewDraft). Stored before the lock, so a busy or
+ * stopped run only delays the draft: the next run makes it. A paste asks for nothing,
+ * because Google does not say what each cell held before.
+ */
+function welcomeAskNewDraft_(e, sheet) {
+	try {
+		var r = e.range;
+		if (e.value === undefined || !welcomeAsksNewDraft(e.value, e.oldValue)) return;
+		if (r.getRow() < 2 || r.getLastRow() !== r.getRow() || r.getLastColumn() !== r.getColumn()) return;
+		var row = sheet.getRange(1, 1, r.getRow(), sheet.getLastColumn()).getValues();
+		var cells = row[row.length - 1];
+		var columns = findColumns(row[0]);
+		if (columns.status + 1 !== r.getColumn() || !welcomePersonal_(cells[columns.status])) return;
+		var idCol = welcomePeopleIdColumn(row[0]);
+		var id = idCol >= 0 ? welcomeTrim_(cells[idCol]) : '';
+		if (!id) {
+			console.log('Welcome email: row ' + r.getRow() + ' has no ID, so a new draft could not be asked for.');
+			return;
+		}
+		PropertiesService.getScriptProperties().setProperty(WELCOME_REDRAFT_PREFIX + id, String(Date.now()));
+	} catch (err) {
+		console.log('Welcome email: a new draft could not be asked for: ' + welcomeErrorKind_(err) + '.');
+	}
+}
+
+/**
+ * For each row, whether a new draft was asked for and is still to be made. Forgets a
+ * request when the person is gone or their Status is no longer a Draft choice.
+ */
+function welcomeAskedRows_(props, rows, columns, idCol, live) {
+	var asked = rows.map(function () { return false; });
+	if (idCol < 0 || typeof props.getProperties !== 'function') return asked;
+	var wanted = Object.keys(props.getProperties()).filter(function (k) { return k.indexOf(WELCOME_REDRAFT_PREFIX) === 0; });
+	if (!wanted.length) return asked;
+	rows.forEach(function (cells, i) {
+		var id = welcomeTrim_(cells[idCol]);
+		var at = id ? wanted.indexOf(WELCOME_REDRAFT_PREFIX + id) : -1;
+		if (at < 0 || live.counts[id] !== 1 || !welcomePersonal_(cells[columns.status])) return;
+		asked[i] = true;
+		wanted[at] = '';
+	});
+	wanted.forEach(function (k) { if (k) welcomeDropSending_(props, k); });
+	return asked;
+}
+
+/** Whether this person's last personal draft is still in Gmail Drafts. Errors go to the caller. */
+function welcomeDraftWaits_(props, id) {
+	var rec = null;
+	try { rec = JSON.parse(props.getProperty(WELCOME_PERSONAL_PREFIX + id)); } catch (_err) { rec = null; }
+	return !!rec && !!rec.draft && GmailApp.getDrafts().some(function (d) { return d.getId() === rec.draft; });
 }
 
 function welcomePeopleEditTarget_(e) {
@@ -314,8 +370,25 @@ function welcomeRun_(edit) {
 	}
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
-	var due = dueRows(rows, columns, formulas);
+	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 	var live = { id: idCol, cols: welcomeCompareCols(columns, idCol), counts: welcomeIdCounts(values, idCol) };
+	var asked = welcomeAskedRows_(props, rows, columns, idCol, live);
+	function askedAndInDraft(cells, i) { return asked[i] && welcomeInDraft_(cells[columns.stamp]); }
+	// Before any new draft: `values` does not show this run's labels yet.
+	if (!edit || rows.some(askedAndInDraft)) welcomeFollowDrafts_(people, values, columns, idCol, live, props, t, today);
+	rows.forEach(function (cells, i) {
+		if (!askedAndInDraft(cells, i)) return;
+		// The last draft still waits, so it is the one to edit: never two.
+		var id = welcomeTrim_(cells[idCol]);
+		try {
+			if (!welcomeDraftWaits_(props, id)) return;
+			welcomeDropSending_(props, WELCOME_REDRAFT_PREFIX + id);
+		} catch (err) {
+			console.log('Welcome email: row ' + (i + 2) + ' waits for a new draft: ' + welcomeErrorKind_(err) + '.');
+		}
+		asked[i] = false;
+	});
+	var due = dueRows(rows, columns, formulas, asked);
 	function sendingKey(cells) {
 		var id = idCol >= 0 ? welcomeTrim_(cells[idCol]) : '';
 		return id && live.counts[id] === 1 ? WELCOME_SENDING_PREFIX + id : '';
@@ -331,14 +404,11 @@ function welcomeRun_(edit) {
 		? welcomeLoadSending_(props, WELCOME_SENDING_PREFIX, dueKeys, function (k) { return !!doneKeys[k]; })
 		: {};
 
-	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 	var counts = { sent: 0, drafted: 0, finished: 0, error: 0, held: 0, failed: 0 };
 	var failedRows = [];
 	var unrecordedRows = [];
 	var quotaOut = false;
 	var gate = null;
-	// Before any new draft: `values` does not show this run's labels yet.
-	if (!edit) welcomeFollowDrafts_(people, values, columns, idCol, live, props, t, today);
 	function changedRow(rowNumber) {
 		console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
 	}
@@ -449,6 +519,8 @@ function welcomeRun_(edit) {
 			console.log('Welcome email: row ' + liveRow + ' ' + outcome + ', but Email Status could not be written: ' + welcomeErrorKind_(err) + '.');
 			continue;
 		}
+		// The request first: a stop between the two must not make a second draft.
+		if (asked[i] && personal && outcome === 'drafted') welcomeDropSending_(props, WELCOME_REDRAFT_PREFIX + welcomeTrim_(cells[idCol]));
 		if (key) welcomeDropSending_(props, key);
 		if (earlier) counts.finished++;
 		console.log('Welcome email: row ' + liveRow + ' done' + (earlier ? ' (finished from an earlier run)' : '') + '.');
@@ -526,6 +598,7 @@ function welcomeFollowDrafts_(people, values, columns, idCol, live, props, t, to
 				if (plan.changedValue) cell.setValue(plan.value);
 				if (plan.changedNote) cell.setNote(plan.note);
 				SpreadsheetApp.flush();
+				cells[columns.stamp] = plan.value; // so this run knows its own change
 				welcomeDropSending_(props, k);
 				console.log('Welcome email: row ' + row + ' personal draft was sent.');
 				return;

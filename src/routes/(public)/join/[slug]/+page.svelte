@@ -33,17 +33,41 @@
 		<p>After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.</p>
 		<p class="quiet">Our emails come from a JainForDC.com address. Check your spam folder if you don't see your scheduling link or shift emails.</p>
 		<p class="quiet">There is nothing else to do for now.</p>
-	{:else if screen === 'shared' && form && 'tried' in form}
-		{@render pageHead('More than one person uses this number')}
-		<p role="status">Type your first name, so we open your page.</p>
-		{#if form.tried}<p class="attention" role="alert">That name is not one we have for this number. Type it the way you gave it to us, or use your email.</p>{/if}
-		<form method="POST" class="find">
-			<input type="hidden" name="who" value={typed} />
-			<label for="first"><strong>Your first name</strong></label>
-			<input id="first" type="text" name="first" autocomplete="given-name" required />
-			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
-			<p><Button variant="primary">Continue</Button></p>
-		</form>
+	{:else if screen === 'shared' && form && 'ask' in form}
+		{@render pageHead(form.by === 'email' ? 'More than one person uses this email' : 'More than one person uses this number')}
+		{#if form.ask === 'none'}
+			<p role="status">We can't tell which page is yours. Contact {data.contact.name} and we'll sort it out.</p>
+			<form method="POST">
+				<input type="hidden" name="who" value={typed} />
+				<input type="hidden" name="retry" value="1" />
+				<p><Button variant="primary">Try again</Button></p>
+			</form>
+		{:else}
+			{#if form.ask === 'full'}
+				<p role="status">Type your first and last name, the way you gave them to us.</p>
+			{:else}
+				<p role="status">Type your first name, so we open your page.</p>
+				{#if form.tried}
+					<p class="attention" role="alert">
+						{form.by === 'email'
+							? 'That name is not one we have for this email. Type it the way you gave it to us, or use your phone number.'
+							: 'That name is not one we have for this number. Type it the way you gave it to us, or use your email.'}
+					</p>
+				{/if}
+			{/if}
+			<form method="POST" class="find">
+				<input type="hidden" name="who" value={typed} />
+				{#if form.ask === 'full'}
+					<label for="full"><strong>Your first and last name</strong></label>
+					<input id="full" type="text" name="full" autocomplete="name" required />
+				{:else}
+					<label for="first"><strong>Your first name</strong></label>
+					<input id="first" type="text" name="first" autocomplete="given-name" required />
+				{/if}
+				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
+				<p><Button variant="primary">Continue</Button></p>
+			</form>
+		{/if}
 	{:else if screen === 'notfound' && form && 'setupUrl' in form}
 		{@render pageHead("We couldn't find you")}
 		<p role="status">{typed} is not on our volunteer list.</p>
@@ -95,7 +119,8 @@
 	}
 	/* The one field, larger than body text, as the mockup draws it. */
 	.find input#who,
-	.find input#first {
+	.find input#first,
+	.find input#full {
 		font-size: var(--fs-h2);
 		color: var(--text-strong);
 	}

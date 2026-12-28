@@ -57,13 +57,13 @@ const phoneDigits = (text: string) => text.replace(/\D/g, '').replace(/^1(\d{10}
 /**
  * The fallback for a volunteer without their link (D13): what they typed, as a
  * phone (digits only, 10 or more) first, then as an email (ignoring case). One
- * person must match; two people with that phone or email find no one. Answers
+ * person must match (see `findByPhoneOrEmail`). Answers
  * the key only: the page shows nothing about the person, not even a name.
  */
 const TITLES = /^(?:dr|mr|mrs|ms|mx)\.?(?:\s+|$)/i;
 
 /**
- * A name's first word, for telling apart people who share a phone: case-blind,
+ * A name's first word, for telling apart people who share a phone or email: case-blind,
  * accents dropped, leading title removed, and "Last, First" read after the
  * comma. Returns "" when there is no usable word (blank, or only digits and
  * punctuation).
@@ -77,12 +77,31 @@ const firstWord = (name: string | null | undefined) => {
 	return /\p{L}/u.test(word) ? word : '';
 };
 
+/** A name's first and last words, read the way `firstWord` reads the first: middle names never matter. "" with no usable word. */
+const firstAndLast = (name: string | null | undefined) => {
+	const first = firstWord(name);
+	if (!first) return '';
+	const s = (name ?? '').trim();
+	const comma = s.indexOf(',');
+	const last = (comma !== -1 ? s.slice(0, comma) : s).trim().split(/\s+/).at(-1) ?? '';
+	return `${first} ${last.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()}`;
+};
+
+/** Several people on one phone or email: which one they share, and what the finder asks next (`none`: nothing more, contact the organizer). */
+export type SharedFind = { shared: 'phone' | 'email'; ask: 'first' | 'full' | 'none' };
+
 /**
- * The person a typed phone number or email names. Several people on one phone (a household):
- * `shared`, and the finder asks for a first name, which picks the one whose People name starts
- * with it. The answer never says who else uses the number.
+ * The person a typed phone number or email names. Several people on one phone or email (a
+ * household, or a second row for one person): `shared`. The finder asks for a first name; when
+ * that fits more than one of them, for first and last; when that settles nothing, it stops.
+ * Null only when nobody has it. The answer never says who else uses the phone or email.
  */
-export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string, first?: string): Promise<{ personKey: string } | { shared: true } | null> {
+export async function findByPhoneOrEmail(
+	db: Db,
+	orgId: string,
+	typed: string,
+	name: { first?: string; full?: string } = {}
+): Promise<{ personKey: string } | SharedFind | null> {
 	const text = typed.trim();
 	if (!text) return null;
 	const people = (await forOrg(db, orgId).select(schema.person)).filter((p) => !p.archived);
@@ -90,14 +109,20 @@ export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string, f
 	const byPhone = digits.length >= 10 ? people.filter((p) => p.phone && phoneDigits(p.phone) === digits) : [];
 	const email = text.includes('@') ? text.toLowerCase() : null;
 	const byEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
-	if (byPhone.length > 1) {
-		const want = firstWord(first);
-		const named = want ? byPhone.filter((p) => firstWord(p.name) === want) : [];
-		return named.length === 1 ? { personKey: named[0].source_key } : { shared: true };
-	}
 	const found = byPhone.length ? byPhone : byEmail;
-	if (found.length !== 1) return null;
-	return { personKey: found[0].source_key };
+	if (!found.length) return null;
+	if (found.length === 1) return { personKey: found[0].source_key };
+	const shared = byPhone.length ? 'phone' : 'email';
+	// A whole name typed where only the first was asked for settles it too.
+	const typedWhole = name.full || (/\S\s+\S/.test(name.first ?? '') ? name.first : '');
+	const whole = firstAndLast(typedWhole);
+	const exact = whole ? found.filter((p) => firstAndLast(p.name) === whole) : [];
+	if (exact.length === 1) return { personKey: exact[0].source_key };
+	if (name.full) return { shared, ask: 'none' };
+	const want = firstWord(name.first);
+	const named = want ? found.filter((p) => firstWord(p.name) === want) : [];
+	if (named.length === 1) return { personKey: named[0].source_key };
+	return { shared, ask: named.length ? 'full' : 'first' };
 }
 
 /**
@@ -296,7 +321,27 @@ export async function inLastHourOf(db: Db, group: Group, shiftKeys: string[], no
 }
 
 /**
- * Finds a person by email (ignoring case), or by phone digits plus a unique
+ * Which of several people on one email or phone this name is: the one with that first and last
+ * name, else the only one with that first name. When two rows carry the same whole name, only the
+ * one this same page already made (still New) counts, so a second press makes no second person.
+ * Null when the name settles nothing: never a guess.
+ */
+function sharedBy(people: Person[], name: string, source: string): Person | null {
+	const whole = firstAndLast(name);
+	const exact = whole ? people.filter((p) => firstAndLast(p.name) === whole) : [];
+	if (exact.length === 1) return exact[0];
+	if (exact.length) {
+		const made = exact.filter((p) => p.is_new && p.source_tab === source);
+		return made.length === 1 ? made[0] : null;
+	}
+	const want = firstWord(name);
+	const named = want ? people.filter((p) => firstWord(p.name) === want) : [];
+	return named.length === 1 ? named[0] : null;
+}
+
+/**
+ * Finds a person by email (ignoring case; when several people have it, by name
+ * too, see `sharedBy`), or by phone digits plus a unique
  * first-name match among non-archived people (Dom, 2026-12-11), or by phone
  * alone when the incoming name has no usable first word and exactly one active
  * person has that phone. Phone-only matching never unarchives an archived
@@ -317,9 +362,10 @@ export async function matchOrAdd(
 	const active = people.filter((p) => !p.archived);
 	const email = who.email?.trim().toLowerCase() || null;
 	const digits = phoneDigits(who.phone ?? '') || null;
-	const byEmail = email
-		? (active.find((p) => p.email?.trim().toLowerCase() === email) ?? people.find((p) => p.email?.trim().toLowerCase() === email) ?? null)
-		: null;
+	const onEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
+	const activeOnEmail = onEmail.filter((p) => !p.archived);
+	const sameEmail = activeOnEmail.length ? activeOnEmail : onEmail;
+	const byEmail = sameEmail.length > 1 ? sharedBy(sameEmail, who.name, source) : (sameEmail[0] ?? null);
 	let byPhone: Person | null = null;
 	if (!byEmail && digits && digits.length >= 10) {
 		const samePhone = active.filter((p) => p.phone && phoneDigits(p.phone) === digits);
@@ -327,8 +373,7 @@ export async function matchOrAdd(
 		if (!want) {
 			if (samePhone.length === 1) byPhone = samePhone[0];
 		} else {
-			const named = samePhone.filter((p) => firstWord(p.name) === want);
-			if (named.length === 1) byPhone = named[0];
+			byPhone = sharedBy(samePhone, who.name, source);
 		}
 	}
 	const found = byEmail ?? byPhone;

@@ -1995,9 +1995,9 @@ Source: the organizer's email of 2026-12-26. Dom approved each on 2026-12-27, an
 | On `Email templates`, the two welcome emails are titled `Welcome email: one person, with their own link` and `Welcome Blast: everyone you tick, with the shared link`. The subject lines stay the same. Done on Live 2026-12-27. | They looked the same except for the link. | None known. |
 | `Shifts` has a saved filter, `Booked shifts`: today and later, a volunteer named, not Cancelled or Rescheduled. Done on Live 2026-12-27. | The organizer works from `Shifts` and does not use Home. | A new column on `Shifts` must be added inside this filter's range too. |
 
-Done on the Sandbox and on Live, 2026-12-27: steps 2, 4 and 5 below, and all the steps of 2026-12-25. They went live before the merge, because the app does not read the new choices. Step 6 was tried with real Gmail for a draft sent as is and one sent with a new subject; a draft sent to another address, deleted or scheduled was not. Left: steps 1 and 3.
+Done on the Sandbox and on Live, 2026-12-27: steps 2, 4 and 5 below, and all the steps of 2026-12-25. They went live before the merge, because the app does not read the new choices. Step 6 was tried with real Gmail for a draft sent as is and one sent with a new subject; a draft sent to another address, deleted or scheduled was not. Steps 1 and 3 were done later the same day: the merge, then the two headings on both sheets. Left: the rest of step 6, and removing the old headings from the app and the script.
 
-To put the rest live, in this order, on the Sandbox and then on Live:
+The steps, in the order they were written:
 
 1. Merge, so the Live app reads the new headings.
 2. Push the script, with the steps of 2026-12-25 above. First search the private script files for the two old headings, and make any match read both.
@@ -2012,6 +2012,7 @@ To put the rest live, in this order, on the Sandbox and then on Live:
 |---|---|---|
 | The Welcome Blast is called the **Email Blast** everywhere the organizer sees it: **Ready for Email Blast** and `Email Blast Sent` on `People`, **Send Email Blast** on `Email templates`, and **Volunteer HQ > Clear Email Blast**. Only the box that sends has "Send" in its name. Dated notes from before keep the old name. | It sends any group email, not only a welcome, and the old name read as a one-time email. A People column called "Send" could be taken for the box that sends. | Anyone with older instructions looks for the old name. |
 | Ticks are still never cleared by the script. Before a new blast, the organizer chooses **Clear Email Blast**. | Dom, 2026-12-27: clearing them automatically confuses the organizer. | If nobody clears them, the people who got the last blast are skipped, and the message beside the box says so. |
+| On `Email templates`, the title `Welcome email: one person, with their own link` becomes `Welcome individual: one person, with their own link`. Done on the Sandbox and on Live 2026-12-27. The **Jump to** list and the mode row still say `Welcome email`. | The organizer asked for a name that pairs with the blast (Dom, 2026-12-27). | Two names for one email until the list follows: the script matches the list's words, so changing it needs a script push. |
 | The script still reads the old column name and the old label (`apps-script/welcome/Core.js`, and `Blast` in the private script folder), with a dated TODO. | The script had to go live before the sheet was renamed. | Two names to read until the TODO is done. |
 
 ## 2026-12-27, Lighter syncs, after Neon's transfer limit stopped the Live app
@@ -2023,3 +2024,49 @@ Source: the Live app answered 500 for most of a day. The Neon project had passed
 | The newest good read is found by the database (`latestGoodRun` in `src/lib/server/mirror/latestRun.ts`, on `newest` in `src/lib/server/db/scope.ts`). No code selects every `import_run` row; `tests/mirror/latestRun.test.ts` fails if any does. | 14 places fetched every run of the past week to use the newest one or two. On the Sandbox that was about 2,000 rows and 3.7 MB, at least once per sync. | None known: the same runs are chosen. |
 | The address check writes its hidden tab only when a flag changed (`emailsAddressWrite_` in `apps-script/emails/Main.js`). | It rewrote the same rows every 5 minutes. Each write changed the workbook's modified time, so the app read the whole workbook again, day and night, and the database never slept. | Words typed by hand on that tab outside its two columns stay there. |
 | Neon is on its Launch plan, billed by use, with a spending limit that only sends emails (Dom, 2026-12-27). | A limit that suspends the project would stop the Live app again. | Nothing caps the bill. |
+
+## 2026-12-27, the Email Blast is easier to see
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The Email Blast stays as it is: ticks on `People`, the words and **Send Email Blast** on `Email templates`. A new tab with a column for each blast, and a single list with a history cell, were both designed and turned down. | The current steps work, and either change meant a new place to learn during the campaign (Dom, 2026-12-27). | `Email Blast Sent` does not say which blast. The cell's note has the date. |
+| On `Email templates`, the boxes say which email they belong to: `Welcome individual subject`, `Welcome individual words`, `Email Blast subject`, `Email Blast words`. The Email Blast section has its own blue-green color, which means nothing else in the workbook. | The two emails had the same subject and nearly the same words, and their titles scroll out of view. The organizer could not tell them apart. | None known. The app and the script find each line by its key in column A, never by these labels. |
+| The Email Blast's title bar has a **Go to Send** link, and the heading **Ready for Email Blast** on `People` is the same link. | The Send box is below the whole email, on another tab from the ticks. An address in a note cannot be clicked, so the heading carries the link. | None known. The heading's words did not change. |
+| Both links go to the label beside the Send box, not to the box. | With the box selected, a press of the space bar ticks it, and a tick sends at once. | None known. |
+| **Email Status** on `People` is 250 pixels wide. | Its labels were cut off. | `People` is 128 pixels wider. |
+
+Done on the Sandbox and on Live, 2026-12-27. No script or app change.
+
+## 2026-12-28, a shared email is never "not found"
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The finder treats an email on several People rows as it treats a shared phone (`findByPhoneOrEmail` in `src/lib/server/app/volunteer.ts`): it asks for a first name. "We couldn't find you" now means nobody on People has it. Supersedes "Email still finds each person" (2026-12-08). | An organizer's email was on a second People row, so the finder said they were not on the list, and nothing warned anyone. | Someone who types an email learns that several people use it, as with a phone. It still shows no name. |
+| When the first name fits more than one of them, it asks for first and last name (middle names ignored). When that settles nothing, it stops and says to contact the organizer, with Try again. The same for phones. | Two people with one first name and one phone were asked for the first name over and over. | A mistyped last name reaches the contact words; Try again starts over. |
+| **Needs Attention** warns on each People row whose email is on another row, unless "Same household" is in Notes. Marking one row of a pair clears both. | The finder's question helps the volunteer; the warning gets the rows fixed. "Same household" is already how a shared phone is cleared. | A pair marked by mistake stays hidden; the finder still asks for a name. |
+| The onboarding form needed no change: an email on two rows changes neither, and is recorded as "more than one match". | Checked in the private script, 2026-12-28. | None known. |
+| A moved group's new-volunteer form and the list import (`matchOrAdd`, `sharedBy` in `src/lib/server/app/volunteer.ts`) use the name when several people have one email or phone: first and last name, else the only one with that first name. When that settles nothing, a new person is made and held for review. It no longer takes the first row. An email on one person still matches whatever the name says. | The first row could get another person's shifts and answers. The form already has the name, so it asks nothing more and turns no one away. | An organizer sees a second New person to merge. |
+| When two rows have the same whole name, a second press reuses the New person the first press made. | Each press would add another person and book the same shift again. | None known. |
+
+## 2026-12-28, nobody Currently Uninterested gets the Email Blast
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A person whose **Status** on `People` is `Currently Uninterested` can't be ticked in **Ready for Email Blast**. The tick comes off at once with a short message, and also comes off when Status changes to that later. This replaces "only the tick decides who gets it". | Dom, 2026-12-28. Someone who said no should not be emailed by a stray tick. | To email such a person, the organizer changes Status first. |
+| The script takes the tick off, not an entry rule on the cell. | A cell with a tick box can't also have a rule that reads another cell. | The tick shows for a moment before it goes. |
+| **Send Email Blast** checks Status again for each person and names anyone it leaves out. If `People` has no Status column, nothing is sent. | Google can stop or skip an edit script, and a value written by another program starts none. | None known. |
+
+This is the one time the script takes a tick off by itself. In every other case, ticks stay until the organizer clears them. The code is in the private script folder (`Blast`).
+
+Done on the Sandbox and on Live, 2026-12-28, and tried by hand on both. No app change.
+
+## 2026-12-28, a new personal draft at will
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Changing **Status** on `People` from any other choice to a Draft Personal Welcome choice makes a new Gmail draft, even for someone already emailed. Changing to a Send Welcome choice still emails nobody twice. | The organizer wants to write to someone again in their own words (Dom, 2026-12-28). A draft reaches nobody until it is sent by hand, so making one is safe; a second sent email is not. | An unwanted draft to delete. |
+| Moving between the two Draft choices makes no new draft, and neither does a switch while the last draft still waits in Gmail. | Marking the call as done is not a request for an email, and two drafts to one person invite sending both. | To start over, the organizer deletes the old draft first. |
+| **Email Status** keeps `Welcome Sent` or `Personal Welcome Sent` and adds `Personal Email in Draft`. | The first email did go, and `Personal Welcome Sent` counts as the call on Home. | Two labels to read. |
+| Only a change to one cell counts, not a paste. | Google does not tell the script what each pasted cell held before. | Change those one at a time. |
+
+Done on the Sandbox and on Live, 2026-12-28. Tried by hand on the Sandbox only. No app change.
