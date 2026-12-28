@@ -213,7 +213,9 @@ future shifts, and does the same for the booked ones.
 plan and the week email. The "7 days" and "28 days" zooms count from today.
 
 **Matching a person.** A sign-up or an answer is matched to an existing person
-by email address, ignoring case, and then by phone digits. A match adds to that
+by email address, ignoring case, and then by phone digits. When several people
+share the email or phone, the name says which one; when it can't, a new person
+is made and held for review, never a guess (2026-12-28). A match adds to that
 person and overwrites nothing: new answers are stored as sign-up answers for the
 organizer to read. No match makes a new person marked New.
 
