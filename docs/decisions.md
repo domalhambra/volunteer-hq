@@ -1961,3 +1961,55 @@ Source: a speed and reliability audit of the workbook's script. Dom approved fiv
 |---|---|---|
 | When Google stops `onEdit` at 30 seconds, `onEditWelcome` finishes that edit's small jobs (`vhqFinishStoppedEdit_`, called at the end of `onEditWelcome` in `apps-script/welcome/Main.js`). `onEdit` leaves a mark in the script's own storage once its changes are saved. No mark after 40 seconds means it was stopped. | On a busy sheet the whole workbook can stop answering for minutes. What starts it is not known: neither quiet hours nor the hidden backup tabs explain it. The second script has 6 minutes and finished every run that was checked (Dom, 2026-12-23). | A job can land minutes after the edit. The jobs look at the sheet as it is then, and an old value is used only if the cell has not changed since. |
 | Not finished later: putting back `Onboard Call Done, Send Welcome` on a row with no email address. | Minutes later that would undo the organizer's own pick. The five-minute run writes `Email Error: No Email Address`, and no email goes. | The organizer sees the error chip and not the message. |
+
+## 2026-12-25, a Welcome email before the onboarding call
+
+Source: the organizer's email of 2026-12-25. Dom approved the fifth Status and its name the same day.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| People **Status** gets a fifth choice, `Not Called, Send Welcome` (first named `No Call Yet, Send Welcome`; renamed by Dom, 2026-12-27, before it was live). It sends the Welcome email under the same rules as `Onboard Call Done, Send Welcome` (`welcomeWanted_` in `apps-script/welcome/Core.js`). Amends the four choices of 2026-12-18. | The only way to send the Welcome email recorded a call that had not happened, so the person left the list to call. | Someone gets the Welcome email and is never called, if the organizer stops reading To call on Home. |
+| The person stays under **To call** until Status starts with `Onboard Call Done`. The formulas on `Volunteer steps` already work this way and do not change. | The email does not replace the call. | None known. |
+| After the call, changing Status to `Onboard Call Done, Send Welcome` sends nothing more, because Email Status holds `Welcome Sent`. | One Welcome email for each person. | Clearing the chip sends it again, as before. |
+| Someone who already got the Welcome Blast still gets the Welcome email from either Send Welcome choice. `Welcome Blast Sent` does not hold it back. | The Welcome Blast is a general call to action with the shared link. The Welcome email carries the person's own link (Dom, 2026-12-25). | The person gets two emails whose words are close to the same. |
+
+To put it live, in this order, on the Sandbox and then on Live:
+
+1. Push the script (`changing-things.md`, **Change the workbook's live script**). The same push widens the check in the private `onEdit` that refuses Send Welcome on a row with no Email. Until the script is live, the new choice would send nothing and say nothing.
+2. Add the new Status beside `Filled Out Onboard Form` in every formula that treats that word as not called yet: on Home, the New volunteers count under To do today, the lists in sections 3 and 4b, and Best people to call in section 4; on Needs Attention, the two checks for people who went out, or have sheets, before a call. Without this the person drops out of those places.
+3. Add the choice to the dropdown on People **Status**, and to the header's note and the Welcome email's description on Email templates.
+4. Test with a made-up person on the Sandbox: one email, the person still under To call, then no second email after Status changes to `Onboard Call Done, Send Welcome`.
+
+## 2026-12-27, clearer names, and suggested places that fit their menus
+
+Source: the organizer's email of 2026-12-26. Dom approved each on 2026-12-27, and said not to wait for the layout freeze to end.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On `Shifts`, `Prioritize just this shift` becomes `Priority shift` (`SHIFT_PRIORITY_HEADER` in `src/lib/workbook/shape.ts`) and `Place is a priority` becomes `Priority location`. The app and the script read the old headings too. Replaces the first heading of 2026-12-23. | The two headings were worded differently, which made the pair hard to understand. | An empty `Priority shift` could again be read as the place not being a priority. `Priority location` beside it says that. |
+| People **Status** gets `Not Called, Draft Personal Welcome` and `Onboard Call Done, Draft Personal Welcome` (`welcomePersonal_` in `apps-script/welcome/Core.js`). Each saves that person's Welcome email in Gmail Drafts even while everyone else's sends. No per-person wording is kept in the workbook. | The organizer asked for a way to customize one person's email, and editing in Gmail is simplest. Two choices keep the record of whether the person was called, with no new column (Dom, 2026-12-27). | A longer menu. |
+| The script checks Gmail on each five-minute run and changes `Personal Email in Draft` to `Personal Welcome Sent` once the draft was sent (`welcomeFollowDrafts_`). It never marks a person as emailed on a guess: a deleted draft, or one sent to another address, keeps the label. | A forgotten draft must not look like a sent email (Dom, 2026-12-27). | The organizer changes the label by hand for a draft sent to another address. |
+| Someone not called comes off the lists to call when their personal email is sent, not when it is drafted. | A personal email takes the place of the onboarding call, and a draft nobody sent does not (Dom, 2026-12-27). | None known. |
+| A suggested place is saved with times worded as the Places menus word them (`2pm`), and with `Quadrant` when the address names exactly one. The form asks nothing new. | The sheet marked `2:00 PM` as invalid. Most DC addresses already name the quadrant, and the form is long enough. | An address with no quadrant leaves the cell blank for the organizer. A time after 10pm is still marked, because the menus stop there. |
+| `Spots per shift` stays blank on a suggested place. | How many people a place needs is the organizer's call. | The organizer fills it in before Display Shifts works, as now. |
+| On `Email templates`, the two welcome emails are titled `Welcome email: one person, with their own link` and `Welcome Blast: everyone you tick, with the shared link`. The subject lines stay the same. Done on Live 2026-12-27. | They looked the same except for the link. | None known. |
+| `Shifts` has a saved filter, `Booked shifts`: today and later, a volunteer named, not Cancelled or Rescheduled. Done on Live 2026-12-27. | The organizer works from `Shifts` and does not use Home. | A new column on `Shifts` must be added inside this filter's range too. |
+
+Done on the Sandbox and on Live, 2026-12-27: steps 2, 4 and 5 below, and all the steps of 2026-12-25. They went live before the merge, because the app does not read the new choices. Step 6 was tried with real Gmail for a draft sent as is and one sent with a new subject; a draft sent to another address, deleted or scheduled was not. Left: steps 1 and 3.
+
+To put the rest live, in this order, on the Sandbox and then on Live:
+
+1. Merge, so the Live app reads the new headings.
+2. Push the script, with the steps of 2026-12-25 above. First search the private script files for the two old headings, and make any match read both.
+3. Rename the two headings on `Shifts`, and the words that name them: the header notes on `Shifts` and `Places`, and the line above Home's open shifts.
+4. Count a sent personal email as done with the call. On `Volunteer steps`, column P tests for a Status that starts with `Onboard Call Done`: it must also accept an **Email Status** that holds `Personal Welcome Sent`. In every formula of step 2 of 2026-12-25, add `Not Called, Draft Personal Welcome` beside `Not Called, Send Welcome`, but only while **Email Status** does not hold `Personal Welcome Sent`. Widen the private `onEdit` check for a missing Email to both new choices.
+5. Add both to the **Status** dropdown and its notes, and `Personal Email in Draft` and `Personal Welcome Sent` to the **Email Status** dropdown.
+6. Test on the Sandbox with made-up people and Welcome mode on `Send`. Real Gmail has not been tried: check a draft sent as is, one sent with a new subject, one sent to another address, one deleted, and one scheduled for later. Each time read the label, the lists to call, and that no second email goes after Status changes.
+
+## 2026-12-27, the Welcome Blast is now the Email Blast
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The Welcome Blast is called the **Email Blast** everywhere the organizer sees it: **Ready for Email Blast** and `Email Blast Sent` on `People`, **Send Email Blast** on `Email templates`, and **Volunteer HQ > Clear Email Blast**. Only the box that sends has "Send" in its name. Dated notes from before keep the old name. | It sends any group email, not only a welcome, and the old name read as a one-time email. A People column called "Send" could be taken for the box that sends. | Anyone with older instructions looks for the old name. |
+| Ticks are still never cleared by the script. Before a new blast, the organizer chooses **Clear Email Blast**. | Dom, 2026-12-27: clearing them automatically confuses the organizer. | If nobody clears them, the people who got the last blast are skipped, and the message beside the box says so. |
+| The script still reads the old column name and the old label (`apps-script/welcome/Core.js`, and `Blast` in the private script folder), with a dated TODO. | The script had to go live before the sheet was renamed. | Two names to read until the TODO is done. |

@@ -14,11 +14,13 @@ var SPOTS_TZ = 'America/New_York';
 /** Shifts column that says who added a row (2026-12-21). Optional: without it nothing is written. */
 var SPOTS_SOURCE_HEADER = 'Automatic or Manual';
 var SPOTS_SOURCE_AUTOMATIC = 'Automatic';
-/** Shifts' checkbox (2026-12-22, renamed from Priority 2026-12-23): a person ticks it. The builder only starts its new rows unticked. */
-var SPOTS_PRIORITY_HEADER = 'Prioritize just this shift';
-var SPOTS_PRIORITY_OLD_HEADERS = ['Priority'];
+/** Shifts' checkbox (2026-12-22, renamed 2026-12-23 and 2026-12-27): a person ticks it. The builder only starts its new rows unticked. */
+var SPOTS_PRIORITY_HEADER = 'Priority shift';
+// TODO (2026-12-27): drop both old-heading lists after the Live and Sandbox Shifts renames (docs/decisions.md, 2026-12-27, step 3).
+var SPOTS_PRIORITY_OLD_HEADERS = ['Prioritize just this shift', 'Priority'];
 /** Shifts' formula column beside it (2026-12-23): ◆ when the place is ticked Priority on Places. */
-var SPOTS_PLACE_PRIORITY_HEADER = 'Place is a priority';
+var SPOTS_PLACE_PRIORITY_HEADER = 'Priority location';
+var SPOTS_PLACE_PRIORITY_OLD_HEADERS = ['Place is a priority'];
 
 var SPOTS_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 var SPOTS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

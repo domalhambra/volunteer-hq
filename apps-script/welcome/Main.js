@@ -130,7 +130,7 @@ function onEditWelcome(e) {
 	}
 }
 
-/** Handles Welcome Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
+/** Handles Email Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
 function welcomeOnEdit_(e) {
 	if (typeof welcomeBlastEdit_ === 'function' && welcomeBlastEdit_(e)) return;
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
@@ -337,6 +337,8 @@ function welcomeRun_(edit) {
 	var unrecordedRows = [];
 	var quotaOut = false;
 	var gate = null;
+	// Before any new draft: `values` does not show this run's labels yet.
+	if (!edit) welcomeFollowDrafts_(people, values, columns, idCol, live, props, t, today);
 	function changedRow(rowNumber) {
 		console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
 	}
@@ -361,6 +363,8 @@ function welcomeRun_(edit) {
 			continue;
 		}
 		var cells = rows[i];
+		var personal = welcomePersonal_(cells[columns.status]);
+		var mode = personal ? 'draft' : t.mode;
 		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
 		var to = String(cells[columns.email]).trim();
 		if (!gate) {
@@ -386,8 +390,8 @@ function welcomeRun_(edit) {
 			if (next.act === 'finish') earlier = next;
 		}
 		if (!earlier) {
-			if (quotaOut) continue;
-			if (t.mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
+			if (quotaOut && mode === 'send') continue;
+			if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
 				console.log('Welcome email: the daily quota is used up; stopped for today.');
 				quotaOut = true;
 				continue;
@@ -399,8 +403,8 @@ function welcomeRun_(edit) {
 			continue;
 		}
 		var stampCell = people.getRange(liveRow, columns.stamp + 1);
-		var record = { at: rec ? rec.at : Date.now(), mode: earlier ? rec.mode : t.mode, stamp: earlier ? earlier.stamp : today };
-		var outcome = earlier ? earlier.outcome : t.mode === 'send' ? 'sent' : 'drafted';
+		var record = { at: rec ? rec.at : Date.now(), mode: earlier ? rec.mode : mode, stamp: earlier ? earlier.stamp : today };
+		var outcome = earlier ? earlier.outcome : mode === 'send' ? 'sent' : 'drafted';
 		if (!earlier) {
 			var options = { htmlBody: mail.html };
 			if (t.fromAddress) options.from = t.fromAddress;
@@ -411,7 +415,10 @@ function welcomeRun_(edit) {
 			}
 			try {
 				if (outcome === 'sent') GmailApp.sendEmail(to, mail.subject, mail.body, options);
-				else GmailApp.createDraft(to, mail.subject, mail.body, options);
+				else {
+					var made = GmailApp.createDraft(to, mail.subject, mail.body, options);
+					if (personal && key) welcomeRememberDraft_(props, welcomeTrim_(cells[idCol]), made, record.at);
+				}
 				counts[outcome]++;
 			} catch (err) {
 				// The record stays: a Gmail error can come after the email went.
@@ -431,7 +438,7 @@ function welcomeRun_(edit) {
 			stampCell = people.getRange(liveRow, columns.stamp + 1);
 		}
 		try {
-			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), outcome, record.stamp);
+			var sentPlan = welcomePlanSentCell(stampCell.getValue(), stampCell.getNote(), personal && outcome === 'drafted' ? 'personal' : outcome, record.stamp);
 			if (sentPlan.changedValue) stampCell.setValue(sentPlan.value);
 			if (sentPlan.changedNote) stampCell.setNote(sentPlan.note);
 			SpreadsheetApp.flush();
@@ -463,6 +470,72 @@ function welcomeRun_(edit) {
 	}
 	if (report.length) welcomeFail_(report.join('\n'));
 	if (Object.keys(currentFp).length > 0) welcomeWritePeopleFp_(props, currentFp);
+}
+
+/* ---------- Personal drafts: has the organizer sent it yet? (2026-12-27) ---------- */
+
+/** Stores which Gmail draft is this person's. Without it the label is left for the organizer to change. */
+function welcomeRememberDraft_(props, id, made, atMs) {
+	try {
+		welcomePutSending_(props, WELCOME_PERSONAL_PREFIX + id, { at: atMs, draft: made.getId(), thread: made.getMessage().getThread().getId() });
+	} catch (err) {
+		console.log('Welcome email: a personal draft could not be remembered: ' + welcomeErrorKind_(err) + '.');
+	}
+}
+
+/**
+ * On a timed run, for each row that says Personal Email in Draft: once the draft
+ * was sent, changes that to Personal Welcome Sent; if it is in neither Drafts nor
+ * Sent, adds a note. When Gmail does not answer, or cannot say, nothing changes,
+ * so a person is never marked as emailed on a guess.
+ */
+function welcomeFollowDrafts_(people, values, columns, idCol, live, props, t, today) {
+	if (idCol < 0 || typeof props.getProperties !== 'function') return;
+	var all = props.getProperties();
+	var rowOf = {};
+	for (var r = 1; r < values.length; r++) {
+		var id = welcomeTrim_(values[r][idCol]);
+		if (id && live.counts[id] === 1 && welcomeInDraft_(values[r][columns.stamp])) rowOf[WELCOME_PERSONAL_PREFIX + id] = r + 1;
+	}
+	var drafts = null;
+	Object.keys(all).forEach(function (k) {
+		if (k.indexOf(WELCOME_PERSONAL_PREFIX) !== 0) return;
+		var rec = null;
+		try { rec = JSON.parse(all[k]); } catch (_err) { rec = null; }
+		var loaded = rowOf[k];
+		if (!rec || !rec.draft || !loaded) {
+			// The label was cleared or changed by hand, or the row is gone.
+			welcomeDropSending_(props, k);
+			return;
+		}
+		try {
+			if (!drafts) drafts = GmailApp.getDrafts().map(function (d) { return d.getId(); });
+			if (drafts.indexOf(rec.draft) >= 0) return;
+			var cells = values[loaded - 1];
+			var to = welcomeTrim_(cells[columns.email]);
+			var thread = GmailApp.getThreadById(rec.thread);
+			var sent = !!thread && thread.getMessages().some(function (m) {
+				return welcomePersonalSent({ to: m.getTo(), dateMs: m.getDate().getTime(), isDraft: m.isDraft() }, to, rec.at);
+			});
+			if (!sent) sent = welcomeMailWent_('send', to, fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] }).subject, rec.at);
+			var row = welcomeLiveRow_(people, values, loaded, live);
+			if (!row) return;
+			var cell = people.getRange(row, columns.stamp + 1);
+			if (sent) {
+				var plan = welcomePlanSentCell(cell.getValue(), cell.getNote(), 'personal-sent', today);
+				if (plan.changedValue) cell.setValue(plan.value);
+				if (plan.changedNote) cell.setNote(plan.note);
+				SpreadsheetApp.flush();
+				welcomeDropSending_(props, k);
+				console.log('Welcome email: row ' + row + ' personal draft was sent.');
+				return;
+			}
+			var note = addEmailNote(cell.getNote(), WELCOME_PERSONAL_GONE_NOTE);
+			if (note !== cell.getNote()) cell.setNote(note);
+		} catch (err) {
+			console.log('Welcome email: a personal draft could not be checked: ' + welcomeErrorKind_(err) + '.');
+		}
+	});
 }
 
 /* ---------- Never send twice: the Google calls (the shift emails use these too) ---------- */

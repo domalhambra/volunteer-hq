@@ -8,7 +8,9 @@ import {
 	resolveSuggestedName,
 	SUGGEST_TIMES,
 	suggestArea,
-	timeMinutes
+	suggestQuadrant,
+	timeMinutes,
+	workbookTime
 } from '../../src/lib/schedule/suggestPlace';
 
 describe('suggestPlace helpers', () => {
@@ -43,7 +45,7 @@ describe('suggestPlace helpers', () => {
 				from: '10:00 AM',
 				to: '1:00 PM'
 			})
-		).toBe('Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10:00 AM\u20131:00 PM.');
+		).toBe('Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10am\u20131pm.');
 
 		expect(
 			formatSuggestNotes({
@@ -55,7 +57,7 @@ describe('suggestPlace helpers', () => {
 				note: 'Busy Saturday morning crowd\nNear the east entrance'
 			})
 		).toBe(
-			'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10:00 AM\u20131:00 PM. Note: Busy Saturday morning crowd Near the east entrance'
+			'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10am\u20131pm. Note: Busy Saturday morning crowd Near the east entrance'
 		);
 
 		expect(
@@ -71,6 +73,34 @@ describe('suggestPlace helpers', () => {
 		expect(suggestArea('Not sure')).toBe('');
 		expect(suggestArea('')).toBe('');
 		expect(suggestArea('Ward 4')).toBe('Ward 4');
+	});
+
+	test('workbookTime writes a time as Places\' own menus word it (Dennis, 2026-12-26)', () => {
+		expect(workbookTime('2:00 PM')).toBe('2pm');
+		expect(workbookTime('7:00 AM')).toBe('7am');
+		expect(workbookTime('10:30 AM')).toBe('10:30am');
+		expect(workbookTime('12:00 PM')).toBe('12pm');
+		expect(workbookTime('12:30 PM')).toBe('12:30pm');
+		expect(workbookTime('not a time')).toBe('');
+		// Every time on the form is worded like the menus: no space, no :00, lower case.
+		for (const t of SUGGEST_TIMES) expect(workbookTime(t), t).toMatch(/^([1-9]|1[0-2])(:30)?(am|pm)$/);
+	});
+
+	test('suggestQuadrant reads the quadrant an address names, and leaves it blank when there is none or two', () => {
+		for (const [address, quadrant] of [
+			['123 Cedar St NW', 'NW'],
+			['45 Pine St ne, Washington, DC', 'NE'],
+			['45 Pine St S.E., Suite 4', 'SE'],
+			['9 Oak Ave Southwest', 'SW'],
+			['9 Oak Ave SW Unit 2', 'SW'],
+			['400 Pine Ave', ''],
+			['Newport Plaza', ''],
+			['NW corner of Pine St SE', ''],
+			['', ''],
+			[null, '']
+		] as const) {
+			expect(suggestQuadrant(address), String(address)).toBe(quadrant);
+		}
 	});
 
 	test('buildPlacesSuggestCells formats a regular spot and omits send, priority and automatic columns', () => {
@@ -96,13 +126,16 @@ describe('suggestPlace helpers', () => {
 			Status: 'Suggested',
 			Area: 'Ward 3',
 			Address: '123 Cedar St NW',
+			Quadrant: 'NW',
 			'Days (locations)': 'Mon, Wed, Sat',
-			'Start time': '9:00 AM',
-			'End time': '12:30 PM',
-			Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 9:00 AM\u201312:30 PM. Note: Lots of foot traffic'
+			'Start time': '9am',
+			'End time': '12:30pm',
+			Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 9am\u201312:30pm. Note: Lots of foot traffic'
 		});
 		expect('Send volunteers' in cells).toBe(false);
 		expect('Priority' in cells).toBe(false);
+		// How many people a place needs is the organizer's call (2026-12-27).
+		expect('Spots per shift' in cells).toBe(false);
 		expect('Hours' in cells).toBe(false);
 		expect('Date (events)' in cells).toBe(false);
 	});
@@ -129,11 +162,12 @@ describe('suggestPlace helpers', () => {
 			Status: 'Suggested',
 			Address: '400 Pine Ave',
 			'Date (events)': '2026-12-20',
-			'Start time': '11:00 AM',
-			'End time': '3:00 PM',
-			Notes: 'Suggested by Casey on Mon, Dec 14 for Sun, Dec 20, 11:00 AM\u20133:00 PM.'
+			'Start time': '11am',
+			'End time': '3pm',
+			Notes: 'Suggested by Casey on Mon, Dec 14 for Sun, Dec 20, 11am\u20133pm.'
 		});
 		expect('Area' in cells).toBe(false);
+		expect('Quadrant' in cells).toBe(false);
 		expect('Days (locations)' in cells).toBe(false);
 	});
 
