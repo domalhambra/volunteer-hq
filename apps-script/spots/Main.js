@@ -9,12 +9,12 @@ var SPOTS_LOCK_MS = 20000;
 /** Shifts columns that fill themselves, by their key in spotsReadShiftsGrid_. */
 var SPOTS_FORMULA_KEYS = ['time', 'ward', 'spots', 'placePriority'];
 
-/** Add the Volunteer HQ menu with Refresh all places and Clear Welcome Blast ticks. */
+/** Add the Volunteer HQ menu with Refresh all places and Clear Email Blast. */
 function onOpen() {
 	SpreadsheetApp.getUi()
 		.createMenu('Volunteer HQ')
 		.addItem('Refresh all places', 'refreshAllPlaces')
-		.addItem('Clear Welcome Blast ticks', 'clearWelcomeBlastTicks')
+		.addItem('Clear Email Blast', 'clearWelcomeBlastTicks')
 		.addToUi();
 }
 

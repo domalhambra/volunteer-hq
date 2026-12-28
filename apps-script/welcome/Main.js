@@ -130,7 +130,7 @@ function onEditWelcome(e) {
 	}
 }
 
-/** Handles Welcome Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
+/** Handles Email Blast and Test draft on Email templates, Display Shifts (in Shifts tab) on Places, or People / Shifts / Sheet log. */
 function welcomeOnEdit_(e) {
 	if (typeof welcomeBlastEdit_ === 'function' && welcomeBlastEdit_(e)) return;
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;

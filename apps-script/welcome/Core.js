@@ -46,7 +46,7 @@ var EMAIL_STATUS_CHIPS = [
 	'8 How did it go',
 	'Shift changed',
 	'Spot opened',
-	'Welcome Blast Sent',
+	'Email Blast Sent',
 	'Blast Error: No Email Address',
 	'Blast Error: Invalid Email',
 	'Blast Error: Duplicate Email',
@@ -65,7 +65,8 @@ var EMAIL_STATUS_OTHER_CHIPS = [
 	'8 How did it go',
 	'Shift changed',
 	'Spot opened',
-	'Welcome Blast Sent',
+	'Email Blast Sent',
+	'Welcome Blast Sent', // TODO 2026-12-27: the old name; drop once the Live sheet is renamed
 	'Blast Error: No Email Address',
 	'Blast Error: Invalid Email',
 	'Blast Error: Duplicate Email',

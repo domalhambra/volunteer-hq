@@ -1961,3 +1961,11 @@ Source: a speed and reliability audit of the workbook's script. Dom approved fiv
 |---|---|---|
 | When Google stops `onEdit` at 30 seconds, `onEditWelcome` finishes that edit's small jobs (`vhqFinishStoppedEdit_`, called at the end of `onEditWelcome` in `apps-script/welcome/Main.js`). `onEdit` leaves a mark in the script's own storage once its changes are saved. No mark after 40 seconds means it was stopped. | On a busy sheet the whole workbook can stop answering for minutes. What starts it is not known: neither quiet hours nor the hidden backup tabs explain it. The second script has 6 minutes and finished every run that was checked (Dom, 2026-12-23). | A job can land minutes after the edit. The jobs look at the sheet as it is then, and an old value is used only if the cell has not changed since. |
 | Not finished later: putting back `Onboard Call Done, Send Welcome` on a row with no email address. | Minutes later that would undo the organizer's own pick. The five-minute run writes `Email Error: No Email Address`, and no email goes. | The organizer sees the error chip and not the message. |
+
+## 2026-12-27, the Welcome Blast is now the Email Blast
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The Welcome Blast is called the **Email Blast** everywhere the organizer sees it: **Ready for Email Blast** and `Email Blast Sent` on `People`, **Send Email Blast** on `Email templates`, and **Volunteer HQ > Clear Email Blast**. Only the box that sends has "Send" in its name. Dated notes from before keep the old name. | It sends any group email, not only a welcome, and the old name read as a one-time email. A People column called "Send" could be taken for the box that sends. | Anyone with older instructions looks for the old name. |
+| Ticks are still never cleared by the script. Before a new blast, the organizer chooses **Clear Email Blast**. | Dom, 2026-12-27: clearing them automatically confuses the organizer. | If nobody clears them, the people who got the last blast are skipped, and the message beside the box says so. |
+| The script still reads the old column name and the old label (`apps-script/welcome/Core.js`, and `Blast` in the private script folder), with a dated TODO. | The script had to go live before the sheet was renamed. | Two names to read until the TODO is done. |
