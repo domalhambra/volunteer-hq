@@ -28,16 +28,22 @@ var WELCOME_HEADERS = {
 };
 
 var WELCOME_CHIP = 'Welcome Sent';
+/** A draft waits in Gmail for the organizer to edit and send, then has been sent. Like Welcome Sent, each stops any other Welcome email. */
+var WELCOME_PERSONAL_CHIP = 'Personal Email in Draft';
+var WELCOME_PERSONAL_SENT_CHIP = 'Personal Welcome Sent';
+var WELCOME_PERSONAL_GONE_NOTE = 'This email is no longer in Gmail Drafts, and no sent copy was found. To make a new draft, clear this label.';
 var WELCOME_ERROR_NO_EMAIL_CHIP = 'Email Error: No Email Address';
 var WELCOME_ERROR_NO_LINK_CHIP = 'Email Error: Needs Web App Link';
 var WELCOME_ERROR_CHIPS = [WELCOME_ERROR_NO_EMAIL_CHIP, WELCOME_ERROR_NO_LINK_CHIP];
 
 /**
- * Email Status dropdown chips: the three Welcome outcome chips plus the chips
+ * Email Status dropdown chips: the Welcome outcome chips plus the chips
  * written by other emails, in pipeline order. Shared with future email scripts.
  */
 var EMAIL_STATUS_CHIPS = [
 	WELCOME_CHIP,
+	WELCOME_PERSONAL_CHIP,
+	WELCOME_PERSONAL_SENT_CHIP,
 	WELCOME_ERROR_NO_EMAIL_CHIP,
 	WELCOME_ERROR_NO_LINK_CHIP,
 	'1 Onboarding form',
@@ -77,8 +83,12 @@ var EMAIL_STATUS_OTHER_CHIPS = [
 	'Blast Error: Check Sent Mail'
 ];
 
-/** The Status that makes a row due for the Welcome email. */
+/** The Status that makes a row due for the Welcome email after the onboarding call. */
 var WELCOME_STATUS = 'onboard call done, send welcome';
+/** The Status that sends the same Welcome email to someone nobody has called yet (Dom, 2026-12-25). */
+var WELCOME_STATUS_NO_CALL = 'not called, send welcome';
+/** The Statuses that draft that email for the organizer to edit and send, even when Welcome mode is Send (Dom, 2026-12-27). */
+var WELCOME_STATUS_PERSONAL = ['not called, draft personal welcome', 'onboard call done, draft personal welcome'];
 
 var WELCOME_FILL = /\{([^{}]*)\}/g;
 var WELCOME_BRACKETED = /\[[^\]]*\]/;
@@ -451,6 +461,16 @@ function welcomeCallDone_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS;
 }
 
+/** Whether a row's Status is either Draft Personal Welcome choice: trimmed, case and inner spaces ignored. */
+function welcomePersonal_(c) {
+	return WELCOME_STATUS_PERSONAL.indexOf(welcomeNorm_(c).replace(/\s+/g, ' ')) >= 0;
+}
+
+/** Whether a row's Status asks for the Welcome email, sent or drafted: after the onboarding call, or before it. */
+function welcomeWanted_(c) {
+	return welcomeCallDone_(c) || welcomePersonal_(c) || welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS_NO_CALL;
+}
+
 /**
  * Removes `chip` (trimmed, case ignored) from a comma-and-space separated
  * Email Status cell value, keeping remaining chips in order. Pure.
@@ -517,7 +537,8 @@ function addEmailNote(noteText, entry) {
 /**
  * True when Email Status is blank or holds only non-Welcome email chips and/or
  * Welcome error chips, so a later run can send once Email and Web app link
- * are filled. Welcome Sent and any legacy stop/sent words return false.
+ * are filled. Welcome Sent, the two Personal chips and any legacy stop/sent words
+ * return false.
  */
 function welcomeOpen_(cellText) {
 	if (welcomeBlank_(cellText)) return true;
@@ -538,15 +559,16 @@ function welcomeHasLink_(c) {
  * What to do with each People row (data rows, no header): 'send' (draft or send
  * the email), 'missing-email', 'missing-link', 'missing-both' (write the
  * corresponding Email Error chip(s) with dated notes) or 'skip' (leave it alone).
- * A row is due when its Status is Onboard Call Done, Send Welcome and Email Status
- * has no Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
+ * A row is due when its Status is Onboard Call Done, Send Welcome; Not Called, Send
+ * Welcome; or either Draft Personal Welcome, and Email Status has no Welcome Sent,
+ * Personal Email in Draft, Personal Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
  * each row's formula in that column: a row with a formula there is skipped.
  */
 function dueRows(rows, columns, stampFormulas) {
 	return (rows || []).map(function (cells, i) {
 		cells = cells || [];
 		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return 'skip';
-		if (!welcomeCallDone_(cells[columns.status])) return 'skip';
+		if (!welcomeWanted_(cells[columns.status])) return 'skip';
 		if (!welcomeOpen_(cells[columns.stamp])) return 'skip';
 		var noEmail = welcomeBlank_(cells[columns.email]);
 		var noLink = !welcomeHasLink_(cells[columns.link]);
@@ -567,6 +589,8 @@ function baselineRows(rows) {
 /** The Email Status chip for a single Welcome outcome. */
 function welcomeChipFor(result) {
 	if (result === 'sent' || result === 'drafted') return WELCOME_CHIP;
+	if (result === 'personal') return WELCOME_PERSONAL_CHIP;
+	if (result === 'personal-sent') return WELCOME_PERSONAL_SENT_CHIP;
 	if (result === 'missing-email') return WELCOME_ERROR_NO_EMAIL_CHIP;
 	if (result === 'missing-link') return WELCOME_ERROR_NO_LINK_CHIP;
 	throw new Error('Unknown result for a chip');
@@ -576,6 +600,8 @@ function welcomeChipFor(result) {
 function welcomeNoteFor(result, isoDate) {
 	if (result === 'sent') return 'Welcome sent ' + isoDate;
 	if (result === 'drafted') return 'Welcome drafted ' + isoDate;
+	if (result === 'personal') return 'Personal Welcome drafted ' + isoDate + ': edit and send it from Gmail Drafts';
+	if (result === 'personal-sent') return 'Personal Welcome sent, seen in Gmail ' + isoDate;
 	if (result === 'missing-email') return 'Welcome not sent ' + isoDate + ': no email address';
 	if (result === 'missing-link') return 'Welcome not sent ' + isoDate + ': needs Web app link';
 	throw new Error('Unknown result for a note');
@@ -646,13 +672,15 @@ function welcomePlanErrorCell(cellValue, noteValue, result, isoDate) {
 
 /**
  * Plans the Email Status cell value and note after sending or drafting Welcome:
- * drops any Welcome error chips if present, adds Welcome Sent, and appends the
+ * drops any Welcome error chips if present, adds Welcome Sent (or
+ * Personal Email in Draft for the outcome 'personal'), and appends the
  * dated note line. Pure.
  */
 function welcomePlanSentCell(cellValue, noteValue, outcome, isoDate) {
 	var rawVal = String(cellValue == null ? '' : cellValue);
 	var rawNote = String(noteValue == null ? '' : noteValue);
 	var cleaned = removeEmailChip(removeEmailChip(rawVal, WELCOME_ERROR_NO_EMAIL_CHIP), WELCOME_ERROR_NO_LINK_CHIP);
+	if (outcome === 'personal-sent') cleaned = removeEmailChip(cleaned, WELCOME_PERSONAL_CHIP);
 	var nextValue = addEmailChip(cleaned, welcomeChipFor(outcome));
 	var nextNote = addEmailNote(rawNote, welcomeNoteFor(outcome, isoDate));
 	return {
@@ -1609,6 +1637,26 @@ function welcomeMailMessageMatches(msg, mode, to, subject, sinceMs) {
 		msg.dateMs >= sinceMs - WELCOME_MAIL_LAG_MS &&
 		welcomeMailToHas_(msg.to, to) &&
 		welcomeNormSubject_(msg.subject) === welcomeNormSubject_(subject);
+}
+
+/**
+ * A personal draft's record, a Script Property kept while Email Status says
+ * Personal Email in Draft: { at, draft, thread }, Gmail's IDs and a time only.
+ */
+var WELCOME_PERSONAL_PREFIX = 'welcomePersonalDraft:';
+
+/** Whether an Email Status cell holds Personal Email in Draft. */
+function welcomeInDraft_(cellText) {
+	return String(cellText == null ? '' : cellText).split(',').map(welcomeNorm_).indexOf(welcomeNorm_(WELCOME_PERSONAL_CHIP)) >= 0;
+}
+
+/**
+ * Whether one message in the draft's own Gmail conversation is that draft, sent.
+ * The subject may have been edited, so it is not compared; a reply from the
+ * volunteer is not to the volunteer.
+ */
+function welcomePersonalSent(msg, to, sinceMs) {
+	return !msg.isDraft && msg.dateMs >= sinceMs - WELCOME_MAIL_LAG_MS && welcomeMailToHas_(msg.to, to);
 }
 
 /** How many rows hold each ID in a grid with a header row. */

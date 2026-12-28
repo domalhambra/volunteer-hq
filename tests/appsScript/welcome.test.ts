@@ -94,6 +94,9 @@ const core = load();
 const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Email Status'];
 const HEADER_OLD = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
 const DONE = 'Onboard Call Done, Send Welcome';
+const NO_CALL = 'Not Called, Send Welcome';
+const PERSONAL = 'Not Called, Draft Personal Welcome';
+const PERSONAL_DONE = 'Onboard Call Done, Draft Personal Welcome';
 const DONT_WELCOME = "Onboard Call Done, Don't Welcome";
 const FORM = 'Filled Out Onboard Form';
 const UNINTERESTED = 'Currently Uninterested';
@@ -331,6 +334,26 @@ describe('dueRows', () => {
 	test.each([
 		['Onboard Call Done, Send Welcome with link and email', {}, 'send'],
 		['Status with odd spaces and case', { Status: '  onboard  call done,   send welcome ' }, 'send'],
+		['Not Called, Send Welcome with link and email', { Status: NO_CALL }, 'send'],
+		['Not Called with odd spaces and case', { Status: ' not  called,  SEND welcome ' }, 'send'],
+		['Not Called with email blank', { Status: NO_CALL, Email: '' }, 'missing-email'],
+		['Not Called with link blank', { Status: NO_CALL, 'Web app link': '' }, 'missing-link'],
+		['Not Called already welcomed', { Status: NO_CALL, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['called after a no-call Welcome gets no second one', { Status: DONE, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['Not Called after a Welcome Blast still gets the Welcome', { Status: NO_CALL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['called after a Welcome Blast still gets the Welcome', { Status: DONE, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['Not Called, Draft Personal Welcome with link and email', { Status: PERSONAL }, 'send'],
+		['Onboard Call Done, Draft Personal Welcome with link and email', { Status: PERSONAL_DONE }, 'send'],
+		['Draft Personal Welcome with neither beginning', { Status: 'Draft Personal Welcome' }, 'skip'],
+		['Draft Personal Welcome already sent', { Status: PERSONAL, 'Email Status': 'Personal Welcome Sent' }, 'skip'],
+		['Draft Personal Welcome with odd spaces and case', { Status: ' not called,  draft PERSONAL welcome ' }, 'send'],
+		['Draft Personal Welcome with email blank', { Status: PERSONAL, Email: '' }, 'missing-email'],
+		['Draft Personal Welcome with link blank', { Status: PERSONAL, 'Web app link': '' }, 'missing-link'],
+		['Draft Personal Welcome after a Welcome Blast', { Status: PERSONAL, 'Email Status': 'Welcome Blast Sent' }, 'send'],
+		['Draft Personal Welcome already drafted', { Status: PERSONAL, 'Email Status': 'Personal Email in Draft' }, 'skip'],
+		['Draft Personal Welcome already welcomed', { Status: PERSONAL, 'Email Status': 'Welcome Sent' }, 'skip'],
+		['called after a personal draft gets no second email', { Status: DONE, 'Email Status': 'Welcome Blast Sent, Personal Email in Draft' }, 'skip'],
+		['Not Called without Send Welcome', { Status: 'Not Called' }, 'skip'],
 		['other email chips only still trigger Welcome', { 'Email Status': '1 Onboarding form, 4 Booked' }, 'send'],
 		['error chip Email Error: No Email Address still triggers once email is filled', { 'Email Status': 'Email Error: No Email Address' }, 'send'],
 		['error chip Email Error: Needs Web App Link with 4 Booked still triggers once link is filled', { 'Email Status': '4 Booked, Email Error: Needs Web App Link' }, 'send'],
@@ -541,7 +564,7 @@ describe('Main.js', () => {
 		const noteWrites: { row: number; col: number; note: string }[] = [];
 		const validations: { row: number; col: number; rows: number; values: string[]; showDropdown: boolean; allowInvalid: boolean }[] = [];
 		const gmail: { kind: string; to: string; subject: string; body: string; options?: { from?: string; name?: string; htmlBody?: string } }[] = [];
-		const gmailMessages: { to: string; subject: string; dateMs: number; isDraft: boolean }[] = [...(opts.gmailMessages ?? [])];
+		const gmailMessages: { to: string; subject: string; dateMs: number; isDraft: boolean; id?: string }[] = [...(opts.gmailMessages ?? [])];
 		const gmailSearches: { query: string; start: number; max: number }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
@@ -700,8 +723,20 @@ describe('Main.js', () => {
 					if (onBeforeSend) onBeforeSend('draft', to, subject);
 					if (to === opts.failOn) throw new Error(`bad address ${to}`);
 					gmail.push(options !== undefined ? { kind: 'draft', to, subject, body, options } : { kind: 'draft', to, subject, body });
-					gmailMessages.push({ to, subject, dateMs: currentNowMs, isDraft: true });
+					const id = `d${gmailMessages.length + 1}`;
+					gmailMessages.push({ to, subject, dateMs: currentNowMs, isDraft: true, id });
 					if (onAfterSend) onAfterSend('draft', to, subject);
+					return { getId: () => id, getMessage: () => ({ getThread: () => ({ getId: () => `t-${id}` }) }) };
+				},
+				getDrafts: () => {
+					if (failSearch) throw new Error('drafts failed');
+					return gmailMessages.filter((m) => m.isDraft).map((m) => ({ getId: () => m.id }));
+				},
+				getThreadById: (tid: string) => {
+					const found = gmailMessages.filter((m) => `t-${m.id}` === tid);
+					return found.length === 0 ? null : {
+						getMessages: () => found.map((m) => ({ getTo: () => m.to, getSubject: () => m.subject, getDate: () => new Date(m.dateMs), isDraft: () => m.isDraft }))
+					};
 				}
 			},
 			PropertiesService: {
@@ -1222,6 +1257,108 @@ describe('Main.js', () => {
 
 	describe('recipient guard', () => {
 		const oneDue = () => [[...HEADER, 'ID'], ['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']];
+
+		describe('Draft Personal Welcome, called or not (Dom, 2026-12-27)', () => {
+			const two = () => [
+				[...HEADER, 'ID'],
+				['Sam Rivera', '', 'sam@example.com', PERSONAL, LINK, 'Welcome Blast Sent', 'p-1'],
+				['Alex Kim', '', 'alex@example.com', NO_CALL, `${LINK}-2`, '', 'p-2']
+			];
+
+			test('drafts for that person while everyone else\'s email sends, and says so in Email Status', () => {
+				const f = fakes({ templates: templates('Send'), people: two() });
+				f.ctx.runWelcome();
+				expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com'], ['sent', 'alex@example.com']]);
+				expect(f.writes).toEqual([
+					{ row: 2, col: 6, value: 'Welcome Blast Sent, Personal Email in Draft' },
+					{ row: 3, col: 6, value: 'Welcome Sent' }
+				]);
+				f.ctx.runWelcome();
+				f.sheets.People.values[1][3] = DONE;
+				f.ctx.runWelcome();
+				expect(f.gmail).toHaveLength(2);
+			});
+
+			const drafted = () => {
+				const f = fakes({ templates: templates('Send'), people: two().slice(0, 2) });
+				f.ctx.runWelcome();
+				return { f, label: () => f.sheets.People.values[1][5], mail: f.gmailMessages };
+			};
+
+			test('the draft waits: the label stays, and nothing more is drafted', () => {
+				const { f, label } = drafted();
+				f.ctx.runWelcome();
+				expect(label()).toBe('Welcome Blast Sent, Personal Email in Draft');
+				expect(f.gmail).toHaveLength(1);
+			});
+
+			test('once the draft is sent, even with a new subject, the label says Personal Welcome Sent', () => {
+				const { f, label, mail } = drafted();
+				Object.assign(mail[0], { isDraft: false, subject: 'So glad you wrote' });
+				f.ctx.runWelcome();
+				expect(label()).toBe('Welcome Blast Sent, Personal Welcome Sent');
+				expect(Object.keys(f.props).filter((k) => k.startsWith('welcomePersonalDraft:'))).toEqual([]);
+				f.sheets.People.values[1][3] = DONE;
+				f.ctx.runWelcome();
+				expect(f.gmail).toHaveLength(1);
+			});
+
+			test('a deleted draft keeps its label, says so in the note, and is not drafted again until the label is cleared', () => {
+				const { f, label, mail } = drafted();
+				mail.length = 0;
+				f.ctx.runWelcome();
+				f.ctx.runWelcome();
+				expect(label()).toBe('Welcome Blast Sent, Personal Email in Draft');
+				expect(f.noteWrites.filter((n) => n.note.includes('no longer in Gmail Drafts'))).toHaveLength(1);
+				expect(f.gmail).toHaveLength(1);
+				f.sheets.People.values[1][5] = '';
+				f.ctx.runWelcome();
+				expect(f.gmail).toHaveLength(2);
+			});
+
+			test('another email to that person does not count as the draft being sent', () => {
+				const { f, label, mail } = drafted();
+				mail.push({ to: 'sam@example.com', subject: "You're booked", dateMs: Date.parse('2026-12-08T15:00:00Z'), isDraft: false });
+				f.ctx.runWelcome();
+				mail.shift();
+				f.ctx.runWelcome();
+				expect(label()).toBe('Welcome Blast Sent, Personal Email in Draft');
+			});
+
+			test('when Gmail does not answer, nothing changes, and no log line holds a name or address', () => {
+				const { f, label } = drafted();
+				f.setFailSearch(true);
+				f.ctx.runWelcome();
+				expect(label()).toBe('Welcome Blast Sent, Personal Email in Draft');
+				expect(f.logs.join('\n')).not.toMatch(/Sam|sam@/);
+				expect(JSON.stringify(f.props)).not.toMatch(/Sam|sam@/);
+			});
+
+			test('a used-up send quota does not hold back a draft', () => {
+				const f = fakes({ templates: templates('Send'), people: two(), quota: 0 });
+				f.ctx.runWelcome();
+				expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+			});
+
+			test('Off still makes nothing', () => {
+				const f = fakes({ templates: templates('Off'), people: two() });
+				f.ctx.runWelcome();
+				expect(f.gmail).toEqual([]);
+				expect(f.writes).toEqual([]);
+			});
+
+			test('a run that stopped after the draft was made finishes the label and drafts nothing more', () => {
+				const at = Date.parse('2026-12-08T13:50:00Z');
+				const f = fakes({
+					templates: templates('Send'),
+					people: two().slice(0, 2),
+					props: { 'welcomeSending:p-1': JSON.stringify({ at, mode: 'draft', stamp: '2026-12-08', outcome: 'drafted' }) }
+				});
+				f.ctx.runWelcome();
+				expect(f.gmail).toEqual([]);
+				expect(f.writes).toEqual([{ row: 2, col: 6, value: 'Welcome Blast Sent, Personal Email in Draft' }]);
+			});
+		});
 
 		test('on live, sends the email and writes the Welcome Sent chip', () => {
 			const f = fakes({ templates: templates('Send'), people: oneDue() });

@@ -317,15 +317,17 @@ describe('changes to a booking in a synced group', () => {
 		await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
 		expect(w.calls[1].args[3]).toMatchObject({ Location: 'Sample Library', 'Automatic or Manual': 'Automatic' });
 		expect(w.calls[1].args[3]).not.toHaveProperty('Priority');
-		expect(w.calls[1].args[3]).not.toHaveProperty('Prioritize just this shift');
+		expect(w.calls[1].args[3]).not.toHaveProperty('Priority shift');
 	});
 
 	test('the reopened spot copies Priority TRUE when ticked and writes FALSE when unticked (2026-12-22)', async () => {
-		// The old heading, Priority, still reads (renamed 2026-12-23).
+		// The two headings before Priority shift still read (renamed 2026-12-23 and 2026-12-27).
 		for (const [label, heading, cell, expected] of [
-			['ticked', 'Prioritize just this shift', true, 'TRUE'],
-			['unticked', 'Prioritize just this shift', false, 'FALSE'],
-			['blank', 'Prioritize just this shift', null, 'FALSE'],
+			['ticked', 'Priority shift', true, 'TRUE'],
+			['unticked', 'Priority shift', false, 'FALSE'],
+			['blank', 'Priority shift', null, 'FALSE'],
+			['ticked, heading until 2026-12-27', 'Prioritize just this shift', true, 'TRUE'],
+			['unticked, heading until 2026-12-27', 'Prioritize just this shift', false, 'FALSE'],
 			['ticked, old heading', 'Priority', true, 'TRUE'],
 			['unticked, old heading', 'Priority', false, 'FALSE']
 		] as const) {
@@ -342,7 +344,7 @@ describe('changes to a booking in a synced group', () => {
 			await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 			const w = scripted();
 			await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
-			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', 'Prioritize just this shift': expected });
+			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', 'Priority shift': expected });
 		}
 	});
 

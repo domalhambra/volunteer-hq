@@ -57,10 +57,11 @@ describe('suggestPlace server module', () => {
 				Status: 'Suggested',
 				Area: 'Ward 2',
 				Address: '210 Maple Ave NW',
+				Quadrant: 'NW',
 				'Days (locations)': 'Mon, Thu, Sat',
-				'Start time': '10:00 AM',
-				'End time': '1:00 PM',
-				Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10:00 AM\u20131:00 PM. Note: Outside the main entrance'
+				'Start time': '10am',
+				'End time': '1pm',
+				Notes: 'Suggested by Avery on Mon, Dec 14 for Sat, Dec 19, 10am\u20131pm. Note: Outside the main entrance'
 			}
 		});
 
@@ -109,9 +110,9 @@ describe('suggestPlace server module', () => {
 				Status: 'Suggested',
 				Address: '500 Plaza Dr',
 				'Date (events)': '2026-12-20',
-				'Start time': '12:00 PM',
-				'End time': '3:30 PM',
-				Notes: 'Suggested by Avery on Mon, Dec 14 for Sun, Dec 20, 12:00 PM\u20133:30 PM.'
+				'Start time': '12pm',
+				'End time': '3:30pm',
+				Notes: 'Suggested by Avery on Mon, Dec 14 for Sun, Dec 20, 12pm\u20133:30pm.'
 			}
 		});
 		const headers = g.wb.Places[0];

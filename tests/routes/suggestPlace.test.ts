@@ -101,9 +101,9 @@ describe('suggest a place and time route', () => {
 			Area: 'Ward 4',
 			Address: '45 Pine St',
 			'Days (locations)': 'Tue, Thu',
-			'Start time': '8:00 AM',
-			'End time': '11:00 AM',
-			Notes: 'Suggested by Avery on Mon, Dec 14 for Thu, Dec 17, 8:00 AM\u201311:00 AM. Note: Morning commuters pass by'
+			'Start time': '8am',
+			'End time': '11am',
+			Notes: 'Suggested by Avery on Mon, Dec 14 for Thu, Dec 17, 8am\u201311am. Note: Morning commuters pass by'
 		});
 	});
 
