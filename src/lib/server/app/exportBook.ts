@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 import { isLiveRun, isSignedPickup } from '../../schedule/custody';
@@ -545,10 +546,7 @@ export type SheetLogReadCells = {
  */
 export async function sheetLogReadCells(db: Db, orgId: string): Promise<Map<string, SheetLogReadCells>> {
 	const scoped = forOrg(db, orgId);
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const latest = runs[0];
+	const latest = await latestGoodRun(db, orgId);
 	const columns = latest?.columns?.[SHEET_LOG_TAB];
 	const out = new Map<string, SheetLogReadCells>();
 	if (!latest || !columns) return out;

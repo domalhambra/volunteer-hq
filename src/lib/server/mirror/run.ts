@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'dr
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from './latestRun';
 import { isBlank } from '../../workbook/cells';
 import { readWorkbook } from '../../workbook/read';
 import { ID_HEADER, TABS } from '../../workbook/shape';
@@ -187,10 +188,8 @@ async function carryStampedIds(
 
 	await inGroup(db, orgId, async (t) => {
 		const scoped = forOrg(t, orgId);
-		const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-			(a, b) => b.started_at.getTime() - a.started_at.getTime()
-		);
-		if (runs[0]?.id !== runId) return;
+		const run = await latestGoodRun(t, orgId);
+		if (run?.id !== runId) return;
 
 		const storedRows = await scoped.select(
 			schema.import_row,

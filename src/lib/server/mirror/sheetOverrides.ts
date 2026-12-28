@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, isNotNull, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from './latestRun';
 import { logChange, type Tracked } from '../app/history';
 import { isBlank, parseNumber } from '../../workbook/cells';
 import type { ReadResult } from '../../workbook/read';
@@ -96,9 +97,7 @@ export async function findSheetOverrides(
 	}
 	if (newestLanded.size === 0) return [];
 
-	const latestRun = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	)[0];
+	const latestRun = await latestGoodRun(t, orgId);
 	const prevRowsByTabId = new Map<string, Cell[]>();
 	if (latestRun?.columns) {
 		const prevRows = await scoped.select(schema.import_row, eq(schema.import_row.run_id, latestRun.id));

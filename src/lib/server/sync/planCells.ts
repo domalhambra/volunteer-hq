@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { writesWorkbook } from '../app/mode';
 import { COLLECTED_HEADER, FOR_SHIFT_HEADER, ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
@@ -324,10 +325,8 @@ export async function repointStackId(t: Db, orgId: string, bookingKey: string, o
 
 /** Whether the latest good read found Stack ID on Shifts. */
 async function stackIdColumn(t: Db, orgId: string): Promise<boolean> {
-	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const columns = runs[0]?.columns?.['Shifts'];
+	const run = await latestGoodRun(t, orgId);
+	const columns = run?.columns?.['Shifts'];
 	return !!columns && columnOf(columns, STACK_ID) !== undefined && columnOf(columns, ID_HEADER) !== undefined;
 }
 

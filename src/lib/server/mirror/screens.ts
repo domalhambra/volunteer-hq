@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestCountedRun } from './latestRun';
 import { TABS } from '../../workbook/shape';
 import type { TabCount } from '../../workbook/read';
 
@@ -20,9 +21,7 @@ export async function newestCounts(
 	db: Db,
 	orgId: string
 ): Promise<({ tab: string } & TabCount)[]> {
-	const runs = (await forOrg(db, orgId).select(schema.import_run)).filter((r) => r.ok && r.counts);
-	runs.sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
-	const counts = runs[0]?.counts ?? {};
+	const counts = (await latestCountedRun(db, orgId))?.counts ?? {};
 	return Object.keys(counts)
 		.sort(byTab)
 		.map((tab) => ({ tab, ...counts[tab] }));

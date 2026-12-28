@@ -2,16 +2,15 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { writesWorkbook } from '../app/mode';
 import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES } from '../../workbook/shape';
 import { columnOf, knownCell, queueWrite, replaceUntried, same } from './outbox';
 import { rowIdOf } from './shiftCells';
 
 async function tabBuddyColumn(t: Db, orgId: string, tab: 'People' | 'Shifts'): Promise<typeof BUDDY_COLUMN | null> {
-	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const columns = runs[0]?.columns?.[tab];
+	const run = await latestGoodRun(t, orgId);
+	const columns = run?.columns?.[tab];
 	if (!columns) return null;
 	return columnOf(columns, BUDDY_COLUMN) !== undefined ? BUDDY_COLUMN : null;
 }

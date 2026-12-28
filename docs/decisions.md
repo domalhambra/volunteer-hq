@@ -1961,3 +1961,13 @@ Source: a speed and reliability audit of the workbook's script. Dom approved fiv
 |---|---|---|
 | When Google stops `onEdit` at 30 seconds, `onEditWelcome` finishes that edit's small jobs (`vhqFinishStoppedEdit_`, called at the end of `onEditWelcome` in `apps-script/welcome/Main.js`). `onEdit` leaves a mark in the script's own storage once its changes are saved. No mark after 40 seconds means it was stopped. | On a busy sheet the whole workbook can stop answering for minutes. What starts it is not known: neither quiet hours nor the hidden backup tabs explain it. The second script has 6 minutes and finished every run that was checked (Dom, 2026-12-23). | A job can land minutes after the edit. The jobs look at the sheet as it is then, and an old value is used only if the cell has not changed since. |
 | Not finished later: putting back `Onboard Call Done, Send Welcome` on a row with no email address. | Minutes later that would undo the organizer's own pick. The five-minute run writes `Email Error: No Email Address`, and no email goes. | The organizer sees the error chip and not the message. |
+
+## 2026-12-27, Lighter syncs, after Neon's transfer limit stopped the Live app
+
+Source: the Live app answered 500 for most of a day. The Neon project had passed its plan's 25 GB of monthly data transfer, so Neon refused every query. Most of the transfer came from the Sandbox, which shares the project.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The newest good read is found by the database (`latestGoodRun` in `src/lib/server/mirror/latestRun.ts`, on `newest` in `src/lib/server/db/scope.ts`). No code selects every `import_run` row; `tests/mirror/latestRun.test.ts` fails if any does. | 14 places fetched every run of the past week to use the newest one or two. On the Sandbox that was about 2,000 rows and 3.7 MB, at least once per sync. | None known: the same runs are chosen. |
+| The address check writes its hidden tab only when a flag changed (`emailsAddressWrite_` in `apps-script/emails/Main.js`). | It rewrote the same rows every 5 minutes. Each write changed the workbook's modified time, so the app read the whole workbook again, day and night, and the database never slept. | Words typed by hand on that tab outside its two columns stay there. |
+| Neon is on its Launch plan, billed by use, with a spending limit that only sends emails (Dom, 2026-12-27). | A limit that suspends the project would stop the Live app again. | Nothing caps the bill. |

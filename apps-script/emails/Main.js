@@ -1460,7 +1460,11 @@ function emailsAddressHash_(address) {
 	return emailsHex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, address, Utilities.Charset.UTF_8));
 }
 
-/** Rewrites the hidden Address check tab (made, hidden, when missing): the header, then one row per flag. */
+/**
+ * Rewrites the hidden Address check tab (made, hidden, when missing): the header, then one row per flag.
+ * Writes nothing when the tab already says the same: any write changes the workbook's
+ * modified time, and the app then reads the whole workbook again.
+ */
 function emailsAddressWrite_(ss, flags) {
 	var sheet = ss.getSheetByName(EMAILS_ADDRESS_TAB);
 	if (!sheet) {
@@ -1469,6 +1473,11 @@ function emailsAddressWrite_(ss, flags) {
 	}
 	var rows = emailsAddressSheetRows(flags);
 	var last = sheet.getLastRow();
+	var now = sheet.getDataRange().getValues();
+	var same = last === rows.length && rows.every(function (r, i) {
+		return String(now[i][0]) === String(r[0]) && String(now[i][1]) === String(r[1]);
+	});
+	if (same) return;
 	if (last > rows.length) sheet.getRange(rows.length + 1, 1, last - rows.length, 2).clearContent();
 	sheet.getRange(1, 1, rows.length, 2).setValues(rows);
 	SpreadsheetApp.flush();

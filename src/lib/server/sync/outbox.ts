@@ -3,6 +3,7 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun, latestGoodRuns } from '../mirror/latestRun';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
@@ -91,10 +92,7 @@ function keyIn(cells: Cells, tab: string, header: string): string | undefined {
 export async function knownCells(t: Db, orgId: string, tab: string, sheetId: string, headers: readonly string[]): Promise<Cells> {
 	const scoped = forOrg(t, orgId);
 	const out: Cells = {};
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const latest = runs[0];
+	const latest = await latestGoodRun(t, orgId);
 	const columns = latest?.columns?.[tab];
 	const idCol = columns ? columnOf(columns, ID_HEADER) : undefined;
 	if (latest && columns && idCol !== undefined) {
@@ -139,8 +137,7 @@ export async function readCellsOfRows(t: Db, orgId: string, tab: string, sheetId
 	const wanted = new Set(sheetIds.filter(Boolean));
 	if (!wanted.size) return out;
 	const scoped = forOrg(t, orgId);
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
-	const latest = runs[0];
+	const latest = await latestGoodRun(t, orgId);
 	const columns = latest?.columns?.[tab];
 	const idCol = columns ? columnOf(columns, ID_HEADER) : undefined;
 	if (!latest || !columns || idCol === undefined) return out;
@@ -331,10 +328,8 @@ const PLACE_CELLS: readonly string[] = [WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEA
 
 /** Whether the latest good read found a header on Shifts. */
 export async function shiftsHas(t: Db, orgId: string, header: string): Promise<boolean> {
-	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const columns = runs[0]?.columns?.['Shifts'];
+	const run = await latestGoodRun(t, orgId);
+	const columns = run?.columns?.['Shifts'];
 	return !!columns && columnOf(columns, header, 'Shifts') !== undefined;
 }
 
@@ -775,9 +770,7 @@ export function columnOf(columns: Record<string, number>, header: string, tab = 
 
 async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: string; column: string }[]> {
 	const scoped = forOrg(db, orgId);
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
+	const runs = await latestGoodRuns(db, orgId, 2);
 	const [latest, previous] = runs;
 	if (!latest?.columns) return [];
 	const sw = schema.sheet_write;
