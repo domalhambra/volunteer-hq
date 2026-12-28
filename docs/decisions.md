@@ -2025,3 +2025,15 @@ To put the rest live, in this order, on the Sandbox and then on Live:
 | **Email Status** on `People` is 250 pixels wide. | Its labels were cut off. | `People` is 128 pixels wider. |
 
 Done on the Sandbox and on Live, 2026-12-27. No script or app change.
+
+## 2026-12-28, nobody Currently Uninterested gets the Email Blast
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A person whose **Status** on `People` is `Currently Uninterested` can't be ticked in **Ready for Email Blast**. The tick comes off at once with a short message, and also comes off when Status changes to that later. This replaces "only the tick decides who gets it". | Dom, 2026-12-28. Someone who said no should not be emailed by a stray tick. | To email such a person, the organizer changes Status first. |
+| The script takes the tick off, not an entry rule on the cell. | A cell with a tick box can't also have a rule that reads another cell. | The tick shows for a moment before it goes. |
+| **Send Email Blast** checks Status again for each person and names anyone it leaves out. If `People` has no Status column, nothing is sent. | Google can stop or skip an edit script, and a value written by another program starts none. | None known. |
+
+This is the one time the script takes a tick off by itself. In every other case, ticks stay until the organizer clears them. The code is in the private script folder (`Blast`).
+
+Done on the Sandbox and on Live, 2026-12-28, and tried by hand on both. No app change.

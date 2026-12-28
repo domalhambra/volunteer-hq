@@ -14,7 +14,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 | Onboard Call Done, Draft Personal Welcome | Talked with them, and the organizer is writing them their own Welcome email. (Live since 2026-12-27.) | Lea or Dennis, by hand | The onboarding call happened and deserves a personal follow-up. | Same as above. |
 | Onboard Call Done, Send Welcome | Talked with them and set them up, and they should get the Welcome email. | Lea or Dennis, by hand | The onboarding call happened and they should get the Welcome email. (Single-cell edit is blocked if Email is blank.) | The Welcome email, once Email and Web app link are filled |
 | Onboard Call Done, Don't Welcome | Talked with them and set them up, or already onboarded, with no Welcome email. | Lea or Dennis, by hand | The onboarding call happened or the person needs no Welcome email. | None. The Welcome script skips every Status except the two Send Welcome choices and the two Draft Personal Welcome choices. |
-| Currently Uninterested | Not interested right now. Left off the call list and treated like `No`. | Lea or Dennis, by hand | The person said no or is not ready to volunteer right now. | None |
+| Currently Uninterested | Not interested right now. Left off the call list and treated like `No`. Can't be ticked in **Ready for Email Blast**, and never sent the Email Blast. | Lea or Dennis, by hand | The person said no or is not ready to volunteer right now. | None |
 | Blank | No status yet (not called yet). | Nobody | A row with nothing typed. | None |
 
 - Retired words: `New Onboarding Signup`, `Re-submitted onboarding form`, `Left message`, `Onboarding call done`, `Onboarded already, no Welcome email`, `Maybe`, and `No` (along with older `Not called` and `New Signup`).
