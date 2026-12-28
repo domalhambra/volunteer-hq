@@ -1995,9 +1995,9 @@ Source: the organizer's email of 2026-12-26. Dom approved each on 2026-12-27, an
 | On `Email templates`, the two welcome emails are titled `Welcome email: one person, with their own link` and `Welcome Blast: everyone you tick, with the shared link`. The subject lines stay the same. Done on Live 2026-12-27. | They looked the same except for the link. | None known. |
 | `Shifts` has a saved filter, `Booked shifts`: today and later, a volunteer named, not Cancelled or Rescheduled. Done on Live 2026-12-27. | The organizer works from `Shifts` and does not use Home. | A new column on `Shifts` must be added inside this filter's range too. |
 
-Done on the Sandbox and on Live, 2026-12-27: steps 2, 4 and 5 below, and all the steps of 2026-12-25. They went live before the merge, because the app does not read the new choices. Step 6 was tried with real Gmail for a draft sent as is and one sent with a new subject; a draft sent to another address, deleted or scheduled was not. Left: steps 1 and 3.
+Done on the Sandbox and on Live, 2026-12-27: steps 2, 4 and 5 below, and all the steps of 2026-12-25. They went live before the merge, because the app does not read the new choices. Step 6 was tried with real Gmail for a draft sent as is and one sent with a new subject; a draft sent to another address, deleted or scheduled was not. Steps 1 and 3 were done later the same day: the merge, then the two headings on both sheets. Left: the rest of step 6, and removing the old headings from the app and the script.
 
-To put the rest live, in this order, on the Sandbox and then on Live:
+The steps, in the order they were written:
 
 1. Merge, so the Live app reads the new headings.
 2. Push the script, with the steps of 2026-12-25 above. First search the private script files for the two old headings, and make any match read both.
