@@ -3,7 +3,7 @@ import { USUAL_DAY_TOKENS, usualDaysCell } from './usualDays';
 import { WARDS, wardOf } from './wards';
 import { END_TIME_HEADER, START_TIME_HEADER, STATUS_HEADER } from '../workbook/shape';
 
-/** Half-hour time dropdowns Places' Start time and End time use, from 7:00 AM onward. */
+/** The half-hour times on the suggest form, from 7:00 AM onward. `workbookTime` words one for the workbook. */
 export const SUGGEST_TIMES: readonly string[] = Array.from({ length: (23 - 7 + 1) * 2 }, (_, i) => {
 	const total = 7 * 60 + i * 30;
 	const h24 = Math.floor(total / 60);
@@ -42,6 +42,31 @@ export function timeMinutes(label: string | null | undefined): number | null {
 	return idx < 0 ? null : 7 * 60 + idx * 30;
 }
 
+/**
+ * A form time as Places' Start time and End time menus word it: "2:00 PM" is
+ * "2pm", "10:30 AM" is "10:30am". Any other wording gets the sheet's red
+ * invalid-value corner (Dennis, 2026-12-26). Blank for a time not on the form.
+ */
+export function workbookTime(label: string | null | undefined): string {
+	const minutes = timeMinutes(label);
+	if (minutes === null) return '';
+	const h24 = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	return `${h24 % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h24 < 12 ? 'am' : 'pm'}`;
+}
+
+/** A quadrant named anywhere in an address: "NW", "S.E.", "Northeast". */
+const QUADRANT_IN = /\b(?:(n|s)\.?\s?(w|e)|(north|south)(west|east))\b/gi;
+
+/**
+ * Places' Quadrant (NW, NE, SE, SW) from the address a volunteer typed, or
+ * blank when the address names none, or names two.
+ */
+export function suggestQuadrant(address: string | null | undefined): string {
+	const found = new Set([...(address ?? '').matchAll(QUADRANT_IN)].map((m) => ((m[1] ?? m[3])[0] + (m[2] ?? m[4])[0]).toUpperCase()));
+	return found.size === 1 ? [...found][0] : '';
+}
+
 /** Short date in the Notes format ("Mon, Dec 14"). */
 export function formatSuggestDate(iso: string): string {
 	const d = new Date(`${iso}T00:00:00Z`);
@@ -66,7 +91,8 @@ export function resolveSuggestedName(typed: string, existingNames: readonly stri
 /**
  * The Places `Notes` line:
  * `Suggested by <first name> on <today, e.g. Mon, Dec 14> for <day you'd go, e.g. Sat, Dec 19>, <from>–<to>.`
- * plus ` Note: <their words>` when given. Uses an en dash between the times.
+ * plus ` Note: <their words>` when given. Uses an en dash between the times,
+ * which are worded as the workbook's menus word them (`workbookTime`).
  */
 export function formatSuggestNotes(args: {
 	first: string;
@@ -79,8 +105,8 @@ export function formatSuggestNotes(args: {
 	const who = args.first.trim() || 'Volunteer';
 	const todayWords = formatSuggestDate(args.todayIso);
 	const goWords = formatSuggestDate(args.goDate);
-	const from = args.from?.trim() ?? '';
-	const to = args.to?.trim() ?? '';
+	const from = workbookTime(args.from?.trim());
+	const to = workbookTime(args.to?.trim());
 	const timePart =
 		from && to ? `, ${from}\u2013${to}` : from ? `, from ${from}` : to ? `, until ${to}` : '';
 	const extra = (args.note ?? '').trim().replace(/[\r\n]+/g, ' ');
@@ -95,7 +121,8 @@ export function eventDateFor(input: Pick<SuggestPlaceInput, 'eventDate' | 'goDat
 
 /**
  * Builds the workbook `Places` row cells for a volunteer's suggestion.
- * Leaves `Send volunteers`, `Priority`, and automatic/computed columns untouched.
+ * Leaves `Info is in Order`, `Priority`, `Spots per shift` and automatic/computed
+ * columns untouched: those are the organizer's to fill in on review.
  */
 export function buildPlacesSuggestCells(args: {
 	input: SuggestPlaceInput;
@@ -113,22 +140,24 @@ export function buildPlacesSuggestCells(args: {
 	if (area) cells.Area = area;
 	const address = input.address?.trim();
 	if (address) cells.Address = address;
+	const quadrant = suggestQuadrant(address);
+	if (quadrant) cells.Quadrant = quadrant;
 	if (input.kind === 'location') {
 		const days = usualDaysCell(input.days ?? []);
 		if (days) cells['Days (locations)'] = days;
 	} else {
 		cells['Date (events)'] = eventDateFor(input);
 	}
-	const from = input.from?.trim();
-	if (from && timeMinutes(from) !== null) cells[START_TIME_HEADER] = from;
-	const to = input.to?.trim();
-	if (to && timeMinutes(to) !== null) cells[END_TIME_HEADER] = to;
+	const from = workbookTime(input.from?.trim());
+	if (from) cells[START_TIME_HEADER] = from;
+	const to = workbookTime(input.to?.trim());
+	if (to) cells[END_TIME_HEADER] = to;
 	cells.Notes = formatSuggestNotes({
 		first: args.firstName,
 		todayIso: args.todayIso,
 		goDate: input.goDate,
-		from: cells[START_TIME_HEADER],
-		to: cells[END_TIME_HEADER],
+		from: input.from,
+		to: input.to,
 		note: input.note
 	});
 	return cells;
