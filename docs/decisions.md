@@ -2047,4 +2047,4 @@ Done on the Sandbox and on Live, 2026-12-28, and tried by hand on both. No app c
 | **Email Status** keeps `Welcome Sent` or `Personal Welcome Sent` and adds `Personal Email in Draft`. | The first email did go, and `Personal Welcome Sent` counts as the call on Home. | Two labels to read. |
 | Only a change to one cell counts, not a paste. | Google does not tell the script what each pasted cell held before. | Change those one at a time. |
 
-Tried by hand on the Sandbox, 2026-12-28. Not on Live yet. No app change.
+Done on the Sandbox and on Live, 2026-12-28. Tried by hand on the Sandbox only. No app change.
