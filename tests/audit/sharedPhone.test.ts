@@ -233,3 +233,91 @@ describe('row 16: shared phone and archived matching in matchOrAdd and /join/[sl
 		expect((await allPeople()).length).toBe(before + 1);
 	});
 });
+
+describe('one email on several people: /join/[slug]/new and list import never guess (TSK-170, 2026-12-28)', () => {
+	const EMAIL = 'house@example.org';
+	const add = (key: string, name: string, more: Partial<typeof schema.person.$inferInsert> = {}) =>
+		forOrg(db, orgId).insert(schema.person, { source_key: key, source_row: 0, name, email: EMAIL, phone: null, source_tab: 'People', ...more });
+	const match = (name: string, phone: string | null = null) =>
+		inGroup(db, orgId, (t) => matchOrAdd(t, orgId, { name, email: 'House@Example.org ', phone }, 'Sign-up page', new Date()));
+
+	test('different first names: the shifts go to the one whose name was typed, not the first row', async () => {
+		await add('app:first', 'Rowan Madeup');
+		await add('app:second', 'Finley Madeup');
+		const before = (await allPeople()).length;
+
+		const res = await postNew({ name: 'Finley Madeup', email: EMAIL, shift: PLAZA_FRI });
+		expect(res.thrown).toMatchObject({ status: 303 });
+		expect((await allPeople()).length).toBe(before);
+		const bookings = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source, 'signup'));
+		expect(bookings.map((b) => b.person_key)).toEqual(['app:second']);
+	});
+
+	test('the same first name: the last name tells them apart', async () => {
+		await add('app:first', 'Alex North');
+		await add('app:second', 'Alex South');
+		expect((await match('Alex B. South')).person.source_key).toBe('app:second');
+		expect((await match('North, Alex')).person.source_key).toBe('app:first');
+	});
+
+	test('the same first name and a last name nobody has: a new person, held for review', async () => {
+		await add('app:first', 'Alex North');
+		await add('app:second', 'Alex South');
+		const { person, isNew } = await match('Alex West');
+		expect(isNew).toBe(true);
+		expect(isHeld(person)).toBe(true);
+	});
+
+	test('the same whole name: neither row is touched, and a second press reuses the person the first one made', async () => {
+		await add('app:first', 'Alex North');
+		await add('app:second', 'Alex North');
+		const before = (await allPeople()).length;
+
+		for (let press = 0; press < 2; press++) {
+			const res = await postNew({ name: 'Alex North', email: EMAIL, note: 'Made-up note', shift: PLAZA_FRI });
+			expect(res.thrown).toMatchObject({ status: 303 });
+		}
+		const people = await allPeople();
+		expect(people.length).toBe(before + 1);
+		const made = people.find((p) => p.email === EMAIL && p.is_new)!;
+		expect(isHeld(made)).toBe(true);
+		const bookings = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source, 'signup'));
+		expect(bookings.map((b) => b.person_key)).toEqual([made.source_key]);
+		const answers = await forOrg(db, orgId).select(schema.signup_answer, eq(schema.signup_answer.tab, 'Sign-up page'));
+		expect(new Set(answers.filter((a) => a.email === EMAIL).map((a) => a.person_key))).toEqual(new Set([made.source_key]));
+	});
+
+	test('the same whole name on one phone: a second press makes no second person either', async () => {
+		await add('app:first', 'Alex North', { email: null, phone: '2025550177' });
+		await add('app:second', 'Alex North', { email: null, phone: '2025550177' });
+		const press = () => inGroup(db, orgId, (t) => matchOrAdd(t, orgId, { name: 'Alex North', email: null, phone: '202-555-0177' }, 'Sign-up page', new Date()));
+		const first = await press();
+		expect(first.isNew).toBe(true);
+		const again = await press();
+		expect(again.isNew).toBe(false);
+		expect(again.person.source_key).toBe(first.person.source_key);
+	});
+
+	test('a name nobody on the email has: a new person, held for review', async () => {
+		await add('app:first', 'Rowan Madeup');
+		await add('app:second', 'Finley Madeup');
+		const { person, isNew } = await match('Emery Madeup');
+		expect(isNew).toBe(true);
+		expect(isHeld(person)).toBe(true);
+	});
+
+	test('two archived people on one email: only the one named comes back', async () => {
+		await add('app:first', 'Rowan Madeup', { archived: true });
+		await add('app:second', 'Finley Madeup', { archived: true });
+		expect((await match('Finley Madeup')).person).toMatchObject({ source_key: 'app:second', archived: false });
+		const [rowan] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, 'app:first'));
+		expect(rowan.archived).toBe(true);
+	});
+
+	test('a list row with only the shared email makes a new person', async () => {
+		await add('app:first', 'Rowan Madeup');
+		await add('app:second', 'Finley Madeup');
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(await importList(db, group, 'organizer@example.org', ['Email'], ['email'], [[EMAIL]])).toEqual({ added: 1, matched: 0, skipped: 0 });
+	});
+});

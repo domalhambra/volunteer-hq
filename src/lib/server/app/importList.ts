@@ -29,7 +29,8 @@ export async function readList(name: string, bytes: ArrayBuffer): Promise<string
 }
 
 /**
- * Brings in a list. Each row is matched by email, or by phone with a matching
+ * Brings in a list. Each row is matched by email (and by name, when several
+ * people have that email), or by phone with a matching
  * first name (or by phone alone when the row has no usable first name and one
  * active person has that phone); a match keeps what it has and gets the row's
  * other columns as sign-up answers. No match makes a new person. A column set

@@ -321,7 +321,27 @@ export async function inLastHourOf(db: Db, group: Group, shiftKeys: string[], no
 }
 
 /**
- * Finds a person by email (ignoring case), or by phone digits plus a unique
+ * Which of several people on one email or phone this name is: the one with that first and last
+ * name, else the only one with that first name. When two rows carry the same whole name, only the
+ * one this same page already made (still New) counts, so a second press makes no second person.
+ * Null when the name settles nothing: never a guess.
+ */
+function sharedBy(people: Person[], name: string, source: string): Person | null {
+	const whole = firstAndLast(name);
+	const exact = whole ? people.filter((p) => firstAndLast(p.name) === whole) : [];
+	if (exact.length === 1) return exact[0];
+	if (exact.length) {
+		const made = exact.filter((p) => p.is_new && p.source_tab === source);
+		return made.length === 1 ? made[0] : null;
+	}
+	const want = firstWord(name);
+	const named = want ? people.filter((p) => firstWord(p.name) === want) : [];
+	return named.length === 1 ? named[0] : null;
+}
+
+/**
+ * Finds a person by email (ignoring case; when several people have it, by name
+ * too, see `sharedBy`), or by phone digits plus a unique
  * first-name match among non-archived people (Dom, 2026-12-11), or by phone
  * alone when the incoming name has no usable first word and exactly one active
  * person has that phone. Phone-only matching never unarchives an archived
@@ -342,9 +362,10 @@ export async function matchOrAdd(
 	const active = people.filter((p) => !p.archived);
 	const email = who.email?.trim().toLowerCase() || null;
 	const digits = phoneDigits(who.phone ?? '') || null;
-	const byEmail = email
-		? (active.find((p) => p.email?.trim().toLowerCase() === email) ?? people.find((p) => p.email?.trim().toLowerCase() === email) ?? null)
-		: null;
+	const onEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
+	const activeOnEmail = onEmail.filter((p) => !p.archived);
+	const sameEmail = activeOnEmail.length ? activeOnEmail : onEmail;
+	const byEmail = sameEmail.length > 1 ? sharedBy(sameEmail, who.name, source) : (sameEmail[0] ?? null);
 	let byPhone: Person | null = null;
 	if (!byEmail && digits && digits.length >= 10) {
 		const samePhone = active.filter((p) => p.phone && phoneDigits(p.phone) === digits);
@@ -352,8 +373,7 @@ export async function matchOrAdd(
 		if (!want) {
 			if (samePhone.length === 1) byPhone = samePhone[0];
 		} else {
-			const named = samePhone.filter((p) => firstWord(p.name) === want);
-			if (named.length === 1) byPhone = named[0];
+			byPhone = sharedBy(samePhone, who.name, source);
 		}
 	}
 	const found = byEmail ?? byPhone;
