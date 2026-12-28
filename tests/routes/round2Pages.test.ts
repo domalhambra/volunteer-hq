@@ -454,7 +454,7 @@ describe('C5: the footer, the page-head contact card, and the call card', () => 
 			'/join/[slug] pending'
 		);
 		expectHeadCardInPageHead(
-			render(joinPage as never, { props: { data: joinData, form: { screen: 'shared', who: '202-555-0100', tried: false } } as never }).body,
+			render(joinPage as never, { props: { data: joinData, form: { screen: 'shared', who: '202-555-0100', by: 'phone', ask: 'first', tried: false } } as never }).body,
 			'/join/[slug] shared'
 		);
 		expectHeadCardInPageHead(

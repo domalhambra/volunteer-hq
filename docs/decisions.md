@@ -2026,6 +2026,15 @@ To put the rest live, in this order, on the Sandbox and then on Live:
 
 Done on the Sandbox and on Live, 2026-12-27. No script or app change.
 
+## 2026-12-28, a shared email is never "not found"
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The finder treats an email on several People rows as it treats a shared phone (`findByPhoneOrEmail` in `src/lib/server/app/volunteer.ts`): it asks for a first name. "We couldn't find you" now means nobody on People has it. Supersedes "Email still finds each person" (2026-12-08). | An organizer's email was on a second People row, so the finder said they were not on the list, and nothing warned anyone. | Someone who types an email learns that several people use it, as with a phone. It still shows no name. |
+| When the first name fits more than one of them, it asks for first and last name (middle names ignored). When that settles nothing, it stops and says to contact the organizer, with Try again. The same for phones. | Two people with one first name and one phone were asked for the first name over and over. | A mistyped last name reaches the contact words; Try again starts over. |
+| **Needs Attention** warns on each People row whose email is on another row, unless "Same household" is in Notes. Marking one row of a pair clears both. | The finder's question helps the volunteer; the warning gets the rows fixed. "Same household" is already how a shared phone is cleared. | A pair marked by mistake stays hidden; the finder still asks for a name. |
+| The onboarding form needed no change: an email on two rows changes neither, and is recorded as "more than one match". | Checked in the private script, 2026-12-28. | None known. |
+
 ## 2026-12-28, nobody Currently Uninterested gets the Email Blast
 
 | Decision | Why | Cost if wrong |
