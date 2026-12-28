@@ -95,7 +95,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-22-home-volunteer-grid.md` | You are building or checking the volunteer grid on Home: the tasks, who does each, and what was settled beyond the spec. |
 | `superpowers/mockups/2026-12-22-home-volunteer-grid/s/proposed-home-volunteer-grid.html` | You want to see the volunteer grid as designed: one static page with made-up people. It is the authority for layout and clicks. |
 | `superpowers/specs/2026-12-27-email-blasts-tab-design.md` | You are changing how the organizer sends a group email from the workbook, who starts ticked, or how the sheet shows who got which blast. Not going ahead (2026-12-27): the current setup stays. |
-| `superpowers/mockups/2026-12-27-email-blasts-tab/index.html` | You want to see the Email Blasts tab as designed: one page you can click, with made-up people. It is the authority for layout and clicks. |
+| `superpowers/mockups/2026-12-27-email-blasts-tab/index.html` | You want to see the Email Blasts tab that was designed and turned down: one page you can click, with made-up people. Not going ahead (2026-12-27), so nothing is built from it. |
 | `superpowers/specs/2026-12-21-shifts-priority-column-design.md` | You are changing which shifts are a priority, the Priority column on Shifts, or the ★ on Home. Approved 2026-12-22; the column is called Priority shift since 2026-12-27. |
 | `superpowers/plans/2026-12-10-people-ward-chips.md` | You are applying the People column J ward chips change: Apps Script normalization, live workbook migration and validation, and repo docs. |
 | `superpowers/plans/2026-12-22-shifts-priority-column.md` | You are building or checking the Priority column on Shifts. |
