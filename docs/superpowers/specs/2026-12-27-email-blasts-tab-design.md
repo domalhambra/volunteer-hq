@@ -1,6 +1,6 @@
 # Email Blasts tab: design
 
-Status: waiting for Dom's approval. Dom agreed to the direction and to the drawing on 2026-12-27.
+Status: not going ahead. Dom chose to keep the current setup on 2026-12-27.
 
 Lands on: Sandbox sheet first, then Live sheet. The web app does not change.
 
