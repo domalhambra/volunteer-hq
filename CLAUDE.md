@@ -20,42 +20,59 @@ This file routes. It does not restate. The index of every document is `docs/READ
 | Running workers from this session, or answering one | `docs/runbooks/pi-workers.md` |
 | Any doc | `docs/README.md` |
 
-## Rules that will bite you
+## Principles
 
-- Real volunteer data never enters this repo: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and column headers.
-- This repo is public. Before a push, check the new text for real campaign counts, the client's name and private file paths.
-- The app writes only to the one workbook it is connected to, and only for a synced group: rows found by their hidden ID, never a cell that holds a formula. Reading uses the read-only scope (`https://www.googleapis.com/auth/spreadsheets.readonly`); writing (`src/lib/server/sync/`) asks for edit access.
+When a case isn't covered, reason from these. Dom's newest word beats all of them.
+
+A new lesson sharpens, merges or replaces one of these. It becomes an exact rule only when no principle could have told you.
+
+1. **The organizer is busy, mid-campaign, and easily overwhelmed.** Every extra tab, control, step or word costs them something. Work inside the place they already use. If an idea needs them to remember something new, make it one click or drop it.
+
+2. **Real people are on the other end.** A wrong email or a broken booking can't be taken back. Try it in the Sandbox with made-up people first. Before touching Live, know everything the change could send, and to whom.
+
+3. **It works when it works the way the organizer would do it.** Notes, scripts and API reads can all say "fine" while the screen is broken. Look at the live thing before calling something open, broken or done. Test by hand, including on an empty row.
+
+4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Before you rename, move or reword, find what depends on it and change it all together.
+
+5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished.
+
+6. **People's own entries win.** Automation adds and suggests. It never overwrites, clears, merges or hides what someone typed or ticked.
+
+7. **Find the cause, then leave nothing behind.** Quick fixes pile up. Understand the whole path before changing one stop on it. When something is dropped, its code, tests and docs go too.
+
+8. **Past decisions serve the goal.** If an old one blocks the best answer, give the best answer and name the decision it would retire. Safety and privacy limits are the exception.
+
+9. **Dom should see at a glance where things stand.** Say where a change landed (Live, Sandbox, Local or code only), what is done, and what needs him. Use plain words, and one name for each thing.
+
+10. **VHQ 2.0 starts from the campaign's workflow, not from this workbook.** The campaign sets its steps, and we fit the tool to them once. Carry over lessons, not code.
+
+## Exact rules
+
+**Privacy**
+- This repo is public. Real volunteer data never enters it: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and headers. Before a push, check for real campaign counts, the client's name and private file paths.
 - Never log a cell value. Logs carry tab names, row numbers, counts and error kinds only.
-- Every group table carries `org_id`. The two system tables, `org` and `operator_session`, do not: the operator is in no group. Every query on a group table goes through the scoped helper.
-- Secrets live in Netlify environment settings and the macOS login Keychain, never in a file. The repo holds `.env.example` with names only.
-- Pages render on the server and forms work without JavaScript.
-- Interface: information first, body text 18px or larger, controls 36px or taller, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes.
-- Palette: `src/lib/styles/tokens.css` is the single source, canon values only, and no hex outside it. Main tokens: surface `#F4F8F3`, metal (the `--metal` gradient in `materials.css`, `#FFFFFF` to `#EAEEE9`), azurite fill `#4973B3`, link `#38619F`, limonite wash `#EAE0D3` with ink `#835800`, azurite wash `#DBE3EE`.
-- The app sends no email and no text.
+- Secrets live in Netlify settings and the macOS Keychain. `.env.example` holds names only.
 - No model identifier in any commit, pull request or file.
-- A change to what volunteers see covers both volunteer pages, the Volunteer Scheduling Page and the sign-up page, unless Dom says otherwise.
-- A mockup is the authority for layout and clicks, the spec for rules and words. When they disagree, stop and ask Dom. Never resolve a mockup comment thread before a parity check (`docs/mockup-parity.md`).
-- Work on a `claude/*` branch. Never commit to `main`.
-- Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
-- Quote only paths that exist. The docs check fails on a dead path.
-- When a rule or a column changes on a workbook tab, check every writer and reader of that tab against it (app sync, both scripts, formulas, filters, Home, Needs Attention), and add a guard test or a Needs Attention check that fails if it breaks. Say an action on the live sheet is safe only after checking the sheet itself. Write only the wording Dom approved, and read the whole cell back for repeats before saving.
-- Three places, three names, no others: Live (the campaign workbook and volunteer.ankitdc.org), Sandbox (the audit copy of the workbook and the audit Netlify site with its own Neon branch), and Local (a preview on Dom's Mac with made-up rows). Never call a place "audit" or "test". Every reported change starts with where it lands: Live app (a pull request merged to `main`), Live sheet (a script push or cell edit, snapshot first), Sandbox app, Sandbox sheet, or Code only. Merging to `main` does not update the Sandbox app.
-- When the app drops something Dennis and Lea don't want, its code, tests, fixtures, types and doc mentions go too. Ask Dom before keeping any of it for a changeover; anything he keeps gets a dated TODO naming the step that removes it.
 
-## Working here
+**Live and Sandbox**
+- On Live, never tick a box that sends as a test. It emails real people at once. Test volunteers use only Dom's own addresses.
+- Never reset the Sandbox database from anything but a made-up snapshot. Take the Sandbox lock before writing to it.
+- The Live workbook's structure is locked until 2027-01-03: fixes and wording only, unless Dom says so.
+- The places are Live, Sandbox and Local. Merging to `main` deploys the Live app and does not update the Sandbox. Work on a `claude/*` branch, never on `main`.
+- Dom can't sign in to the campaign's Google account. A step that must run as that account waits for a call with the client.
 
-- Before building something the client asked for, read the transcript of the latest client meeting in Notion, and list anything in it that differs from the plan.
-- Before building, say who does each step: new app code (a screen, a module, a migration with its tests) goes to a worker on Gemini 4 Hydrogen per `docs/runbooks/pi-workers.md`, and to pi only when Dom asks; live workbook, Chrome, secrets and connector work, and the runbooks that drive them, stay in this session.
-- Before a runbook is called done, a fresh reviewer traces each step against the code it runs.
-- Before calling a plan done, check it item by item against the plan and this file's done rules (docs, the pitfalls doc, a live test), and list what is left.
-- `npm test` runs Vitest once, including the docs check.
-- `npm run check` and `npm run build` must also pass before a commit.
-- Before reporting a change to a screen as built, look at it in the local preview with made-up data, on desktop and phone.
-- The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.
-- A new document needs a row in `docs/README.md`.
+**Code**
+- The app writes only to its one connected workbook, only for a synced group, to rows found by their hidden ID, and never to a cell that holds a formula. Reading uses the read-only scope; `src/lib/server/sync/` asks for edit access.
+- Every group table carries `org_id`, and its queries go through the scoped helper. `org` and `operator_session` are the exceptions.
+- Pages render on the server, and forms work without JavaScript.
+- The app sends no email and no text.
+- Body text 18px or larger, controls 36px or taller, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes. Colors come only from `src/lib/styles/tokens.css`.
+- A change to what volunteers see covers both the Volunteer Scheduling Page and the sign-up page.
+- A mockup decides layout and clicks; the spec decides rules and words. If they disagree, ask Dom.
 
-## Session logging
+## Before calling it done
 
-Log each session to `plateworks-session-log`. Its convention file is self-contained. A cloud session that cloned only this repo clones that one too.
-
-Before writing the entry, scan the session for anything Dennis or Lea could trip on in the workbook (an action that sets off a script, a quiet failure, an email that can't be taken back) and add it, with how to tell and how to undo, to the Google Doc [Volunteer HQ workbook: pitfalls and undo (working list)](https://docs.google.com/document/d/1EUwiVsmZ39EuKekHShcnHzJLLGecK3HtbO3oPJyhmYs/edit). Say in the entry what was added, or that nothing was.
+- `npm test`, `npm run check` and `npm run build` pass. There is no CI.
+- You looked at a changed screen in the local preview, on desktop and phone.
+- A new document has a row in `docs/README.md`. Don't edit `scripts/docs_check.py` here; it is a copy.
+- Anything the organizer could trip on is in the [pitfalls list](https://docs.google.com/document/d/1EUwiVsmZ39EuKekHShcnHzJLLGecK3HtbO3oPJyhmYs/edit), with how to undo it.
