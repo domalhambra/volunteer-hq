@@ -1347,6 +1347,128 @@ describe('Main.js', () => {
 				expect(f.writes).toEqual([]);
 			});
 
+			describe('changing Status to a Draft choice makes a new draft (Dom, 2026-12-28)', () => {
+				const person = (status: string, label: string, over: { email?: string; link?: string } = {}) =>
+					fakes({ templates: templates('Send'), people: [[...HEADER, 'ID'], ['Sam Rivera', '', over.email ?? 'sam@example.com', status, over.link ?? LINK, label, 'p-1']] });
+				type Fake = ReturnType<typeof person>;
+				const tab = (f: Fake) =>
+					(f.ctx.SpreadsheetApp as { getActiveSpreadsheet(): { getSheetByName(n: string): unknown } }).getActiveSpreadsheet().getSheetByName('People');
+				const pick = (f: Fake, value: string, oldValue?: string) => {
+					f.sheets.People.values[1][3] = value;
+					const range = { getSheet: () => tab(f), getRow: () => 2, getLastRow: () => 2, getColumn: () => 4, getLastColumn: () => 4 };
+					f.ctx.onEditWelcome({ range, value, oldValue });
+				};
+				const label = (f: Fake) => f.sheets.People.values[1][5];
+				const asks = (f: Fake) => Object.keys(f.props).filter((k) => k.startsWith('welcomeRedraft:'));
+
+				test.each([
+					[DONE, PERSONAL_DONE, 'Welcome Sent'],
+					[DONT_WELCOME, PERSONAL_DONE, 'Welcome Sent'],
+					[NO_CALL, PERSONAL, 'Welcome Sent'],
+					[DONE, PERSONAL_DONE, 'Personal Welcome Sent'],
+					[undefined, PERSONAL, 'Welcome Sent']
+				])('from %s to %s for someone with %s: one draft, never sent by the script', (from, to, was) => {
+					const f = person(from ?? '', was);
+					pick(f, to, from);
+					expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+					expect(label(f)).toBe(`${was}, Personal Email in Draft`);
+					expect(asks(f)).toEqual([]);
+					f.ctx.runWelcome();
+					f.ctx.runWelcome();
+					expect(f.gmail).toHaveLength(1);
+				});
+
+				test('back to Send Welcome sends nothing, whether or not the draft was sent', () => {
+					const f = person(DONE, 'Welcome Sent');
+					pick(f, PERSONAL_DONE, DONE);
+					pick(f, DONE, PERSONAL_DONE);
+					f.ctx.runWelcome();
+					Object.assign(f.gmailMessages[0], { isDraft: false });
+					f.ctx.runWelcome();
+					expect(label(f)).toBe('Welcome Sent, Personal Welcome Sent');
+					pick(f, DONE, DONT_WELCOME);
+					f.ctx.runWelcome();
+					expect(f.gmail).toHaveLength(1);
+				});
+
+				test('Send Welcome picked before the draft could be made: no draft, no email, and the request is forgotten', () => {
+					const f = person(DONE, 'Welcome Sent');
+					f.props['welcomeRedraft:p-1'] = '1';
+					f.ctx.runWelcome();
+					expect(f.gmail).toEqual([]);
+					expect(asks(f)).toEqual([]);
+				});
+
+				test('between the two Draft choices, no new draft', () => {
+					const f = person(PERSONAL, 'Personal Welcome Sent');
+					pick(f, PERSONAL_DONE, PERSONAL);
+					expect(f.gmail).toEqual([]);
+				});
+
+				test('while the last draft still waits, no second one; once it was sent, a new one', () => {
+					const f = person(DONE, 'Welcome Sent');
+					pick(f, PERSONAL_DONE, DONE);
+					pick(f, DONT_WELCOME, PERSONAL_DONE);
+					pick(f, PERSONAL_DONE, DONT_WELCOME);
+					expect(f.gmail).toHaveLength(1);
+					expect(asks(f)).toEqual([]);
+					Object.assign(f.gmailMessages[0], { isDraft: false });
+					pick(f, DONT_WELCOME, PERSONAL_DONE);
+					pick(f, PERSONAL_DONE, DONT_WELCOME);
+					expect(f.gmail).toHaveLength(2);
+					expect(label(f)).toBe('Welcome Sent, Personal Welcome Sent, Personal Email in Draft');
+				});
+
+				test('after the last draft was deleted, a new one, and the note no longer says it is gone', () => {
+					const f = person(DONE, 'Welcome Sent');
+					pick(f, PERSONAL_DONE, DONE);
+					f.gmailMessages.length = 0;
+					f.ctx.runWelcome();
+					expect(f.noteWrites.at(-1)?.note).toContain('no longer in Gmail Drafts');
+					pick(f, DONE, PERSONAL_DONE);
+					pick(f, PERSONAL_DONE, DONE);
+					expect(f.gmail).toHaveLength(2);
+					expect(f.noteWrites.at(-1)?.note).not.toContain('no longer in Gmail Drafts');
+				});
+
+				test('Gmail failing keeps the request, and the next run makes the draft', () => {
+					const f = person(DONE, 'Welcome Sent, Personal Email in Draft');
+					f.props['welcomePersonalDraft:p-1'] = JSON.stringify({ at: 1, draft: 'gone', thread: 't-gone' });
+					f.setFailSearch(true);
+					pick(f, PERSONAL_DONE, DONE);
+					expect(f.gmail).toEqual([]);
+					expect(asks(f)).toHaveLength(1);
+					f.setFailSearch(false);
+					f.ctx.runWelcome();
+					expect(f.gmail).toHaveLength(1);
+				});
+
+				test('without a Web app link: the error label, then the draft once it is filled', () => {
+					const f = person(DONE, 'Welcome Sent', { link: '' });
+					pick(f, PERSONAL_DONE, DONE);
+					expect(f.gmail).toEqual([]);
+					expect(label(f)).toBe('Welcome Sent, Email Error: Needs Web App Link');
+					f.sheets.People.values[1][4] = LINK;
+					f.ctx.runWelcome();
+					expect(f.gmail.map((g) => g.kind)).toEqual(['draft']);
+					expect(label(f)).toBe('Welcome Sent, Personal Email in Draft');
+				});
+
+				test('a paste over several people asks for nothing', () => {
+					const f = person(PERSONAL_DONE, 'Welcome Sent');
+					const range = { getSheet: () => tab(f), getRow: () => 2, getLastRow: () => 3, getColumn: () => 4, getLastColumn: () => 4 };
+					f.ctx.onEditWelcome({ range });
+					f.ctx.runWelcome();
+					expect(f.gmail).toEqual([]);
+				});
+
+				test('no log line and no stored value holds a name or address', () => {
+					const f = person(DONE, 'Welcome Sent');
+					pick(f, PERSONAL_DONE, DONE);
+					expect(f.logs.join('\n') + JSON.stringify(f.props)).not.toMatch(/Sam|sam@/);
+				});
+			});
+
 			test('a run that stopped after the draft was made finishes the label and drafts nothing more', () => {
 				const at = Date.parse('2026-12-08T13:50:00Z');
 				const f = fakes({

@@ -562,14 +562,15 @@ function welcomeHasLink_(c) {
  * A row is due when its Status is Onboard Call Done, Send Welcome; Not Called, Send
  * Welcome; or either Draft Personal Welcome, and Email Status has no Welcome Sent,
  * Personal Email in Draft, Personal Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
- * each row's formula in that column: a row with a formula there is skipped.
+ * each row's formula in that column: a row with a formula there is skipped. `asked`, when given, is true for
+ * each row whose new draft was asked for (welcomeAsksNewDraft): there, Email Status does not hold it back.
  */
-function dueRows(rows, columns, stampFormulas) {
+function dueRows(rows, columns, stampFormulas, asked) {
 	return (rows || []).map(function (cells, i) {
 		cells = cells || [];
 		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return 'skip';
 		if (!welcomeWanted_(cells[columns.status])) return 'skip';
-		if (!welcomeOpen_(cells[columns.stamp])) return 'skip';
+		if (!welcomeOpen_(cells[columns.stamp]) && !(asked && asked[i] && welcomePersonal_(cells[columns.status]))) return 'skip';
 		var noEmail = welcomeBlank_(cells[columns.email]);
 		var noLink = !welcomeHasLink_(cells[columns.link]);
 		if (noEmail && noLink) return 'missing-both';
@@ -682,12 +683,16 @@ function welcomePlanSentCell(cellValue, noteValue, outcome, isoDate) {
 	var cleaned = removeEmailChip(removeEmailChip(rawVal, WELCOME_ERROR_NO_EMAIL_CHIP), WELCOME_ERROR_NO_LINK_CHIP);
 	if (outcome === 'personal-sent') cleaned = removeEmailChip(cleaned, WELCOME_PERSONAL_CHIP);
 	var nextValue = addEmailChip(cleaned, welcomeChipFor(outcome));
+	if (outcome === 'personal') {
+		// A new draft replaces one that was gone.
+		rawNote = welcomeText_(rawNote).split('\n').filter(function (l) { return l.trim() !== WELCOME_PERSONAL_GONE_NOTE; }).join('\n');
+	}
 	var nextNote = addEmailNote(rawNote, welcomeNoteFor(outcome, isoDate));
 	return {
 		value: nextValue,
 		note: nextNote,
 		changedValue: nextValue !== rawVal,
-		changedNote: nextNote !== rawNote
+		changedNote: nextNote !== String(noteValue == null ? '' : noteValue)
 	};
 }
 
@@ -1644,6 +1649,18 @@ function welcomeMailMessageMatches(msg, mode, to, subject, sinceMs) {
  * Personal Email in Draft: { at, draft, thread }, Gmail's IDs and a time only.
  */
 var WELCOME_PERSONAL_PREFIX = 'welcomePersonalDraft:';
+
+/** Script Properties prefix, before a People ID, for a new draft the organizer asked for and that is not made yet. */
+var WELCOME_REDRAFT_PREFIX = 'welcomeRedraft:';
+
+/**
+ * Whether a Status change asks for a new personal draft, even for someone already
+ * emailed: from any other Status to a Draft Personal Welcome choice (Dom, 2026-12-28).
+ * Between the two Draft choices, or to a Send Welcome choice, it does not.
+ */
+function welcomeAsksNewDraft(value, oldValue) {
+	return welcomePersonal_(value) && !welcomePersonal_(oldValue);
+}
 
 /** Whether an Email Status cell holds Personal Email in Draft. */
 function welcomeInDraft_(cellText) {
