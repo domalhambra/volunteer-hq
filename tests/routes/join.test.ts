@@ -241,7 +241,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		await db.update(schema.person).set({ phone: '2025550102' }).where(eq(schema.person.source_key, AVERY));
 		const tokens = (await db.select().from(schema.token)).length;
 		const ask = await find({ who: '202-555-0102' });
-		expect(returned(ask)).toEqual({ screen: 'shared', who: '202-555-0102', tried: false });
+		expect(returned(ask)).toEqual({ screen: 'shared', who: '202-555-0102', by: 'phone', ask: 'first', tried: false });
 		const body = finderHtml(await loadFinder(), returned(ask));
 		expect(text(body)).toContain('More than one person uses this number');
 		expect(body).toMatch(/<input id="first"/);
@@ -250,7 +250,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect(primaries(body)).toBe(1);
 		// A name that is not one of them asks again, and still names no one.
 		const wrong = await find({ who: '202-555-0102', first: 'Robin' });
-		expect(returned(wrong)).toEqual({ screen: 'shared', who: '202-555-0102', tried: true });
+		expect(returned(wrong)).toEqual({ screen: 'shared', who: '202-555-0102', by: 'phone', ask: 'first', tried: true });
 		expect(text(finderHtml(await loadFinder(), returned(wrong)))).toContain('That name is not one we have for this number.');
 		expect((await db.select().from(schema.token)).length).toBe(tokens);
 		// The right first name, in any case, opens that person's own link.
@@ -260,6 +260,63 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		const [person] = await db.select().from(schema.person).where(eq(schema.person.source_key, AVERY));
 		const [tok] = await db.select().from(schema.token).where(eq(schema.token.token, location.split('/')[2].split('?')[0]));
 		expect(tok.person_key).toBe(person.source_key);
+	});
+
+	// 2026-12-28: a second People row with an organizer's own email made the finder say "We couldn't find you".
+	const SHARED = [
+		{ by: 'phone', who: '202-555-0102', set: { phone: '2025550102' }, head: 'More than one person uses this number', wrong: 'That name is not one we have for this number.' },
+		{ by: 'email', who: 'Home@example.org', set: { email: 'home@example.org' }, head: 'More than one person uses this email', wrong: 'That name is not one we have for this email. Type it the way you gave it to us, or use your phone number.' }
+	] as const;
+	const share = async (set: { phone?: string; email?: string }, devon: string, avery: string) => {
+		await db.update(schema.person).set({ ...set, name: devon }).where(eq(schema.person.source_key, DEVON));
+		await db.update(schema.person).set({ ...set, name: avery }).where(eq(schema.person.source_key, AVERY));
+	};
+	const opened = async (r: Awaited<ReturnType<typeof find>>) => {
+		const token = (r.thrown as { location: string }).location.split('/')[2].split('?')[0];
+		return (await db.select().from(schema.token).where(eq(schema.token.token, token)))[0].person_key;
+	};
+
+	test.each(SHARED)('two people on one $by: never "not found"; the first name opens the right page', async ({ by, who, set, head, wrong }) => {
+		await share(set, 'Devon Sample', 'Avery Example');
+		const ask = await find({ who });
+		expect(returned(ask)).toEqual({ screen: 'shared', who, by, ask: 'first', tried: false });
+		const body = finderHtml(await loadFinder(), returned(ask));
+		expect(text(body)).toContain(head);
+		expect(text(body)).not.toMatch(/Avery|Devon|not on our volunteer list/);
+		expect(text(finderHtml(await loadFinder(), returned(await find({ who, first: 'Robin' }))))).toContain(wrong);
+		expect(await opened(await find({ who, first: 'avery' }))).toBe(AVERY);
+		expect(await opened(await find({ who, first: 'Devon' }))).toBe(DEVON);
+	});
+
+	test.each(SHARED)('two people on one $by with one first name: it asks for first and last, which opens the right page', async ({ by, who, set, head }) => {
+		await share(set, 'Sam Sample', 'Example, Sam');
+		const ask = await find({ who, first: 'Sam' });
+		expect(returned(ask)).toEqual({ screen: 'shared', who, by, ask: 'full', tried: true });
+		const body = finderHtml(await loadFinder(), returned(ask));
+		expect(text(body)).toContain(head);
+		expect(text(body)).toContain('Type your first and last name, the way you gave them to us.');
+		expect(body).toMatch(/<input id="full"/);
+		expect(body).not.toMatch(/<input id="first"/);
+		expect(text(body)).not.toMatch(/Sample|Example,/);
+		expect(primaries(body)).toBe(1);
+		expect(await opened(await find({ who, full: 'sam  EXAMPLE' }))).toBe(AVERY);
+		expect(await opened(await find({ who, full: 'Sam Q. Sample' }))).toBe(DEVON);
+		// The whole name typed at the first step settles it at once.
+		expect(await opened(await find({ who, first: 'Sam Example' }))).toBe(AVERY);
+	});
+
+	test.each(SHARED)('two people on one $by that no name tells apart: it stops and gives the contact, and makes no link', async ({ by, who, set }) => {
+		await share(set, 'Sam Sample', 'Sam Sample');
+		const tokens = (await db.select().from(schema.token)).length;
+		for (const full of ['Sam Sample', 'Sam Nobody']) {
+			const r = await find({ who, full });
+			expect(returned(r)).toEqual({ screen: 'shared', who, by, ask: 'none', tried: false });
+			const body = finderHtml(await loadFinder(), returned(r));
+			expect(text(body)).toMatch(/We can't tell which page is yours\. Contact .+ and we'll sort it out\./);
+			expect(body).not.toMatch(/id="(first|full)"/);
+			expect(primaries(body)).toBe(1);
+		}
+		expect((await db.select().from(schema.token)).length).toBe(tokens);
 	});
 
 	test('book-first: a synced group sends a found person without the Onboarding form to their scheduling link, which shows the calendar', async () => {
