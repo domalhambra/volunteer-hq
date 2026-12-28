@@ -71,6 +71,8 @@ To write something special to one person in their Welcome email, draft it and ed
 2. When **Email Status** says `Personal Email in Draft`, open Drafts in the campaign's Gmail, edit the email and send it.
 3. Within about five minutes of sending, the label changes to `Personal Welcome Sent` by itself. If it does not, for example because you changed the address, change it yourself.
 
+To write to someone who already got their Welcome email, do the same: change their **Status** from any other choice to a Draft choice, and a new draft is made. If they are already on a Draft choice, pick another Status first, wait for it to save, then pick the Draft choice again. While the last draft still waits in Gmail, you get no second one. Changing back to Send Welcome sends them nothing.
+
 Someone you have not called stays on your list to call until the email is sent, then comes off. No other Welcome email goes to them while either label is there. If you delete the draft, the label stays and its note says so: clear the label to get a new draft, or change Status first if you do not want one.
 
 What the colours say, in the check cell under each email's name:

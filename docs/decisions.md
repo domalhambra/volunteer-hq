@@ -2037,3 +2037,14 @@ Done on the Sandbox and on Live, 2026-12-27. No script or app change.
 This is the one time the script takes a tick off by itself. In every other case, ticks stay until the organizer clears them. The code is in the private script folder (`Blast`).
 
 Done on the Sandbox and on Live, 2026-12-28, and tried by hand on both. No app change.
+
+## 2026-12-28, a new personal draft at will
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Changing **Status** on `People` from any other choice to a Draft Personal Welcome choice makes a new Gmail draft, even for someone already emailed. Changing to a Send Welcome choice still emails nobody twice. | The organizer wants to write to someone again in their own words (Dom, 2026-12-28). A draft reaches nobody until it is sent by hand, so making one is safe; a second sent email is not. | An unwanted draft to delete. |
+| Moving between the two Draft choices makes no new draft, and neither does a switch while the last draft still waits in Gmail. | Marking the call as done is not a request for an email, and two drafts to one person invite sending both. | To start over, the organizer deletes the old draft first. |
+| **Email Status** keeps `Welcome Sent` or `Personal Welcome Sent` and adds `Personal Email in Draft`. | The first email did go, and `Personal Welcome Sent` counts as the call on Home. | Two labels to read. |
+| Only a change to one cell counts, not a paste. | Google does not tell the script what each pasted cell held before. | Change those one at a time. |
+
+Tried by hand on the Sandbox, 2026-12-28. Not on Live yet. No app change.
