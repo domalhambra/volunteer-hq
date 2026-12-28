@@ -5,6 +5,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { CLEARED, HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
 import { moveBookingKey, releaseBookingKey } from './bookingKey';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
@@ -156,10 +157,8 @@ async function verifyOpenRows(
 	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys));
 	if (shifts.length === 0) return null;
 	const bookings = await scoped.select(schema.booking, inArray(schema.booking.shift_key, shifts.map((s) => s.source_key)));
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const shiftCols = runs[0]?.columns?.['Shifts'];
+	const run = await latestGoodRun(db, orgId);
+	const shiftCols = run?.columns?.['Shifts'];
 	const hasStartCol = !!shiftCols && Object.keys(shiftCols).some((h) => h.trim().toLowerCase() === 'start');
 	const idCol = shiftCols ? Object.entries(shiftCols).find(([h]) => norm(h) === norm(ID_HEADER))?.[1] : undefined;
 

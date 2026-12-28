@@ -73,7 +73,7 @@ Columns, at Home's widths today:
 
 P to V are seven new columns at the right edge of Home, 100 pixels each. Columns J to O are hidden: they hold the working formulas of Unassigned shifts, so they stay hidden, and on screen P sits right after I. The mockup shows these columns as J to P.
 
-Each step's cell shows its own state, so a person can have a yellow step and a blue one in the same row. They count once, at the step Do next is about. There are three marks, each with a colour: ✓ green for done, ● yellow for the organizer's move, ● blue for waiting on the volunteer. The mark and the words carry the meaning without the colour. Step headings use the stage colours Home already has.
+Each step's cell shows its own state, so a person can have a yellow step and a blue one in the same row. They count once, at the step Do next is about. There are three marks, each with a colour: ✓ green for done, ● yellow for the organizer's move, ● blue for waiting on the volunteer. The mark and the words carry the meaning without the colour. The heading row and its counts are near-black (`#202124`) with white text, the same for every column, so colour only ever means one of the three marks. A solid line (`#94A3B8`) runs down both sides of every step column, through empty cells too, so each step reads as one column. A thin line separates the volunteers; there are no stripes.
 
 ## Who is in the grid
 

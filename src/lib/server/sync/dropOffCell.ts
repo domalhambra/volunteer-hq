@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { newBatch, updateTracked } from '../app/history';
 import { writesWorkbook } from '../app/mode';
 import { shortName } from '../../schedule/dates';
@@ -10,10 +11,8 @@ import { knownCell, queueWrite, replaceUntried } from './outbox';
 
 /** Whether the latest good read found People's exact "Drop-off instructions" column. */
 export async function peopleDropOffColumn(t: Db, orgId: string): Promise<typeof DROP_OFF_INSTRUCTIONS_HEADER | null> {
-	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const columns = runs[0]?.columns?.['People'];
+	const run = await latestGoodRun(t, orgId);
+	const columns = run?.columns?.['People'];
 	if (!columns) return null;
 	return Object.hasOwn(columns, DROP_OFF_INSTRUCTIONS_HEADER) ? DROP_OFF_INSTRUCTIONS_HEADER : null;
 }

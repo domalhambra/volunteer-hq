@@ -2015,6 +2015,16 @@ The steps, in the order they were written:
 | On `Email templates`, the title `Welcome email: one person, with their own link` becomes `Welcome individual: one person, with their own link`. Done on the Sandbox and on Live 2026-12-27. The **Jump to** list and the mode row still say `Welcome email`. | The organizer asked for a name that pairs with the blast (Dom, 2026-12-27). | Two names for one email until the list follows: the script matches the list's words, so changing it needs a script push. |
 | The script still reads the old column name and the old label (`apps-script/welcome/Core.js`, and `Blast` in the private script folder), with a dated TODO. | The script had to go live before the sheet was renamed. | Two names to read until the TODO is done. |
 
+## 2026-12-27, Lighter syncs, after Neon's transfer limit stopped the Live app
+
+Source: the Live app answered 500 for most of a day. The Neon project had passed its plan's 25 GB of monthly data transfer, so Neon refused every query. Most of the transfer came from the Sandbox, which shares the project.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The newest good read is found by the database (`latestGoodRun` in `src/lib/server/mirror/latestRun.ts`, on `newest` in `src/lib/server/db/scope.ts`). No code selects every `import_run` row; `tests/mirror/latestRun.test.ts` fails if any does. | 14 places fetched every run of the past week to use the newest one or two. On the Sandbox that was about 2,000 rows and 3.7 MB, at least once per sync. | None known: the same runs are chosen. |
+| The address check writes its hidden tab only when a flag changed (`emailsAddressWrite_` in `apps-script/emails/Main.js`). | It rewrote the same rows every 5 minutes. Each write changed the workbook's modified time, so the app read the whole workbook again, day and night, and the database never slept. | Words typed by hand on that tab outside its two columns stay there. |
+| Neon is on its Launch plan, billed by use, with a spending limit that only sends emails (Dom, 2026-12-27). | A limit that suspends the project would stop the Live app again. | Nothing caps the bill. |
+
 ## 2026-12-27, the Email Blast is easier to see
 
 | Decision | Why | Cost if wrong |
@@ -2060,3 +2070,11 @@ Done on the Sandbox and on Live, 2026-12-28, and tried by hand on both. No app c
 | Only a change to one cell counts, not a paste. | Google does not tell the script what each pasted cell held before. | Change those one at a time. |
 
 Done on the Sandbox and on Live, 2026-12-28. Tried by hand on the Sandbox only. No app change.
+
+## 2026-12-28, the Volunteer heading opens Booked shifts
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On `Shifts`, the heading **Volunteer** links to the saved filter `Booked shifts`. The word stays the same, because the app and the script find the column by it. | The filter was in a menu and nothing on the tab pointed to it, so booked rows were hard to find among the open ones (Dom, 2026-12-28). | The link names the filter by its ID. If the filter is deleted and made again, the link must be set again. |
+
+Done on the Sandbox and on Live, 2026-12-28. No app or script change.

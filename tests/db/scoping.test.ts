@@ -44,6 +44,21 @@ describe('group scoping', () => {
 		await expect(forOrg(db, a).updateReturning(person, { org_id: b } as never)).rejects.toThrow();
 	});
 
+	test('newest answers only the asked number of the group\'s own rows, highest first', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		for (const [i, name] of ['One', 'Two', 'Three'].entries()) {
+			await forOrg(db, a).insert(person, { name, source_key: `k${i}`, source_row: i + 2 });
+		}
+		await forOrg(db, b).insert(person, { name: 'Other', source_key: 'k9', source_row: 99 });
+		const names = async (limit: number) => (await forOrg(db, a).newest(person, person.source_row, limit)).map((r) => r.name);
+		expect(await names(2)).toEqual(['Three', 'Two']);
+		expect(await names(9)).toEqual(['Three', 'Two', 'One']);
+		const filtered = await forOrg(db, a).newest(person, person.source_row, 1, eq(person.name, 'One'));
+		expect(filtered.map((r) => r.name)).toEqual(['One']);
+	});
+
 	test('the same source_key twice in one group is refused', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');

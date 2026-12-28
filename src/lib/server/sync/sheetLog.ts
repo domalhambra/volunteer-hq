@@ -5,6 +5,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type GiverKind, type ReportReturn, type ReturnHow, type SheetHas } from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { writesWorkbook } from '../app/mode';
 import { inGroup, insertTracked, logChange, undo, updateTracked, type ChangeRow, type UndoResult } from '../app/history';
 import { firstOf } from '../app/signupNote';
@@ -969,10 +970,8 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 
 /** Whether the group's latest good read found a header on the Sheet log, under its name or an old one. */
 export async function sheetLogHas(t: Db, orgId: string, header: string): Promise<boolean> {
-	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
-		(a, b) => b.started_at.getTime() - a.started_at.getTime()
-	);
-	const columns = runs[0]?.columns?.[SHEET_LOG_TAB];
+	const run = await latestGoodRun(t, orgId);
+	const columns = run?.columns?.[SHEET_LOG_TAB];
 	return !!columns && columnOf(columns, header, SHEET_LOG_TAB) !== undefined;
 }
 

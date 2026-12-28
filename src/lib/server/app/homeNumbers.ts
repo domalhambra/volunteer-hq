@@ -6,6 +6,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import type { ReportReturn } from '../db/schema';
 import { forOrg } from '../db/scope';
+import { latestGoodRun } from '../mirror/latestRun';
 import { addDays, daysBetween, mondayOf, shortName, todayIn, weekdayWords } from '../../schedule/dates';
 import { contactFlags, type ContactFlags } from '../../schedule/fit';
 import { isLiveRun, isSignedPickup, LATE } from '../../schedule/custody';
@@ -169,8 +170,7 @@ export type ReadCounts = { counted: number | null; verified: number | null; repo
  */
 export async function sheetLogCounts(db: Db, orgId: string): Promise<Map<string, ReadCounts> | null> {
 	const scoped = forOrg(db, orgId);
-	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
-	const run = runs[0];
+	const run = await latestGoodRun(db, orgId);
 	const columns = run?.columns?.[SHEET_LOG_TAB];
 	if (!run || !columns) return null;
 	const id = columns[ID_HEADER];

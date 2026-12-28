@@ -446,6 +446,28 @@ describe('the address check in Main.js', () => {
 		expect(f.flushes).toEqual(['flush']);
 	});
 
+	// Any write changes the workbook's modified time, and the app then reads the whole workbook again.
+	test('a run that finds the same flags writes nothing; a changed flag is written', () => {
+		const f = fakes({});
+		f.ctx.runEmails();
+		const list = f.tabs['Address check'].values.map((r) => [...r]);
+		f.writes.length = 0;
+		f.flushes.length = 0;
+		f.ctx.runEmails();
+		expect(f.writes).toEqual([]);
+		expect(f.flushes).toEqual([]);
+		expect(f.tabs['Address check'].values).toEqual(list);
+		// Alex's address is corrected: one flag fewer.
+		f.tabs.People.values[2][5] = '100 Example St NW';
+		f.ctx.runEmails();
+		expect(f.tabs['Address check'].values).toEqual([list[0], list[2]]);
+		// The same number of flags on another row is a change too.
+		f.tabs.People.values[4][5] = '';
+		f.tabs.People.values[3][5] = 'Nowhere Lane 999';
+		f.ctx.runEmails();
+		expect(f.tabs['Address check'].values).toEqual([list[0], [4, list[2][1]]]);
+	});
+
 	test('onEditEmails does not invoke Maps.newGeocoder even when addressCheckOn is yes', () => {
 		const f = fakes({});
 		f.ctx.onEditEmails({ range: { getSheet: () => ({ getName: () => 'Shifts' }) } });

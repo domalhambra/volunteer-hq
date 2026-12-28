@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, type SQL } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from './client';
 
@@ -12,6 +12,8 @@ function orgColumn(table: PgTable): PgColumn {
 
 export interface OrgDb {
 	select<T extends OrgTable>(table: T, where?: SQL): Promise<T['$inferSelect'][]>;
+	/** The `limit` rows with the highest `by`, highest first. The database picks them, so only they are sent. */
+	newest<T extends OrgTable>(table: T, by: PgColumn, limit: number, where?: SQL): Promise<T['$inferSelect'][]>;
 	insert<T extends OrgTable>(
 		table: T,
 		values: Omit<T['$inferInsert'], 'org_id'>
@@ -42,6 +44,16 @@ export function forOrg(db: Db, orgId: string): OrgDb {
 				.select()
 				.from(table as PgTable)
 				.where(and(eq(col, orgId), where));
+			return rows as never;
+		},
+		async newest(table, by, limit, where) {
+			const col = orgColumn(table);
+			const rows = await db
+				.select()
+				.from(table as PgTable)
+				.where(and(eq(col, orgId), where))
+				.orderBy(desc(by))
+				.limit(limit);
 			return rows as never;
 		},
 		async insert(table, values) {
