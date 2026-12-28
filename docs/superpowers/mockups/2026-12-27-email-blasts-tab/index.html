@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Blasts tab: mockup</title>
+<style>
+body { font: 14px/1.4 Arial, sans-serif; margin: 24px; color: #202124; background: #fff; }
+p { max-width: 720px; }
+.wrap { overflow-x: auto; }
+table { border-collapse: collapse; table-layout: fixed; }
+th, td { border: 1px solid #d0d5d0; padding: 5px 8px; text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+.edge { background: #f1f3f1; color: #5f6368; text-align: center; font-size: 12px; }
+.top td { background: #f7f9f7; }
+.top .label, .heads td { font-weight: 700; }
+.heads td { background: #e6ebe6; }
+.name { background: #fff8d6; font-weight: 700; }
+.sent { background: #e3efe0; color: #24502a; }
+.fix { background: #f3d6ea; color: #5c1f4a; }
+.quiet { color: #5f6368; }
+input { width: 18px; height: 18px; margin: 0; }
+.tabs { display: flex; flex-wrap: wrap; margin-top: 4px; }
+.tabs span { padding: 6px 12px; color: #5f6368; }
+.tabs .on { background: #dbe3ee; color: #24446f; font-weight: 700; }
+button { font: inherit; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<p>Made-up people. Tick or untick people, tick Send, tick someone you left out and send again, then tick New blast.</p>
+<div class="wrap"><table id="sheet"></table></div>
+<div class="tabs"><span>Shifts</span><span>Places</span><span>People</span><span class="on">Email Blasts</span><span>Email templates</span></div>
+<p><button id="reset" type="button">Start over</button></p>
+<script>
+(function () {
+	var people = [
+		['Ana Ruiz', 'Sat, Jan 2'], ['Ben Cole', ''], ['Cara Webb', ''], ['Dev Shah', ''],
+		['Ella Park', ''], ['Finn Moss', ''], ['Gia Stone', ''], ['Hal Boyd', '']
+	];
+	var NO_EMAIL = 'Not sent: no email address';
+	var sheet = document.getElementById('sheet');
+	var blasts, only, message;
+
+	function start() {
+		blasts = [
+			{ name: 'Last push for the weekend', date: 'Dec 28', cells: [false, true, true, true, true, NO_EMAIL, true, false] },
+			{ name: 'Schedule your shifts', date: 'Dec 22', cells: ['Sent Dec 22', 'Sent Dec 22', 'Not picked', 'Sent Dec 22', 'Sent Dec 22', NO_EMAIL, 'Not picked', 'Sent Dec 22'] }
+		];
+		only = -1;
+		message = '';
+		draw();
+	}
+	function isSent(v) { return typeof v === 'string' && v.indexOf('Sent') === 0; }
+	function count(b, test) { return b.cells.filter(test).length; }
+	function ticked(b) { return count(b, function (v) { return v === true; }); }
+	function persons(n) { return n + (n === 1 ? ' person' : ' people'); }
+	function box(attrs, on, label) {
+		return '<input type="checkbox" ' + attrs + ' aria-label="' + label + '"' + (on ? ' checked' : '') + '>';
+	}
+	function look(v) { return isSent(v) ? 'sent' : v.indexOf('Not sent') === 0 ? 'fix' : 'quiet'; }
+
+	function draw() {
+		var n = 0;
+		function row(cls, a, b, rest) {
+			n += 1;
+			return '<tr class="' + cls + '"><td class="edge">' + n + '</td><td class="label">' + a + '</td><td>' + b + '</td>' +
+				blasts.map(function (x, i) { var c = rest(x, i); return typeof c === 'string' ? '<td>' + c + '</td>' : '<td class="' + c[0] + '">' + c[1] + '</td>'; }).join('') + '</tr>';
+		}
+		var html = '<colgroup><col style="width:34px"><col style="width:190px"><col style="width:100px">' +
+			blasts.map(function (_b, i) { return '<col style="width:' + (i ? 170 : 230) + 'px">'; }).join('') + '</colgroup>';
+		html += '<tr class="edge"><td></td><td>A</td><td>B</td>' + blasts.map(function (_b, i) { return '<td>' + String.fromCharCode(67 + i) + '</td>'; }).join('') + '</tr>';
+		html += row('top', 'New blast', box('data-new="1"', false, 'New blast'), function (_b, i) {
+			return i ? '' : '<u>Edit the words</u><div id="message" aria-live="polite">' + message + '</div>';
+		});
+		html += row('top', 'Blast', '', function (b, i) { return [i ? '' : 'name', b.name]; });
+		html += row('top', 'Sent to', '', function (b) { var s = count(b, isSent); return s ? persons(s) + ', ' + b.date : 'Nobody yet'; });
+		html += row('top', '<span id="count">Send to ' + persons(ticked(blasts[0])) + '</span>', '', function (_b, i) { return i ? '' : box('data-send="1"', false, 'Send'); });
+		html += row('top', 'Show only people sent it', '', function (b, i) { return count(b, isSent) ? box('data-only="' + i + '"', only === i, 'Show only people sent ' + b.name) : ''; });
+		html += row('heads', 'Name', 'Booked next', function (b) { return b.date; });
+		people.forEach(function (p, r) {
+			if (only >= 0 && !isSent(blasts[only].cells[r])) { n += 1; return; }
+			html += row('', p[0], p[1] || '<span class="quiet">Not booked</span>', function (b) {
+				var v = b.cells[r];
+				return typeof v === 'boolean' ? box('data-person="' + r + '"', v, 'Send to ' + p[0]) : [look(v), v];
+			});
+		});
+		sheet.innerHTML = html;
+	}
+
+	sheet.addEventListener('change', function (e) {
+		var d = e.target.dataset, now = blasts[0];
+		if (d.person !== undefined) {
+			now.cells[+d.person] = e.target.checked;
+			document.getElementById('count').textContent = 'Send to ' + persons(ticked(now));
+			return;
+		}
+		if (d.only !== undefined) {
+			only = e.target.checked ? +d.only : -1;
+		} else if (d.send) {
+			var many = ticked(now);
+			if (only >= 0) {
+				only = -1;
+				message = 'Everyone is showing again. Check the ticks, then tick Send.';
+				draw();
+				return;
+			}
+			now.cells = now.cells.map(function (v) { return v === true ? 'Sent ' + now.date : v; });
+			message = many ? 'Sent to ' + persons(many) + '.' : 'Nobody is ticked, so nothing was sent.';
+		} else if (d.new) {
+			var left = ticked(now);
+			if (left) {
+				message = persons(left) + (left === 1 ? ' is' : ' are') + ' still ticked. Tick Send, or untick them first.';
+			} else if (!count(now, isSent)) {
+				message = 'Send the blast in column C first, or change its words.';
+			} else {
+				now.cells = now.cells.map(function (v) { return typeof v === 'boolean' ? 'Not picked' : v; });
+				blasts.unshift({
+					name: 'New blast', date: 'Dec 31',
+					cells: people.map(function (p) { return p[0] === 'Finn Moss' ? NO_EMAIL : !p[1]; })
+				});
+				only = -1;
+				message = 'These are the same words as the last blast. Edit them first if you want new ones.';
+			}
+		}
+		draw();
+	});
+	document.getElementById('reset').addEventListener('click', start);
+	start();
+})();
+</script>
+</body>
+</html>
