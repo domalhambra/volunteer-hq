@@ -2120,4 +2120,4 @@ Tried on the Sandbox, 2026-12-29, with the real timed run. It goes to Live the s
 | The campaign's website in the instructions shows only to a group whose Settings contact has an address at it (`campaignSite` in `src/lib/schedule/contact.ts`). Other groups see the Board of Elections alone. | No group's volunteers may see another campaign's name. | If the contact's email moves to another address, the campaign's website leaves the list. |
 | The sign-up link's find form names its own `action`. | Without one, the browser carried the `#` through Continue, and the person's page opened at its foot, past the calendar. Seen in the Local preview. | None known. |
 
-Code only until it is merged. No script, workbook or database change.
+On Live with this merge, 2026-12-29. No script, workbook or database change.
