@@ -2108,3 +2108,13 @@ Structure change during the lock, on Dom's word. Done on the Sandbox 2026-12-28 
 | The only fix it gives for a moved row is Undo. After that it says to stop and ask. | Moving the rows back by hand looks right and leaves formulas reading from the wrong row. | Someone waits for help while the emails wait. |
 
 Tried on the Sandbox, 2026-12-29, with the real timed run. It goes to Live the same day, by a script push after this merge. No app change.
+
+## 2026-12-29, typed links in the Email templates tab
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `[words](address)` in an email's words arrives as a link on the words. The address is a web address (`https://` may be left off), an email address, or one link fill-in such as `{your link}`. | Bold, italics and bullets already work this way, and a long address in the middle of a sentence is hard to read (Dom, 2026-12-29). | The pattern is in three places: the script, the app, and cell A3 of `Email templates`. |
+| Any other [bracket] still keeps its line out of the email, and that includes a link that is not typed right. The check cell then says how to type a link. | Notes in brackets came first and must keep working. Sending raw marks to volunteers is worse than leaving out a line that the sheet points at. | A mistyped link loses its whole line if nobody looks at the check cell or the preview. |
+| The plain-text copy, the preview and the app's copyable messages read `words (address)`. A subject keeps the words only. | A text message or a plain-text reader still needs the address. A subject cannot hold a link. | None known. |
+
+Structure lock: this changes formulas on `Email templates` (six check cells, six previews, the typing hint in row 2 and the hidden cell A3), on Dom's word. Tried on the Sandbox, 2026-12-29, with real Gmail drafts from the **Test draft** box. Not on Live yet.

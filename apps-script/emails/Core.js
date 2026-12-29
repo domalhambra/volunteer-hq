@@ -157,7 +157,6 @@ var EMAILS_HEADERS = {
 };
 
 var EMAILS_FILL = /\{([^{}]*)\}/g;
-var EMAILS_BRACKETED = /\[[^\]]*\]/;
 
 function emailsNorm_(c) {
 	return String(c == null ? '' : c).trim().toLowerCase();
@@ -479,8 +478,8 @@ function emailsCheckTemplate(key, t) {
 /**
  * The email with its fill-ins put in, in one pass, as the app's renderTemplate:
  * null when a link fill-in it uses has no value, so the email is held back. A
- * line in [square brackets] is left out, and so is a line whose fill-in has no
- * value; then no two blank lines in a row and none at either end.
+ * line in [square brackets] is left out (a [words](link) is not one), and so is
+ * a line whose fill-in has no value; then no two blank lines in a row and none at either end.
  */
 function emailsRender(subject, body, values) {
 	function value(n) {
@@ -502,7 +501,7 @@ function emailsRender(subject, body, values) {
 	}
 	var kept = [];
 	emailsText_(body).split('\n').forEach(function (raw) {
-		if (EMAILS_BRACKETED.test(raw)) return;
+		if (emailHeldLine_(raw)) return;
 		if (emailsFillNames_(raw).some(function (n) { return !has(n); })) return;
 		if (raw === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
 		kept.push(raw);

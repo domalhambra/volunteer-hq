@@ -80,7 +80,7 @@ Someone you have not called stays on your list to call until the email is sent, 
 What the colours say, in the check cell under each email's name:
 
 - **Green**: the app uses this email as you wrote it.
-- **Amber**: the app uses it, and some lines are in [square brackets]. Those lines stay out of the email until you fill them in. Use brackets for a line you are not sure of yet.
+- **Amber**: the app uses it, and some lines are in [square brackets]. Those lines stay out of the email until you fill them in. Use brackets for a line you are not sure of yet. A typed link, `[words](address)`, is not held. If a link is not typed quite right, its line stays out too, and the cell says how to type it.
 - **Red**: something is wrong, such as a blank, a fill-in the app does not know, or a missing link. The cell says what. Until it is fixed, the app writes that one email in its own words, so a mistake never sends a broken email to a volunteer. The app's Problems screen names the email too.
 
 A few more things to know:
@@ -91,7 +91,7 @@ A few more things to know:
 - A mirror group has no links yet, so an email that needs one is written in the app's own words. That is not a mistake and the app's Problems screen does not list it.
 - You can move, add or colour rows. Leave the hidden first column alone, because the app finds each email by it.
 - Settings no longer has Words in emails. The Before your shift list now lives in the emails on the tab, and Dennis adds the campaign contact line to the emails where it belongs.
-- Formatting in templates: type `**bold**`, `_italic_` (at word edges; underscores inside words such as `first_name` stay), lines starting with `- ` for bullet lists, and `\*` or `\_` when you want a literal star or underscore. Sent emails arrive with that formatting plus a plain-text copy (with links clickable in HTML); the app's copyable messages strip those marks, and links or volunteer names stay untouched. Tick the **Test draft** box on an email's subject row to create an example draft in Gmail with `Test: ` in front of the subject before turning a mode on.
+- Formatting in templates: type `**bold**`, `_italic_` (at word edges; underscores inside words such as `first_name` stay), lines starting with `- ` for bullet lists, `[words](https://address)` for a link, and `\*` or `\_` when you want a literal star or underscore. A link's address can be a web address, an email address, or a link fill-in such as `[your page]({your link})`; leave no space between the two parts. Sent emails arrive with that formatting plus a plain-text copy (with links clickable in HTML); the app's copyable messages strip those marks, and links or volunteer names stay untouched. Tick the **Test draft** box on an email's subject row to create an example draft in Gmail with `Test: ` in front of the subject before turning a mode on.
 
 - **Write the week's email** (from the schedule) writes the week for your field director or candidate. Add them once; the app remembers.
 

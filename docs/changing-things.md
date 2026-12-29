@@ -37,6 +37,12 @@ Each section names the file to edit, the test that judges it, and the check that
 - The tests are `tests/schedule/templates.test.ts` and `tests/schedule/templateDefaults.test.ts`. The equality tests in the second pin each default to the email the builder writes without a template, so a change to one and not the other fails.
 - A live Email templates tab keeps its own copy of the words. Changing the default does not change what Dennis typed.
 
+## Change what an email's marks do
+
+- The marks are `**bold**`, `_italic_`, `- ` bullets and `[words](address)` links. The converter is `emailFormat` in `apps-script/welcome/Core.js`; the app strips the same marks in `stripMarks` in `src/lib/schedule/templates.ts`. The test is `tests/appsScript/emailFormat.test.ts`.
+- The pattern for a typed link is in three places: `EMAIL_TYPED_LINK_RE_` in the converter, `LINK_RE` in the app (a test compares the two), and cell A3 of `Email templates`, in the hidden column, which the check cells (column E) and the previews (column D) read. Change all three together: `~/Backups/volunteer-hq/tools/apply_typed_links.py` first wrote the cell and its formulas.
+- A line with any other [bracket] stays out of the email, so a new mark that uses brackets must be told apart from a note in all three places.
+
 ## Change how it looks
 
 - Colors, spacing and type are custom properties in `src/lib/styles/tokens.css`. It is the only file in `src/` that holds a hex color. Change a value there; never type a hex in a page, a component or `materials.css`. A new color must be a Plateworks canon value.

@@ -61,7 +61,7 @@ About the words:
 - `{first name}` becomes the first word of the volunteer's name.
 - `{your link}` becomes the volunteer's own page (their Web app link). It must be there.
 - No other fill-ins work in this email. If the script finds one, it sends nothing and emails you about it.
-- A whole line in [square brackets] is left out of the email. Use it for notes to yourself or to Lea, like `[Lea: add the instructions link here]`.
+- A whole line in [square brackets] is left out of the email. Use it for notes to yourself or to Lea, like `[Lea: add the instructions link here]`. A typed link, `[words](https://address)`, is not a note, and its line is sent.
 
 ## Step 3. Put the script in the workbook (Dom)
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { describe, expect, test } from 'vitest';
+import { LINK_RE, renderTemplate } from '../../src/lib/schedule/templates';
 
 /* The email formatter in apps-script/welcome/Core.js, run in Node. Made-up values only. */
 
@@ -12,6 +13,9 @@ type FormatterCore = {
 		valueOf: (name: string) => string | undefined
 	): { text: string; html: string };
 	emailStripMarks(text: string): string;
+	emailHeldLine_(line: string): boolean;
+	fillWelcome(subject: string, body: string, person: { name: string; link: string }): { subject: string; body: string; html: string };
+	EMAIL_TYPED_LINK_RE_: RegExp;
 };
 
 function load(): FormatterCore {
@@ -199,5 +203,118 @@ describe('emailStripMarks', () => {
 				'Hi **{first name}**, _please_ check snake_case 5 \\* 3 \\_x\\_ https://forms.gle/a_b_c first_last@example.com'
 			)
 		).toBe('Hi {first name}, please check snake_case 5 * 3 _x_ https://forms.gle/a_b_c first_last@example.com');
+	});
+});
+
+describe('typed links, [words](address)', () => {
+	const none = () => undefined;
+	const PAGE = 'https://volunteer.example.org/v/abc_def';
+	const vals = (n: string) => ({ 'your link': PAGE, 'first name': 'Jo_an *<b>*', place: 'Fixture Park' })[n];
+
+	test('a web address becomes a link on the words, and the plain copy shows both', () => {
+		expect(core.emailFormat('Please [pick a shift](https://example.org/a_b?x=1&y=2).', none)).toEqual({
+			text: 'Please pick a shift (https://example.org/a_b?x=1&y=2).',
+			html: '<p>Please <a href="https://example.org/a_b?x=1&amp;y=2">pick a shift</a>.</p>'
+		});
+	});
+
+	test('https:// may be left off', () => {
+		expect(core.emailFormat('[Pick a shift](bit.ly/made-up)', none)).toEqual({
+			text: 'Pick a shift (bit.ly/made-up)',
+			html: '<p><a href="https://bit.ly/made-up">Pick a shift</a></p>'
+		});
+	});
+
+	test('an email address opens a new email, with or without mailto:', () => {
+		for (const to of ['first_last@example.com', 'mailto:first_last@example.com']) {
+			expect(core.emailFormat(`[Email us](${to})`, none)).toEqual({
+				text: 'Email us (first_last@example.com)',
+				html: '<p><a href="mailto:first_last@example.com">Email us</a></p>'
+			});
+		}
+	});
+
+	test('a link fill-in works as the address, and other fill-ins work in the words', () => {
+		expect(core.emailFormat('[Your page, {first name}]({ Your Link })', vals)).toEqual({
+			text: `Your page, Jo_an *<b>* (${PAGE})`,
+			html: `<p><a href="${PAGE}">Your page, Jo_an *&lt;b&gt;*</a></p>`
+		});
+		expect(core.emailFormat('[Your page]({your link})', () => 'volunteer.example.org/v/abc').html).toBe(
+			'<p><a href="https://volunteer.example.org/v/abc">Your page</a></p>'
+		);
+	});
+
+	test('a fill-in value that is not an address never becomes a link', () => {
+		expect(core.emailFormat('[Your page]({your link})', () => 'javascript:alert(1)').html).toBe('<p>Your page</p>');
+		expect(core.emailFormat('[Your page]({your link})', none)).toEqual({ text: 'Your page', html: '<p>Your page</p>' });
+	});
+
+	test('bold and italics work around the link and in its words', () => {
+		const a = '<a href="https://x.org">';
+		expect(core.emailFormat('**[Go](x.org)**', none)).toEqual({ text: 'Go (x.org)', html: `<p><strong>${a}Go</a></strong></p>` });
+		expect(core.emailFormat('_[Go](x.org)_', none)).toEqual({ text: 'Go (x.org)', html: `<p><em>${a}Go</a></em></p>` });
+		expect(core.emailFormat('[**Go** _now_](x.org)', none)).toEqual({
+			text: 'Go now (x.org)',
+			html: `<p>${a}<strong>Go</strong> <em>now</em></a></p>`
+		});
+		expect(core.emailFormat('**[Go** on](x.org)', none).html).toBe(`<p>**${a}Go** on</a></p>`);
+	});
+
+	test('several on a line, in a bullet, next to a bare address, and with round brackets in the address', () => {
+		expect(core.emailFormat('- [A](a.org) or [B](https://b.org/x_(y)), not https://c.org.', none)).toEqual({
+			text: '- A (a.org) or B (https://b.org/x_(y)), not https://c.org.',
+			html:
+				'<ul><li><a href="https://a.org">A</a> or <a href="https://b.org/x_(y)">B</a>, not ' +
+				'<a href="https://c.org">https://c.org</a>.</li></ul>'
+		});
+	});
+
+	test('an address as its own words is written once, and never holds a link in a link', () => {
+		expect(core.emailFormat('[https://x.org](https://x.org/)', none)).toEqual({
+			text: 'https://x.org/',
+			html: '<p><a href="https://x.org/">https://x.org</a></p>'
+		});
+		expect(core.emailFormat('[a@b.org](a@b.org)', none).html).toBe('<p><a href="mailto:a@b.org">a@b.org</a></p>');
+	});
+
+	test('a subject keeps the words only', () => {
+		expect(core.emailStripMarks('**Now**: [pick a shift](x.org), {first name}')).toBe('Now: pick a shift, {first name}');
+	});
+
+	test('a line with only typed links goes out; a note, or a link that is not finished, holds its line', () => {
+		for (const line of ['[Go](x.org)', 'See [a](x.org) and [b]({report link}).', 'No brackets']) {
+			expect(core.emailHeldLine_(line), line).toBe(false);
+		}
+		for (const line of [
+			'[note]',
+			'[Go](x.org) [note]',
+			'[Lea: add [this](x.org) later]',
+			'[Go] (x.org)',
+			'[Go]()',
+			'[Go](soon)',
+			'[Go](htps://x.org)',
+			'[Go](https://x.org/a?b=[c])',
+			'[Go](javascript:alert)',
+			'[Go]({first name})',
+			'[ ](x.org)'
+		]) {
+			expect(core.emailHeldLine_(line), line).toBe(true);
+		}
+	});
+
+	test('the app has the same pattern and writes the same plain text', () => {
+		expect(LINK_RE.source).toBe(core.EMAIL_TYPED_LINK_RE_.source);
+		expect(LINK_RE.flags).toBe(core.EMAIL_TYPED_LINK_RE_.flags);
+		const subject = '[Hi](x.org) **{first name}**';
+		const body =
+			'Hi {first name}.\n[note]\n[Go] (x.org)\n**[Your _page_]({your link})** or [x.org](https://x.org)\n' +
+			'- [Email us](mailto:a_b@example.com), [**5 \\* 3**](bit.ly/a_b)\nLast https://c.org/_x_.';
+		const app = renderTemplate({ subject, body }, { 'first name': 'Sam', 'your link': PAGE })!;
+		const ours = core.fillWelcome(subject, body, { name: 'Sam Rivera', link: PAGE });
+		expect({ subject: ours.subject, body: ours.body }).toEqual({ subject: app.subject, body: app.body });
+		expect(ours.subject).toBe('Hi Sam');
+		expect(ours.body).toBe(
+			`Hi Sam.\nYour page (${PAGE}) or https://x.org\n- Email us (a_b@example.com), 5 * 3 (bit.ly/a_b)\nLast https://c.org/_x_.`
+		);
 	});
 });

@@ -58,6 +58,11 @@ describe('checkTemplate', () => {
 		expect(c).toMatchObject({ kind: 'held', held: 2, tone: 'amber' });
 		expect(usable(c)).toBe(true);
 	});
+	it('does not hold a typed link, and does hold one that is not finished', () => {
+		expect(checkTemplate('booked', t('Hi', 'Hi\n[Your page]({your link})\n[Map](bit.ly/made-up)')).kind).toBe('ok');
+		expect(checkTemplate('booked', t('Hi', 'Hi\n[Map] (bit.ly/made-up)'))).toMatchObject({ kind: 'held', held: 1 });
+		expect(checkTemplate('welcome', t('Hi', '[Your page]({your link})')).kind).toBe('ok');
+	});
 	it('is ok otherwise, green', () => {
 		const c = checkTemplate('booked', t("You're booked: {place}", 'Hi {first name}\n{shift}'));
 		expect(c).toMatchObject({ kind: 'ok', tone: 'green' });
