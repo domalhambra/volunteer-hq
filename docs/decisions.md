@@ -2108,3 +2108,15 @@ Structure change during the lock, on Dom's word. Done on the Sandbox 2026-12-28 
 | The only fix it gives for a moved row is Undo. After that it says to stop and ask. | Moving the rows back by hand looks right and leaves formulas reading from the wrong row. | Someone waits for help while the emails wait. |
 
 Tried on the Sandbox, 2026-12-29, with the real timed run. It goes to Live the same day, by a script push after this merge. No app change.
+
+## 2026-12-29, What to do when you collect signatures, on the volunteer pages
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The signature-collecting instructions sit at the foot of the sign-up link and the Volunteer Scheduling Page, always open, with one line near the top that jumps to them. Only while the petition is on. | An email can link to them in place of repeating them, and someone unsure can find them while booking (Dom, 2026-12-29). | One more section and one more line on both pages. |
+| The email's link is the sign-up link with `#before-you-collect`. | It is the same for everyone and needs no sign-in. A person's scheduling link is private and differs for each person. | The `#` part can never change: emails already sent use it. |
+| They also show on the Booked screen. This retires, for that screen, "One list, in one place" of 2026-12-07, which took the Before your shift list off it. | That draft had a wrong line. These are the words the campaign already emails, and someone who has just booked is about to need them. | The words are in the app and in the emails: change both. |
+| The words are the campaign's own, unchanged but for one dash. They live in the app, not on Email templates. | Dom: use the draft as it is, and he makes the changes. The workbook's structure is locked. | A change of words needs a deploy. |
+| The sign-up link's find form names its own `action`. | Without one, the browser carried the `#` through Continue, and the person's page opened at its foot, past the calendar. Seen in the Local preview. | None known. |
+
+Code only until it is merged. No script, workbook or database change.

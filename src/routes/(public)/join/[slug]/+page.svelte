@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import CollectingHelp from '../../../../lib/components/CollectingHelp.svelte';
 	import ContactFooter from '../../../../lib/components/ContactFooter.svelte';
 	let { data, form }: PageProps = $props();
 	// An outside sign-up form (the workbook's Google Form) opens in a new tab, so this page stays open
@@ -85,8 +86,11 @@
 	{:else}
 		{@render pageHead('Book a shift')}
 		<p>Type the phone number or email you gave us when you signed up. This will take you to a page to see shifts to book and shifts you've already booked.</p>
+		{#if data.petition}<CollectingHelp place="line" />{/if}
 		{#if problem}<p class="attention" role="alert">{problem}</p>{/if}
-		<form method="POST" class="find">
+		<!-- The form names its address: without it, the browser carries an email link's #before-you-collect
+		     through Continue, and the person's page opens at its foot. -->
+		<form method="POST" action={`/join/${data.slug}`} class="find">
 			<label for="who"><strong>Your phone number or email</strong></label>
 			<input id="who" type="text" name="who" autocomplete="email" value={typed} required />
 			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
@@ -96,6 +100,7 @@
 		{#if data.setupUrl}
 			<p class="quiet">New here? <a class="textlink" href={data.setupUrl} {...newTab(data.setupUrl)}>Open the volunteer sign-up form</a></p>
 		{/if}
+		{#if data.petition}<CollectingHelp />{/if}
 	{/if}
 </main>
 

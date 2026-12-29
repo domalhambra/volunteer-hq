@@ -203,6 +203,14 @@ The workbook's Apps Script is not deployed by a merge. It is one script project 
 
 A merge to `main` deploys to Netlify. The first deploy is `runbooks/first-deploy.md`; checking a workbook before an organizer connects it is `runbooks/rehearse-a-workbook.md`.
 
+## Change the signature-collecting instructions
+
+- The words are in `src/lib/components/CollectingHelp.svelte`, shown on the sign-up link, the Volunteer Scheduling Page and the Booked screen while the petition is on.
+- The You're booked emails, on the workbook's Email templates tab, say much the same in their own words. When a rule changes, change both.
+- Never change `COLLECTING_ID` in `src/lib/schedule/collecting.ts`: emails already sent link to it.
+- A form on the sign-up link's find step needs its own `action`. Without one, the browser carries `#before-you-collect` through Continue, and the person's page opens at its foot.
+- The tests are the last block of `tests/routes/join.test.ts` and of `tests/routes/ownLink.test.ts`.
+
 ## Change the priority star on the volunteer pages
 
 - The design is `docs/superpowers/specs/2026-12-10-priority-shift-prominence-design.md` (building on `docs/superpowers/specs/2026-12-09-volunteer-priority-star-design.md`). Two ticks count for volunteers (`docs/superpowers/specs/2026-12-21-shifts-priority-column-design.md`): `shiftPriority` (Priority shift on Shifts, called Prioritize just this shift until the Live rename) and `placePriority` (Priority on Places), set by `publicShift` in `src/lib/server/app/volunteer.ts`. `spotMatches` in `src/lib/schedule/spotFilter.ts` lifts an open shift ticked on Shifts past the ward filter.

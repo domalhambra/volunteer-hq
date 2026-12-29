@@ -18,6 +18,7 @@ import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
 import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
 import * as signup from '../../src/routes/(public)/join/[slug]/new/+page.server';
 import signupPage from '../../src/routes/(public)/join/[slug]/new/+page.svelte';
+import { COLLECTING_ID } from '../../src/lib/schedule/collecting';
 import * as own from '../../src/routes/(public)/v/[token]/+page.server';
 import ownPage from '../../src/routes/(public)/v/[token]/+page.svelte';
 
@@ -917,5 +918,34 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 		expect(filtered).toMatchObject({ buddy: 'no' });
 		expect(html(await loadAt('?when=2w'), { ...filtered, filtered: true })).toMatch(/<input[^>]*name="buddy" value="no"[^>]*checked/);
 		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
+	});
+});
+
+describe('What to do when you collect signatures, on the sign-up link (Dom, 2026-12-29)', () => {
+	beforeEach(async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+	});
+	test('the find step shows it at the foot with no sign-in, and one line near the top jumps to it', async () => {
+		const body = finderHtml(await loadFinder(), null);
+		expect(elements(body, 'section').filter((s) => s.attrs.id === COLLECTING_ID)).toHaveLength(1);
+		const jumps = elements(body, 'a').filter((a) => a.attrs.href === `#${COLLECTING_ID}`);
+		expect(jumps).toHaveLength(1);
+		// The line is above the field; the instructions are below everything the finder needs.
+		expect(body.indexOf(`href="#${COLLECTING_ID}"`)).toBeLessThan(body.indexOf('id="who"'));
+		expect(body.indexOf(`id="${COLLECTING_ID}"`)).toBeGreaterThan(body.indexOf('Open the volunteer sign-up form'));
+		expect(primaries(body)).toBe(1);
+	});
+
+	test("the find form names its own address, so an email link's # is not carried to the person's page", async () => {
+		const body = finderHtml(await loadFinder(), null);
+		const find = elements(body, 'form').find((f) => (f.attrs.class ?? '').includes('find'));
+		expect(find?.attrs.action).toBe(`/join/${SLUG}`);
+	});
+
+	test('the screens after the find step, and a group with the petition off, do not show it', async () => {
+		const missed = finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' })));
+		expect(missed).not.toContain(COLLECTING_ID);
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		expect(finderHtml(await loadFinder(), null)).not.toContain(COLLECTING_ID);
 	});
 });

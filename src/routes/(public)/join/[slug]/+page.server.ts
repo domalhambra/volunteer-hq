@@ -33,6 +33,7 @@ export const load: PageServerLoad = async (event) => {
 		group: group.name,
 		slug: event.params.slug,
 		setupUrl: setupLink(group, event.params.slug),
+		petition: group.petition_on,
 		contact: groupContact(group)
 	};
 };
