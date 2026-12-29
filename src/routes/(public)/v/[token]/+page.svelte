@@ -337,7 +337,7 @@
 				<Button variant={data.got ? 'primary' : 'action'} href={`${own}#open-spots`}>Book your next shift</Button>
 			</div>
 		</section>
-		{#if data.petitionOn}<CollectingHelp />{/if}
+		{#if data.petitionOn}<CollectingHelp {contact} />{/if}
 	{:else if data.screen === 'sheets'}
 		{@render stepBar('sheets', data.steps)}
 		<SheetsStep
@@ -770,7 +770,7 @@
 			</div>
 		</form>
 	</section>
-	{#if data.petitionOn}<CollectingHelp />{/if}
+	{#if data.petitionOn}<CollectingHelp {contact} />{/if}
 	{/if}
 </main>
 {/if}

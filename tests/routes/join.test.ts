@@ -936,6 +936,14 @@ describe('What to do when you collect signatures, on the sign-up link (Dom, 2026
 		expect(primaries(body)).toBe(1);
 	});
 
+	test("the campaign's website shows only to a group whose contact is at that address", async () => {
+		const words = async () => elements(finderHtml(await loadFinder(), null), 'section').find((s) => s.attrs.id === COLLECTING_ID)!.text;
+		expect(await words()).toContain('Website URLs: https://JainForDC.com and https://DCBOE.org (Board of Elections)');
+		await db.update(schema.org).set({ contact_name: 'Sam Example', contact_email: 'sam@example.com' }).where(eq(schema.org.id, orgId));
+		expect(await words()).toContain('Website URL: https://DCBOE.org (Board of Elections)');
+		expect(await words()).not.toContain('JainForDC');
+	});
+
 	test("the find form names its own address, so an email link's # is not carried to the person's page", async () => {
 		const body = finderHtml(await loadFinder(), null);
 		const find = elements(body, 'form').find((f) => (f.attrs.class ?? '').includes('find'));

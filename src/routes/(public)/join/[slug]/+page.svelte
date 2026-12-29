@@ -100,7 +100,7 @@
 		{#if data.setupUrl}
 			<p class="quiet">New here? <a class="textlink" href={data.setupUrl} {...newTab(data.setupUrl)}>Open the volunteer sign-up form</a></p>
 		{/if}
-		{#if data.petition}<CollectingHelp />{/if}
+		{#if data.petition}<CollectingHelp contact={data.contact} />{/if}
 	{/if}
 </main>
 

@@ -4,8 +4,10 @@
 	// Page and You're booked. `line` is the one line near the top that jumps down to them.
 	// Shown only while the petition is on.
 	import { COLLECTING_ID } from '../schedule/collecting';
+	import { CONTACT, campaignSite, type Contact } from '../schedule/contact';
 
-	let { place = 'foot', href = `#${COLLECTING_ID}` }: { place?: 'foot' | 'line'; href?: string } = $props();
+	let { place = 'foot', href = `#${COLLECTING_ID}`, contact = CONTACT }: { place?: 'foot' | 'line'; href?: string; contact?: Contact } = $props();
+	const site = $derived(campaignSite(contact));
 </script>
 
 {#if place === 'line'}
@@ -21,7 +23,7 @@
 				<li>Reliable black pen for outdoors</li>
 				<li>Literature. You can ask us for some!</li>
 				<li>
-					Website URLs: <a href="https://JainForDC.com" target="_blank" rel="noopener">https://JainForDC.com</a> and
+					{#if site}Website URLs: <a href={site} target="_blank" rel="noopener">{site}</a> and{:else}Website URL:{/if}
 					<a href="https://DCBOE.org" target="_blank" rel="noopener">https://DCBOE.org</a> (Board of Elections)
 				</li>
 			</ul>

@@ -27,6 +27,15 @@ export const CONTACT = {
 	dial: '+12029051153'
 } as const satisfies Contact;
 
+/**
+ * The campaign's website, only for a group whose contact has an address there:
+ * no other group's volunteers see this campaign's name.
+ */
+export function campaignSite(contact: Contact): string | null {
+	const domain = CONTACT.email.split('@')[1];
+	return contact.email?.trim().toLowerCase().endsWith(`@${domain.toLowerCase()}`) ? `https://${domain}` : null;
+}
+
 function dialOf(phone: string): string | null {
 	const digits = phone.replace(/\D/g, '');
 	if (!digits) return null;
