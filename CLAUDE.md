@@ -40,7 +40,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 
 7. **Find the cause, then leave nothing behind.** Quick fixes pile up. Understand the whole path before changing one stop on it. When something is dropped, its code, tests and docs go too.
 
-8. **Past decisions serve the goal.** If an old one blocks the best answer, give the best answer and name the decision it would retire. Safety and privacy limits are the exception.
+8. **Past decisions serve the goal.** If an old one blocks the best answer, give the best answer and name the decision it would retire, before Dom says yes to it. Safety and privacy limits are the exception.
 
 9. **Dom should see at a glance where things stand.** Say where a change landed (Live, Sandbox, Local or code only), what is done, and what needs him. Use plain words, and one name for each thing.
 
