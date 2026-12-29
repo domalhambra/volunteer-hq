@@ -30,7 +30,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 
 2. **Real people are on the other end.** A wrong email or a broken booking can't be taken back. Try it in the Sandbox with made-up people first. Before touching Live, know everything the change could send, and to whom.
 
-3. **It works when it works the way the organizer would do it.** Notes, scripts and API reads can all say "fine" while the screen is broken. Look at the live thing before calling something open, broken or done. Test by hand, including on an empty row.
+3. **It works when it works the way the organizer would do it.** Notes, scripts and API reads can all say "fine" while the screen is broken. Look at the live thing before calling something open, broken or done. Test by hand, including on an empty row. Do the same with any fix you tell someone to make: follow your own steps on the Sandbox, then compare the formulas, not only the look.
 
 4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Before you rename, move or reword, find what depends on it and change it all together.
 
