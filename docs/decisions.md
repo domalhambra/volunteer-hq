@@ -2087,4 +2087,4 @@ Done on the Sandbox and on Live, 2026-12-28. No app or script change.
 | The address is a setting, not code or a cell. | This repo is public, and the workbook's structure is locked. | It must be set once on each workbook. |
 | A copy address that is blank, wrong or not allowed on this copy of the workbook is left out, and the alert still goes to the account. | A mistake in the setting must not hide a failure. | A mistyped address gives no warning. |
 
-Built and tried on the Sandbox, 2026-12-28: one test alert from each script reached both addresses. Not on Live yet. No app change.
+Built and tried on the Sandbox, 2026-12-28: one test alert from each script reached both addresses. On Live since 2026-12-28, with `alertCopyTo` set. No test alert was sent on Live. No app change.
