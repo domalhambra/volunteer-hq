@@ -36,7 +36,7 @@ Dom wants Home to show exactly where each volunteer is, what they have done, and
 | Decision | Note |
 |---|---|
 | Build it for the current campaign, Sandbox first. | This is a structure change during the lock (2026-12-13 to 2027-01-03). Dom's request is the go-ahead. |
-| In motion shows 6 people, To call 4 and To book 6. When one is finished, the next moves up. | |
+| In motion shows 6 people, To call 4 and To book 6. When one is finished, the next moves up. | Changed 2026-12-29: In motion grows to 17. See **The order**. |
 | Priority people and people whose follow-up is due come first, then the most recently onboarded. | |
 | One tick, **Show everyone**, opens the rest. | It changes Home for everyone who has the sheet open. |
 | A later **Follow up on** date does not hide a person. | It does today, in the call list. Dom: that would confuse the organizer. |
@@ -116,9 +116,9 @@ Look for something the organizer must do first. Only when there is nothing, show
 | Needs sheets, date set, no name | `Handoff Wed, Dec 23` | Name who delivers → Sheet log |
 | Needs sheets, date passed | `Handoff was Dec 20` | Handed over? → Sheet log |
 | Needs sheets, date set | `Handoff Wed, Dec 23` | Nothing: handoff Wednesday, with the name |
-| Going to a shift, Tentative | `Sat, Dec 26?` | Call to confirm → Shifts › Status |
-| Going to a shift, no Status | `Sat, Dec 26?` | Pick a Status → Shifts |
-| Going to a shift, Confirmed | `Sat, Dec 26` | Nothing: going out Saturday |
+| Going to a shift, Tentative | `Sat, Dec 26, 10am?`, then the place | Call to confirm → Shifts › Status |
+| Going to a shift, no Status | `Sat, Dec 26, 10am?`, then the place | Pick a Status → Shifts |
+| Going to a shift, Confirmed | `Sat, Dec 26, 10am`, then the place | Nothing: going out Saturday |
 | Need After-Shift Report, yesterday's shift | `No result yet` | Nothing: ask tomorrow |
 | Need After-Shift Report, two or more days ago | `No result yet` | Ask how it went → Shifts › Status |
 | Collect their sheets, In use | `Has 10 sheets` | Nothing: due back Dec 28 |
@@ -163,7 +163,9 @@ Each group heading says who these people are first, then how a person leaves the
 
 ## The order
 
-**In motion** comes first and shows six. The organizer's moves are on top, by the date in the step's cell, oldest first; a row with no date there uses its shift's date. People the organizer is waiting on are below. Priority does not change this order. With more than six, the heading says so: `IN MOTION: first 6 of 8. The rest are under Show everyone.` If any of the rest are the organizer's move, it says that instead: `IN MOTION: first 6 of 9. 2 more are your move: tick Show everyone.`
+**In motion** comes first and shows everyone in it, up to 17 (2026-12-29; it was six). Past six, each extra row comes from the lists below: first the grey rows, then To book, never under three, then To call, never under two. The organizer's moves are on top, by the date in the step's cell, oldest first; a row with no date there uses its shift's date. People the organizer is waiting on are below. Priority does not change this order. With more than 17, the heading says so: `IN MOTION: first 17 of 19. The rest are under Show everyone.` If any of the rest are the organizer's move, it says that instead: `IN MOTION: first 17 of 20. 2 more are your move: tick Show everyone.` People with a confirmed shift are then the first to drop off, and the Calendar's list still has them.
+
+The heading **Going to a shift** opens the Calendar, which lists everyone booked with the same Do next words.
 
 **To call** shows four and **To book** shows six, in this order:
 
@@ -224,7 +226,7 @@ The app reads only the tabs it names, so the helper tab does not reach it. Check
 ## My calls, for Dom to check
 
 1. Called people rest for three days, in grey, in place, then go to the back of the line. This includes someone the organizer has just onboarded.
-2. In motion goes above To call and To book. If more than six people are in motion, the heading warns when any hidden one is the organizer's move.
+2. In motion goes above To call and To book. If more than 17 people are in motion, the heading warns when any hidden one is the organizer's move.
 3. The day after a shift is the volunteer's day to report. From the second day it is the organizer's move, as in today's call list.
 4. People who said no to collecting signatures are listed apart.
 5. When the organizer and the volunteer both have something to do, the row shows the organizer's.

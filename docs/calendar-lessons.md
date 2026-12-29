@@ -25,7 +25,8 @@ Dom's decision, 2026-12-02: a shift is covered only when it has all the
 people it wants. One person on a shift that wants two is a gap. A shift with no
 one is worse than a shift that is one short, and the two must look different.
 The Calendar shows no one, short and full in red, amber and green, and also in
-words: "No one yet · need 2", "Sam T. · need 1".
+words: "No one yet · need 2", "Sam T. · need 1". Since 2026-12-29 only a
+★ Priority shift with no one gets a red card (lesson 7).
 
 **The app today:** each shift shows "N open spots", and the day sentence counts
 open spots. A shift with no one and a shift one short look alike apart from
@@ -34,9 +35,15 @@ the number.
 **Open:** give each shift a state (no one, short, full) in words and shape, and
 lead the day with the shifts that have no one.
 
-## 3. Lead with the next day that has shifts
+## 3. Lead with the people who are booked
 
-The Calendar opens on "Next up": the next day with any shift, its counts
+_Changed 2026-12-29._ The Calendar opens on "Coming up": everyone booked,
+soonest first, with the day, time, place, Status and what to do next. Under it
+is "No report yet": everyone whose shift has passed with no result. The organizer
+tracks people, and most shifts have no one, so a list of shifts said "No one yet"
+line after line.
+
+Before that, the Calendar opened on "Next up": the next day with any shift, its counts
 ("6 locations · 5 of 12 filled · 1 empty"), then one line per shift, then one
 line naming the day after that. It was checked on a phone.
 
@@ -82,13 +89,20 @@ a text date as a problem, keeps Cancelled and Moved off the count, and treats
 0 or blank spots as 2 (ruling R6). Nothing open, except that each case above
 should be in the reader's fixtures if it is not already.
 
-## 7. A busy day needs a limit
+## 7. A busy day needs a limit, and the limit must never hide a person
 
-A day with more shifts than fit shows seven and then "… 2 more". A wide grid
-that grows without limit is what the organizer finds overwhelming.
+A wide grid that grows without limit is what the organizer finds overwhelming.
+Until 2026-12-29 a day showed its first seven shifts by start time and then
+"… 2 more". Once every place made its own open shifts, a day could hold dozens,
+and an evening booking fell past the seventh. The organizer could not see the
+one person who was going out.
+
+Now a day shows every shift with someone booked, then ★ Priority shifts with no
+one, and then one line for the rest: "+ 12 open shifts". What gets cut is the
+empty shifts, never the people.
 
 **Open:** set a limit for the 7-day and 28-day zooms, with a "more" line that
-opens the day.
+opens the day. Booked shifts come before the limit applies.
 
 ## 8. Text to copy
 

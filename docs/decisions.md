@@ -2087,4 +2087,15 @@ Done on the Sandbox and on Live, 2026-12-28. No app or script change.
 | The address is a setting, not code or a cell. | This repo is public, and the workbook's structure is locked. | It must be set once on each workbook. |
 | A copy address that is blank, wrong or not allowed on this copy of the workbook is left out, and the alert still goes to the account. | A mistake in the setting must not hide a failure. | A mistyped address gives no warning. |
 
-Built and tried on the Sandbox, 2026-12-28: one test alert from each script reached both addresses. Not on Live yet. No app change.
+Built and tried on the Sandbox, 2026-12-28: one test alert from each script reached both addresses. On Live since 2026-12-28, with `alertCopyTo` set. No test alert was sent on Live. No app change.
+
+## 2026-12-29, the Calendar shows people first, and Home says where they are going
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The workbook's Calendar opens on a list of people: **Coming up**, everyone booked, soonest first, then **No report yet**, everyone back with no result. Each line has the day, time, Status, open spots, place and the same **Do next** words as Home. | A day showed only its first seven shifts by start time, so a booking late on a busy day was not on screen. The organizer could not see who is going out (Dom, 2026-12-28). | One more formula to keep in step with Home's words. It reads them from Home's helper tab, so they can't drift apart. |
+| In each day of the four weeks, shifts with people come first, then ★ Priority shifts with no one, in red. Every other open shift is one line, such as `+ 12 open shifts`. This retires the decision of 2026-12-02 that every empty shift gets its own red card. | That choice came before each place made its own open shifts. With dozens in a day, the red cards hid the people. | An empty shift that isn't ★ no longer stands out on the Calendar. Shifts still lists it. |
+| On Home, **Going to a shift** shows the day, start time and place, and its heading opens the Calendar. The six steps keep their order and equal weight. | Home answers where each person is and what to do next. The Calendar answers who is out, when and where. | None known. |
+| **In motion** on Home grows from 6 people to 17. Extra rows come from the grey rows, then To book (never under 3), then To call (never under 2). | At six, people with a confirmed shift were the first to drop off. The area is 25 rows, so 17 is the most that fits. | With more than 17, overdue reports fill the list first and people going out can fall under Show everyone. The Calendar's list has no such limit. |
+
+Structure change during the lock, on Dom's word. Done on the Sandbox 2026-12-28 and on Live 2026-12-29. The Developer Decoded guide has the new words. No app or script change.
