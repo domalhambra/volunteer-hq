@@ -741,6 +741,7 @@ function planEmailStatusMigration(headerRow, rows, stampCol, formulas, notes) {
 
 var AUDIT_SETTINGS_TAB = 'Audit settings';
 var LIVE_ID_KEY = 'liveSpreadsheetId';
+var ALERT_COPY_KEY = 'alertCopyTo';
 var AUDIT_EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 /**
@@ -774,6 +775,18 @@ function mailAllowed(gate, to) {
 	if (!parts.length) return false;
 	var allowed = (g.allowed || []).map(welcomeNorm_);
 	return parts.every(function (p) { return allowed.indexOf(p) >= 0; });
+}
+
+/**
+ * Who a "needs a look" alert goes to: the account running the script, plus the one
+ * address in the Script Property `alertCopyTo`. The copy is left out when it is blank,
+ * not one plain address, the same account, or not allowed on this copy of the workbook,
+ * so a bad copy address never costs the account its own alert.
+ */
+function alertRecipients(gate, me) {
+	var copy = welcomeNorm_(gate && gate.alertCopyTo);
+	if (!AUDIT_EMAIL_RE.test(copy) || copy === welcomeNorm_(me) || !mailAllowed(gate, copy)) return me;
+	return me + ',' + copy;
 }
 
 /* ---------- People one-column sort guard ---------- */

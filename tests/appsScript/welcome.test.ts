@@ -70,6 +70,7 @@ type Core = {
 	LIVE_ID_KEY: string;
 	readAllowedRecipients(grid: unknown[][]): string[];
 	mailAllowed(gate: { spreadsheetId: string; liveId: string; allowed: string[] }, to: unknown): boolean;
+	alertRecipients(gate: { spreadsheetId: string; liveId: string; allowed: string[]; alertCopyTo?: unknown }, me: string): string;
 	WELCOME_SORT_HOLD_WORDS: string;
 	WELCOME_SHIFTS_SORT_HOLD_WORDS: string;
 	WELCOME_PEOPLE_FP_PREFIX: string;
@@ -2120,6 +2121,15 @@ describe('the recipient guard rule', () => {
 	test('on a copy with no Audit settings tab or blank liveId, every address is refused', () => {
 		expect(core.mailAllowed({ spreadsheetId: 'id-2', liveId: '', allowed: [] }, 'dom@hey.example')).toBe(false);
 		expect(core.mailAllowed({ spreadsheetId: '', liveId: '  ', allowed: [] }, 'dom@hey.example')).toBe(false);
+	});
+
+	test('alertRecipients adds one plain copy address, and otherwise leaves the account on its own', () => {
+		const to = (alertCopyTo: unknown) =>
+			core.alertRecipients({ spreadsheetId: 'id-1', liveId: 'id-1', allowed: [], alertCopyTo }, 'Runner@example.com');
+		expect(to(' Copy@example.com ')).toBe('Runner@example.com,copy@example.com');
+		for (const none of [undefined, '', '  ', 'copy', 'a@example.com,b@example.com', 'runner@example.com']) {
+			expect(to(none)).toBe('Runner@example.com');
+		}
 	});
 
 	test('readAllowedRecipients reads column A from row 2 down and keeps only email-shaped values', () => {

@@ -2155,6 +2155,38 @@ describe('Main.js', () => {
 			expect(f.props.emailsFailureMailedOn).toBeUndefined();
 		});
 
+		describe('alertCopyTo gets a copy of each alert', () => {
+			const COPY = 'copy@example.com';
+			const kinds = [
+				['emailsFail_', (c: any) => c.emailsFail_('Something went wrong.')],
+				['emailsAlertOnce_', (c: any) => c.emailsAlertOnce_(c.PropertiesService.getScriptProperties(), 'madeUpKey', 'Words.')],
+				['welcomeFail_', (c: any) => c.welcomeFail_('Something went wrong.')],
+				['welcomeAlertOnce_', (c: any) => c.welcomeAlertOnce_(c.PropertiesService.getScriptProperties(), 'madeUpKey', 'Words.')]
+			] as const;
+
+			test.each(kinds)('%s mails the account and the copy in one email, once', (_name, alert) => {
+				const f = fakes({ templates: templateGrid({}), shifts: [], me: 'runner@example.com', props: { alertCopyTo: ` ${COPY} ` } });
+				alert(f.ctx);
+				alert(f.ctx);
+				expect(f.mailed.map((m) => m.to)).toEqual([`runner@example.com,${COPY}`]);
+				expect(f.logs.join('\n')).not.toContain(COPY);
+			});
+
+			test.each(kinds)('%s on a copy of the workbook leaves out a copy address that is not listed', (_name, alert) => {
+				const f = fakes({
+					templates: templateGrid({}),
+					shifts: [],
+					spreadsheetId: 'copy-id',
+					liveId: '',
+					me: 'runner@example.com',
+					props: { alertCopyTo: COPY },
+					auditSettings: [['Allowed recipient'], ['runner@example.com']]
+				});
+				alert(f.ctx);
+				expect(f.mailed.map((m) => m.to)).toEqual(['runner@example.com']);
+			});
+		});
+
 		test('emailsDeliver_ refuses to send when recipient is not allowed by the gate', () => {
 			const f = fakes({ templates: templateGrid({ booked: 'Send' }), shifts: [] });
 			const gate = { spreadsheetId: 'copy-id', liveId: '', allowed: ['sam@example.com'], hasTab: true };

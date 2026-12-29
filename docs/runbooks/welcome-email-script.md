@@ -110,11 +110,20 @@ Change `welcome mode` to `Off`. That pauses the Welcome email at once until you 
 
 ## When something goes wrong
 
-The script emails dennis@jainfordc.com, at most once a day, when it cannot finish. The email says what is wrong, for example a missing column, a fill-in it does not know, or a send as that does not match. Fix that in the workbook, and the next run within five minutes picks up from there. It never sends half-filled emails, and a run that stops partway never sends anyone a second one.
+The script emails dennis@jainfordc.com, at most once a day, when it cannot finish. The address in the Script Property `alertCopyTo` gets the same email (see **Copy the alerts to someone else**, below). The email says what is wrong, for example a missing column, a fill-in it does not know, or a send as that does not match. Fix that in the workbook, and the next run within five minutes picks up from there. It never sends half-filled emails, and a run that stops partway never sends anyone a second one.
 
 ## Recipient guard
 
 Before any `GmailApp.sendEmail`, `GmailApp.createDraft`, or `MailApp.sendEmail` call (including failure alerts in `welcomeFail_`), `welcomeRun_` checks `mailAllowed` using `welcomeMailGate_` (`apps-script/welcome/Core.js` and `apps-script/welcome/Main.js`). Mail goes out only when the active spreadsheet's ID matches the Script Property `liveSpreadsheetId` (non-empty) or when every address in the recipient field is listed in column A (row 2 down, headed `Allowed recipient`) of the hidden `Audit settings` tab. On a copy without `liveSpreadsheetId`, any unlisted recipient is held with no chip written and no address logged, and a missing `Audit settings` tab holds all mail. When rolling the guard out to the live workbook, set `liveSpreadsheetId` in Apps Script Project Settings first (this adds no scope and triggers no re-authorization), then push the updated code; pushing the code before setting `liveSpreadsheetId` holds all live mail until the property is saved.
+
+## Copy the alerts to someone else
+
+The "needs a look" emails from this script and from the volunteer email script go to the account the scripts run as. To send a copy to one more person, open Apps Script, then **Project Settings**, then **Script Properties**, and add `alertCopyTo` with that person's address. It works from the next alert, with no new permission. Both people are on one email, so each sees the other's address.
+
+- To stop the copies, delete the property.
+- Only one address works. A blank value, a list or a typing mistake is left out, and the account still gets its alert.
+- On a copy of the workbook, the address must also be on the `Audit settings` tab.
+- Keep the address out of this repo. `alertRecipients` in `apps-script/welcome/Core.js` holds the rule.
 
 ## Testing from another account on a copy
 
