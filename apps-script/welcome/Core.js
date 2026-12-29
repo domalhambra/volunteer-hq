@@ -91,7 +91,6 @@ var WELCOME_STATUS_NO_CALL = 'not called, send welcome';
 var WELCOME_STATUS_PERSONAL = ['not called, draft personal welcome', 'onboard call done, draft personal welcome'];
 
 var WELCOME_FILL = /\{([^{}]*)\}/g;
-var WELCOME_BRACKETED = /\[[^\]]*\]/;
 var WELCOME_SENT_STAMP_RE = /^sent\s+(\d{4}-\d{2}-\d{2})$/i;
 var WELCOME_DRAFTED_STAMP_RE = /^drafted\s+(\d{4}-\d{2}-\d{2})$/i;
 
@@ -192,7 +191,7 @@ function welcomeFirstName_(name) {
 
 /**
  * The subject and body with {first name} and {your link} put in, in one pass.
- * A line in [square brackets] is held out, and a line whose fill-in has no value
+ * A line in [square brackets] is held out (a [words](link) is not one), and a line whose fill-in has no value
  * is left out; then no two blank lines in a row and no blank line at either end.
  * `person` is { name, link }.
  */
@@ -213,7 +212,7 @@ function fillWelcome(subject, body, person) {
 	}
 	var kept = [];
 	welcomeText_(body).split('\n').forEach(function (raw) {
-		if (WELCOME_BRACKETED.test(raw)) return;
+		if (emailHeldLine_(raw)) return;
 		if (welcomeFillNames_(raw).some(function (n) { return !has(n); })) return;
 		if (raw === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
 		kept.push(raw);
@@ -233,6 +232,34 @@ var EMAIL_BOLD_RE_ = /\*\*([^\s*](?:(?:[^*\n]|\*(?!\*))*?[^\s*])??)\*\*/g;
 var EMAIL_ITALIC_RE_ = /(^|[\s(])_([^\s_](?:[^\n]*?[^\s_])??)_(?=$|[\s.,;:!?)])/gm;
 var EMAIL_LINK_RE_ = /https?:\/\/[^\s<>"{}]+/gi;
 var EMAIL_ADDR_RE_ = /[A-Za-z0-9][A-Za-z0-9._%*+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+
+/**
+ * A typed link, [words](address). The address is a web address (https:// may
+ * be left off), an email address, or one link fill-in such as {your link}.
+ * The app has the same pattern (LINK_RE in src/lib/schedule/templates.ts), and
+ * so do the check and preview formulas on Email templates: change all three.
+ */
+var EMAIL_TYPED_LINK_RE_ = /\[[ \t]*([^[\]\s][^[\]\n]*)\]\([ \t]*(?:mailto:)?((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#:](?:[^\s<>"{}()[\]]|\([^\s<>"{}()[\]]*\))*)?|[a-z0-9][a-z0-9._%*+-]*@(?:[a-z0-9-]+\.)+[a-z]{2,}|\{[ \t]*(?:your|yes or no|form|sheets|report|runs) link[ \t]*\})[ \t]*\)/gi;
+
+/** True when a line has a [bracketed] note, so it stays out of the email. A typed link is not a note. */
+function emailHeldLine_(line) {
+	return /\[[^\]]*\]/.test(String(line).replace(new RegExp(EMAIL_TYPED_LINK_RE_.source, 'gi'), '$1'));
+}
+
+/** Where a typed link goes: the href for a web address or an email address, or '' when it is neither. */
+function emailHref_(address) {
+	var a = String(address).trim();
+	if (/^https?:\/\//i.test(a)) return a;
+	if (/^[^\s@/?#]+@[^\s@/?#]+$/.test(a)) return 'mailto:' + a;
+	return /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#:]\S*)?$/i.test(a) ? 'https://' + a : '';
+}
+
+/** A typed link in plain text: the words, then the address in round brackets, or the address once when they are the same. */
+function emailPlainLink_(words, address) {
+	function bare(x) { return x.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '').toLowerCase(); }
+	if (!address) return words;
+	return bare(words) === bare(address) ? address : words + ' (' + address + ')';
+}
 
 function emailEscapeHtml_(s) {
 	return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -291,51 +318,82 @@ function emailFormatPrepare_(template) {
 	var links = [];
 	var emails = [];
 	var escapes = [];
+	var typed = [];
 	function tok(kind, idx) {
 		return openTok + kind + idx + closeTok;
 	}
-	var work = src.replace(/\{([^{}]*)\}/g, function (raw, name) {
-		var idx = fills.length;
-		fills.push({ raw: raw, norm: welcomeNorm_(name) });
-		return tok('F', idx);
-	});
 	var linkRe = new RegExp('https?:\\/\\/[^\\s<>"{}' + openTok + closeTok + ']+', 'gi');
-	work = work.replace(linkRe, function (match, offset, str) {
-		var lineStart = offset > 0 ? str.lastIndexOf('\n', offset - 1) + 1 : 0;
-		var split = emailSplitTrailingLinkPunct_(match, str.slice(lineStart, offset));
-		var idx = links.length;
-		links.push(split.url);
-		return tok('L', idx) + split.rest;
-	});
-	work = work.replace(new RegExp(EMAIL_ADDR_RE_.source, 'g'), function (match) {
-		var idx = emails.length;
-		emails.push(match);
-		return tok('E', idx);
-	});
-	work = work.replace(/\\([*_])/g, function (_m, ch) {
-		var idx = escapes.length;
-		escapes.push(ch);
-		return tok('X', idx);
-	});
-	var tokRe = new RegExp(openTok + '([FLXE])(\\d+)' + closeTok, 'g');
+	function setAside(str) {
+		return str
+			.replace(/\{([^{}]*)\}/g, function (raw, name) {
+				var idx = fills.length;
+				fills.push({ raw: raw, norm: welcomeNorm_(name) });
+				return tok('F', idx);
+			})
+			.replace(linkRe, function (match, offset, whole) {
+				var lineStart = offset > 0 ? whole.lastIndexOf('\n', offset - 1) + 1 : 0;
+				var split = emailSplitTrailingLinkPunct_(match, whole.slice(lineStart, offset));
+				var idx = links.length;
+				links.push(split.url);
+				return tok('L', idx) + split.rest;
+			})
+			.replace(new RegExp(EMAIL_ADDR_RE_.source, 'g'), function (match) {
+				var idx = emails.length;
+				emails.push(match);
+				return tok('E', idx);
+			})
+			.replace(/\\([*_])/g, function (_m, ch) {
+				var idx = escapes.length;
+				escapes.push(ch);
+				return tok('X', idx);
+			});
+	}
+	// Typed links first: their words are formatted on their own, so a mark never straddles the link.
+	var work = setAside(src.replace(new RegExp(EMAIL_TYPED_LINK_RE_.source, 'gi'), function (_m, words, address) {
+		var idx = typed.length;
+		var fill = /^\{([^{}]*)\}$/.exec(address);
+		typed.push({ words: setAside(words.trim()), address: address, fill: fill ? { raw: address, norm: welcomeNorm_(fill[1]) } : null });
+		return tok('A', idx);
+	}));
+	var tokRe = new RegExp(openTok + '([FLXEA])(\\d+)' + closeTok, 'g');
 	return {
 		work: work,
 		fills: fills,
 		links: links,
 		emails: emails,
 		escapes: escapes,
+		typed: typed,
 		tokRe: tokRe
 	};
 }
 
-function emailRestoreTokens_(str, prep, fillFn, linkFn, emailFn) {
+function emailRestoreTokens_(str, prep, fillFn, linkFn, emailFn, typedFn) {
 	return str.replace(new RegExp(prep.tokRe.source, 'g'), function (_m, kind, idxStr) {
 		var idx = Number(idxStr);
 		if (kind === 'X') return prep.escapes[idx];
+		if (kind === 'A') return typedFn(prep.typed[idx]);
 		if (kind === 'L') return linkFn(prep.links[idx]);
 		if (kind === 'E') return emailFn(prep.emails[idx]);
 		return fillFn(prep.fills[idx]);
 	});
+}
+
+/** The text with its bold and italic marks taken out. */
+function emailPlainMarks_(str) {
+	return str
+		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '$1')
+		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1$2');
+}
+
+/** The text HTML-escaped, with its bold and italic marks as tags. */
+function emailHtmlMarks_(str) {
+	return emailEscapeHtml_(str)
+		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '<strong>$1</strong>')
+		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1<em>$2</em>');
+}
+
+function emailSame_(x) {
+	return x;
 }
 
 /**
@@ -354,21 +412,16 @@ function emailFormat(template, valueOf) {
 		return cache[fill.norm];
 	}
 
-	var plainWork = prep.work
-		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '$1')
-		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1$2');
-	var text = emailRestoreTokens_(
-		plainWork,
-		prep,
-		lookup,
-		function (u) { return u; },
-		function (e) { return e; }
-	);
+	function addressOf(link) {
+		return link.fill ? lookup(link.fill).trim() : link.address;
+	}
 
-	var htmlWork = emailEscapeHtml_(prep.work)
-		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '<strong>$1</strong>')
-		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1<em>$2</em>');
-	var lines = htmlWork.split('\n');
+	var text = emailRestoreTokens_(emailPlainMarks_(prep.work), prep, lookup, emailSame_, emailSame_, function (link) {
+		var words = emailRestoreTokens_(emailPlainMarks_(link.words), prep, lookup, emailSame_, emailSame_);
+		return emailPlainLink_(words, addressOf(link));
+	});
+
+	var lines = emailHtmlMarks_(prep.work).split('\n');
 	var blocks = [];
 	var para = [];
 	var list = [];
@@ -401,35 +454,42 @@ function emailFormat(template, valueOf) {
 	var linkFillIns = typeof EMAILS_LINK_FILL_INS !== 'undefined'
 		? EMAILS_LINK_FILL_INS
 		: ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
+	function htmlValue(fill) {
+		return emailEscapeHtml_(lookup(fill)).replace(/\n/g, '<br>');
+	}
+	function anchor(href, inner) {
+		return '<a href="' + emailEscapeAttr_(href) + '">' + inner + '</a>';
+	}
 	var html = emailRestoreTokens_(
 		blocks.join('\n'),
 		prep,
 		function (fill) {
 			var v = lookup(fill);
 			if (linkFillIns.indexOf(fill.norm) >= 0 && /^https?:\/\//i.test(v)) {
-				return '<a href="' + emailEscapeAttr_(v) + '">' + emailEscapeHtml_(v) + '</a>';
+				return anchor(v, emailEscapeHtml_(v));
 			}
-			return emailEscapeHtml_(v).replace(/\n/g, '<br>');
+			return htmlValue(fill);
 		},
-		function (u) { return '<a href="' + emailEscapeAttr_(u) + '">' + emailEscapeHtml_(u) + '</a>'; },
-		function (e) { return emailEscapeHtml_(e); }
+		function (u) { return anchor(u, emailEscapeHtml_(u)); },
+		emailEscapeHtml_,
+		function (link) {
+			var words = emailRestoreTokens_(emailHtmlMarks_(link.words), prep, htmlValue, emailEscapeHtml_, emailEscapeHtml_);
+			var href = emailHref_(addressOf(link));
+			return href ? anchor(href, words) : words;
+		}
 	);
 	return { text: text, html: html };
 }
 
-/** Strips formatting marks from plain-text-only strings such as subjects. */
+/** Strips formatting marks from plain-text-only strings such as subjects. A typed link keeps its words only. */
 function emailStripMarks(text) {
 	var prep = emailFormatPrepare_(text);
-	var plainWork = prep.work
-		.replace(new RegExp(EMAIL_BOLD_RE_.source, 'g'), '$1')
-		.replace(new RegExp(EMAIL_ITALIC_RE_.source, 'gm'), '$1$2');
-	return emailRestoreTokens_(
-		plainWork,
-		prep,
-		function (fill) { return fill.raw; },
-		function (u) { return u; },
-		function (e) { return e; }
-	);
+	function raw(fill) {
+		return fill.raw;
+	}
+	return emailRestoreTokens_(emailPlainMarks_(prep.work), prep, raw, emailSame_, emailSame_, function (link) {
+		return emailRestoreTokens_(emailPlainMarks_(link.words), prep, raw, emailSame_, emailSame_);
+	});
 }
 
 /**

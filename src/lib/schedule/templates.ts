@@ -78,7 +78,14 @@ export type Check = {
 const FILL = /\{([^{}]*)\}/g;
 const norm = (s: string) => s.trim().toLowerCase();
 const names = (text: string): string[] => [...text.matchAll(FILL)].map((m) => norm(m[1]));
-const BRACKETED = /\[[^\]]*\]/;
+/**
+ * A typed link, `[words](address)`: a web address (https:// may be left off), an
+ * email address or one link fill-in. The workbook's scripts have the same pattern
+ * (`EMAIL_TYPED_LINK_RE_` in `apps-script/welcome/Core.js`); a test compares them.
+ */
+export const LINK_RE = /\[[ \t]*([^[\]\s][^[\]\n]*)\]\([ \t]*(?:mailto:)?((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#:](?:[^\s<>"{}()[\]]|\([^\s<>"{}()[\]]*\))*)?|[a-z0-9][a-z0-9._%*+-]*@(?:[a-z0-9-]+\.)+[a-z]{2,}|\{[ \t]*(?:your|yes or no|form|sheets|report|runs) link[ \t]*\})[ \t]*\)/gi;
+/** True when a line has a [bracketed] note, so it stays out. A typed link is not a note. */
+const isHeld = (line: string): boolean => /\[[^\]]*\]/.test(line.replace(LINK_RE, '$1'));
 
 export const usable = (c: Check): boolean => c.tone !== 'red';
 
@@ -103,7 +110,7 @@ export function checkTemplate(key: TemplateKey, t: Template | null): Check {
 	const needs = email.must.find((n) => !used.includes(n));
 	if (needs !== undefined) return { tone: 'red', kind: 'needs', fillIn: needs };
 
-	const held = t.body.split('\n').filter((l) => BRACKETED.test(l)).length;
+	const held = t.body.split('\n').filter(isHeld).length;
 	if (held) return { tone: 'amber', kind: 'held', held };
 	return { tone: 'green', kind: 'ok' };
 }
@@ -154,8 +161,9 @@ function splitTrailingLinkPunct(url: string, prefix = ''): { url: string; rest: 
 /**
  * Strips template formatting marks (`**bold**`, word-edge `_italic_`, `\*`, `\_`)
  * while leaving fill-in tokens, web links, email addresses, and snake_case intact.
+ * A typed link becomes `words (address)`, or its words only when `addresses` is false.
  */
-export function stripMarks(text: string): string {
+export function stripMarks(text: string, addresses = true): string {
 	const src = String(text ?? '').replace(/\r\n?/g, '\n');
 	let openTok = '\uE000';
 	let closeTok = '\uE001';
@@ -169,25 +177,37 @@ export function stripMarks(text: string): string {
 		saved.push(raw);
 		return `${openTok}${idx}${closeTok}`;
 	};
-	let work = src.replace(FILL, (raw) => stash(raw));
 	const linkRe = new RegExp(`https?:\\/\\/[^\\s<>"{}${openTok}${closeTok}]+`, 'gi');
-	work = work.replace(linkRe, (match, offset: number, str: string) => {
-		const lineStart = offset > 0 ? str.lastIndexOf('\n', offset - 1) + 1 : 0;
-		const { url, rest } = splitTrailingLinkPunct(match, str.slice(lineStart, offset));
-		return stash(url) + rest;
-	});
-	work = work.replace(new RegExp(ADDR_RE.source, 'g'), (match) => stash(match));
-	work = work.replace(/\\([*_])/g, (_m, ch: string) => stash(ch));
-	work = work
-		.replace(new RegExp(BOLD_RE.source, 'g'), '$1')
-		.replace(new RegExp(ITALIC_RE.source, 'gm'), '$1$2');
+	const strip = (part: string): string =>
+		part
+			.replace(FILL, (raw) => stash(raw))
+			.replace(linkRe, (match, offset: number, str: string) => {
+				const lineStart = offset > 0 ? str.lastIndexOf('\n', offset - 1) + 1 : 0;
+				const { url, rest } = splitTrailingLinkPunct(match, str.slice(lineStart, offset));
+				return stash(url) + rest;
+			})
+			.replace(new RegExp(ADDR_RE.source, 'g'), (match) => stash(match))
+			.replace(/\\([*_])/g, (_m, ch: string) => stash(ch))
+			.replace(new RegExp(BOLD_RE.source, 'g'), '$1')
+			.replace(new RegExp(ITALIC_RE.source, 'gm'), '$1$2');
 	const tokRe = new RegExp(`${openTok}(\\d+)${closeTok}`, 'g');
-	return work.replace(tokRe, (_m, idx) => saved[Number(idx)]);
+	const restore = (part: string): string => part.replace(tokRe, (_m, idx) => saved[Number(idx)]);
+	const bare = (x: string) => x.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '').toLowerCase();
+	return restore(
+		strip(
+			src.replace(LINK_RE, (_m, typed: string, address: string) => {
+				const words = restore(strip(typed.trim()));
+				if (!addresses) return stash(words);
+				return stash(bare(words) === bare(address) ? address : `${words} (${address})`);
+			})
+		)
+	);
 }
 
 /**
  * The email with its fill-ins put in, one pass, so a value is never read again.
- * A line whose fill-in has no value goes out whole; a [bracketed] line is held.
+ * A line whose fill-in has no value goes out whole; a [bracketed] line is held,
+ * and a `[words](link)` is not one.
  * Null when a link the email uses has no value: the caller uses its own words.
  */
 export function renderTemplate(
@@ -203,11 +223,11 @@ export function renderTemplate(
 
 	const parts: Line[] = [];
 	for (const raw of t.body.split('\n')) {
-		const held = BRACKETED.test(raw);
+		const held = isHeld(raw);
 		if (!held && names(raw).some((n) => !hasValue(value(n)))) continue;
 		for (const text of fill(stripMarks(raw)).split('\n')) parts.push({ text, held });
 	}
-	const subject = fill(stripMarks(t.subject)).replace(/\s+/g, ' ').trim();
+	const subject = fill(stripMarks(t.subject, false)).replace(/\s+/g, ' ').trim();
 	return { subject, ...compose(parts) };
 }
 

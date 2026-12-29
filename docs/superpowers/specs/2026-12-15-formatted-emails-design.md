@@ -9,6 +9,7 @@ Dennis writes the emails in the Email templates tab. They go out as plain text, 
 ## Goals
 
 - In a template, `**bold**`, `_italic_` and lines starting with `- ` arrive as bold, italics and bullets.
+- Added 2026-12-29: `[words](address)` arrives as a link on the words.
 - The test draft and the real email come from one converter, so they can't disagree. The preview column is a close plain-text read, not exact (Dom accepted this, 2026-12-15).
 - Every email also carries a plain-text copy with the marks removed.
 - No new permission for the workbook scripts.
@@ -32,6 +33,7 @@ A pure function in the email scripts turns template text into two bodies: HTML a
 
 Rules, applied in this order:
 
+0. **Typed links (2026-12-29).** `[words](address)` is set aside first, and its words are formatted on their own, so a mark never straddles a link. The address must be a web address (`https://` may be left off), an email address or one link fill-in. Anything else in brackets is still a note, and its line is left out. The plain-text copy reads `words (address)`; a subject keeps the words only.
 1. **Set aside links and email addresses.** Every web link and email address is swapped for a placeholder before any formatting, and put back untouched at the end.
 2. **Format the template's own text.** `**text**` is bold. `_text_` is italic only when the opening underscore follows a space, a line start or opening punctuation, and the closing one comes before a space, a line end or punctuation; an underscore inside a word (`first_name`) stays. A line starting with `- ` is a bullet; consecutive bullet lines make one list. `\*` and `\_` give a literal star or underscore.
 3. **Fill in last.** Fill-in values (names, places, links) go in after formatting, HTML-escaped, so volunteer data is never formatted.
