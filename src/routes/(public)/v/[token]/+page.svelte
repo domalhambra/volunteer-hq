@@ -17,7 +17,9 @@
 	import { OWN_TIME_BUTTON, ownTimeCardLine, ownTimeReturnLine } from '../../../../lib/schedule/moreWords';
 	import { CONTACT, reachAction } from '../../../../lib/schedule/contact';
 	import CallDennis from '../../../../lib/components/CallDennis.svelte';
+	import CollectingHelp from '../../../../lib/components/CollectingHelp.svelte';
 	import ContactFooter from '../../../../lib/components/ContactFooter.svelte';
+	import { COLLECTING_ID } from '../../../../lib/schedule/collecting';
 	let { data, form }: PageProps = $props();
 	const contact = $derived(data.contact ?? CONTACT);
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
@@ -335,6 +337,7 @@
 				<Button variant={data.got ? 'primary' : 'action'} href={`${own}#open-spots`}>Book your next shift</Button>
 			</div>
 		</section>
+		{#if data.petitionOn}<CollectingHelp {contact} />{/if}
 	{:else if data.screen === 'sheets'}
 		{@render stepBar('sheets', data.steps)}
 		<SheetsStep
@@ -517,6 +520,8 @@
 	{:else}
 	{@render greetingHead()}
 	{#if data.welcome}<p class="quiet">This is your Volunteer Scheduling Page. Bookmark it to come back.</p>{/if}
+	<!-- With a day open, the link goes to the page without it, so the phone's day sheet does not cover the instructions. -->
+	{#if data.petitionOn}<CollectingHelp place="line" href={`${data.sheetOpen ? data.closeHref : ''}#${COLLECTING_ID}`} />{/if}
 	{#each data.droppedNotices ?? [] as n (n.id)}
 		<div class="attention dropped" role="status">
 			<p>{n.words}</p>
@@ -765,6 +770,7 @@
 			</div>
 		</form>
 	</section>
+	{#if data.petitionOn}<CollectingHelp {contact} />{/if}
 	{/if}
 </main>
 {/if}
