@@ -2088,3 +2088,12 @@ Done on the Sandbox and on Live, 2026-12-28. No app or script change.
 | A copy address that is blank, wrong or not allowed on this copy of the workbook is left out, and the alert still goes to the account. | A mistake in the setting must not hide a failure. | A mistyped address gives no warning. |
 
 Built and tried on the Sandbox, 2026-12-28: one test alert from each script reached both addresses. On Live since 2026-12-28, with `alertCopyTo` set. No test alert was sent on Live. No app change.
+
+## 2026-12-29, the heading alert says what moved and what to do
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| When the headings on `People` or `Shifts` are not in row 1, the "needs a look" email names the row they are in, says which emails wait, and lists the steps. A heading that is gone gets its own steps. | On 2026-12-28 the heading row of `Shifts` was in row 245 for about five minutes, and the email said only that columns were missing. | The words are in one function, `headingAlertWords`. |
+| The only fix it gives for a moved row is Undo. After that it says to stop and ask. | Moving the rows back by hand looks right and leaves formulas reading from the wrong row. | Someone waits for help while the emails wait. |
+
+Tried on the Sandbox, 2026-12-29, with the real timed run. Not on Live yet. No app change.

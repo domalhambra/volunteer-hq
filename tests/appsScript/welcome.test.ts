@@ -70,6 +70,7 @@ type Core = {
 	LIVE_ID_KEY: string;
 	readAllowedRecipients(grid: unknown[][]): string[];
 	mailAllowed(gate: { spreadsheetId: string; liveId: string; allowed: string[] }, to: unknown): boolean;
+	headingAlertWords(tabName: string, missing: string[], values: unknown[][], waits: string): string;
 	alertRecipients(gate: { spreadsheetId: string; liveId: string; allowed: string[]; alertCopyTo?: unknown }, me: string): string;
 	WELCOME_SORT_HOLD_WORDS: string;
 	WELCOME_SHIFTS_SORT_HOLD_WORDS: string;
@@ -2130,6 +2131,25 @@ describe('the recipient guard rule', () => {
 		for (const none of [undefined, '', '  ', 'copy', 'a@example.com,b@example.com', 'runner@example.com']) {
 			expect(to(none)).toBe('Runner@example.com');
 		}
+	});
+
+	test('headingAlertWords names the row a moved heading row is in, and gives Undo as the only fix', () => {
+		const rows = [['2026-12-12', '10am'], ['2026-12-13', '11am'], [' date ', 'START'], ['2026-12-14', '9am']];
+		const words = core.headingAlertWords('Shifts', ['Date', 'Start'], rows, 'shift emails');
+		expect(words).toContain('The heading row on Shifts has moved. It is in row 3 and it has to be in row 1.');
+		expect(words).toContain('no shift emails go out');
+		expect(words).toContain('Undo');
+		expect(words).toContain('Do not drag rows');
+		expect(words).not.toContain('2026-12-12');
+	});
+
+	test('headingAlertWords names a heading that is gone, and never guesses a row from one word', () => {
+		const one = core.headingAlertWords('People', ['Status'], [['Name'], ['Status']], 'Welcome emails');
+		expect(one).toContain('Row 1 of People is missing this heading: Status.');
+		expect(one).toContain('no Welcome emails go out');
+		expect(one).not.toContain('has moved');
+		const two = core.headingAlertWords('Shifts', ['Date', 'Start'], [['Location'], ['Date']], 'shift emails');
+		expect(two).toContain('Row 1 of Shifts is missing these headings: Date, Start.');
 	});
 
 	test('readAllowedRecipients reads column A from row 2 down and keeps only email-shaped values', () => {

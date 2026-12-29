@@ -789,6 +789,40 @@ function alertRecipients(gate, me) {
 	return me + ',' + copy;
 }
 
+/**
+ * What an alert says when a tab's headings are not where the scripts look (row 1):
+ * what is wrong, what waits, and the steps to fix it. `values` is the whole tab, so
+ * a heading row that is lower down is found and named by its row. The only fix it
+ * gives is Undo: moving the rows back by hand turns A2:A into A1:A in the formulas
+ * (tried on the Sandbox, 2026-12-29).
+ * `waits` is what does not go out until then. Holds no cell value. Pure.
+ */
+function headingAlertWords(tabName, missing, values, waits) {
+	var wanted = missing.map(welcomeNorm_);
+	var at = -1;
+	// One heading word alone could be somebody's data; two or more in one row is the heading row.
+	for (var i = 1; wanted.length > 1 && at < 0 && i < (values || []).length; i++) {
+		var cells = values[i].map(welcomeNorm_);
+		if (wanted.every(function (w) { return cells.indexOf(w) >= 0; })) at = i + 1;
+	}
+	var stopped = 'Until this is fixed, no ' + waits + ' go out.';
+	var undo = 'press Undo in the window where it happened (Command+Z on a Mac, Ctrl+Z on Windows)';
+	if (at > 0) {
+		return 'The heading row on ' + tabName + ' has moved. It is in row ' + at + ' and it has to be in row 1. ' +
+			'Rows below it were probably dragged above it by accident. ' + stopped + '\n\n' +
+			'What to do:\n' +
+			'1. If it just happened, ' + undo + ' until the headings are back in row 1.\n' +
+			'2. If Undo does not bring them back, stop there and ask whoever looks after the workbook to put them back.\n' +
+			'3. Do not drag rows, type the headings in or delete anything to fix it. The formulas would then read the wrong rows, and nothing would show it.';
+	}
+	return 'Row 1 of ' + tabName + ' is missing ' + (missing.length > 1 ? 'these headings: ' : 'this heading: ') + missing.join(', ') + '. ' +
+		'A heading may have been reworded, or its column deleted. ' + stopped + '\n\n' +
+		'What to do:\n' +
+		'1. If it just happened, ' + undo + '.\n' +
+		'2. If a heading was reworded, type it back in row 1 exactly as written above.\n' +
+		'3. If a whole column is gone, do not make a new one. Open File > Version history to see when it went, and ask whoever looks after the workbook before you restore, because restoring also undoes later changes.';
+}
+
 /* ---------- People one-column sort guard ---------- */
 
 /**
