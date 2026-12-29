@@ -2078,3 +2078,13 @@ Done on the Sandbox and on Live, 2026-12-28. Tried by hand on the Sandbox only. 
 | On `Shifts`, the heading **Volunteer** links to the saved filter `Booked shifts`. The word stays the same, because the app and the script find the column by it. | The filter was in a menu and nothing on the tab pointed to it, so booked rows were hard to find among the open ones (Dom, 2026-12-28). | The link names the filter by its ID. If the filter is deleted and made again, the link must be set again. |
 
 Done on the Sandbox and on Live, 2026-12-28. No app or script change.
+
+## 2026-12-28, script alerts can be copied to one more person
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The "needs a look" emails from both email scripts also go to the address in the Script Property `alertCopyTo`. The account the scripts run as still gets them. | On Live that account is the campaign's, so an alert reached Dom only when it was forwarded (Dom, 2026-12-28). | Delete the property and the copies stop. |
+| The address is a setting, not code or a cell. | This repo is public, and the workbook's structure is locked. | It must be set once on each workbook. |
+| A copy address that is blank, wrong or not allowed on this copy of the workbook is left out, and the alert still goes to the account. | A mistake in the setting must not hide a failure. | A mistyped address gives no warning. |
+
+Built and tried on the Sandbox, 2026-12-28: one test alert from each script reached both addresses. Not on Live yet. No app change.

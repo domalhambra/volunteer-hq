@@ -303,6 +303,7 @@ function welcomeMailGate_() {
 		spreadsheetId: spreadsheetId,
 		liveId: liveId,
 		allowed: allowed,
+		alertCopyTo: String(props.getProperty(ALERT_COPY_KEY) || ''),
 		hasTab: Boolean(sheet)
 	};
 }
@@ -796,7 +797,7 @@ function welcomeErrorKind_(err) {
 	return (err && err.name) || 'Error';
 }
 
-/** Mails the account running the script once per key until cleared. */
+/** Mails alertRecipients once per key until cleared. */
 function welcomeAlertOnce_(props, propKey, words) {
 	try {
 		if (props.getProperty(propKey)) return;
@@ -808,7 +809,7 @@ function welcomeAlertOnce_(props, propKey, words) {
 			return;
 		}
 		MailApp.sendEmail(
-			me,
+			alertRecipients(gate, me),
 			'Volunteer HQ: the Welcome email script needs a look',
 			'The Welcome email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' needs a look.\n\n' +
 				words + '\n\n' +
@@ -820,7 +821,7 @@ function welcomeAlertOnce_(props, propKey, words) {
 	}
 }
 
-/** Logs the problem, and mails the account running the script at most once a day per property key. */
+/** Logs the problem, and mails alertRecipients at most once a day per property key. */
 function welcomeFail_(words, propKey) {
 	console.log('Welcome email stopped: ' + words);
 	try {
@@ -836,7 +837,7 @@ function welcomeFail_(words, propKey) {
 			return;
 		}
 		MailApp.sendEmail(
-			me,
+			alertRecipients(gate, me),
 			'Volunteer HQ: the Welcome email script needs a look',
 			'The Welcome email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' did not finish.\n\n' +
 				words + '\n\n' +

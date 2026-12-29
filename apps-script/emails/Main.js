@@ -1488,7 +1488,7 @@ function emailsErrorKind_(err) {
 	return (err && err.name) || 'Error';
 }
 
-/** Logs the problem, and mails the account running the script once per key until cleared. */
+/** Logs the problem, and mails alertRecipients once per key until cleared. */
 function emailsAlertOnce_(props, propKey, words) {
 	try {
 		if (props.getProperty(propKey)) return;
@@ -1500,7 +1500,7 @@ function emailsAlertOnce_(props, propKey, words) {
 			return;
 		}
 		MailApp.sendEmail(
-			me,
+			alertRecipients(gate, me),
 			'Volunteer HQ: the volunteer email script needs a look',
 			'The volunteer email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' needs a look.\n\n' +
 				words + '\n\n' +
@@ -1512,7 +1512,7 @@ function emailsAlertOnce_(props, propKey, words) {
 	}
 }
 
-/** Logs the problem, and mails the account running the script at most once a day per property key. */
+/** Logs the problem, and mails alertRecipients at most once a day per property key. */
 function emailsFail_(words, propKey) {
 	console.log('Volunteer emails need a look: ' + words);
 	try {
@@ -1528,7 +1528,7 @@ function emailsFail_(words, propKey) {
 			return;
 		}
 		MailApp.sendEmail(
-			me,
+			alertRecipients(gate, me),
 			'Volunteer HQ: the volunteer email script needs a look',
 			'The volunteer email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' could not do everything.\n\n' +
 				words + '\n\n' +
