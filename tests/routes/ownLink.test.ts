@@ -5,7 +5,8 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook, withSetupForms } from '../fixtures/workbook';
-import { controls } from '../helpers/html';
+import { controls, elements } from '../helpers/html';
+import { COLLECTING_ID } from '../../src/lib/schedule/collecting';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
@@ -1500,5 +1501,54 @@ describe('the empty ward line and full ticked shifts (2026-12-22)', () => {
 		expect(otherWard.data.rows.map((r) => r.key)).not.toContain(fullKey);
 		const sameWard = await page(token, '?ward=2&day=2025-12-05');
 		expect(sameWard.data.rows.map((r) => r.key)).toContain(fullKey);
+	});
+});
+
+describe('What to do when you collect signatures, on the Volunteer Scheduling Page (Dom, 2026-12-29)', () => {
+	beforeEach(async () => {
+		await db.update(schema.org).set({ petition_on: true });
+	});
+	const sections = (body: string) => elements(body, 'section').filter((s) => s.attrs.id === COLLECTING_ID).length;
+	const jumps = (body: string) => elements(body, 'a').filter((a) => (a.attrs.href ?? '').endsWith(`#${COLLECTING_ID}`)).map((a) => a.attrs.href);
+
+	test('the calendar has one line near the top and the instructions last, after My usual days', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token);
+		expect(sections(body)).toBe(1);
+		expect(jumps(body)).toEqual([`#${COLLECTING_ID}`]);
+		expect(body.indexOf(`href="#${COLLECTING_ID}"`)).toBeLessThan(body.indexOf('id="open-spots"'));
+		expect(body.indexOf(`id="${COLLECTING_ID}"`)).toBeGreaterThan(body.indexOf('id="usual-days"'));
+		const t = text(body);
+		for (const words of [
+			'Before you go collecting, do you have:',
+			'Before any voter signs your petition sheet:',
+			"But don't sign your name as circulator until after the last voter has signed the sheet.",
+			'Write clearly. Print their name, their address below it, and sign and date their row!'
+		])
+			expect(t).toContain(words);
+		expect(primaries(body)).toBeLessThanOrEqual(1);
+	});
+
+	test("with a day open, the line closes the phone's day sheet first and keeps the picked shift", async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, `?${q(PLAZA_FRI)}&day=2025-12-05`);
+		expect(data.sheetOpen).toBe(true);
+		const [href] = jumps(body);
+		const to = new URL(href!.replace(/&amp;/g, '&'), 'http://x');
+		expect(to.searchParams.has('day')).toBe(false);
+		expect(to.searchParams.get('pick')).toBe(PLAZA_FRI);
+	});
+
+	test("You're booked shows the instructions; the Sheets step and a group with the petition off do not", async () => {
+		const token = await personToken(db, orgId, DEVON);
+		expect(sections((await page(token, `?${q(PLAZA_FRI)}&step=sheets`)).body)).toBe(0);
+		const done = await book(token, { pick: [PLAZA_FRI], have: '1' });
+		const booked = await page(token, locationOf(done).search);
+		expect(booked.data.screen).toBe('done');
+		expect(sections(booked.body)).toBe(1);
+		await db.update(schema.org).set({ petition_on: false });
+		const off = (await page(token)).body;
+		expect(sections(off)).toBe(0);
+		expect(jumps(off)).toEqual([]);
 	});
 });

@@ -114,6 +114,7 @@ describe('a synced group', () => {
 			group: expect.any(String),
 			slug,
 			setupUrl: null,
+			petition: false,
 			contact: expect.any(Object)
 		});
 		expect((await outcome(async () => changer((await eventFor(db, orgId)) as never))).thrown?.status).toBe(403);
