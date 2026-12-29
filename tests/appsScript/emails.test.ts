@@ -2155,6 +2155,16 @@ describe('Main.js', () => {
 			expect(f.props.emailsFailureMailedOn).toBeUndefined();
 		});
 
+		test('a heading row moved down on Shifts sends one alert that names the row, and no shift email', () => {
+			const f = fakes({ templates: templateGrid({ booked: 'Send' }), shifts: booked() });
+			const grid = f.tabs.Shifts.values;
+			grid.push(grid.shift()!);
+			f.ctx.runEmails();
+			expect(f.gmail).toEqual([]);
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].body).toContain(`The heading row on Shifts has moved. It is in row ${grid.length} and it has to be in row 1.`);
+		});
+
 		describe('alertCopyTo gets a copy of each alert', () => {
 			const COPY = 'copy@example.com';
 			const kinds = [

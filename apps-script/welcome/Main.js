@@ -350,7 +350,7 @@ function welcomeRun_(edit) {
 	if (values.length < 2) return;
 	var columns = findColumns(values[0]);
 	if (columns.missing.length) {
-		welcomeFail_('People is missing these columns: ' + columns.missing.join(', ') + '.');
+		welcomeFail_(headingAlertWords(WELCOME_PEOPLE, columns.missing, values, 'Welcome emails'));
 		return;
 	}
 	var idCol = welcomePeopleIdColumn(values[0]);

@@ -2099,3 +2099,12 @@ Built and tried on the Sandbox, 2026-12-28: one test alert from each script reac
 | **In motion** on Home grows from 6 people to 17. Extra rows come from the grey rows, then To book (never under 3), then To call (never under 2). | At six, people with a confirmed shift were the first to drop off. The area is 25 rows, so 17 is the most that fits. | With more than 17, overdue reports fill the list first and people going out can fall under Show everyone. The Calendar's list has no such limit. |
 
 Structure change during the lock, on Dom's word. Done on the Sandbox 2026-12-28 and on Live 2026-12-29. The Developer Decoded guide has the new words. No app or script change.
+
+## 2026-12-29, the heading alert says what moved and what to do
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| When the headings on `People` or `Shifts` are not in row 1, the "needs a look" email names the row they are in, says which emails wait, and lists the steps. A heading that is gone gets its own steps. | On 2026-12-28 the heading row of `Shifts` was in row 245 for about five minutes, and the email said only that columns were missing. | The words are in one function, `headingAlertWords`. |
+| The only fix it gives for a moved row is Undo. After that it says to stop and ask. | Moving the rows back by hand looks right and leaves formulas reading from the wrong row. | Someone waits for help while the emails wait. |
+
+Tried on the Sandbox, 2026-12-29, with the real timed run. It goes to Live the same day, by a script push after this merge. No app change.

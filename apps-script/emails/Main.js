@@ -551,11 +551,11 @@ function emailsLoad_(ss) {
 		}
 	}
 	var people = emailsReadPeople(peopleValues, peopleBackgrounds);
-	if (people.columns.missing.length) return { error: 'People is missing these columns: ' + people.columns.missing.join(', ') + '.' };
+	if (people.columns.missing.length) return { error: headingAlertWords(EMAILS_TABS.people, people.columns.missing, peopleValues, 'shift emails') };
 	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts, true);
 	if (!shiftsGrid) return { error: 'The Shifts tab is missing.' };
 	var shiftColumns = emailsShiftColumns(shiftsGrid.values[0]);
-	if (shiftColumns.missing.length) return { error: 'Shifts is missing these columns: ' + shiftColumns.missing.join(', ') + '.' };
+	if (shiftColumns.missing.length) return { error: headingAlertWords(EMAILS_TABS.shifts, shiftColumns.missing, shiftsGrid.values, 'shift emails') };
 	var places = emailsGrid_(ss, EMAILS_TABS.places);
 	var sheetLog = emailsGrid_(ss, EMAILS_TABS.sheetLog);
 	return {

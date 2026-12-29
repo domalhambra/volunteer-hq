@@ -110,7 +110,7 @@ Change `welcome mode` to `Off`. That pauses the Welcome email at once until you 
 
 ## When something goes wrong
 
-The script emails dennis@jainfordc.com, at most once a day, when it cannot finish. The address in the Script Property `alertCopyTo` gets the same email (see **Copy the alerts to someone else**, below). The email says what is wrong, for example a missing column, a fill-in it does not know, or a send as that does not match. Fix that in the workbook, and the next run within five minutes picks up from there. It never sends half-filled emails, and a run that stops partway never sends anyone a second one.
+The script emails dennis@jainfordc.com, at most once a day, when it cannot finish. The address in the Script Property `alertCopyTo` gets the same email (see **Copy the alerts to someone else**, below). The email says what is wrong, for example a missing column, a fill-in it does not know, or a send as that does not match. Fix that in the workbook, and the next run within five minutes picks up from there. When the headings are not in row 1, the email says which row they moved to, or which heading is gone, and lists the steps to put them back (`headingAlertWords` in `apps-script/welcome/Core.js`). It never sends half-filled emails, and a run that stops partway never sends anyone a second one.
 
 ## Recipient guard
 

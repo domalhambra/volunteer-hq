@@ -160,6 +160,19 @@ Before any shift email is sent or drafted in `emailsDeliver_` and before any fai
 
 Failure alerts also go to the address in the Script Property `alertCopyTo`, when there is one. How to set it: `docs/runbooks/welcome-email-script.md`, **Copy the alerts to someone else**.
 
+When the headings on `People` or `Shifts` are not in row 1, the alert names the row they moved to, or the heading that is gone, and lists the steps (`headingAlertWords` in `apps-script/welcome/Core.js`, shared with the Welcome email script).
+
+### Put a moved heading row back
+
+It happens when rows below the headings are dragged above them. Google warns first, but the warning can be clicked past.
+
+1. **Undo** in the window where it happened. It puts back every formula and rule.
+2. If Undo is gone, open **File > Version history**, open the detailed versions, and restore the last one from before the move. First write down what was typed since, because the restore undoes that too. Then check `Emails sent` and `Email Status` for emails sent since: a chip the restore removed can send its email again.
+3. **Never move the rows back by hand.** The headings look right, but formulas that read `Shifts!$A$2:$A` then read `Shifts!$A$1:$A`, and the protected ranges take in row 1.
+4. Afterward, search the formulas for Shifts ranges that start at row 1 and compare them with the Sandbox.
+
+Tried on the Sandbox, 2026-12-29: Undo and a restore each left 0 formulas different. Moving the rows back by hand changed formulas on `Priorities`, `Priority choices` and `Volunteer steps`, among others.
+
 ## Testing on a copy
 
 As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 4, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
