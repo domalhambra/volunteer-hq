@@ -20,8 +20,8 @@ export type PlaceRow = { type: 'location'; row: LocationRow } | { type: 'event';
  * lead and Shifts placed are not read (the columns are leaving the workbook).
  * People wanted per shift is not read either: spots come from Shifts.
  * A Status of Suggested or Done turns the switch off: the place is not offered.
- * `windows` holds every named row's days, times and switch, repeated names too:
- * each shift follows the row it belongs to (`offeredByRow`).
+ * `windows` holds every named row's days, times and two ticks, repeated names too:
+ * each shift follows the row it belongs to (`tickByRow`).
  */
 /**
  * One Start time or End time cell as HH:MM: a dropdown word ("10:00 AM") or a
@@ -38,8 +38,8 @@ export function clockOf(cell: Cell | undefined): string | null {
 /** Statuses that take a place off booking. Active and blank leave it on. */
 const STATUS_OFF = ['suggested', 'done'];
 
-/** A row's days and times for `offeredByRow`. Lists no problem: the row's own read does that. */
-function windowOf(r: RowReader, type: 'location' | 'event', offered: boolean): PlaceWindow | null {
+/** A row's days and times for `tickByRow`. Lists no problem: the row's own read does that. */
+function windowOf(r: RowReader, type: 'location' | 'event', offered: boolean, priority: boolean): PlaceWindow | null {
 	const name = r.text('Name');
 	if (!name) return null;
 	const start = r.has(START_TIME_HEADER) ? clockOf(r.cell(START_TIME_HEADER)) : null;
@@ -49,7 +49,7 @@ function windowOf(r: RowReader, type: 'location' | 'event', offered: boolean): P
 	const days = type === 'location' ? readUsualDays(r.text('Days (locations)')) : [];
 	// A Location with no days goes by its date, as Display Shifts has it.
 	const date = days.length ? null : r.quietDate('Date (events)') ?? parseFullYearTextDate(r.cell('Date (events)'));
-	return { name, days, date, start: times?.start ?? null, end: times?.end ?? null, offered };
+	return { name, days, date, start: times?.start ?? null, end: times?.end ?? null, offered, priority };
 }
 
 export function parsePlaces(grid: Grid, columns: Columns) {
@@ -61,8 +61,9 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 		// Send volunteers ticked, and not Suggested or Done.
 		const status = () => (r.has(STATUS_HEADER) ? norm(r.text(STATUS_HEADER) ?? '') : '');
 		const offered = () => r.yes(SEND_HEADER) === true && !STATUS_OFF.includes(status());
+		const priority = () => r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true;
 		if (type === 'location' || type === 'event') {
-			const window = windowOf(r, type, offered());
+			const window = windowOf(r, type, offered(), priority());
 			if (window) windows.push(window);
 		}
 		if (type === 'location') {
@@ -88,7 +89,7 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					peopleWanted: null,
 					address: r.text('Address'),
 					sendVolunteers: offered(),
-					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
+					priority: priority()
 				}
 			};
 		}
@@ -126,7 +127,7 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					shiftsPlaced: null,
 					confidential: null,
 					sendVolunteers: offered(),
-					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
+					priority: priority()
 				}
 			};
 		}

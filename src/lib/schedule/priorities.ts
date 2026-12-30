@@ -6,27 +6,15 @@ import { norm } from '../workbook/keys';
  */
 export type PriorityKind = 'both' | 'star' | 'place' | null;
 
-export type PrioritySource = {
-	/** Normalized place/event names (`norm(name)`) with the Places Priority tick box checked. */
-	places: ReadonlySet<string>;
-};
-
-export function buildPrioritySource(places: readonly string[]): PrioritySource {
-	return {
-		places: new Set(places.map((p) => norm(p)).filter(Boolean))
-	};
-}
-
 /**
- * Whether a shift at `placeName` is a priority:
- * - `'both'` (`★◆`): ticked on Shifts and `Places.Priority` is TRUE
+ * Whether a shift is a priority, from its two ticks:
+ * - `'both'` (`★◆`): ticked on Shifts and on Places
  * - `'star'` (`★`): ticked on Shifts
- * - `'place'` (`◆`): `Places.Priority` is TRUE for `placeName`
+ * - `'place'` (`◆`): ticked on Places, on the row the shift belongs to
  * - `null`: not a priority
  */
-export function priorityOfSpot(source: PrioritySource, placeName: string | null | undefined, ticked: boolean): PriorityKind {
-	const tick = !!placeName && source.places.has(norm(placeName));
-	return ticked && tick ? 'both' : ticked ? 'star' : tick ? 'place' : null;
+export function priorityOfSpot(placeTicked: boolean, shiftTicked: boolean): PriorityKind {
+	return shiftTicked && placeTicked ? 'both' : shiftTicked ? 'star' : placeTicked ? 'place' : null;
 }
 
 /** Sort rank: a priority twice (0) before ★ (1) before ◆ (2) before none (3). */
@@ -60,12 +48,7 @@ export function comparePrioritySpots(
 /** Line shown in the day panel when the priority-only filter is active. */
 export const PRIORITY_ONLY_LEGEND = 'Only priority shifts are displayed below.';
 
-/** Places.Priority is ticked for this place, by normalized name. */
-export function isPriorityPlace(source: PrioritySource, placeName: string | null | undefined): boolean {
-	return !!placeName && source.places.has(norm(placeName));
-}
-
-/** Volunteer pages: true when the shift is ticked on Shifts or its place is ticked on Places. */
+/** Volunteer pages: true when the shift is ticked on Shifts or its row is ticked on Places. */
 export function isVolunteerPriority(s: { shiftPriority?: boolean; placePriority?: boolean }): boolean {
 	return !!(s.shiftPriority || s.placePriority);
 }

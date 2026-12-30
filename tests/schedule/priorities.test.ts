@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
-	buildPrioritySource,
 	comparePrioritySpots,
 	volunteerDayOrder,
-	isPriorityPlace,
 	isVolunteerPriority,
 	PRIORITY_ONLY_LEGEND,
 	priorityOfSpot,
@@ -15,24 +13,16 @@ import {
 
 describe('priority helper', () => {
 	test('a Shifts tick is star, a Places tick is place, both make both, neither is null', () => {
-		const source = buildPrioritySource(['Sample Library']);
-		expect(priorityOfSpot(source, 'Example Market', false)).toBeNull();
-		expect(priorityOfSpot(source, 'Example Market', true)).toBe('star');
-		expect(priorityOfSpot(source, '  sample   library ', false)).toBe('place');
-		expect(priorityOfSpot(source, 'Sample Library', true)).toBe('both');
-		expect(priorityOfSpot(source, 'Other Place', false)).toBeNull();
-	});
-
-	test('the star and the tick on one spot make it a priority twice (C4)', () => {
-		const source = buildPrioritySource(['Example Market']);
-		expect(priorityOfSpot(source, 'Example Market', true)).toBe('both');
-		expect(priorityOfSpot(source, 'Example Market', false)).toBe('place');
+		expect(priorityOfSpot(false, false)).toBeNull();
+		expect(priorityOfSpot(false, true)).toBe('star');
+		expect(priorityOfSpot(true, false)).toBe('place');
+		expect(priorityOfSpot(true, true)).toBe('both');
 	});
 
 	test('a spot that is a priority twice ranks above one with the star or the tick, which ranks above none (C4)', () => {
 		// Made-up places: one for each case on the same day and start.
-		const source = buildPrioritySource(['Tick Only Library', 'Both Market']);
-		const spot = (place: string, ticked: boolean) => ({ id: place, priority: priorityOfSpot(source, place, ticked), date: '2025-12-06', start: '09:00' });
+		const placesTick = ['Tick Only Library', 'Both Market'];
+		const spot = (place: string, ticked: boolean) => ({ id: place, priority: priorityOfSpot(placesTick.includes(place), ticked), date: '2025-12-06', start: '09:00' });
 		const spots = [
 			spot('No Priority Corner', false),
 			spot('Tick Only Library', false),
@@ -78,13 +68,6 @@ describe('priority helper', () => {
 });
 
 describe('volunteer priority', () => {
-	test('isPriorityPlace reads the Places tick only, by normalized name', () => {
-		const source = buildPrioritySource(['Example Market']);
-		expect(isPriorityPlace(source, '  example   MARKET ')).toBe(true);
-		expect(isPriorityPlace(source, 'Test Plaza')).toBe(false);
-		expect(isPriorityPlace(source, null)).toBe(false);
-		expect(isPriorityPlace(source, '')).toBe(false);
-	});
 	test('isVolunteerPriority is true for either a Shifts tick or a Places tick', () => {
 		expect(isVolunteerPriority({ shiftPriority: true, placePriority: false })).toBe(true);
 		expect(isVolunteerPriority({ shiftPriority: false, placePriority: true })).toBe(true);

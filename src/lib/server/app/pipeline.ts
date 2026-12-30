@@ -22,7 +22,6 @@ import { arrangeKey, firstName, TURNED_IN, type ArrangeRow } from './petition';
 import { memberName } from './settings';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
 import { bestCount } from '../../schedule/signatureCount';
-import { prioritySourceFrom } from './priorities';
 import { recommendedFor } from './runner';
 import type { NeedItem } from '../../schedule/needs';
 
@@ -327,7 +326,7 @@ function indexes(a: All, group: Group) {
 	const stackById = new Map(a.stacks.map((s) => [s.id, s]));
 	const step = new Map(a.handoffs.map((h) => [h.source_key, h]));
 	const spots: DropSpot[] = group.drop_spots ?? [];
-	const prioritySource = prioritySourceFrom(a.places, a.events);
+	const priorityPlaces = new Set([...a.places, ...a.events].filter((p) => p.priority).map((p) => p.source_key));
 	const runById = new Map(a.runs.map((r) => [r.id, r]));
 	const askedAt = new Map<string, Date>();
 	for (const m of a.asks) {
@@ -335,7 +334,7 @@ function indexes(a: All, group: Group) {
 		const cur = askedAt.get(key);
 		if (!cur || m.at > cur) askedAt.set(key, m.at);
 	}
-	return { shiftOf, placeName, planOf, reportOf, askedAt, firstLine, wayBackLine, bookingsOf, handoffsOf, runsOf, signupsOf, weeksOf, contacted, runById, memberById, memberByEmail, personOf, stackById, step, spots, prioritySource };
+	return { shiftOf, placeName, planOf, reportOf, askedAt, firstLine, wayBackLine, bookingsOf, handoffsOf, runsOf, signupsOf, weeksOf, contacted, runById, memberById, memberByEmail, personOf, stackById, step, spots, priorityPlaces };
 }
 
 type Ix = ReturnType<typeof indexes>;
@@ -925,7 +924,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 		const plan = bookingKey ? ix.planOf.get(bookingKey) : undefined;
 		const s = raw ? ix.shiftOf.get(raw.shift_key) : undefined;
 		const place = s ? (ix.placeName.get(s.place_key ?? s.event_key ?? '') ?? null) : null;
-		const priority = s ? priorityOfSpot(ix.prioritySource, place, s.priority) : null;
+		const priority = s ? priorityOfSpot(s.place_priority ?? ix.priorityPlaces.has(s.place_key ?? s.event_key ?? ''), s.priority) : null;
 		const star = priority !== null;
 		const id = stopId(n, group.petition_on);
 		const k = id ? keyFor(id, from, group.mode, line, b, plan, ix, res, group, today) : { key: null, peek: false, note: null };

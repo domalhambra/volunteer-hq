@@ -62,6 +62,8 @@ export type ShiftView = {
 		 * people on them still show to those people and to organizers.
 		 */
 		offered: boolean;
+		/** Priority is ticked on Places (◆), by the row this shift belongs to when the place has several (`shift.place_priority`). */
+		priority: boolean;
 		/** A place's Quadrant as typed (NW, Northwest, ...); null for an event. */
 		quadrant?: string | null;
 		/** A place's ward, read from its Area ("Ward 6"); null for an event or an Area that names none. */
@@ -229,7 +231,7 @@ export async function describeShifts(
 		if (s.place_key) {
 			const p = placeBy.get(s.place_key);
 			if (!p || p.archived) continue;
-			where = { kind: 'place', key: p.source_key, name: p.name, address: p.address, private: false, offered: s.offered ?? p.send_volunteers, quadrant: p.quadrant, ward: wardOf(p.area), toConfirm: p.to_confirm };
+			where = { kind: 'place', key: p.source_key, name: p.name, address: p.address, private: false, offered: s.offered ?? p.send_volunteers, priority: s.place_priority ?? p.priority, quadrant: p.quadrant, ward: wardOf(p.area), toConfirm: p.to_confirm };
 		} else if (s.event_key) {
 			const e = eventBy.get(s.event_key);
 			if (!e || e.archived) continue;
@@ -241,6 +243,7 @@ export async function describeShifts(
 				address: e.address,
 				private: e.private,
 				offered: s.offered ?? e.bookable,
+				priority: s.place_priority ?? e.priority,
 				ward: wardOf(e.area)
 			};
 		}

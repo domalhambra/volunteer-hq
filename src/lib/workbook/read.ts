@@ -1,6 +1,6 @@
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
-import { offeredByRow, type PlaceWindow } from './placeWindows';
+import { tickByRow, type PlaceWindow } from './placeWindows';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
 import { canonicalTabs, ID_HEADER, locate, STACK_ID_HEADER, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
@@ -306,8 +306,11 @@ export function readWorkbook(given: Workbook): ReadResult {
 	// A place with several Places rows: each shift follows the row it belongs to (2026-12-30).
 	const nameByKey = new Map([...places.map((p) => [p.key, p.name] as const), ...events.map((e) => [e.key, e.event ?? ''] as const)]);
 	for (const shift of shifts) {
-		const offered = offeredByRow(placeWindows, nameByKey.get((shift.placeKey ?? shift.eventKey)!) ?? '', shift);
+		const name = nameByKey.get((shift.placeKey ?? shift.eventKey)!) ?? '';
+		const offered = tickByRow(placeWindows, 'offered', name, shift);
 		if (offered !== null) shift.offered = offered;
+		const priority = tickByRow(placeWindows, 'priority', name, shift);
+		if (priority !== null) shift.placePriority = priority;
 	}
 
 	// Availability.

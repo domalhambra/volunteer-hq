@@ -10,7 +10,7 @@ const shift = (key: string, place: string, start: string, spots: number, open: n
 	spots,
 	priority: false,
 	open,
-	where: { kind: 'place', key: `place:${place}`, name: place, address: null, private: false, offered: true, quadrant: 'SW', ...over },
+	where: { kind: 'place', key: `place:${place}`, name: place, address: null, private: false, offered: true, priority: false, quadrant: 'SW', ...over },
 	people: [],
 	gone: []
 });
