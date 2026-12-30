@@ -5,6 +5,8 @@ export type EventRow = RowBase & {
 	date: string;
 	event: string | null;
 	address: string | null;
+	/** Places' Area: its ward. Null on the old Events tab, which has none. */
+	area: string | null;
 	/** From Hours; null when blank or unreadable. */
 	start: string | null;
 	end: string | null;
@@ -33,6 +35,7 @@ export function parseEvents(grid: Grid, columns: Columns) {
 			date,
 			event: r.text('Event'),
 			address: r.text('Address'),
+			area: null,
 			start: hours?.start ?? null,
 			end: hours?.end ?? null,
 			estCrowd: r.number('Est. crowd'),

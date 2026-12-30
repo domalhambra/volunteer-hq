@@ -135,7 +135,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 	sheet(book, 'Places', [
 		col<Pl>('Name', (r) => r.location?.name ?? r.event?.event),
 		col<Pl>('Type', (r) => (r.location ? 'Location' : 'Event')),
-		col<Pl>('Area', (r) => r.location?.area),
+		col<Pl>('Area', (r) => r.location?.area ?? r.event?.area),
 		col<Pl>('Quadrant', (r) => r.location?.quadrant),
 		col<Pl>('Address', (r) => r.location?.address ?? r.event?.address),
 		col<Pl>('Days (locations)', (r) => r.location?.days),

@@ -2192,3 +2192,11 @@ Structure lock: a fix, on Dom's word. No column or heading changes.
 | The rows are replaced, not edited, and a new row takes the Pinned Priority of the one it replaces. | Several start times changed in place would look like a bad sort and pause the emails. | The replaced rows get new IDs. |
 
 Structure lock: a fix, on Dom's word.
+
+## 2026-12-30, an event has a ward
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The app reads **Area** on a `Places` row of Type Event, as it does for a Location (column `event.area`, migration `drizzle/0054_brainy_wilson_fisk.sql`), so an event shows under its own ward on the volunteer pages. Before, an event had no ward: it showed only under **Any**, unless it was pinned. | The organizer ticked Priority on an event and could find it only under Any. A volunteer who picked the event's own ward never saw it. | None known. |
+| Pinned Priority still lifts a shift across every ward, and Priority on Places still does not. | That is the difference between the two ticks. | None known. |
+| The organizer's call lists for a shift (`refill.ts`) still take the ward from a Location only. | Nobody has asked, and it changes who is suggested first. | People who chose the event's ward are not ranked first for it. |
