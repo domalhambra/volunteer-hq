@@ -411,6 +411,8 @@ function welcomeRun_(edit) {
 		? people.getRange(2, readyCol + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; })
 		: null;
 	var live = { id: idCol, cols: welcomeCompareCols(columns, idCol, readyCol), counts: welcomeIdCounts(values, idCol) };
+	// After a send the box no longer counts: unticked while the email went, the row must still get Welcome Sent.
+	var liveSent = { id: idCol, cols: welcomeCompareCols(columns, idCol), counts: live.counts };
 	var asked = welcomeAskedRows_(props, rows, columns, idCol, live);
 	function askedAndInDraft(cells, i) { return asked[i] && welcomeInDraft_(cells[columns.stamp]); }
 	// Before any new draft: `values` does not show this run's labels yet.
@@ -564,7 +566,7 @@ function welcomeRun_(edit) {
 				continue;
 			}
 			// Sending takes a second or more, and someone may have sorted People meanwhile.
-			liveRow = key ? welcomeLiveRow_(people, values, rowNumber, live) : liveRow;
+			liveRow = key ? welcomeLiveRow_(people, values, rowNumber, liveSent) : liveRow;
 			if (!liveRow) {
 				record.outcome = outcome;
 				welcomePutSending_(props, key, record);

@@ -2474,6 +2474,41 @@ describe('Main.js', () => {
 			expect(f.writes).toEqual([]);
 		});
 
+		test('box unticked while the email goes: the person still gets Welcome Sent, and a later tick sends no second email', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				onBeforeRead: () => {
+					if (f.gmail.length === 1) f.sheets.People.values[1][READY_COL - 1] = false;
+				}
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('a run stopped mid-send, then the box unticked and ticked again: Gmail is asked first, so no second email', () => {
+			let failStamp = true;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				failWrite: (_row, col) => failStamp && col === STAMP_COL
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			failStamp = false;
+			f.sheets.People.values[1][READY_COL - 1] = false;
+			f.advanceMs(10 * 60 * 1000);
+			f.ctx.runWelcome();
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			f.sheets.People.values[1][READY_COL - 1] = true;
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+		});
+
 		test('row moving between planning and sending: duplicate or missing ID sends nothing; unique ID sort stamps and unticks the moved row', () => {
 			// Duplicate ID + row moved between planning and sending -> does not send.
 			let movedDup = false;
