@@ -223,7 +223,8 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const data = (await mine.load((await ev(token, `/v/${token}?day=2025-12-05`)) as never)) as { rows: { key: string; kind: string }[] };
 		expect(data.rows.find((r) => r.key === MARKET_FRI_PM)?.kind).toBe('clash');
 		const body = await page(token, '?day=2025-12-05');
-		expect(text(body)).toContain('You have a shift at this time.');
+		expect(text(body)).toContain('Not free');
+		expect(text(body)).toContain('noon–3 pm: you have a shift at this time.');
 		expect(body).not.toContain(`pick=${enc(MARKET_FRI_PM)}`);
 	});
 
