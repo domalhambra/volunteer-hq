@@ -76,19 +76,30 @@ describe('own-time sheets UI and /v/[token]/request route', () => {
 	test('band and /request route are active only for synced groups with petition on, and show desktop/phone/DaySheet placements', async () => {
 		const token = await personToken(db, orgId, DEVON);
 
-		// Active: desktop side column + phone band + DaySheet when day sheet is open.
-		const openSheetData = await own.load((await ev(token, `/v/${token}?day=2025-12-05&sheet=1`)) as never);
+		// Active: desktop under calendar (not inside cal-col reset="false"), phone after day shifts, and DaySheet after day shifts before pinned tray.
+		const initialData = await own.load((await ev(token, `/v/${token}`)) as never);
+		const initialBody = render(ownPage as never, { props: { data: initialData, form: null } as never }).body;
+		expect(initialBody).toContain('own-time-side');
+		expect(initialBody).toContain('own-time-phone');
+		// Phone (no sheet open): own-time-phone sits after day-phone.
+		expect(initialBody.indexOf('class="day-phone')).toBeLessThan(initialBody.indexOf('class="own-time-phone'));
+
+		const pickedKey = (initialData as { rows: { key: string; kind: string }[]; selected: string }).rows.find((r) => r.kind === 'open')!.key;
+		const openDay = (initialData as { selected: string }).selected;
+		const openSheetData = await own.load((await ev(token, `/v/${token}?day=${openDay}&pick=${encodeURIComponent(pickedKey)}`)) as never);
 		const openSheetBody = render(ownPage as never, { props: { data: openSheetData, form: null } as never }).body;
 		expect(openSheetBody).toContain('Want to collect on your own time?');
 		expect(openSheetBody).toContain('Get sheets now. No shift or set hours needed.');
 		expect(openSheetBody).toContain(`href="/v/${token}/request"`);
 		expect(openSheetBody).toContain('own-time-side');
 		expect(openSheetBody).toContain('own-time-sheet');
-
-		const initialData = await own.load((await ev(token, `/v/${token}`)) as never);
-		const initialBody = render(ownPage as never, { props: { data: initialData, form: null } as never }).body;
-		expect(initialBody).toContain('own-time-side');
-		expect(initialBody).toContain('own-time-phone');
+		// Desktop: own-time-side sits inside left-col after cal-col, outside data-sveltekit-reset="false".
+		expect(openSheetBody.indexOf('class="cal-col')).toBeLessThan(openSheetBody.indexOf('class="own-time-side'));
+		expect(openSheetBody.indexOf('class="own-time-side')).toBeLessThan(openSheetBody.indexOf('class="side'));
+		// DaySheet: own-time-sheet sits after the day panel and before the pinned tray.
+		const sheetPart = openSheetBody.slice(openSheetBody.indexOf('role="dialog"'));
+		expect(sheetPart.indexOf('class="paper panel day')).toBeLessThan(sheetPart.indexOf('class="own-time-sheet'));
+		expect(sheetPart.indexOf('class="own-time-sheet')).toBeLessThan(sheetPart.indexOf('class="pick-tray'));
 
 		// Petition off -> hidden on page & 404 on /request.
 		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));

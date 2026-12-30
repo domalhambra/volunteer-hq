@@ -4,16 +4,15 @@
 	import type { Ward } from '../schedule/wards';
 	import { isVolunteerPriority, volunteerDayOrder, volunteerPriorityRank } from '../schedule/priorities';
 	import { dayGroups } from '../schedule/dayGroups';
-	import { dateWords, timeWords } from '../schedule/dates';
+	import { dateWords, timeRange, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
-	import PriorityStar from './PriorityStar.svelte';
 	import SwitchBank from './SwitchBank.svelte';
 
 	// The open spots as a volunteer sees them: filters as links, a count, and one
-	// plain POST form of checkboxes. `spots` are the ones that pass the filters,
-	// `total` is how many there were before them, `held` are the times the person
-	// already has, and `action` is where the form posts. A `swap` on the query is
-	// sent along as a hidden field and kept in the filter links. Task 12 reuses this.
+	// plain POST form of checkboxes grouped by place. `spots` are the ones that
+	// pass the filters, `total` is how many there were before them, `held` are
+	// the times the person already has, and `action` is where the form posts. A
+	// `swap` on the query is sent along as a hidden field and kept in the filter links.
 	let {
 		spots,
 		total,
@@ -65,51 +64,75 @@
 	const bank = (items: { label: string; over: Partial<SpotQuery>; current: boolean }[]) =>
 		items.map((i) => ({ href: link(i.over), value: setting(i.over), label: i.label, current: i.current }));
 
+	const placeMeta = (s: OpenSpot) => [s.ward, s.part].filter(Boolean).join(' · ');
+
 	const days = $derived(
-		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
-			date,
-			list: volunteerDayOrder(spots.filter((s) => s.date === date), (s) => ({ rank: volunteerPriorityRank(s), start: s.start, place: s.where }))
-		})).map((d) => ({ ...d, groups: dayGroups(d.list, isVolunteerPriority, (s) => !!s.shiftPriority) }))
+		[...new Set(spots.map((s) => s.date))].sort().map((date) => {
+			const list = volunteerDayOrder(
+				spots.filter((s) => s.date === date),
+				(s) => ({ rank: volunteerPriorityRank(s), start: s.start, place: s.where, note: placeMeta(s), address: s.address })
+			);
+			return {
+				date,
+				list,
+				groups: dayGroups(list, (s) => ({
+					place: s.where,
+					note: placeMeta(s),
+					address: s.address,
+					priority: isVolunteerPriority(s),
+					pinned: !!s.shiftPriority,
+					start: s.start
+				}))
+			};
+		})
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));
 	const later = $derived(days.slice(SHOWN_DAYS));
 	const laterCount = $derived(later.reduce((n, d) => n + d.list.length, 0));
 	const wider = $derived(widerWhen(query.when));
-	const spotWords = (open: number, spots?: number) =>
-		spots !== undefined ? `${open} of ${spots} shifts open` : `${open} ${open === 1 ? 'shift' : 'shifts'} open`;
 	const clashes = (s: OpenSpot) => overlapsHeld(s, held);
 	const anyClash = $derived(spots.some(clashes));
 	const emptyWardNote = $derived(emptyWardLine(query.ward, spots));
 	const index = (s: OpenSpot) => spots.indexOf(s);
 </script>
 
-{#snippet row(s: OpenSpot)}
-	{@const clash = clashes(s)}
-	<li class:clash class:is-priority={isVolunteerPriority(s)}>
-		<label for={`spot-${index(s)}`} class="what">
-			{#if isVolunteerPriority(s)}<PriorityStar />{/if}
-			<strong>{s.where}</strong>
-			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open, s.spots)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
-			{#if s.address}<span class="quiet">{s.address}</span>{/if}
-			{#if clash}<span class="why">A shift at the same time as one of yours can't be checked.</span>{/if}
-		</label>
-		<label class="key key-row take" aria-disabled={clash ? 'true' : undefined}>
-			{#if clash}
-				<input type="checkbox" id={`spot-${index(s)}`} disabled aria-label={`Can't take this shift: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
-			{:else}
-				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} aria-label={`Take this shift: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
-			{/if}
-			Take this shift
-		</label>
+{#snippet placeBlock(p: (typeof days)[number]['groups'][number]['places'][number], isPriorityGroup: boolean)}
+	{@const head = p.rows[0]}
+	{@const meta = placeMeta(head)}
+	{@const hasClash = p.rows.some(clashes)}
+	<li class="place-block" class:is-priority={isPriorityGroup}>
+		<div class="place-head">
+			<strong>{head.where}</strong>
+			{#if meta}<span class="quiet">{meta}</span>{/if}
+		</div>
+		{#if head.address}<p class="quiet place-addr">{head.address}</p>{/if}
+		<div class="time-grid">
+			{#each p.rows as s (s.key)}
+				{@const clash = clashes(s)}
+				{@const pri = isVolunteerPriority(s)}
+				<label class="key key-action time-key" class:clash aria-disabled={clash ? 'true' : undefined}>
+					{#if clash}
+						<input type="checkbox" id={`spot-${index(s)}`} disabled aria-label={`Can't take this shift: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
+					{:else}
+						<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} aria-label={`Take this shift: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
+					{/if}
+					<span class="time-body">
+						<span class="time-main">{#if pri}<span class="time-star" aria-hidden="true">★</span>{' '}{/if}{timeRange(s.start, s.end)}{#if pri}<span class="sr">{', priority shift'}</span>{/if}</span>
+						<span class="time-sub">{#if clash}Not free{:else}{s.open} open{#if s.spots !== undefined}<span class="sr">{` of ${s.spots} shifts`}</span>{/if}{/if}</span>
+					</span>
+				</label>
+			{/each}
+		</div>
+		{#if hasClash}<p class="why">A shift at the same time as one of yours can't be checked.</p>{/if}
 	</li>
 {/snippet}
 
 {#snippet day(d: (typeof days)[number])}
 	<li class="dayhead">{dateWords(d.date)}</li>
-	<!-- A day with priority shifts splits in groups, as on the Volunteer Scheduling Page (2026-12-13); a day without keeps its date alone. -->
+	<!-- A day with priority shifts splits in two groups, as on the Volunteer Scheduling Page; a day without keeps its date alone. -->
 	{#each d.groups as g (g.kind)}
-		{#if d.groups[0].kind !== 'other'}<li class="grouphead" class:pri={g.kind !== 'other'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
-		{#each g.rows as s (s.key)}{@render row(s)}{/each}
+		{#if d.groups[0].kind !== 'other'}<li class="grouphead" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
+		{#each g.places as p (p.id)}{@render placeBlock(p, g.kind === 'priority')}{/each}
 	{/each}
 {/snippet}
 
@@ -243,67 +266,106 @@
 	.grouphead.pri .count {
 		color: var(--limonite-ink);
 	}
-	@media (prefers-contrast: more), (forced-colors: active), print {
-		.grouphead.pri {
-			background: var(--surface-raised);
-			color: var(--text-strong);
-		}
-	}
-	.spots > li:not(.dayhead):not(.grouphead) {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2) var(--gap-item);
-		padding: var(--space-2) var(--space-2);
+	.place-block {
+		padding: var(--pad-card);
 		border-bottom: 1px solid var(--rule);
 	}
-	.spots > li.is-priority:not(.clash) {
+	.place-block.is-priority {
 		background: var(--limonite-wash);
-		border-left: 6px solid var(--limonite-fill);
 		border-bottom-color: var(--limonite-fill);
-		padding-left: var(--pad-card);
 	}
-	.spots > li:has(input:checked) {
-		background: var(--azurite-wash);
-	}
-	.spots > li.is-priority:has(input:checked) {
-		background: var(--azurite-wash);
-		border-left-color: var(--accent-fill);
-		border-bottom-color: var(--accent-fill);
-	}
-	.what {
+	.place-head {
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		min-width: 0;
-		flex: 1 1 12rem;
-		font-weight: 400;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 var(--space-3);
+		margin-bottom: var(--space-2);
+		line-height: var(--lh-body);
 	}
-	.what strong {
+	.place-head strong {
+		color: var(--text-strong);
 		overflow-wrap: anywhere;
 	}
-	.take {
-		flex: 0 0 11rem;
-		justify-content: flex-start;
-		font-weight: 600;
+	.place-addr {
+		margin-top: calc(-1 * var(--space-1));
+		margin-bottom: var(--space-2);
 	}
-	.take input {
+	.time-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+		gap: var(--space-2);
+	}
+	.time-key {
+		width: 100%;
+		justify-content: flex-start;
+		min-height: 50px;
+		padding: var(--space-1) var(--space-2);
+		font-size: var(--fs-body);
+		font-weight: 700;
+		line-height: var(--lh-tight);
+		text-align: left;
+		overflow-wrap: break-word;
+	}
+	.time-key input {
 		width: 20px;
 		height: 20px;
 		margin: 0;
 		flex: none;
 	}
-	.clash .what strong {
+	.time-body {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.time-main {
+		display: block;
+	}
+	.time-star {
+		color: var(--limonite-ink);
+	}
+	.time-sub {
+		display: block;
+		font-size: var(--fs-label);
+		font-weight: 400;
 		color: var(--text-muted);
 	}
-	.clash .take {
+	.time-key:has(input:checked) {
+		background: var(--azurite-wash);
+		background-image: none;
+		border-color: var(--accent-fill);
+		color: var(--text-strong);
+		box-shadow: none;
+	}
+	.time-key:has(input:focus-visible) {
+		outline: 3px solid var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.time-key.clash {
 		cursor: not-allowed;
 		background: var(--section-100);
-		opacity: 0.75;
+		background-image: none;
+		border-color: var(--section-300);
+		box-shadow: none;
+		color: var(--text-muted);
 	}
 	.why {
+		margin-top: var(--space-2);
 		color: var(--limonite-ink);
+	}
+	@media (prefers-contrast: more), (forced-colors: active), print {
+		.grouphead.pri,
+		.place-block.is-priority {
+			background: var(--surface-raised);
+			color: var(--text-strong);
+		}
+		.time-key {
+			background-image: none !important;
+			box-shadow: none !important;
+		}
+		.time-key:not(.clash) {
+			background-color: var(--surface-raised) !important;
+		}
 	}
 	/* The button stays in view while the list scrolls. */
 	.signup {

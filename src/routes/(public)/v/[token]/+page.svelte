@@ -5,7 +5,6 @@
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
 	import ShiftCalendar from '../../../../lib/components/ShiftCalendar.svelte';
-	import PriorityStar from '../../../../lib/components/PriorityStar.svelte';
 	import PriorityLegend from '../../../../lib/components/PriorityLegend.svelte';
 	import PickTray from '../../../../lib/components/PickTray.svelte';
 	import DaySheet from '../../../../lib/components/DaySheet.svelte';
@@ -68,21 +67,16 @@
 	</ol>
 {/snippet}
 
-{#snippet spots(r: { spots: number; open: number })}
-	<span class="spots"><span><b>{r.open}</b> of {r.spots} shifts open</span></span>
-{/snippet}
-
 {#snippet when(top: string, under: string)}
 	<div class="t">{top}{#if under}<small>{under}</small>{/if}</div>
 {/snippet}
 
-{#snippet where(r: { place: { title: string; note: string; confirm: boolean }; address: string | null; priority?: boolean }, maps = true)}
-	{#if r.priority}<PriorityStar />{/if}
+{#snippet where(r: { place: { title: string; note: string; confirm: boolean }; address: string | null }, maps = true)}
 	{#if r.place.confirm}
 		<span class="tag tbc">{r.place.title}</span><span class="quiet">{r.place.note}</span>
 	{:else}
 		<strong>{r.place.title}</strong>
-		{#if r.place.note || r.address}<span class="quiet">{r.place.note}{#if maps && r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a>{/if}</span>{/if}
+		{#if r.place.note || r.address}<span class="quiet">{r.place.note}{#if maps && r.address}{#if r.place.note}{' · '}{/if}<a href={mapsUrl(r.address)}>Open in maps</a>{/if}</span>{/if}
 	{/if}
 {/snippet}
 
@@ -114,49 +108,100 @@
 		{/if}
 	{/snippet}
 
-	{#snippet shiftRow(r: (typeof data.rows)[number], at: 'side' | 'sheet')}
-				{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
-				{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace(/#.*$/, `#sheet-pick-${encodeURIComponent(r.key)}`) : r.pickHref}
-				<li id={rowId} tabindex="-1" class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'} class:is-priority={r.priority} class:is-clash={r.kind === 'clash'}>
-					{@render when(r.from, r.to ? `to ${r.to}` : '')}
-					<div class="what">
-						{@render where(r)}
-						<div class="acts">
-							{#if r.kind === 'open'}
-								{#if !r.lastHour}<Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>{/if}
-								{@render spots(r)}
-							{:else}
-								<!-- A full shift shows the Full tag alone (Dom, 2026-12-12). -->
-								{#if r.kind !== 'full'}{@render spots(r)}{/if}
-								{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
-								{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-reset="false">Never mind, remove this shift</a>
-								{:else if r.kind === 'full'}<span class="tag">Full</span>
-								{:else}<span class="quiet">You have a shift at this time.</span>{/if}
-							{/if}
-						</div>
-					</div>
-					{#if r.kind === 'open' && r.lastHour}
-						<!-- B2 and C1, mockup 1B (2026-12-12): a shift starting within the hour shows two numbered ways to book, to everyone. -->
-						<div class="two-ways">
-							<p class="head">{r.lastHour}: two ways to book</p>
-							<div class="path">
-								<span class="n" aria-hidden="true">1</span>
-								<div class="body">
-									<h3>I already have petition sheets</h3>
-									<div class="acts"><Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button></div>
-								</div>
-							</div>
-							<div class="path">
-								<span class="n" aria-hidden="true">2</span>
-								<div class="body">
-									<h3>I need petition sheets</h3>
-									<p>There isn't time to get sheets to you online. {reachAction(contact)} to book this shift.</p>
-									<CallDennis {contact} />
-								</div>
-							</div>
-						</div>
+	{#snippet placeBlock(p: ReturnType<typeof dayGroups<(typeof data.rows)[number]>>[number]['places'][number], isPriorityGroup: boolean, at: 'side' | 'sheet')}
+		{@const head = p.rows[0]}
+		{@const keys = p.rows.filter((r) => !(r.kind === 'open' && r.lastHour))}
+		{@const late = p.rows.filter((r) => r.kind === 'open' && r.lastHour)}
+		{@const pickedRows = p.rows.filter((r) => r.kind === 'picked')}
+		{@const mineRows = p.rows.filter((r) => r.kind === 'mine')}
+		{@const clashRows = p.rows.filter((r) => r.kind === 'clash')}
+		<li class="place-block" class:is-priority={isPriorityGroup}>
+			<div class="place-head">
+				{#if head.place.confirm}
+					<span class="tag tbc">{head.place.title}</span>
+					{#if head.place.note}<span class="quiet">{head.place.note}</span>{/if}
+				{:else}
+					<strong>{head.place.title}</strong>
+					{#if head.place.note || head.address}
+						<span class="quiet">{head.place.note}{#if head.address}{#if head.place.note}{' · '}{/if}<a href={mapsUrl(head.address)}>Open in maps</a>{/if}</span>
 					{/if}
-				</li>
+				{/if}
+			</div>
+			{#if keys.length}
+				<ul class="time-grid">
+					{#each keys as r (r.key)}
+						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
+						{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace(/#.*$/, `#sheet-pick-${encodeURIComponent(r.key)}`) : r.pickHref}
+						<li id={rowId} tabindex="-1" class="time-item" class:is-picked={r.kind === 'picked'} class:is-mine={r.kind === 'mine'} class:is-full={r.kind === 'full'} class:is-clash={r.kind === 'clash'} class:is-priority={r.priority}>
+							{#if r.kind === 'open'}
+								<a class="key key-action time-key" href={pickHref}>
+									<span class="time-main"><span class="sr">{`${data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}: ${r.place.title}, `}</span>{#if r.priority}<span class="time-star" aria-hidden="true">★</span>{' '}{/if}{r.time}{#if r.priority}<span class="sr">{', priority shift'}</span>{/if}</span>
+									<span class="time-sub">{r.open} open<span class="sr">{` of ${r.spots} shifts`}</span></span>
+								</a>
+							{:else if r.kind === 'picked'}
+								<a class="key time-key is-picked" href={r.removeHref} data-sveltekit-reset="false">
+									<span class="time-main"><span class="sr">{`Picked: ${r.place.title}, `}</span>{#if r.priority}<span class="time-star" aria-hidden="true">★</span>{' '}{/if}{r.time}{#if r.priority}<span class="sr">{', priority shift'}</span>{/if}</span>
+									<span class="time-sub">✓ Picked</span>
+								</a>
+							{:else if r.kind === 'mine'}
+								<div class="time-key is-mine">
+									<span class="time-main">{r.time}</span>
+									<span class="time-sub">✓ Booked</span>
+								</div>
+							{:else if r.kind === 'full'}
+								<div class="time-key is-full">
+									<span class="time-main">{r.time}</span>
+									<span class="time-sub">Full</span>
+								</div>
+							{:else}
+								<div class="time-key is-clash">
+									<span class="time-main">{#if r.priority}<span class="time-star" aria-hidden="true">★</span>{' '}{/if}{r.time}{#if r.priority}<span class="sr">{', priority shift'}</span>{/if}</span>
+									<span class="time-sub">Not free</span>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#each pickedRows as r (r.key)}
+				<p class="place-note"><a class="textlink" href={r.removeHref} data-sveltekit-reset="false">Never mind, remove this shift</a></p>
+			{/each}
+			{#each mineRows as r (r.key)}
+				<p class="place-note">You're booked {r.time}. <a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a></p>
+			{/each}
+			{#each clashRows as r (r.key)}
+				<p class="place-note quiet">{r.time}: you have a shift at this time.</p>
+			{/each}
+			{#if late.length}
+				<ul class="last-hour-list">
+					{#each late as r (r.key)}
+						{@const rowId = `${at === 'side' ? 'pick-' : 'sheet-pick-'}${r.key}`}
+						{@const pickHref = at === 'sheet' && !data.picks.swap ? r.pickHref.replace(/#.*$/, `#sheet-pick-${encodeURIComponent(r.key)}`) : r.pickHref}
+						<li id={rowId} tabindex="-1">
+							<!-- B2 and C1, mockup 1B (2026-12-12): a shift starting within the hour shows two numbered ways to book, to everyone. -->
+							<div class="two-ways">
+								<p class="head">{r.time}. {r.lastHour}: two ways to book</p>
+								<div class="path">
+									<span class="n" aria-hidden="true">1</span>
+									<div class="body">
+										<h3>I already have petition sheets</h3>
+										<div class="acts"><Button variant="action" href={pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button></div>
+									</div>
+								</div>
+								<div class="path">
+									<span class="n" aria-hidden="true">2</span>
+									<div class="body">
+										<h3>I need petition sheets</h3>
+										<p>There isn't time to get sheets to you online. {reachAction(contact)} to book this shift.</p>
+										<CallDennis {contact} />
+									</div>
+								</div>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</li>
 	{/snippet}
 
 	{#snippet suggestBlock(opts: { heading?: string; headingId?: string; lead?: string; empty?: boolean; href: string; primary: boolean })}
@@ -174,6 +219,7 @@
 		<!-- Rendered beside the calendar on desktop and in the phone's sheet, so each copy carries its own id prefix (P-3, D2b+D3). -->
 		{@const showPriFilter = data.hasPriority || data.priOnly}
 		{@const showPriLegend = data.priOnly}
+		{@const hasPickableKey = data.rows.some((r) => r.kind === 'open' && !r.lastHour)}
 		{@const suggestDayHref = `/v/${data.token}/suggest${data.selected ? `?date=${encodeURIComponent(data.selected)}` : ''}`}
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
 			{#if showPriFilter || showPriLegend}
@@ -182,13 +228,16 @@
 					{#if showPriLegend}<div class="pri-legend"><PriorityLegend /></div>{/if}
 				</div>
 			{/if}
-			<div class="plate"><h2>{data.selectedWords}</h2></div>
+			<div class="plate">
+				<h2>{data.selectedWords}</h2>
+				{#if hasPickableKey}<span class="quiet">{data.picks.swap ? 'Press a time to pick it instead.' : 'Press a time to pick it.'}</span>{/if}
+			</div>
 			{#if data.rows.length}
-				<!-- Pinned shifts, other priority shifts, then the rest (the organizer, 2026-12-12; Dom, 2026-12-30). -->
+				<!-- Grouped by place: priority places first, then the rest (Dom, 2026-12-30). -->
 				{#each dayGroups(data.rows) as g (g.kind)}
-					<h3 class="group-head" class:pri={g.kind !== 'other'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></h3>
-					<ul class="shift-rows">
-						{#each g.rows as r (r.key)}{@render shiftRow(r, at)}{/each}
+					<h3 class="group-head" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></h3>
+					<ul class="place-list">
+						{#each g.places as p (p.id)}{@render placeBlock(p, g.kind === 'priority', at)}{/each}
 					</ul>
 				{/each}
 				{@render suggestBlock({ heading: 'None of these work?', href: suggestDayHref, primary: suggestPrimary })}
@@ -692,12 +741,14 @@
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
-				<div class="cal-col" data-sveltekit-reset="false">
-					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
+				<div class="left-col">
+					<div class="cal-col" data-sveltekit-reset="false">
+						<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
+					</div>
+					{#if data.ownTimeHref}<div class="own-time-side">{@render ownTimeBand('own-time-side-h')}</div>{/if}
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
 				<div class="side" class:under-sheet={data.sheetOpen && !!data.selected}>
-					{#if data.ownTimeHref}<div class="own-time-side">{@render ownTimeBand('own-time-side-h')}</div>{/if}
 					<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 					{#if data.selected}
 						<div class="day-side">{@render dayPanel('side')}</div>
@@ -718,19 +769,19 @@
 					{/if}
 				</div>
 			</div>
-			{#if data.ownTimeHref && (!data.sheetOpen || !data.selected)}
-				<div class="own-time-phone">{@render ownTimeBand('own-time-phone-h')}</div>
-			{/if}
 			<!-- Phone: the first open day's shifts show under the calendar from the start (Dom, 2026-12-17). It reuses the sheet's copy, which is never on the page at the same time. -->
 			{#if data.selected && !data.sheetOpen}
 				<div class="day-phone">{@render dayPanel('sheet')}</div>
 			{/if}
+			{#if data.ownTimeHref && (!data.sheetOpen || !data.selected)}
+				<div class="own-time-phone">{@render ownTimeBand('own-time-phone-h')}</div>
+			{/if}
 		</section>
 		{#if data.sheetOpen && data.selected}
 			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
-				{#if data.ownTimeHref}<div class="own-time-sheet">{@render ownTimeBand('own-time-sheet-h')}</div>{/if}
 				{#if data.swapping}<p class="swap">Pick the new shift to replace your {data.swapping.day} shift.</p>{/if}
 				{@render dayPanel('sheet')}
+				{#if data.ownTimeHref}<div class="own-time-sheet">{@render ownTimeBand('own-time-sheet-h')}</div>{/if}
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} pinned />
 			</DaySheet>
 		{/if}
@@ -886,11 +937,11 @@
 	.own-time-act {
 		margin-top: var(--space-1);
 	}
-	.own-time-act :global(.key) {
-		width: 100%;
-	}
 	.own-time-band {
 		overflow: hidden;
+	}
+	.own-time-band .suggest-box {
+		border-top: 0;
 	}
 	.suggest-none {
 		overflow: hidden;
@@ -900,7 +951,9 @@
 			display: none;
 		}
 		.suggest-act,
-		.suggest-act :global(.key) {
+		.suggest-act :global(.key),
+		.own-time-act,
+		.own-time-act :global(.key) {
 			width: 100%;
 		}
 	}
@@ -1085,10 +1138,17 @@
 		flex-direction: column;
 		gap: var(--space-4);
 	}
+	.left-col {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		min-width: 0;
+	}
 	.side {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+		min-width: 0;
 		order: -1;
 	}
 	.cal-col {
@@ -1177,10 +1237,142 @@
 		color: var(--limonite-ink);
 	}
 	@media (prefers-contrast: more), (forced-colors: active), print {
-		.group-head.pri {
+		.group-head.pri,
+		.place-block.is-priority {
 			background: var(--surface-raised);
 			color: var(--text-strong);
 		}
+		.time-key {
+			background-image: none !important;
+			box-shadow: none !important;
+		}
+		.time-key:not(.is-picked):not(.is-mine):not(.is-full):not(.is-clash) {
+			background-color: var(--surface-raised) !important;
+		}
+	}
+	.place-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.place-block {
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.place-list > .place-block:first-child {
+		border-top: 0;
+	}
+	.place-block.is-priority {
+		background: var(--limonite-wash);
+		border-top-color: var(--limonite-fill);
+	}
+	.place-block.is-priority .tag.tbc {
+		background: var(--paper);
+	}
+	.place-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 var(--space-3);
+		margin-bottom: var(--space-2);
+		line-height: var(--lh-body);
+	}
+	.place-head strong {
+		color: var(--text-strong);
+	}
+	.time-grid {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+		gap: var(--space-2);
+	}
+	.time-item {
+		scroll-margin-top: var(--space-4);
+		min-width: 0;
+	}
+	.time-key {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0;
+		min-height: 50px;
+		padding: var(--space-1) var(--space-2);
+		font-size: var(--fs-body);
+		font-weight: 700;
+		line-height: var(--lh-tight);
+		text-align: center;
+		border-radius: var(--radius);
+		text-decoration: none;
+		overflow-wrap: break-word;
+	}
+	.time-main {
+		display: block;
+	}
+	.time-star {
+		color: var(--limonite-ink);
+	}
+	.time-sub {
+		display: block;
+		font-size: var(--fs-label);
+		font-weight: 400;
+		color: var(--text-muted);
+	}
+	.time-key.is-picked {
+		background: var(--accent-fill);
+		border: 1px solid var(--accent-fill);
+		color: var(--accent-on-fill);
+		box-shadow: var(--primary-shadow);
+	}
+	.time-key.is-picked:hover {
+		background: var(--link-hover);
+		border-color: var(--link-hover);
+		color: var(--accent-on-fill);
+	}
+	.time-key.is-picked .time-star,
+	.time-key.is-picked .time-sub {
+		color: var(--accent-on-fill);
+	}
+	.time-key.is-mine {
+		background: var(--success-wash);
+		border: 1px solid var(--success-fill);
+		color: var(--text-strong);
+		cursor: default;
+	}
+	.time-key.is-mine .time-sub {
+		color: var(--success);
+		font-weight: 700;
+	}
+	.time-key.is-full,
+	.time-key.is-clash {
+		background: var(--section-100);
+		border: 1px solid var(--section-300);
+		color: var(--text-muted);
+		box-shadow: none;
+		cursor: default;
+	}
+	.place-note {
+		margin-top: var(--space-2);
+	}
+	.place-note .textlink {
+		display: inline-flex;
+		align-items: center;
+		vertical-align: middle;
+	}
+	.last-hour-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.last-hour-list > li {
+		scroll-margin-top: var(--space-4);
 	}
 	.shift-rows {
 		list-style: none;
@@ -1208,31 +1400,6 @@
 			grid-template-columns: 9em minmax(0, 1fr);
 		}
 	}
-	.shift-rows li.full {
-		opacity: 0.6;
-	}
-	.shift-rows li.is-priority:not(.is-clash) {
-		background: var(--limonite-wash);
-		border-left: 6px solid var(--limonite-fill);
-		border-bottom: 1px solid var(--limonite-fill);
-	}
-	.shift-rows li.is-priority:not(.is-clash):last-child {
-		border-bottom: 0;
-	}
-	.shift-rows li.is-priority:not(.is-clash) + li {
-		border-top: 0;
-	}
-	.shift-rows li.is-picked {
-		background: var(--azurite-wash);
-	}
-	.shift-rows li.is-priority.is-picked {
-		background: var(--azurite-wash);
-		border-left-color: var(--accent-fill);
-		border-bottom-color: var(--accent-fill);
-	}
-	.shift-rows li.is-priority:not(.is-picked):not(.is-clash) .tag.tbc {
-		background: var(--paper);
-	}
 	.t {
 		font-weight: 700;
 		color: var(--text-strong);
@@ -1259,18 +1426,6 @@
 		gap: var(--space-2);
 		align-items: center;
 	}
-	.spots {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-1) var(--space-2);
-		flex-basis: 100%;
-		order: -1;
-		color: var(--text-muted);
-	}
-	.spots b {
-		color: var(--text-strong);
-	}
 	.tag {
 		display: inline-block;
 		align-self: flex-start;
@@ -1280,16 +1435,6 @@
 		background: var(--section-100);
 		color: var(--text-strong);
 		font-weight: 700;
-	}
-	.tag.ok {
-		color: var(--success);
-		background: var(--success-wash);
-		border-color: var(--success-fill);
-	}
-	.tag.picked {
-		color: var(--link-hover);
-		background: var(--azurite-wash);
-		border-color: var(--accent-fill);
 	}
 	.tag.tbc {
 		color: var(--limonite-ink);
@@ -1326,12 +1471,11 @@
 		margin: 0;
 		color: var(--text);
 	}
-	/* B2 and C1, mockup 1B: the last-hour card spans the whole row under the time and place. Calm azurite, never cinnabar. */
+	/* B2 and C1, mockup 1B: the last-hour card sits at full width under the time grid. Calm azurite, never cinnabar. */
 	.two-ways {
-		grid-column: 1 / -1;
 		display: flex;
 		flex-direction: column;
-		margin-top: var(--space-1);
+		margin-top: var(--space-2);
 		border: 1px solid var(--accent-fill);
 		border-radius: var(--radius);
 		background: var(--surface-raised);

@@ -591,14 +591,15 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
 	});
 
-	test('changing a shift: Pick your new shift, and a pick goes straight to Check and book', async () => {
+	test('changing a shift: Pick your new shift, swap prompt on plate and keys, and a pick goes straight to Check and book', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		const { body } = await page(token, `?swap=${encodeURIComponent(key)}&day=2025-12-11`);
 		const t = text(body);
 		expect(t).toContain('Pick your new shift');
 		expect(t).toContain('shift stays yours until you book the new one.');
-		expect(t).toContain('Pick this one instead');
+		expect(t).toContain('Press a time to pick it instead.');
+		expect(t).toContain('Pick this one instead: Example Market,');
 		expect(body).toContain(`?pick=${enc(MARKET_NEXT)}&amp;step=check&amp;swap=${enc(key)}`);
 	});
 
@@ -993,11 +994,13 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	const legends = (body: string) => text(body).split(LEGEND).length - 1;
 	const tick = (key: string) =>
 		db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
-	// Every row of the first day panel, across both groups (priority shifts, then the rest).
-	const dayRowsHtml = (body: string) => (body.split('class="paper panel day')[1]?.split('</section>')[0] ?? '').split(/<ul class="shift-rows[^"]*">/).slice(1).map((g) => g.split('</ul>')[0]).join('');
-	const groupHeads = (body: string) => [...(body.split('class="paper panel day')[1]?.split('</section>')[0] ?? '').matchAll(/<h3 class="group-head[^"]*">([\s\S]*?)<\/h3>/g)].map((m) => text(m[1]).trim());
+	// Every place block of the first day panel, across both groups (priority places, then the rest).
+	const dayPanelHtml = (body: string) => body.split('class="paper panel day')[1]?.split('</section>')[0] ?? '';
+	const dayPlacesHtml = (body: string) => dayPanelHtml(body).split(/<ul class="place-list[^"]*">/).slice(1).map((g) => g.split('</ul>\n')[0]).join('');
+	const placeBlocks = (body: string) => dayPanelHtml(body).split('<li class="place-block').slice(1);
+	const groupHeads = (body: string) => [...dayPanelHtml(body).matchAll(/<h3 class="group-head[^"]*">([\s\S]*?)<\/h3>/g)].map((m) => text(m[1]).trim());
 
-	test('a ticked place: first in its day, priority-badge before <strong>, is-priority on row, legend above calendar and day', async () => {
+	test('a ticked place: first in its day, priority place block, starred time key, no badge, plate hint, and place counts', async () => {
 		await tick('place:test plaza');
 		// A second shift that day at a place not ticked, so the day has both groups.
 		await db.insert(schema.shift).values({
@@ -1013,34 +1016,34 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, '?day=2025-12-05');
 		expect(data.rows[0].key).toBe(PLAZA_FRI);
-		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Test Plaza'))!;
-		expect(row).toMatch(/class="[^"]*is-priority/);
-		expect(row).not.toMatch(/class="[^"]*is-picked/);
-		expect(row).not.toMatch(/class="[^"]*is-clash/);
-		const badgeAt = row.search(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/);
-		const strongAt = row.search(/<strong[^>]*>Test Plaza<\/strong>/);
-		expect(badgeAt).toBeGreaterThan(-1);
-		expect(badgeAt).toBeLessThan(strongAt);
-		expect(row).not.toMatch(/<strong[^>]*>[^<]*<span class="priority-badge/);
+		const block = placeBlocks(body).find((p) => p.includes('Test Plaza'))!;
+		expect(block).toMatch(/^[^">]*is-priority/);
+		expect(block).not.toContain('priority-badge');
+		expect(block).toMatch(/<span class="time-star[^"]*" aria-hidden="true">★<\/span> /);
+		expect(block).toContain('<span class="sr">Pick this shift: Test Plaza, </span>');
+		expect(block).toContain('<span class="sr">, priority shift</span>');
+		expect(block).toContain('11 am–2 pm');
+		expect(block).toContain('3 open<span class="sr"> of 3 shifts</span>');
 		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
+		// Date plate hint shows on the right when a pickable key exists.
+		expect(text(dayPanelHtml(body))).toContain('Press a time to pick it.');
 		// The priority checkbox sits inside the day panel above the date heading (D2b+D3), in both side and phone sheet.
-		// With the filter off, the group heading says what the old priority line said, so that line is gone (2026-12-13).
 		expect(legends(body)).toBe(0);
 		expect(body).not.toMatch(/class="[^"]*pri-legend/);
 		const dayPanelStart = body.indexOf('class="paper panel day');
 		expect(dayPanelStart).toBeGreaterThan(-1);
 		expect(body.indexOf('class="pri-filter', dayPanelStart)).toBeGreaterThan(dayPanelStart);
 		expect(body.indexOf('class="pri-filter', dayPanelStart)).toBeLessThan(body.indexOf('Friday, December 5th</h2>', dayPanelStart));
-		// Two groups under the date: priority shifts first, then the rest (mockup panel 2, 2026-12-13).
+		// Two groups under the date, counting places (Dom, 2026-12-30).
 		const heads = groupHeads(body);
-		expect(heads[0]).toBe('★ Priority shifts: please consider these first 1 shift');
-		expect(heads[1]).toBe('Other shifts this day 1 shift');
+		expect(heads[0]).toBe('★ Priority shifts: please consider these first 1 place');
+		expect(heads[1]).toBe('Other shifts this day 1 place');
 		const priHead = /<h3 class="group-head[^"]*\bpri\b[^"]*">/;
 		const priAt = body.slice(dayPanelStart).search(priHead) + dayPanelStart;
 		expect(priAt).toBeGreaterThan(body.indexOf('Friday, December 5th</h2>', dayPanelStart));
-		const priList = body.slice(priAt).split('</ul>')[0];
-		expect(priList).toContain('Test Plaza');
-		expect(priList).not.toContain('Example Market');
+		const priPart = body.slice(priAt, body.indexOf('Other shifts this day', priAt));
+		expect(priPart).toContain('Test Plaza');
+		expect(priPart).not.toContain('Example Market');
 		expect(body).toContain('id="pri-filter-side"');
 		expect(body).toContain('id="pri-side"');
 		expect(body).toContain('id="pri-filter-sheet"');
@@ -1048,16 +1051,21 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*name="pri"[^>]*value="1"/);
 		expect(text(body)).toContain("Select here to show the campaign's priority shifts");
 	});
-	test('a picked priority row has both is-picked and is-priority and keeps priority-badge', async () => {
+	test('a picked priority shift renders filled azurite key, ✓ Picked, remove link under grid, and keeps its star', async () => {
 		await tick('place:test plaza');
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?pick=${encodeURIComponent(PLAZA_FRI)}&day=2025-12-05`);
-		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Test Plaza'))!;
-		expect(row).toMatch(/class="[^"]*is-picked/);
-		expect(row).toMatch(/class="[^"]*is-priority/);
-		expect(row).toContain('priority-badge');
+		const block = placeBlocks(body).find((p) => p.includes('Test Plaza'))!;
+		expect(block).toMatch(/^[^">]*is-priority/);
+		expect(block).toMatch(/<a class="key time-key is-picked[^"]*"[^>]*data-sveltekit-reset="false"/);
+		expect(block).toContain('✓ Picked');
+		expect(block).toMatch(/<span class="time-star[^"]*" aria-hidden="true">★<\/span> /);
+		expect(block).toContain('Never mind, remove this shift');
+		expect(block).not.toContain('priority-badge');
+		// Only shift on that day is picked -> no open key to pick -> no plate hint.
+		expect(text(dayPanelHtml(body))).not.toContain('Press a time to pick it.');
 	});
-	test('a clashing priority row has both is-clash and is-priority and keeps priority-badge', async () => {
+	test('a clashing priority shift renders a non-pressable Not free key with its star and a line under the grid', async () => {
 		await tick('place:test plaza');
 		const clashShiftKey = 'shift:place:example market:2025-12-05:11:00-13:00';
 		await db.insert(schema.shift).values({
@@ -1073,12 +1081,15 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: clashShiftKey, source: 'organizer', by: 'x' });
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-05');
-		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Test Plaza'))!;
-		expect(row).toMatch(/class="[^"]*is-clash/);
-		expect(row).toMatch(/class="[^"]*is-priority/);
-		expect(row).toContain('priority-badge');
+		const block = placeBlocks(body).find((p) => p.includes('Test Plaza'))!;
+		expect(block).toMatch(/^[^">]*is-priority/);
+		expect(block).toMatch(/<div class="time-key is-clash/);
+		expect(block).toContain('Not free');
+		expect(block).toMatch(/<span class="time-star[^"]*" aria-hidden="true">★<\/span> /);
+		expect(text(block)).toContain('11 am–2 pm: you have a shift at this time.');
+		expect(block).not.toContain('priority-badge');
 	});
-	test('full and mine rows at a Priority-ticked place have neither is-priority nor priority-badge', async () => {
+	test('full and mine shifts at a Priority-ticked place show their states cleanly, and full/mine alone do not lift a place', async () => {
 		await tick('place:test plaza');
 		const fullShiftKey = 'shift:place:test plaza:2025-12-05:15:00-17:00';
 		await db.insert(schema.shift).values({
@@ -1095,23 +1106,53 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-05');
-		const rowsHtml = dayRowsHtml(body);
-		expect(rowsHtml).toContain('Test Plaza');
-		expect(rowsHtml).toContain('Full');
-		expect(rowsHtml).toContain("You're booked");
-		expect(rowsHtml).not.toContain('is-priority');
-		expect(rowsHtml).not.toContain('priority-badge');
-		// A full row shows the Full tag alone: no marks and no "0 of 1 spots open" (Dom, 2026-12-12).
-		const fullRow = rowsHtml.split('<li ').find((r) => r.includes('3 pm'))!;
-		expect(fullRow).toContain('Full');
-		expect(fullRow).not.toContain('spots open');
-		expect(fullRow).not.toContain('class="spots');
-		// An open row says how many shifts are open, in words, with no dots (D4, D5).
-		const openRow = rowsHtml.split('<li ').find((r) => r.includes('11 am'))!;
-		expect(text(openRow)).toContain('2 of 3 shifts open');
-		expect(openRow).toMatch(/<b[^>]*>2<\/b> of 3 shifts open/);
-		expect(openRow).not.toContain('class="marks');
-		expect(rowsHtml).not.toContain('spots open');
+		// Test Plaza appears ONCE with both shifts (11 am–2 pm booked, 3–5 pm full); neither is a priority row, so no is-priority or star.
+		expect(placeBlocks(body)).toHaveLength(1);
+		const block = placeBlocks(body)[0];
+		expect(block).toContain('Test Plaza');
+		expect(block).not.toMatch(/^[^">]*is-priority/);
+		expect(block).not.toContain('time-star');
+		expect(block).not.toContain('priority-badge');
+		// Mine key: non-pressable success wash + line under grid with Change or cancel.
+		expect(block).toMatch(/<div class="time-key is-mine/);
+		expect(block).toContain('✓ Booked');
+		expect(text(block)).toContain("You're booked 11 am–2 pm.");
+		expect(block).toContain('Change or cancel');
+		// Full key: non-pressable flat Full alone, no spots count.
+		const fullItem = block.split('<li id="pick-').find((r) => r.includes('3–5 pm'))!.split('</li>')[0];
+		expect(fullItem).toMatch(/<div class="time-key is-full/);
+		expect(fullItem).toContain('Full');
+		expect(fullItem).not.toContain('open');
+		expect(fullItem).not.toContain('shifts');
+		// No open pickable key left -> plate hint omitted.
+		expect(text(dayPanelHtml(body))).not.toContain('Press a time to pick it.');
+	});
+	test('one block per place: a place with one pinned and one plain time stays in one priority block with one star, ahead of other priority places', async () => {
+		await tick('place:test plaza');
+		const pinnedKey = 'shift:place:example market:2025-12-05:13:00-15:00';
+		const plainKey = 'shift:place:example market:2025-12-05:15:00-17:00';
+		await db.insert(schema.shift).values([
+			{ org_id: orgId, source_key: pinnedKey, source_row: 95, place_key: 'place:example market', date: '2025-12-05', start_time: '13:00', end_time: '15:00', spots: 3, priority: true },
+			{ org_id: orgId, source_key: plainKey, source_row: 96, place_key: 'place:example market', date: '2025-12-05', start_time: '15:00', end_time: '17:00', spots: 3, priority: false }
+		]);
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, '?day=2025-12-05');
+		// Example Market (pinned) comes before Test Plaza (place priority), with both times together earliest first.
+		expect(data.rows.map((r) => r.key)).toEqual([pinnedKey, plainKey, PLAZA_FRI]);
+		expect(groupHeads(body)).toEqual(['★ Priority shifts: please consider these first 2 places']);
+		const blocks = placeBlocks(body);
+		expect(blocks).toHaveLength(2);
+		expect(blocks[0]).toContain('Example Market');
+		expect(blocks[1]).toContain('Test Plaza');
+		// Inside Example Market's block: only 1–3 pm carries the star; 3–5 pm has none.
+		const emItems = blocks[0].split('<li id="pick-').slice(1);
+		expect(emItems).toHaveLength(2);
+		expect(emItems[0]).toContain('1–3 pm');
+		expect(emItems[0]).toContain('time-star');
+		expect(emItems[0]).toContain(', priority shift');
+		expect(emItems[1]).toContain('3–5 pm');
+		expect(emItems[1]).not.toContain('time-star');
+		expect(emItems[1]).not.toContain('priority shift');
 	});
 	test('non-dayPanel screens (Your shifts, Check and book, Booked) have zero is-priority and zero priority-badge', async () => {
 		await tick('place:test plaza');
@@ -1133,7 +1174,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(mineList).not.toContain('is-priority');
 		expect(mineList).not.toContain('priority-badge');
 	});
-	test('a day with no priority spot has the checkbox in the day panel and no .pri-legend or is-priority rows', async () => {
+	test('a day with no priority spot has the checkbox in the day panel and no .pri-legend or is-priority blocks', async () => {
 		await tick('place:test plaza');
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-04');
@@ -1145,12 +1186,12 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(body).not.toMatch(/class="legend/);
 		expect(text(body)).not.toContain('yours to pick');
 		expect(body).not.toMatch(/class="[^"]*pri-legend/);
-		expect(dayRowsHtml(body)).not.toContain('is-priority');
-		// One group, headed plainly, when no shift that day is a priority.
-		expect(groupHeads(body)).toEqual([expect.stringMatching(/^Shifts this day \d+ shifts?$/)]);
+		expect(dayPlacesHtml(body)).not.toContain('is-priority');
+		// One group, headed plainly, counting places, when no shift that day is a priority.
+		expect(groupHeads(body)).toEqual([expect.stringMatching(/^Shifts this day \d+ places?$/)]);
 		expect(body).not.toMatch(/<h3 class="group-head[^"]*\bpri\b/);
 	});
-	test('a shift ticked on Shifts tops its day ahead of a Places priority, under its own heading, and crosses wards', async () => {
+	test('a shift ticked on Shifts tops its day ahead of a Places priority under the one priority heading and crosses wards', async () => {
 		await tick('place:test plaza');
 		const shiftKey = 'shift:place:example market:2025-12-05:14:00-16:00';
 		await db.insert(schema.shift).values({
@@ -1170,7 +1211,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const { data, body } = await page(token, '?ward=7&day=2025-12-05');
 		// Ward 2 shift ticked on Shifts appears first in Ward 7 ahead of Test Plaza (Places priority in Ward 7).
 		expect(data.rows.map((r) => r.key)).toEqual([shiftKey, PLAZA_FRI]);
-		expect(groupHeads(body)).toEqual(['★ Top priority shifts: please consider these first 1 shift', '★ More priority shifts 1 shift']);
+		expect(groupHeads(body)).toEqual(['★ Priority shifts: please consider these first 2 places']);
 		expect(body).toMatch(/aria-label="Fri 5 December, 2 shifts open, Priority"/);
 	});
 	test('an unticked shift with no Places priority shows nothing priority to the volunteer', async () => {
@@ -1181,17 +1222,17 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(body).not.toContain('aria-label="Priority"');
 		expect(body).not.toContain('◆');
 	});
-	test('a place to be confirmed at a ticked place renders priority-badge before <span class="tag tbc">', async () => {
+	test('a place to be confirmed at a ticked place keeps tag tbc and note, no maps link, and stars its time', async () => {
 		await tick('place:test plaza');
 		await db.update(schema.place).set({ to_confirm: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, '?day=2025-12-05');
-		const row = dayRowsHtml(body).split('<li ').find((p) => p.includes('Place to be confirmed'))!;
-		expect(row).toMatch(/class="[^"]*is-priority/);
-		const badgeAt = row.search(/<span class="priority-badge[^"]*"><span aria-hidden="true">★<\/span> Priority shift<\/span>/);
-		const tbcAt = row.search(/<span class="tag tbc[^"]*">Place to be confirmed<\/span>/);
-		expect(badgeAt).toBeGreaterThan(-1);
-		expect(badgeAt).toBeLessThan(tbcAt);
+		const block = placeBlocks(body).find((p) => p.includes('Place to be confirmed'))!;
+		expect(block).toMatch(/^[^">]*is-priority/);
+		expect(block).toMatch(/<span class="tag tbc[^"]*">Place to be confirmed<\/span>/);
+		expect(block).toContain('We message you the place the day before.');
+		expect(block).not.toContain('Open in maps');
+		expect(block).toContain('time-star');
 	});
 });
 

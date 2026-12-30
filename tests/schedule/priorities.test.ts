@@ -5,7 +5,6 @@ import {
 	volunteerDayOrder,
 	isPriorityPlace,
 	isVolunteerPriority,
-	PRIORITY_BADGE,
 	PRIORITY_ONLY_LEGEND,
 	priorityOfSpot,
 	priorityPrefix,
@@ -93,8 +92,9 @@ describe('volunteer priority', () => {
 		expect(isVolunteerPriority({ shiftPriority: false, placePriority: false })).toBe(false);
 		expect(isVolunteerPriority({})).toBe(false);
 	});
-	const order = (spots: { rank: 0 | 1 | 2; start: string; place: string }[]) => volunteerDayOrder(spots, (s) => s).map((s) => `${s.start} ${s.place}`);
-	test('volunteerDayOrder: pinned, then Priority on Places, then the rest, whatever the time', () => {
+	const order = (spots: { rank: 0 | 1 | 2; start: string; place: string; note?: string | null; address?: string | null }[]) =>
+		volunteerDayOrder(spots, (s) => s).map((s) => `${s.start} ${s.place}${s.note ? ` (${s.note})` : ''}`);
+	test('volunteerDayOrder: pinned places, then other priority places, then the rest, whatever the time', () => {
 		expect(
 			order([
 				{ rank: volunteerPriorityRank({}), start: '08:00', place: 'Example Market' },
@@ -114,17 +114,32 @@ describe('volunteer priority', () => {
 			])
 		).toEqual(['09:00 Another Place', '09:00 Test Plaza', '14:00 Test Plaza', '11:00 Example Market', '16:00 example market ']);
 	});
-	test('volunteerDayOrder: a place with one pinned shift has only that shift in the pinned part', () => {
+	test('volunteerDayOrder keeps a place with one pinned shift and one plain shift together in the pinned part, ordered by its earliest time', () => {
 		expect(
 			order([
-				{ rank: 1, start: '13:00', place: 'Example Fair' },
+				{ rank: 2, start: '13:00', place: 'Example Fair' },
 				{ rank: 0, start: '16:00', place: 'Example Fair' },
+				{ rank: 0, start: '14:00', place: 'Later Pin Hall' },
 				{ rank: 1, start: '09:00', place: 'Test Plaza' }
 			])
-		).toEqual(['16:00 Example Fair', '09:00 Test Plaza', '13:00 Example Fair']);
+		).toEqual(['13:00 Example Fair', '16:00 Example Fair', '14:00 Later Pin Hall', '09:00 Test Plaza']);
 	});
-	test('the legend and badge words', () => {
+	test('volunteerDayOrder separates places whose title matches when note or address differs', () => {
+		expect(
+			order([
+				{ rank: 2, start: '09:00', place: 'Place to be confirmed', note: 'Ward 2' },
+				{ rank: 2, start: '09:00', place: 'Place to be confirmed', note: 'Ward 1' },
+				{ rank: 2, start: '14:00', place: 'Place to be confirmed', note: 'Ward 2' },
+				{ rank: 2, start: '13:00', place: 'Place to be confirmed', note: 'Ward 1' }
+			])
+		).toEqual([
+			'09:00 Place to be confirmed (Ward 1)',
+			'13:00 Place to be confirmed (Ward 1)',
+			'09:00 Place to be confirmed (Ward 2)',
+			'14:00 Place to be confirmed (Ward 2)'
+		]);
+	});
+	test('the legend words', () => {
 		expect(PRIORITY_ONLY_LEGEND).toBe('Only priority shifts are displayed below.');
-		expect(PRIORITY_BADGE).toBe('Priority shift');
 	});
 });

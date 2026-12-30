@@ -33,4 +33,17 @@ describe('scroll-keeping links', () => {
 		expect(panel.length).toBeGreaterThan(0);
 		expect(panel).not.toMatch(/<(section|div|ul|li)[^>]*data-sveltekit-reset="false"/);
 	});
+
+	test('the own-time box never sits inside a scroll-keeping container', () => {
+		const page = readFileSync('src/routes/(public)/v/[token]/+page.svelte', 'utf8');
+		const calStart = page.indexOf('<div class="cal-col" data-sveltekit-reset="false">');
+		expect(calStart).toBeGreaterThan(-1);
+		const calClose = page.indexOf('</div>', calStart);
+		const calBlock = page.slice(calStart, calClose);
+		expect(calBlock).not.toContain('ownTimeBand');
+		expect(calBlock).not.toContain('own-time');
+		const ownBandStart = page.indexOf('{#snippet ownTimeBand');
+		const ownBand = page.slice(ownBandStart, page.indexOf('{/snippet}', ownBandStart));
+		expect(ownBand).not.toContain('data-sveltekit-reset="false"');
+	});
 });
