@@ -121,7 +121,7 @@ describe('Shifts Priority and Places Priority on week plan', () => {
 		const rendered = text(render(weekPage as never, { props: { data, form: null } as never }).body);
 		expect(rendered).toContain('★ Test Plaza');
 		expect(rendered).toContain('◆ Example Market');
-		expect(rendered).toContain('Priorities come from Priority shift on Shifts (★) and Priority on Places (◆) in the workbook.');
+		expect(rendered).toContain('Priorities come from Pinned Priority on Shifts (★) and Priority on Places (◆) in the workbook.');
 	});
 });
 

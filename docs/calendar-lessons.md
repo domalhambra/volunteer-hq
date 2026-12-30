@@ -26,7 +26,7 @@ people it wants. One person on a shift that wants two is a gap. A shift with no
 one is worse than a shift that is one short, and the two must look different.
 The Calendar shows no one, short and full in red, amber and green, and also in
 words: "No one yet · need 2", "Sam T. · need 1". Since 2026-12-29 only a
-★ Priority shift with no one gets a red card (lesson 7).
+★ Pinned Priority shift with no one gets a red card (lesson 7).
 
 **The app today:** each shift shows "N open spots", and the day sentence counts
 open spots. A shift with no one and a shift one short look alike apart from
@@ -97,7 +97,7 @@ Until 2026-12-29 a day showed its first seven shifts by start time and then
 and an evening booking fell past the seventh. The organizer could not see the
 one person who was going out.
 
-Now a day shows every shift with someone booked, then ★ Priority shifts with no
+Now a day shows every shift with someone booked, then ★ Pinned Priority shifts with no
 one, and then one line for the rest: "+ 12 open shifts". What gets cut is the
 empty shifts, never the people.
 

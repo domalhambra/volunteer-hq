@@ -29,7 +29,7 @@
 		{#if data.moved}
 			<Button variant="action" href={`/week/priorities?week=${data.monday}`}>Change the priorities</Button>
 		{:else}
-			<p class="quiet">Priorities come from Priority shift on Shifts (★) and Priority on Places (◆) in the workbook.</p>
+			<p class="quiet">Priorities come from Pinned Priority on Shifts (★) and Priority on Places (◆) in the workbook.</p>
 		{/if}
 	</div>
 	{#if data.note}<p class="paper card"><strong>Note:</strong> {data.note}</p>{/if}

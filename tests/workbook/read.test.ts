@@ -988,14 +988,14 @@ describe('Shifts Priority column (2026-12-22)', () => {
 		expect(result.shifts.map((s) => s.priority)).toEqual([true, false]);
 	});
 
-	test('Priority shift reads, and Priority location beside it is left alone (2026-12-27)', () => {
-		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Priority shift', 4);
+	test.each(['Pinned Priority', 'Priority shift'])('%s reads, and Priority location beside it is left alone (2026-12-30)', (heading) => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', heading, 4);
 		wb = withExtraColumn(wb, 'Shifts', 'Priority location', 5);
 		wb = withOnly(
 			'Shifts',
 			[
-				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', 'Priority shift': true, 'Priority location': '' },
-				{ Date: FRI, Time: '1–3pm', Location: 'Test Plaza', 'Priority shift': false, 'Priority location': '◆' }
+				{ Date: FRI, Time: '9am–12pm', Location: 'Example Market', [heading]: true, 'Priority location': '' },
+				{ Date: FRI, Time: '1–3pm', Location: 'Test Plaza', [heading]: false, 'Priority location': '◆' }
 			],
 			wb
 		);
