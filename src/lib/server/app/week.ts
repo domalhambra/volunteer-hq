@@ -5,7 +5,6 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortName, timeWords, weekday } from '../../schedule/dates';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
-import { loadPrioritySource } from './priorities';
 import { shiftsBetween, type ShiftView } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 
@@ -73,9 +72,8 @@ export function weekRow(rows: PriorityRecord[]): PriorityRecord | null {
 export async function weekPlan(db: Db, orgId: string, monday: string, zone: string, seesPrivate = true) {
 	const sunday = addDays(monday, 6);
 	const scoped = forOrg(db, orgId);
-	const [priorities, prioritySource, shifts, availability, people, priorityPlaces, priorityEvents] = await Promise.all([
+	const [priorities, shifts, availability, people, priorityPlaces, priorityEvents] = await Promise.all([
 		scoped.select(schema.priority, eq(schema.priority.week_of, monday)),
-		loadPrioritySource(db, orgId),
 		shiftsBetween(db, orgId, monday, sunday, { seesPrivate }, zone),
 		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
 		scoped.select(schema.person),
@@ -85,21 +83,23 @@ export async function weekPlan(db: Db, orgId: string, monday: string, zone: stri
 	const row = weekRow(priorities);
 	const byPlace = new Map<string, { key: string; name: string; priority: PriorityKind; shifts: ShiftView[] }>();
 	for (const s of shifts) {
-		const p = priorityOfSpot(prioritySource, s.where.name, s.priority);
+		const p = priorityOfSpot(s.where.priority, s.priority);
 		if (!p) continue;
 		const existing = byPlace.get(s.where.key) ?? { key: s.where.key, name: s.where.name, priority: p, shifts: [] };
 		if (priorityRank(p) < priorityRank(existing.priority)) existing.priority = p;
 		existing.shifts.push(s);
 		byPlace.set(s.where.key, existing);
 	}
+	// A ticked place with no shift this week still shows. One whose shifts this week all belong to unticked rows does not.
+	const hasShifts = new Set(shifts.map((s) => s.where.key));
 	for (const p of priorityPlaces) {
-		if (!p.archived && !byPlace.has(p.source_key)) {
-			byPlace.set(p.source_key, { key: p.source_key, name: p.name, priority: 'place', shifts: shifts.filter((s) => s.where.key === p.source_key) });
+		if (!p.archived && !hasShifts.has(p.source_key)) {
+			byPlace.set(p.source_key, { key: p.source_key, name: p.name, priority: 'place', shifts: [] });
 		}
 	}
 	for (const e of priorityEvents) {
-		if (!e.archived && e.date >= monday && e.date <= sunday && (seesPrivate || !e.private) && !byPlace.has(e.source_key)) {
-			byPlace.set(e.source_key, { key: e.source_key, name: e.event ?? 'Event', priority: 'place', shifts: shifts.filter((s) => s.where.key === e.source_key) });
+		if (!e.archived && e.date >= monday && e.date <= sunday && (seesPrivate || !e.private) && !hasShifts.has(e.source_key)) {
+			byPlace.set(e.source_key, { key: e.source_key, name: e.event ?? 'Event', priority: 'place', shifts: [] });
 		}
 	}
 	const earliestDate = (x: { shifts: ShiftView[] }) => x.shifts[0]?.date ?? '9999-12-31';
@@ -140,8 +140,8 @@ export async function weekPlan(db: Db, orgId: string, monday: string, zone: stri
 				.filter((s) => s.open > 0 && s.where.offered && days[weekday(s.date) - 1])
 				.sort(
 					(a, b) =>
-						priorityRank(priorityOfSpot(prioritySource, a.where.name, a.priority)) -
-							priorityRank(priorityOfSpot(prioritySource, b.where.name, b.priority)) ||
+						priorityRank(priorityOfSpot(a.where.priority, a.priority)) -
+							priorityRank(priorityOfSpot(b.where.priority, b.priority)) ||
 						a.date.localeCompare(b.date) ||
 						a.start.localeCompare(b.start)
 				)[0];

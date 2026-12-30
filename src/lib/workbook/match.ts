@@ -30,6 +30,8 @@ export type ShiftRecord = {
 	 * the row this shift belongs to is offered. Absent, the place decides.
 	 */
 	offered?: boolean;
+	/** Set only when the place's Places rows disagree on Priority: whether the row this shift belongs to is ticked. */
+	placePriority?: boolean;
 };
 
 /** One Shifts row that names a volunteer. */

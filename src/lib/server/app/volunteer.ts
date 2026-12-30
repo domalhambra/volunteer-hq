@@ -6,8 +6,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
 import { reportEndInstant } from './report';
-import { isPriorityPlace, priorityOfSpot, type PriorityKind } from '../../schedule/priorities';
-import { loadPrioritySource } from './priorities';
+import { priorityOfSpot, type PriorityKind } from '../../schedule/priorities';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken, turnedOff } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
@@ -156,7 +155,7 @@ export type PublicShift = {
 	toConfirm: boolean;
 	/** Priority kind (`'both'`, `'star'` for Shifts.Priority ★, `'place'` for Places.Priority ◆, or null). */
 	priority?: PriorityKind;
-	/** Places.Priority is ticked for this place. */
+	/** Places.Priority is ticked on the row this shift belongs to. */
 	placePriority?: boolean;
 	/** Shifts.Priority is ticked for this shift: tops its day across every ward when open. */
 	shiftPriority?: boolean;
@@ -227,10 +226,7 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
-	const [views, prioritySource] = await Promise.all([
-		describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now),
-		loadPrioritySource(db, group.id)
-	]);
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now);
 	// Synced: a spot is offered only while its shift has a free row on Shifts to
 	// fill (one row per spot), and never more spots than free rows.
 	const rowsFree = new Map<string, number>();
@@ -244,7 +240,7 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 		// Send volunteers unticked (a place) or not bookable (an event): offered nowhere.
 		.filter((s) => s.where.offered)
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.priority), isPriorityPlace(prioritySource, s.where.name), s.priority));
+		.map((s) => publicShift(s, priorityOfSpot(s.where.priority, s.priority), s.where.priority, s.priority));
 }
 
 /** How many of these shifts have no open spot, for the words "taken by someone else first". Private shifts are not counted. */

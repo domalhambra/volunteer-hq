@@ -148,7 +148,7 @@ export const STATUS_HEADER = 'Status';
 export const START_TIME_HEADER = 'Start time';
 export const END_TIME_HEADER = 'End time';
 
-/** Places' column for priority sites: TRUE makes every open shift at that place a priority on every day (◆). */
+/** Places' column for priority sites: TRUE makes the open shifts on that row's days and times a priority (◆). */
 export const PRIORITY_HEADER = 'Priority';
 
 /**

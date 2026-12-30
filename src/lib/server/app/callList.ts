@@ -6,7 +6,6 @@ import { addDays, mondayOf, weekday } from '../../schedule/dates';
 import { shiftEnd } from '../../workbook/cells';
 import { bestSpot, callTier, choicePriority, contactFlags, TIERS, timesFit, usualOn, type ContactFlags, type SpotChoice, type Tier } from '../../schedule/fit';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
-import { loadPrioritySource } from './priorities';
 import { peopleList, type PersonRow } from './people';
 import { shiftsBetween, type ShiftView } from './schedule';
 
@@ -43,14 +42,13 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 	// Only spots offered for booking: a place with Send volunteers unticked offers none.
 	const open = shifts.filter((s) => s.open > 0 && s.where.offered).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const mondays = [...new Set([today, to].flatMap((d) => [mondayOf(d)]).concat(open.map((s) => mondayOf(s.date))))];
-	const [rows, people, availability, priorities] = await Promise.all([
+	const [rows, people, availability] = await Promise.all([
 		peopleList(db, orgId, zone, today, now),
 		scoped.select(schema.person),
-		mondays.length ? scoped.select(schema.availability, inArray(schema.availability.week_of, mondays)) : Promise.resolve([]),
-		loadPrioritySource(db, orgId)
+		mondays.length ? scoped.select(schema.availability, inArray(schema.availability.week_of, mondays)) : Promise.resolve([])
 	]);
 	const record = new Map(people.map((p) => [p.source_key, p]));
-	const priorityOf = (s: ShiftView): PriorityKind => priorityOfSpot(priorities, s.where.name, s.priority);
+	const priorityOf = (s: ShiftView): PriorityKind => priorityOfSpot(s.where.priority, s.priority);
 	const isStar = (s: ShiftView) => priorityOf(s) !== null;
 	// Who holds a spot when, to leave out anyone already busy at that time.
 	const holding = new Map<string, { date: string; start: string; end: string; where: string }[]>();
