@@ -6,7 +6,10 @@ import { fitContext, openBoard } from '../../src/lib/server/app/callList';
 import { placeDetail, placesList } from '../../src/lib/server/app/places';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU, WED_EVENING } from '../helpers/seed';
-import { makeWorkbook, withPlaces } from '../fixtures/workbook';
+import { makeWorkbook, PLACES_HEADERS, SHIFTS_HEADERS, withPlaces } from '../fixtures/workbook';
+import { applyRead } from '../../src/lib/server/mirror/store';
+import { readWorkbook } from '../../src/lib/workbook/read';
+import type { Cell, Workbook } from '../../src/lib/workbook/shape';
 
 // Every name here is made up. On `withPlaces`, Test Plaza's Send volunteers is unticked.
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -125,5 +128,52 @@ describe('open spots carry the Places Priority and Shifts Priority ticks', () =>
 		expect(plaza.priority).toBe('both');
 		expect(plaza.placePriority).toBe(true);
 		expect(plaza.shiftPriority).toBe(true);
+	});
+});
+
+describe('a place with several Places rows', () => {
+	const headers = [...PLACES_HEADERS, 'Start time', 'End time'];
+	const FRI_SERIAL = 45996; // 2025-12-05
+	/** Test Station: weekday mornings on the first row, Friday afternoons on the second, two open Friday shifts. */
+	function station(first: boolean, second: boolean): Workbook {
+		const wb = withPlaces(undefined, headers);
+		const placeRow = (days: string, start: string, end: string, on: boolean): Cell[] => {
+			const cells: Record<string, Cell> = { Name: 'Test Station', Type: 'Location', 'Days (locations)': days, 'Start time': start, 'End time': end, 'Send volunteers': on };
+			return headers.map((h) => cells[h] ?? null);
+		};
+		const shiftRow = (time: string): Cell[] => {
+			const cells: Record<string, Cell> = { Date: FRI_SERIAL, Time: time, Location: 'Test Station', Spots: '0 of 1' };
+			return SHIFTS_HEADERS.map((h) => cells[h] ?? null);
+		};
+		return {
+			...wb,
+			Places: [...wb['Places'], placeRow('Mon, Tue, Wed, Thu, Fri', '7am', '9am', first), placeRow('Fri', '2pm', '3:30pm', second)],
+			Shifts: [...wb['Shifts'], shiftRow('7–9am'), shiftRow('2–3:30pm')]
+		};
+	}
+	const starts = async (orgId: string) =>
+		(await openSpots(db, await group(orgId), WED_EVENING, 14)).filter((s) => s.where === 'Test Station').map((s) => s.start);
+
+	test("unticking one row hides that row's shifts and leaves the others", async () => {
+		expect(await starts(await seededGroup(db, station(true, true), 'Both on'))).toEqual(['07:00', '14:00']);
+		expect(await starts(await seededGroup(db, station(true, false), 'Second off'))).toEqual(['07:00']);
+		expect(await starts(await seededGroup(db, station(false, true), 'First off'))).toEqual(['14:00']);
+		expect(await starts(await seededGroup(db, station(false, false), 'Both off'))).toEqual([]);
+	});
+
+	test('the open spots board follows the row too', async () => {
+		const orgId = await seededGroup(db, station(true, false));
+		const board = openBoard(await fitContext(db, orgId, '2025-12-05', ZONE, WED_EVENING));
+		const cells = JSON.stringify(board.rows.filter((r) => r.key === 'place:test station'));
+		expect(cells).toContain('07:00');
+		expect(cells).not.toContain('14:00');
+	});
+
+	test('ticking the row again shows its shifts on the next read', async () => {
+		const orgId = await seededGroup(db, station(true, false));
+		const again = readWorkbook(station(true, true));
+		if (!again.ok) throw new Error('the made-up workbook did not read');
+		await applyRead(db, orgId, again, new Date('2025-12-01T13:00:00Z'));
+		expect(await starts(orgId)).toEqual(['07:00', '14:00']);
 	});
 });

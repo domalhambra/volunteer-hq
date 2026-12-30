@@ -25,6 +25,11 @@ export type ShiftRecord = {
 	 * left out until the copy gets its own.
 	 */
 	openSheetIds: string[];
+	/**
+	 * Set only when the place has several Places rows and they disagree: whether
+	 * the row this shift belongs to is offered. Absent, the place decides.
+	 */
+	offered?: boolean;
 };
 
 /** One Shifts row that names a volunteer. */
