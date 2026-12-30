@@ -2182,6 +2182,17 @@ Structure lock: Dom asked for the two columns before 2027-01-03, on 2026-12-30. 
 
 Structure lock: a fix, on Dom's word. No column or heading changes.
 
+## 2026-12-30, Display Shifts follows longer times
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| After a Places row's times change, a tick replaces the open shifts the last tick made, also when they still fit inside the new times (Step C2 of `spotsPlanRow`). | Dom's word. A place went from 10 to 10:30 and its shifts kept ending at 10, while the message said to tick again. | None known. |
+| Only `Automatic` shifts whose times are exactly what the last tick made. Booked, hand-typed and hand-corrected ones stay, and `Shifts displayed through` counts them. | People's own entries win. An Automatic row changed by hand still says Automatic, so the old times are what tells them apart. | A row ticked before this change needs its shifts corrected by hand once. |
+| A booked shift that overlaps the row's times but doesn't fit them fills a spot, unless it fits another row of the place. | A shift was booked at its old times, then the row was ticked: the script added a second one for the same afternoon. | A place that wants both must raise **Spots per shift**. |
+| The rows are replaced, not edited, and a new row takes the Pinned Priority of the one it replaces. | Several start times changed in place would look like a bad sort and pause the emails. | The replaced rows get new IDs. |
+
+Structure lock: a fix, on Dom's word.
+
 ## 2026-12-30, a day's shifts grouped by place on the volunteer pages
 
 Dom approved mockup "B. Grouped by place" on 2026-12-30.
