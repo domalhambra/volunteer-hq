@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ALL_GROUP_HEAD, OTHER_GROUP_HEAD, PRIORITY_GROUP_HEAD, dayGroups } from '../../src/lib/schedule/dayGroups';
+import { ALL_GROUP_HEAD, MORE_PRIORITY_GROUP_HEAD, OTHER_GROUP_HEAD, PINNED_GROUP_HEAD, PRIORITY_GROUP_HEAD, dayGroups } from '../../src/lib/schedule/dayGroups';
 
 describe('dayGroups', () => {
 	type Row = {
@@ -19,7 +19,7 @@ describe('dayGroups', () => {
 		...extra
 	});
 
-	test('groups by place into at most two groups, counting places', () => {
+	test('with nothing pinned, groups by place under one priority heading, counting places', () => {
 		const groups = dayGroups([
 			row('a1', 'Example Market', '10:00', false),
 			row('b1', 'Test Plaza', '11:00', true),
@@ -35,7 +35,7 @@ describe('dayGroups', () => {
 		expect(groups[1].places.map((p) => p.rows.map((r) => r.key))).toEqual([['a1', 'a2']]);
 	});
 
-	test('a place with one pinned time and one plain time stays in one block in the priority group, ahead of other priority places', () => {
+	test('places with a pinned time have their own heading, with all their times, and other priority places come under More priority shifts', () => {
 		const groups = dayGroups([
 			row('m1', 'Maple Market', '09:00', true, { pinned: false }),
 			row('r2', 'Riverside Fair', '17:00', false, { pinned: false }),
@@ -44,16 +44,17 @@ describe('dayGroups', () => {
 			row('c1', 'Cedar Station', '08:00', false)
 		]);
 		expect(groups.map((g) => [g.kind, g.head, g.count])).toEqual([
-			['priority', PRIORITY_GROUP_HEAD, '3 places'],
+			['pinned', PINNED_GROUP_HEAD, '2 places'],
+			['priority', MORE_PRIORITY_GROUP_HEAD, '1 place'],
 			['other', OTHER_GROUP_HEAD, '1 place']
 		]);
-		// Pinned places first (Harvest Hall 10:00, then Riverside Fair 13:00 with both times), then Maple Market 09:00.
+		// Harvest Hall 10:00, then Riverside Fair 13:00 with both times. Maple Market 09:00 is under the next heading.
 		expect(groups[0].places.map((p) => ({ pinned: p.pinned, keys: p.rows.map((r) => r.key) }))).toEqual([
 			{ pinned: true, keys: ['h1'] },
-			{ pinned: true, keys: ['r1', 'r2'] },
-			{ pinned: false, keys: ['m1'] }
+			{ pinned: true, keys: ['r1', 'r2'] }
 		]);
-		expect(groups[1].places.map((p) => p.rows.map((r) => r.key))).toEqual([['c1']]);
+		expect(groups[1].places.map((p) => p.rows.map((r) => r.key))).toEqual([['m1']]);
+		expect(groups[2].places.map((p) => p.rows.map((r) => r.key))).toEqual([['c1']]);
 	});
 
 	test('matches places by normalized title, note and address, keeping distinct TBC places separate', () => {
@@ -93,6 +94,8 @@ describe('dayGroups', () => {
 
 	test('the words', () => {
 		expect(PRIORITY_GROUP_HEAD).toBe('★ Priority shifts: please consider these first');
+		expect(PINNED_GROUP_HEAD).toBe('★ Top priority shifts: please consider these first');
+		expect(MORE_PRIORITY_GROUP_HEAD).toBe('★ More priority shifts');
 		expect(OTHER_GROUP_HEAD).toBe('Other shifts this day');
 		expect(ALL_GROUP_HEAD).toBe('Shifts this day');
 	});

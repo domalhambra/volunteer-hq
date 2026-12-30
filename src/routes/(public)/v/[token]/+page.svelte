@@ -231,11 +231,11 @@
 				{#if hasPickableKey}<span class="quiet">{data.picks.swap ? 'Press a time to pick it instead.' : 'Press a time to pick it.'}</span>{/if}
 			</div>
 			{#if data.rows.length}
-				<!-- Grouped by place: priority places first, then the rest (Dom, 2026-12-30). -->
+				<!-- Grouped by place: places with a pinned shift, other priority places, then the rest (Dom, 2026-12-30). -->
 				{#each dayGroups(data.rows) as g (g.kind)}
-					<h3 class="group-head" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></h3>
+					<h3 class="group-head" class:pri={g.kind !== 'other'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></h3>
 					<ul class="place-list">
-						{#each g.places as p (p.id)}{@render placeBlock(p, g.kind === 'priority', at)}{/each}
+						{#each g.places as p (p.id)}{@render placeBlock(p, g.kind !== 'other', at)}{/each}
 					</ul>
 				{/each}
 				{@render suggestBlock({ heading: 'None of these work?', href: suggestDayHref, primary: suggestPrimary })}
@@ -741,7 +741,7 @@
 			<div class="two">
 				<div class="left-col">
 					<div class="cal-col" data-sveltekit-reset="false">
-						<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
+						<ShiftCalendar days={data.days} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} />
 					</div>
 					{#if data.ownTimeHref}<div class="own-time-side">{@render ownTimeBand('own-time-side-h')}</div>{/if}
 				</div>
@@ -755,9 +755,7 @@
 							{@render suggestBlock({
 								heading: data.filteredOut
 									? 'No open shifts match these filters'
-									: data.none
-										? 'No open shifts right now'
-										: 'No open shifts this month',
+									: 'No open shifts right now',
 								headingId: 'suggest-none-h',
 								empty: true,
 								href: `/v/${data.token}/suggest`,

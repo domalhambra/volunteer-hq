@@ -3,6 +3,10 @@ import { placeIdentity } from './priorities';
 
 /** Heading over a day's priority shifts on the volunteer pages. */
 export const PRIORITY_GROUP_HEAD = '★ Priority shifts: please consider these first';
+/** Heading over the places with a shift ticked Pinned Priority on Shifts. */
+export const PINNED_GROUP_HEAD = '★ Top priority shifts: please consider these first';
+/** Heading over the other priority places when the day also has pinned ones. */
+export const MORE_PRIORITY_GROUP_HEAD = '★ More priority shifts';
 /** Heading over the rest of the day's shifts when the day also has priority shifts. */
 export const OTHER_GROUP_HEAD = 'Other shifts this day';
 /** Heading over the day's shifts when none is a priority. */
@@ -16,7 +20,7 @@ export type PlaceBlock<R> = {
 };
 
 export type DayGroup<R> = {
-	kind: 'priority' | 'other';
+	kind: 'pinned' | 'priority' | 'other';
 	head: string;
 	count: string;
 	places: PlaceBlock<R>[];
@@ -65,10 +69,10 @@ const defaultBy = <R>(r: R): DayGroupRow => {
 const countWords = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
 
 /**
- * Groups a day's rows into one block per place and splits the places into at
- * most two headed groups (Dom, 2026-12-30): every place with at least one
- * priority row first (places with a pinned row ahead of other priority places),
- * then the rest. Two rows share a block when their normalized place title, note
+ * Groups a day's rows into one block per place and splits the places into up to
+ * three headed groups (Dom, 2026-12-30): places with a pinned row, the other
+ * places with a priority row, then the rest. A place shows once, with all its
+ * times, under the first heading it fits. Two rows share a block when their normalized place title, note
  * and address match; each block's times stay earliest first, and each heading
  * counts places.
  */
@@ -104,7 +108,6 @@ export function dayGroups<R>(rows: readonly R[], by: (r: R) => DayGroupRow = def
 
 	const hasStarts = [...map.values()].every((e) => e.firstStart !== undefined);
 	const compareEntries = (a: Entry, b: Entry) =>
-		(a.pinned === b.pinned ? 0 : a.pinned ? -1 : 1) ||
 		(hasStarts ? a.firstStart!.localeCompare(b.firstStart!) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id) : 0) ||
 		a.at - b.at;
 
@@ -114,18 +117,12 @@ export function dayGroups<R>(rows: readonly R[], by: (r: R) => DayGroupRow = def
 	};
 
 	const entries = [...map.values()];
-	const pri = entries.filter((e) => e.priority).sort(compareEntries).map(toBlock);
-	const rest = entries.filter((e) => !e.priority).sort(compareEntries).map(toBlock);
-
 	const groups: DayGroup<R>[] = [];
-	if (pri.length) groups.push({ kind: 'priority', head: PRIORITY_GROUP_HEAD, count: countWords(pri.length), places: pri });
-	if (rest.length) {
-		groups.push({
-			kind: 'other',
-			head: groups.length ? OTHER_GROUP_HEAD : ALL_GROUP_HEAD,
-			count: countWords(rest.length),
-			places: rest
-		});
-	}
+	const add = (kind: DayGroup<R>['kind'], head: string, list: Entry[]) => {
+		if (list.length) groups.push({ kind, head, count: countWords(list.length), places: list.sort(compareEntries).map(toBlock) });
+	};
+	add('pinned', PINNED_GROUP_HEAD, entries.filter((e) => e.pinned));
+	add('priority', groups.length ? MORE_PRIORITY_GROUP_HEAD : PRIORITY_GROUP_HEAD, entries.filter((e) => e.priority && !e.pinned));
+	add('other', groups.length ? OTHER_GROUP_HEAD : ALL_GROUP_HEAD, entries.filter((e) => !e.priority));
 	return groups;
 }

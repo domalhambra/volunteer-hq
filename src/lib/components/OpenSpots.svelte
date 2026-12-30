@@ -129,10 +129,10 @@
 
 {#snippet day(d: (typeof days)[number])}
 	<li class="dayhead">{dateWords(d.date)}</li>
-	<!-- A day with priority shifts splits in two groups, as on the Volunteer Scheduling Page; a day without keeps its date alone. -->
+	<!-- A day with priority shifts splits in groups, as on the Volunteer Scheduling Page; a day without keeps its date alone. -->
 	{#each d.groups as g (g.kind)}
-		{#if d.groups[0].kind !== 'other'}<li class="grouphead" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
-		{#each g.places as p (p.id)}{@render placeBlock(p, g.kind === 'priority')}{/each}
+		{#if d.groups[0].kind !== 'other'}<li class="grouphead" class:pri={g.kind !== 'other'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
+		{#each g.places as p (p.id)}{@render placeBlock(p, g.kind !== 'other')}{/each}
 	{/each}
 {/snippet}
 

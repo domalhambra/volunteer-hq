@@ -77,6 +77,7 @@ What today's page has that the mockup does not (Decisions, so nothing is lost by
 - Each shift: start and end time, place name, part of town, address, Open in maps; "2 of 4 shifts open" (no dots, and no dot legend; the priority checkbox and priority line sit inside the top of the day panel above the date heading, `Saturday, December 12th`); then the action. A full shift shows greyed with "Full" alone, without dots or a shifts count (Dom, 2026-12-12). A shift that overlaps one already held or picked says "You have a shift at this time." No names, ever.
 - A shift whose place is not set yet shows "Place to be confirmed" and "We message you the place the day before." It stays bookable.
 - With no open shifts at all, the calendar area says so in one line (open: the words, question 13.8).
+- **Changed 2026-12-30** (`docs/decisions.md`): the calendar runs from this week on, across months, with no month switch. A runner's Sheet runs keep the switch. As first decided:
 - **Decision:** the calendar covers the current month and the next, with a month switch. The mockup shows one month; the existing page covers 14 days. Two months fits a campaign's planning horizon without a long scroll.
 
 ### 4.3 Picking and booking: nothing saved until Book

@@ -2223,3 +2223,19 @@ Dom approved mockup "B. Grouped by place" on 2026-12-30.
 | On the workbook, **Priority location** on `Shifts` uses the same rule in its formula, and Home section 4 reads that column. | The sheet and the scheduler must agree. | The rule lives in two places: a change to `tickByRow` needs the formula changed too (the workbook tool priority_by_row.py). |
 
 Structure lock: a fix. No column or heading changes.
+
+## 2026-12-30, the two priority headings come back
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On the volunteer pages, places with a pinned shift sit under `★ Top priority shifts: please consider these first`, and the other priority places under `★ More priority shifts`. With nothing pinned that day there is one heading, `★ Priority shifts: please consider these first`. Replaces the single priority heading of the section above. | Dom asked for them back the same day. Under one heading the start times jumped back, from a pinned place at 1 pm to a priority place at 9 am, with nothing to say why. | One more heading on a day with pinned shifts. |
+| A place still shows once, with all its times. One pinned time brings the whole place under the top heading; the star marks which times are priorities. | One block for each place is what keeps the list short. | A plain time at a pinned place sits under the top heading, without a star. |
+
+## 2026-12-30, the volunteer calendar runs from this week on
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The calendar on the Volunteer Scheduling Page starts at the Sunday of this week and runs across the end of a month to the week of the last day with a shift, four weeks at the least (`comingDays` in `src/lib/schedule/calendarMonth.ts`). The month switch goes. Each month is named inside the circle of its first day. Replaces "the current month and the next, with a month switch" (spec of 2026-12-07, 4.2). | On December 30 the page was four weeks of past days ending on the 31st, and read as no shifts after it (Dom, 2026-12-30). The January key was easy to miss, and one more step. | A booked day before this week has no mark on the calendar. Your shifts never listed those. |
+| The last day is counted before the filters. | The calendar keeps its shape as a filter changes. | Empty weeks at the end when a filter is narrow. |
+| On a phone, a day in a late week scrolls to just above the day's sheet. | With more weeks in one list, the picked day could sit under it. | None known. |
+| A runner's Sheet runs calendar keeps one month and the switch. | It also shows past runs still to do, and only moved groups have it. | Two shapes of one calendar. |
