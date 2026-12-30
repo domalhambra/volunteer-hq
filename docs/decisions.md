@@ -2131,3 +2131,12 @@ On Live with this merge, 2026-12-29. No script, workbook or database change.
 | The plain-text copy, the preview and the app's copyable messages read `words (address)`. A subject keeps the words only. | A text message or a plain-text reader still needs the address. A subject cannot hold a link. | None known. |
 
 Structure lock: this changes formulas on `Email templates` (six check cells, six previews, the typing hint in row 2 and the hidden cell A3), on Dom's word. Tried on the Sandbox, 2026-12-29, with real Gmail drafts from the **Test draft** box. It goes to Live the same day: this merge, then the script, then the formulas.
+
+## 2026-12-30, Pinned Priority on Shifts
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On `Shifts`, the checkbox `Priority shift` becomes `Pinned Priority` (`SHIFT_PRIORITY_HEADER` in `src/lib/workbook/shape.ts`). The app and the script read the three old headings too. Replaces the first heading of 2026-12-27. `Priority location` keeps its name. | Dom's word, 2026-12-30. A shift whose place is ticked `Priority` on `Places` also shows as a priority, so an empty `Priority shift` box read as a mistake. | A fourth name for one column. The old names stay readable, so putting one back needs no code. |
+| The badge volunteers see stays `★ Priority shift`. | It covers both kinds of priority, a pinned shift and a priority place. | None known. |
+
+Structure lock: wording only, on Dom's word. Order: this merge, then the script, then the heading and every place in the workbook that names it.

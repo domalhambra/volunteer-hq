@@ -317,15 +317,17 @@ describe('changes to a booking in a synced group', () => {
 		await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
 		expect(w.calls[1].args[3]).toMatchObject({ Location: 'Sample Library', 'Automatic or Manual': 'Automatic' });
 		expect(w.calls[1].args[3]).not.toHaveProperty('Priority');
-		expect(w.calls[1].args[3]).not.toHaveProperty('Priority shift');
+		expect(w.calls[1].args[3]).not.toHaveProperty('Pinned Priority');
 	});
 
 	test('the reopened spot copies Priority TRUE when ticked and writes FALSE when unticked (2026-12-22)', async () => {
-		// The two headings before Priority shift still read (renamed 2026-12-23 and 2026-12-27).
+		// The three headings before Pinned Priority still read (renamed 2026-12-23, 2026-12-27 and 2026-12-30).
 		for (const [label, heading, cell, expected] of [
-			['ticked', 'Priority shift', true, 'TRUE'],
-			['unticked', 'Priority shift', false, 'FALSE'],
-			['blank', 'Priority shift', null, 'FALSE'],
+			['ticked', 'Pinned Priority', true, 'TRUE'],
+			['unticked', 'Pinned Priority', false, 'FALSE'],
+			['blank', 'Pinned Priority', null, 'FALSE'],
+			['ticked, heading until 2026-12-30', 'Priority shift', true, 'TRUE'],
+			['unticked, heading until 2026-12-30', 'Priority shift', false, 'FALSE'],
 			['ticked, heading until 2026-12-27', 'Prioritize just this shift', true, 'TRUE'],
 			['unticked, heading until 2026-12-27', 'Prioritize just this shift', false, 'FALSE'],
 			['ticked, old heading', 'Priority', true, 'TRUE'],
@@ -344,7 +346,7 @@ describe('changes to a booking in a synced group', () => {
 			await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 			const w = scripted();
 			await answer(db, orgId, ZONE, (await bookingOf(CASEY, LIBRARY)).source_key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
-			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', 'Priority shift': expected });
+			expect(w.calls[1].args[3], label).toMatchObject({ Location: 'Sample Library', 'Pinned Priority': expected });
 		}
 	});
 
