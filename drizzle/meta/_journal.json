@@ -372,6 +372,13 @@
       "when": 1797957785322,
       "tag": "0052_whole_killer_shrike",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798663812758,
+      "tag": "0053_easy_lizard",
+      "breakpoints": true
     }
   ]
 }

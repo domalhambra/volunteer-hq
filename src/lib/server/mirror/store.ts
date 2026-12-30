@@ -943,6 +943,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				end_time: s.end,
 				spots: s.spots,
 				priority: s.priority,
+				offered: s.offered ?? null,
 				open_sheet_ids: excludedOpenIds.size ? s.openSheetIds.filter((id) => !excludedOpenIds.has(id)) : s.openSheetIds
 			}))
 		),
