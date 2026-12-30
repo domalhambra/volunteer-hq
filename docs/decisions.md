@@ -2149,3 +2149,11 @@ Structure lock: wording only, on Dom's word. Order: this merge, then the script,
 | The last step uses "any row is ticked", not the first row. | Home's open shift count and Needs Attention already count a place that way. | None known. |
 | Priority, address, area and quadrant still come from the first row. | Nobody has asked for more, and those belong to the place, not to its times. | A change to them on a later row is ignored, as before. |
 | Nothing changes in the workbook: Home still counts the hidden row's open shifts until **Display Shifts** clears them, and Needs Attention does not list a booking on an unticked row while another row of that place is ticked. | The structure lock runs to 2027-01-03. | An organizer sees an open shift on Home that volunteers can't see. |
+
+## 2026-12-30, the order of a day's shifts on the volunteer pages
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| In each group of a day, a place's shifts stay together, earliest first, and the places go by their first shift (`volunteerDayOrder` in `src/lib/schedule/priorities.ts`). Replaces earliest start, then place name. | The organizer asked for time order with each place grouped. Three times at one place were spread down a long list. | A place with an early and a late shift lists the late one above another place's earlier shift. |
+| Pinned shifts get their own heading, `★ Top priority shifts: please consider these first`; the other priority shifts then sit under `★ More priority shifts`. With nothing pinned the old heading stays. Changes the two groups of 2026-12-13. | Under one heading the times ran 9 am to 8:30 pm and then started again at 9 am, which read as no order at all (Dom, 2026-12-30). | One more heading on a day with pinned shifts. |
+| Only the ticked shift moves to the top. Another time at the same place stays with the priority places until it is ticked too. | The tick says exactly which shift. | A place with one pinned time of three shows in two groups. |
