@@ -2140,3 +2140,12 @@ Structure lock: this changes formulas on `Email templates` (six check cells, six
 | The badge volunteers see stays `★ Priority shift`. | It covers both kinds of priority, a pinned shift and a priority place. | None known. |
 
 Structure lock: wording only, on Dom's word. Order: this merge, then the script, then the heading and every place in the workbook that names it.
+
+## 2026-12-30, each shift follows its own Places row
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| When a place has several `Places` rows and their **Info is in Order** boxes disagree, each shift is offered or hidden by the row it belongs to: the row whose day and times it fits, else one it overlaps, else the place is on while any row is ticked (`offeredByRow` in `src/lib/workbook/placeWindows.ts`; column `shift.offered`, migration `drizzle/0053_easy_lizard.sql`). Retires, for this box only, the rule that a second row with the same name is ignored (`same-name-twice`, PL-7). | Dom unticked two of a place's four rows and their shifts stayed on the scheduling page, because only the first row was read. A place with a row for each set of times is normal use. Unticking the first row had the opposite fault: it hid every row's shifts. | A hand-typed shift outside every row's times stays up until every row is unticked. |
+| The last step uses "any row is ticked", not the first row. | Home's open shift count and Needs Attention already count a place that way. | None known. |
+| Priority, address, area and quadrant still come from the first row. | Nobody has asked for more, and those belong to the place, not to its times. | A change to them on a later row is ignored, as before. |
+| Nothing changes in the workbook: Home still counts the hidden row's open shifts until **Display Shifts** clears them, and Needs Attention does not list a booking on an unticked row while another row of that place is ticked. | The structure lock runs to 2027-01-03. | An organizer sees an open shift on Home that volunteers can't see. |
