@@ -916,6 +916,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				date: e.date,
 				event: e.event,
 				address: e.address,
+				area: e.area,
 				start_time: e.start,
 				end_time: e.end,
 				est_crowd: e.estCrowd,

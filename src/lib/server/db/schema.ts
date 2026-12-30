@@ -238,6 +238,8 @@ export const event = pgTable(
 		date: date('date', { mode: 'string' }).notNull(),
 		event: text('event'),
 		address: text('address'),
+		// Places' Area: its ward, which volunteers filter by. Null on the old Events tab.
+		area: text('area'),
 		start_time: text('start_time'),
 		end_time: text('end_time'),
 		est_crowd: doublePrecision('est_crowd'),

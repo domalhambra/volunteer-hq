@@ -2206,6 +2206,14 @@ Dom approved mockup "B. Grouped by place" on 2026-12-30.
 | A time that clashes with a shift the person holds stays visible as `Not free`, with one line for the place, `Not free: you have a shift at that time.` A shift within the hour keeps its two ways to book, under the times, in place of its key. In the phone's day sheet a pick lands with the place's name in view, clear of the Close bar. | One line for each clash repeated the same words three times at a place with three times. A key is short enough to hide under the Close bar; the old row was not. | None known. |
 | Move the "Want to collect on your own time?" box (`ownTimeBand`) under the calendar in the left column on desktop (beside `.cal-col`, outside its `data-sveltekit-reset="false"` wrapper so its link opens the request page cleanly) and after the day's shifts on a phone (both on the page and inside `DaySheet.svelte`, above the pinned picked-shifts tray). Replaces the own-time box at the top of the side column (2026-12-16). | At the top of the right column it pushed the day's shifts down on desktop and covered the top of the phone sheet before any shift appeared. | Volunteers have to look below the calendar on desktop, or past the day's shifts on a phone, to request sheets without a shift. |
 
+## 2026-12-30, an event has a ward
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The app reads **Area** on a `Places` row of Type Event, as it does for a Location (column `event.area`, migration `drizzle/0054_brainy_wilson_fisk.sql`), so an event shows under its own ward on the volunteer pages. Before, an event had no ward: it showed only under **Any**, unless it was pinned. | The organizer ticked Priority on an event and could find it only under Any. A volunteer who picked the event's own ward never saw it. | None known. |
+| Pinned Priority still lifts a shift across every ward, and Priority on Places still does not. | That is the difference between the two ticks. | None known. |
+| The organizer's call lists for a shift (`refill.ts`) still take the ward from a Location only. | Nobody has asked, and it changes who is suggested first. | People who chose the event's ward are not ranked first for it. |
+
 ## 2026-12-30, the two priority headings come back
 
 | Decision | Why | Cost if wrong |
