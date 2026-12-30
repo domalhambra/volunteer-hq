@@ -26,7 +26,7 @@ When a case isn't covered, reason from these. Dom's newest word beats all of the
 
 A new lesson sharpens, merges or replaces one of these. It becomes an exact rule only when no principle could have told you.
 
-1. **The organizer is busy, mid-campaign, and easily overwhelmed.** Every extra tab, control, step or word costs them something. Work inside the place they already use. If an idea needs them to remember something new, make it one click or drop it.
+1. **The organizer is busy, mid-campaign, and easily overwhelmed.** Every extra tab, control, step or word costs them something. Ask for what's needed first, one thing at a time, and show a button only when it can be used. Work inside the place they already use. If an idea needs them to remember something new, make it one click or drop it.
 
 2. **Real people are on the other end.** A wrong email or a broken booking can't be taken back. Try it in the Sandbox with made-up people first. Before touching Live, know everything the change could send, and to whom.
 
@@ -34,7 +34,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 
 4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Before you rename, move or reword, find what depends on it and change it all together.
 
-5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished. When the app or a script can't decide, it says why and who can fix it. It never answers "not found" or does nothing.
+5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished. When the app or a script decides something by itself, it says why, next to the result. When it can't decide, it says why and who can fix it. It never answers "not found" or does nothing.
 
 6. **People's own entries win.** Automation adds and suggests. It never overwrites, clears, merges or hides what someone typed or ticked.
 
