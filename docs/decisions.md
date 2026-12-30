@@ -2168,4 +2168,4 @@ Structure lock: wording only, on Dom's word. Order: this merge, then the script,
 | Shifts gets `On Scheduler`, a formula that says `Shown on Scheduler` or `Hidden From Scheduler` by the same rule as `offeredByRow`. The app does not read it. | The organizer could not tell from Shifts what volunteers see. A formula can't go stale the way a written status can. | The rule lives in two places: a change to `offeredByRow` needs the formula changed too (the workbook tool add_two_columns.py). |
 | `Useful links` in the Volunteer HQ menu goes to the Quick Links on Developer Decoded. | Links inside a pop-up need a permission the script does not have, and asking for it could stop the triggers. | One more click than a pop-up. |
 
-Structure lock: the two columns wait until 2027-01-03 unless Dom says sooner. Order: the script first, then the columns.
+Structure lock: Dom asked for the two columns before 2027-01-03, on 2026-12-30. Order: the script first, then the columns and the Email Status label, then the guide words.
