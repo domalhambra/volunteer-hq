@@ -2157,3 +2157,15 @@ Structure lock: wording only, on Dom's word. Order: this merge, then the script,
 | In each group of a day, a place's shifts stay together, earliest first, and the places go by their first shift (`volunteerDayOrder` in `src/lib/schedule/priorities.ts`). Replaces earliest start, then place name. | The organizer asked for time order with each place grouped. Three times at one place were spread down a long list. | A place with an early and a late shift lists the late one above another place's earlier shift. |
 | Pinned shifts get their own heading, `★ Top priority shifts: please consider these first`; the other priority shifts then sit under `★ More priority shifts`. With nothing pinned the old heading stays. Changes the two groups of 2026-12-13. | Under one heading the times ran 9 am to 8:30 pm and then started again at 9 am, which read as no order at all (Dom, 2026-12-30). | One more heading on a day with pinned shifts. |
 | Only the ticked shift moves to the top. Another time at the same place stays with the priority places until it is ticked too. | The tick says exactly which shift. | A place with one pinned time of three shows in two groups. |
+
+## 2026-12-30, a box before an individual email, and On Scheduler
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| People gets the checkbox `Ready for Individual Email`. With it there, a Send Welcome Status sends only when the box is ticked too (`apps-script/welcome/`). Retires, on a workbook with the column, the rule that Status alone sends the Welcome email. | The organizer asked for a safety step: one wrong pick in a dropdown emailed a real person at once. | One more click for each Welcome email. |
+| Email Status says `Email Error: Not Ready for Individual Email` while a Send Welcome Status waits for the tick. The tick or another Status takes it off. | Dom asked for it: a pop-up is gone in seconds, and the row should say why nothing went. | The new label must be in the Email Status dropdown before the column is added. |
+| Once the script has seen the column, a missing or renamed one stops every Welcome email and alerts, and never falls back to Status alone. | Falling back would email everyone whose Status was set and left unticked. | Welcome emails wait until the heading is back. |
+| Shifts gets `On Scheduler`, a formula that says `Shown on Scheduler` or `Hidden From Scheduler` by the same rule as `offeredByRow`. The app does not read it. | The organizer could not tell from Shifts what volunteers see. A formula can't go stale the way a written status can. | The rule lives in two places: a change to `offeredByRow` needs the formula changed too (the workbook tool add_two_columns.py). |
+| `Useful links` in the Volunteer HQ menu goes to the Quick Links on Developer Decoded. | Links inside a pop-up need a permission the script does not have, and asking for it could stop the triggers. | One more click than a pop-up. |
+
+Structure lock: Dom asked for the two columns before 2027-01-03, on 2026-12-30. Order: the script first, then the columns and the Email Status label, then the guide words.

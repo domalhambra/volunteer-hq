@@ -1627,6 +1627,15 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.shiftsData.slice(1).map((r) => r[at])).toEqual([true, false, false, false, false]);
 	});
 
+	test('the formula column On Scheduler is found, so new rows get its formula, and a workbook without it still reads (2026-12-30)', () => {
+		const grid = (headers: string[]) => {
+			const env = makeFakeSheetEnv({ placesData: [PLACES_HEADERS], placesNotes: [''], shiftsData: [headers] });
+			return (env.ctx as unknown as { spotsReadShiftsGrid_(s: unknown): { ok: boolean; cols: Record<string, number> } }).spotsReadShiftsGrid_(env.shiftsSheet);
+		};
+		expect(grid([...SHIFTS_HEADERS, 'On Scheduler'])).toMatchObject({ ok: true, cols: { onScheduler: SHIFTS_HEADERS.length } });
+		expect(grid(SHIFTS_HEADERS)).toMatchObject({ ok: true, cols: { onScheduler: -1 } });
+	});
+
 	test.each(['Priority location', 'Place is a priority'])('the formula column %s is found, so new rows get its formula (2026-12-27)', (heading) => {
 		const env = makeFakeSheetEnv({ placesData: [PLACES_HEADERS], placesNotes: [''], shiftsData: [[...SHIFTS_HEADERS, heading]] });
 		const grid = (env.ctx as unknown as { spotsReadShiftsGrid_(s: unknown): { ok: boolean; cols: Record<string, number> } }).spotsReadShiftsGrid_(env.shiftsSheet);
