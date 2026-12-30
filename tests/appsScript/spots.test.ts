@@ -1410,33 +1410,21 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		]);
 	});
 
-	test('openUsefulLinks activates the Useful links tab at A1 when present, and alerts when missing', () => {
-		const envWith = makeFakeSheetEnv({
-			placesData: [PLACES_HEADERS],
-			placesNotes: [''],
-			shiftsData: [SHIFTS_HEADERS],
-			extraSheets: { 'Useful links': [['Link', 'Address'], ['Guide', 'https://example.org']] }
-		});
-		expect(envWith.getActiveSheetName()).toBe('Places');
-		envWith.ctx.openUsefulLinks();
-		expect(envWith.getActiveSheetName()).toBe('Useful links');
-		expect(envWith.activatedRanges).toEqual([{ sheet: 'Useful links', row: 1, col: 1, numRows: 1, numCols: 1 }]);
-		expect(envWith.alerts).toEqual([]);
-
-		const envMissing = makeFakeSheetEnv({
-			placesData: [PLACES_HEADERS],
-			placesNotes: [''],
-			shiftsData: [SHIFTS_HEADERS]
-		});
-		envMissing.ctx.openUsefulLinks();
-		expect(envMissing.getActiveSheetName()).toBe('Places');
-		expect(envMissing.activatedRanges).toEqual([]);
-		expect(envMissing.alerts).toEqual([
-			{
-				title: 'Useful links',
-				body: 'The Useful links tab is missing. Ask Dom to put it back.'
-			}
-		]);
+	test('openUsefulLinks goes to the Quick Links heading on Developer Decoded, wherever it sits, and says so when it is missing', () => {
+		const envFor = (extraSheets?: Record<string, unknown[][]>) => {
+			const env = makeFakeSheetEnv({ placesData: [PLACES_HEADERS], placesNotes: [''], shiftsData: [SHIFTS_HEADERS], extraSheets });
+			env.ctx.openUsefulLinks();
+			return env;
+		};
+		const found = envFor({ 'Developer Decoded': [['How to use it'], [''], [' Quick links: copy and share'], ['Scheduler']] });
+		expect(found.getActiveSheetName()).toBe('Developer Decoded');
+		expect(found.activatedRanges).toEqual([{ sheet: 'Developer Decoded', row: 3, col: 1, numRows: 1, numCols: 1 }]);
+		expect(found.alerts).toEqual([]);
+		for (const env of [envFor({ 'Developer Decoded': [['How to use it']] }), envFor()]) {
+			expect(env.getActiveSheetName()).toBe('Places');
+			expect(env.activatedRanges).toEqual([]);
+			expect(env.alerts).toEqual([{ title: 'Useful links', body: 'The Quick Links on Developer Decoded are missing. Ask Dom to put them back.' }]);
+		}
 	});
 
 	test('onEditWelcome ticking Display Shifts (in Shifts tab) adds shifts with IDs, writes note, unticks, and keeps sort guard happy', () => {

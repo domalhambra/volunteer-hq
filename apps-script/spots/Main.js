@@ -5,7 +5,9 @@
 
 var SPOTS_PLACES_TAB = 'Places';
 var SPOTS_SHIFTS_TAB = 'Shifts';
-var SPOTS_USEFUL_LINKS_TAB = 'Useful links';
+var SPOTS_LINKS_TAB = 'Developer Decoded';
+/** How the heading over the links starts, in lowercase. */
+var SPOTS_LINKS_HEADING = 'quick links';
 var SPOTS_LOCK_MS = 20000;
 /** Shifts columns that fill themselves, by their key in spotsReadShiftsGrid_. */
 var SPOTS_FORMULA_KEYS = ['time', 'ward', 'spots', 'placePriority'];
@@ -20,21 +22,28 @@ function onOpen() {
 		.addToUi();
 }
 
-/** Menu command: Volunteer HQ > Useful links. Opens the Useful links tab at A1. */
+/**
+ * Menu command: Volunteer HQ > Useful links. Goes to the Quick Links on Developer
+ * Decoded, found by their heading. A pop-up with links in it would need a
+ * permission this script does not have.
+ */
 function openUsefulLinks() {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
-	var ui = SpreadsheetApp.getUi();
-	var sheet = ss.getSheetByName(SPOTS_USEFUL_LINKS_TAB);
-	if (!sheet) {
-		ui.alert(
-			'Useful links',
-			'The Useful links tab is missing. Ask Dom to put it back.',
-			ui.ButtonSet.OK
-		);
+	var sheet = ss.getSheetByName(SPOTS_LINKS_TAB);
+	var row = 0;
+	if (sheet && sheet.getLastRow() > 0) {
+		var cells = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+		for (var r = 0; r < cells.length && !row; r++) {
+			if (spotsNormLower(cells[r][0]).indexOf(SPOTS_LINKS_HEADING) === 0) row = r + 1;
+		}
+	}
+	if (!row) {
+		var ui = SpreadsheetApp.getUi();
+		ui.alert('Useful links', 'The Quick Links on Developer Decoded are missing. Ask Dom to put them back.', ui.ButtonSet.OK);
 		return;
 	}
 	ss.setActiveSheet(sheet);
-	sheet.getRange(1, 1).activate();
+	sheet.getRange(row, 1).activate();
 }
 
 /** Called from onEditWelcome(e). Handles Display Shifts (in Shifts tab) ticks on Places; returns true if handled. */
