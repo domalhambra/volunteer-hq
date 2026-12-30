@@ -169,9 +169,7 @@
 			{#each mineRows as r (r.key)}
 				<p class="place-note">You're booked {r.time}. <a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a></p>
 			{/each}
-			{#each clashRows as r (r.key)}
-				<p class="place-note quiet">{r.time}: you have a shift at this time.</p>
-			{/each}
+			{#if clashRows.length}<p class="place-note quiet">Not free: you have a shift at that time.</p>{/if}
 			{#if late.length}
 				<ul class="last-hour-list">
 					{#each late as r (r.key)}
@@ -228,7 +226,7 @@
 					{#if showPriLegend}<div class="pri-legend"><PriorityLegend /></div>{/if}
 				</div>
 			{/if}
-			<div class="plate">
+			<div class="plate day-date">
 				<h2>{data.selectedWords}</h2>
 				{#if hasPickableKey}<span class="quiet">{data.picks.swap ? 'Press a time to pick it instead.' : 'Press a time to pick it.'}</span>{/if}
 			</div>
@@ -1183,6 +1181,10 @@
 		flex-shrink: 0;
 		overflow: hidden;
 	}
+	/* On a phone the line under the date wraps close to it. */
+	.day-date {
+		row-gap: 0;
+	}
 	.day-pri {
 		display: flex;
 		flex-direction: column;
@@ -1293,6 +1295,11 @@
 		scroll-margin-top: var(--space-4);
 		min-width: 0;
 	}
+	/* In the phone's day sheet a pick lands here: clear of the Close bar, with the place's name in view. */
+	.time-item[id^='sheet-pick-'],
+	.last-hour-list > li[id^='sheet-pick-'] {
+		scroll-margin-top: calc(var(--control-h) * 3.6);
+	}
 	.time-key {
 		width: 100%;
 		display: flex;
@@ -1361,7 +1368,7 @@
 	.place-note .textlink {
 		display: inline-flex;
 		align-items: center;
-		vertical-align: middle;
+		vertical-align: baseline;
 	}
 	.last-hour-list {
 		list-style: none;

@@ -1086,7 +1086,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(block).toMatch(/<div class="time-key is-clash/);
 		expect(block).toContain('Not free');
 		expect(block).toMatch(/<span class="time-star[^"]*" aria-hidden="true">★<\/span> /);
-		expect(text(block)).toContain('11 am–2 pm: you have a shift at this time.');
+		expect(text(block)).toContain('Not free: you have a shift at that time.');
 		expect(block).not.toContain('priority-badge');
 	});
 	test('full and mine shifts at a Priority-ticked place show their states cleanly, and full/mine alone do not lift a place', async () => {

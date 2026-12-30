@@ -293,8 +293,14 @@
 	}
 	.time-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+		/* Wider than the scheduling page's keys: each holds a checkbox. Two across, on a phone and beside the form. */
+		grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
 		gap: var(--space-2);
+	}
+	@media (min-width: 768px) {
+		.time-grid {
+			grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+		}
 	}
 	.time-key {
 		width: 100%;
