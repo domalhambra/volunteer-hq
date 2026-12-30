@@ -92,6 +92,20 @@ type SpotsCore = {
 			status: number;
 		}
 	): number[];
+	spotsExpandTickedRows(
+		tickedRowNumbers: number[],
+		allPlaceRows: Record<string, unknown>[]
+	): { rowIndex: number; ticked: boolean }[];
+	spotsFormatEditToast(result: {
+		processedCount: number;
+		notDisplayedCount: number;
+		updatedCount?: number;
+		siblingUpdatedCount?: number;
+		updatedPlaceCount?: number;
+		singlePlaceAllRowsUpdated?: boolean;
+		totalAdded: number;
+		totalRemoved: number;
+	}): string;
 };
 
 function loadCore(extra: Record<string, unknown> = {}): SpotsCore & vm.Context {
@@ -967,6 +981,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		placesNotes: string[];
 		shiftsData: unknown[][];
 		shiftsFormulas?: string[][];
+		extraSheets?: Record<string, unknown[][]>;
 		lockBusy?: boolean;
 		alertChoice?: 'OK' | 'CANCEL';
 		throwOnShiftsSetValues?: Error;
@@ -977,6 +992,8 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		const menus: { title: string; items: { label: string; fn: string }[] }[] = [];
 		const alerts: { title: string; body: string }[] = [];
 		const toasts: string[] = [];
+		let activeSheetName = 'Places';
+		const activatedRanges: { sheet: string; row: number; col: number; numRows: number; numCols: number }[] = [];
 		const shiftsSetValuesCalls: { row: number; col: number; rows: number; cols: number }[] = [];
 		const shiftsDeleteRowsCalls: { start: number; count: number }[] = [];
 		const shiftsOps: string[] = [];
@@ -1056,14 +1073,31 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 					notesGrid.splice(start - 1, count);
 					if (formulaGrid) formulaGrid.splice(start - 1, count);
 				},
-				getRange: (row: number, col: number, numRows = 1, numCols = 1) => {
+				getRange: (rowOrA1: number | string, colArg = 1, numRows = 1, numCols = 1) => {
+					let row = typeof rowOrA1 === 'number' ? rowOrA1 : 1;
+					let col = typeof rowOrA1 === 'number' ? colArg : 1;
+					if (typeof rowOrA1 === 'string') {
+						const m = /^([A-Z]+)(\d+)$/i.exec(rowOrA1.trim());
+						if (m) {
+							col = m[1]
+								.toUpperCase()
+								.split('')
+								.reduce((acc, ch) => acc * 26 + (ch.charCodeAt(0) - 64), 0);
+							row = Number(m[2]);
+						}
+					}
 					if (name === 'Places') placesGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
 					if (name === 'Shifts') {
 						shiftsGetRangeCalls.push({ row, col, rows: numRows, cols: numCols });
 						shiftsOps.push(`getRange:${row},${col},${numRows},${numCols}`);
 					}
-					return {
+					const rangeObj = {
 					getSheet: () => sheetObj,
+					activate: () => {
+						activeSheetName = name;
+						activatedRanges.push({ sheet: name, row, col, numRows, numCols });
+						return rangeObj;
+					},
 					getRow: () => row,
 					getLastRow: () => row + numRows - 1,
 					getColumn: () => col,
@@ -1173,6 +1207,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 						}
 					}
 					};
+					return rangeObj;
 				}
 			};
 			return sheetObj;
@@ -1181,10 +1216,20 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		const placesSheet = makeSheetObj('Places', opts.placesData, placesNotesGrid);
 		const shiftsNotesGrid = opts.shiftsData.map(() => new Array(opts.shiftsData[0].length).fill(''));
 		const shiftsSheet = makeSheetObj('Shifts', opts.shiftsData, shiftsNotesGrid, opts.shiftsFormulas);
+		const extraSheetObjs: Record<string, ReturnType<typeof makeSheetObj>> = {};
+		for (const [sheetName, data] of Object.entries(opts.extraSheets ?? {})) {
+			const notes = data.map((r) => new Array(Math.max(1, r.length)).fill(''));
+			extraSheetObjs[sheetName] = makeSheetObj(sheetName, data, notes);
+		}
 
 		const ssObj = {
 			getSpreadsheetTimeZone: () => 'America/New_York',
-			getSheetByName: (n: string) => (n === 'Places' ? placesSheet : n === 'Shifts' ? shiftsSheet : null),
+			getSheetByName: (n: string) =>
+				n === 'Places' ? placesSheet : n === 'Shifts' ? shiftsSheet : extraSheetObjs[n] ?? null,
+			setActiveSheet: (sheet: { getName: () => string }) => {
+				activeSheetName = sheet.getName();
+				return sheet;
+			},
 			toast: (msg: string) => toasts.push(msg)
 		};
 
@@ -1259,15 +1304,21 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 				onOpen: () => void;
 				onEditWelcome: (e: unknown) => void;
 				refreshAllPlaces: () => void;
+				openUsefulLinks: () => void;
 				spotsSweepTicked_: () => number;
 				spotsFillShiftsEdit_: (e: unknown) => boolean;
 				spotsRunPlaceRows_: (
 					ss: unknown,
-					rowNumbers: number[]
+					rowNumbers: number[],
+					opts?: { includeSiblings?: boolean }
 				) => {
 					processedCount: number;
 					refusedCount: number;
 					notDisplayedCount: number;
+					updatedCount: number;
+					siblingUpdatedCount: number;
+					updatedPlaceCount: number;
+					singlePlaceAllRowsUpdated: boolean;
 					totalAdded: number;
 					totalRemoved: number;
 					keptBookedCount: number;
@@ -1294,6 +1345,8 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			menus,
 			alerts,
 			toasts,
+			getActiveSheetName: () => activeSheetName,
+			activatedRanges,
 			wasLockReleased: () => released
 		};
 	}
@@ -1338,7 +1391,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		'Report note'
 	];
 
-	test('onOpen adds Volunteer HQ menu with Refresh all places and Clear Email Blast', () => {
+	test('onOpen adds Volunteer HQ menu with Refresh all places, Clear Email Blast, and Useful links', () => {
 		const env = makeFakeSheetEnv({
 			placesData: [PLACES_HEADERS],
 			placesNotes: [''],
@@ -1350,8 +1403,38 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 				title: 'Volunteer HQ',
 				items: [
 					{ label: 'Refresh all places', fn: 'refreshAllPlaces' },
-					{ label: 'Clear Email Blast', fn: 'clearWelcomeBlastTicks' }
+					{ label: 'Clear Email Blast', fn: 'clearWelcomeBlastTicks' },
+					{ label: 'Useful links', fn: 'openUsefulLinks' }
 				]
+			}
+		]);
+	});
+
+	test('openUsefulLinks activates the Useful links tab at A1 when present, and alerts when missing', () => {
+		const envWith = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS],
+			placesNotes: [''],
+			shiftsData: [SHIFTS_HEADERS],
+			extraSheets: { 'Useful links': [['Link', 'Address'], ['Guide', 'https://example.org']] }
+		});
+		expect(envWith.getActiveSheetName()).toBe('Places');
+		envWith.ctx.openUsefulLinks();
+		expect(envWith.getActiveSheetName()).toBe('Useful links');
+		expect(envWith.activatedRanges).toEqual([{ sheet: 'Useful links', row: 1, col: 1, numRows: 1, numCols: 1 }]);
+		expect(envWith.alerts).toEqual([]);
+
+		const envMissing = makeFakeSheetEnv({
+			placesData: [PLACES_HEADERS],
+			placesNotes: [''],
+			shiftsData: [SHIFTS_HEADERS]
+		});
+		envMissing.ctx.openUsefulLinks();
+		expect(envMissing.getActiveSheetName()).toBe('Places');
+		expect(envMissing.activatedRanges).toEqual([]);
+		expect(envMissing.alerts).toEqual([
+			{
+				title: 'Useful links',
+				body: 'The Useful links tab is missing. Ask Dom to put it back.'
 			}
 		]);
 	});
@@ -1825,7 +1908,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		});
 		expect(env.toasts).toEqual([
 			'Displaying shifts for the next two weeks. This can take about half a minute.',
-			'Done. Hover over the box to see what changed.'
+			'Done. Added 2, removed 0. Hover over the box to see what changed.'
 		]);
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).toContain('Displayed');
 		expect(env.placesSheet.getRange(2, fillCol).getNote()).not.toContain('Displaying');
@@ -2575,5 +2658,562 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 		expect(env.shiftsData.length).toBe(2);
 		expect(env.shiftsData[0]).toEqual(SHIFTS_HEADERS);
 		expect(env.shiftsData[1].every((v) => v === '')).toBe(true);
+	});
+
+	describe('Display Shifts updates all ready rows of the same place', () => {
+		const HEADERS_WITH_THROUGH = [
+			...PLACES_HEADERS.slice(0, 13),
+			'Shifts displayed through',
+			...PLACES_HEADERS.slice(13)
+		];
+		const FILL_COL = HEADERS_WITH_THROUGH.indexOf('Display Shifts (in Shifts tab)') + 1;
+		const THROUGH_COL = HEADERS_WITH_THROUGH.indexOf('Shifts displayed through') + 1;
+
+		function makePlaceGridRow(overrides: Partial<{
+			name: string;
+			type: string;
+			status: string;
+			days: string;
+			eventDate: string;
+			startTime: string;
+			endTime: string;
+			spotsPerShift: string | number;
+			ticked: boolean;
+			displayedThrough: string;
+			notes: string;
+			infoInOrder: boolean;
+			placeListName: string;
+		}> = {}): unknown[] {
+			const name = overrides.name ?? 'Maple Station';
+			const start = overrides.startTime ?? '1pm';
+			const end = overrides.endTime ?? '3pm';
+			return [
+				name,
+				overrides.type ?? 'Location',
+				overrides.status ?? 'Active',
+				'Ward 2',
+				'NW',
+				'100 Maple St',
+				overrides.days ?? 'Mon',
+				overrides.eventDate ?? '',
+				start,
+				end,
+				start && end ? `${start}–${end}` : '',
+				overrides.spotsPerShift !== undefined ? overrides.spotsPerShift : 1,
+				overrides.ticked ?? false,
+				overrides.displayedThrough ?? '',
+				overrides.notes ?? '',
+				overrides.infoInOrder ?? true,
+				'',
+				0,
+				overrides.placeListName !== undefined ? overrides.placeListName : name
+			];
+		}
+
+		function shiftSummary(rows: unknown[][]) {
+			const dateCol = SHIFTS_HEADERS.indexOf('Date');
+			const startCol = SHIFTS_HEADERS.indexOf('Start');
+			const endCol = SHIFTS_HEADERS.indexOf('End');
+			const locCol = SHIFTS_HEADERS.indexOf('Location');
+			const volCol = SHIFTS_HEADERS.indexOf('Volunteer');
+			return rows
+				.slice(1)
+				.map((r) => {
+					const d = r[dateCol] instanceof Date ? r[dateCol].toISOString().slice(0, 10) : String(r[dateCol]);
+					return `${d} ${r[startCol]}-${r[endCol]} ${r[locCol]}${r[volCol] ? ` (${r[volCol]})` : ''}`;
+				})
+				.sort();
+		}
+
+		test('spotsExpandTickedRows matches trimmed any-case names, deduplicates, and picks only ready siblings', () => {
+			const all = [
+				makePlace({ rowIndex: 2, name: 'Maple Station', sendVolunteers: true, status: 'Active' }),
+				makePlace({ rowIndex: 3, name: '  maple   station ', sendVolunteers: true, status: '' }),
+				makePlace({ rowIndex: 4, name: 'MAPLE STATION', sendVolunteers: false, status: 'Active' }),
+				makePlace({ rowIndex: 5, name: 'Maple Station', sendVolunteers: true, status: 'Done' }),
+				makePlace({ rowIndex: 6, name: 'Maple Station', sendVolunteers: true, status: 'Suggested' }),
+				makePlace({ rowIndex: 7, name: 'Maple Station North', sendVolunteers: true, status: 'Active' }),
+				makePlace({ rowIndex: 8, name: '', sendVolunteers: true, status: 'Active' })
+			];
+			expect(core.spotsExpandTickedRows([2], all)).toEqual([
+				{ rowIndex: 2, ticked: true },
+				{ rowIndex: 3, ticked: false }
+			]);
+			expect(core.spotsExpandTickedRows([2, 3, 2], all)).toEqual([
+				{ rowIndex: 2, ticked: true },
+				{ rowIndex: 3, ticked: true }
+			]);
+			expect(core.spotsExpandTickedRows([8], all)).toEqual([{ rowIndex: 8, ticked: true }]);
+		});
+
+		test('three rows with all times changed and one ticked: all three windows updated, old open removed, booked kept, toast counts real changes', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true, displayedThrough: 'Thu, Dec 24' }),
+				makePlaceGridRow({ startTime: '3pm', endTime: '5pm', ticked: false, displayedThrough: 'Thu, Dec 24' }),
+				makePlaceGridRow({ startTime: '4pm', endTime: '6pm', ticked: false, displayedThrough: 'Thu, Dec 24' })
+			];
+			const oldNote = (w: string) => `Displayed ${w}, 1 spot each, Dec 19 to Jan 1. Added 2, removed 0. Dec 17, 1:00pm`;
+			const shiftsData = [
+				SHIFTS_HEADERS,
+				makeShiftGridRow({ date: '2026-12-21', start: '9am', end: '11am', location: 'Maple Station', id: 'OldOpen00001' }),
+				makeShiftGridRow({ date: '2026-12-28', start: '9am', end: '11am', location: 'Maple Station', id: 'OldOpen00002' }),
+				makeShiftGridRow({ date: '2026-12-21', start: '11am', end: '1pm', location: 'Maple Station', id: 'OldOpen00003' }),
+				makeShiftGridRow({ date: '2026-12-28', start: '11am', end: '1pm', location: 'Maple Station', id: 'OldOpen00004' }),
+				makeShiftGridRow({ date: '2026-12-21', start: '2pm', end: '4pm', location: 'Maple Station', id: 'OldOpen00005' }),
+				makeShiftGridRow({ date: '2026-12-28', start: '2pm', end: '4pm', location: 'Maple Station', id: 'OldOpen00006' }),
+				makeShiftGridRow({
+					date: '2026-12-21',
+					start: '11am',
+					end: '1pm',
+					location: 'Maple Station',
+					volunteer: 'Jordan Lee',
+					status: 'Confirmed with sheets',
+					id: 'BookedKeep01'
+				})
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', oldNote('9am–11am'), oldNote('11am–1pm'), oldNote('2pm–4pm')],
+				shiftsData
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+
+			// All three new windows have shifts on Mon Dec 21 & Mon Dec 28; all 6 old open shifts gone; booked row stays
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 11am-1pm Maple Station (Jordan Lee)',
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-21 3pm-5pm Maple Station',
+				'2026-12-21 4pm-6pm Maple Station',
+				'2026-12-28 1pm-3pm Maple Station',
+				'2026-12-28 3pm-5pm Maple Station',
+				'2026-12-28 4pm-6pm Maple Station'
+			]);
+
+			// Every row got its own note and Shifts displayed through; ticked box is unticked
+			expect(env.placesSheet.getRange(2, FILL_COL).getValue()).toBe(false);
+			expect(env.placesSheet.getRange(2, FILL_COL).getNote()).toContain('Displayed 1pm–3pm, 1 spot each');
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toContain('Displayed 3pm–5pm, 1 spot each');
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toContain('Displayed 4pm–6pm, 1 spot each');
+			expect(env.placesSheet.getRange(2, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.placesSheet.getRange(3, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.placesSheet.getRange(4, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+
+			// Toast counts real adds/removes and reports all 3 rows of this place were updated
+			expect(env.toasts).toEqual([
+				'Displaying shifts for the next two weeks. This can take about half a minute.',
+				'Done. Added 6, removed 6. All 3 rows of this place were updated.'
+			]);
+
+			// A second run adds and removes nothing
+			env.placesSheet.getRange(2, FILL_COL).setValue(true);
+			env.toasts.length = 0;
+			const beforeSecond = shiftSummary(env.shiftsData);
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+			expect(shiftSummary(env.shiftsData)).toEqual(beforeSecond);
+			expect(env.toasts).toEqual([
+				'Displaying shifts for the next two weeks. This can take about half a minute.',
+				'Done. Added 0, removed 0. All 3 rows of this place were updated.'
+			]);
+		});
+
+		test('unready siblings (Info off, Done, Suggested) are untouched cell by cell', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ startTime: '3pm', endTime: '5pm', ticked: false, infoInOrder: false, displayedThrough: 'Keep Off', notes: 'Off row' }),
+				makePlaceGridRow({ startTime: '4pm', endTime: '6pm', ticked: false, status: 'Done', displayedThrough: 'Keep Done', notes: 'Done row' }),
+				makePlaceGridRow({ startTime: '5pm', endTime: '7pm', ticked: false, status: 'Suggested', displayedThrough: 'Keep Sugg', notes: 'Suggested row' })
+			];
+			const beforeRow3 = [...placesData[2]];
+			const beforeRow4 = [...placesData[3]];
+			const beforeRow5 = [...placesData[4]];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', 'Keep note 3', 'Keep note 4', 'Keep note 5'],
+				shiftsData: [SHIFTS_HEADERS]
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-28 1pm-3pm Maple Station'
+			]);
+			expect(env.placesData[2]).toEqual(beforeRow3);
+			expect(env.placesData[3]).toEqual(beforeRow4);
+			expect(env.placesData[4]).toEqual(beforeRow5);
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toBe('Keep note 3');
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toBe('Keep note 4');
+			expect(env.placesSheet.getRange(5, FILL_COL).getNote()).toBe('Keep note 5');
+			// No siblings ran, so toast does not claim siblings were updated
+			expect(env.toasts[1]).toBe('Done. Added 2, removed 0. Hover over the box to see what changed.');
+		});
+
+		test('ticked row not ready gets its reason while ready siblings still run and clean up old open shifts', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '9am', endTime: '11am', ticked: true, infoInOrder: false, displayedThrough: 'Thu, Dec 24', placeListName: '' }),
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: false }),
+				makePlaceGridRow({ startTime: '3pm', endTime: '5pm', ticked: false })
+			];
+			const shiftsData = [
+				SHIFTS_HEADERS,
+				// Old open shift from row 2 (which is now Info off): must be cleaned up by the ready siblings!
+				makeShiftGridRow({ date: '2026-12-21', start: '9am', end: '11am', location: 'Maple Station', id: 'OldRow2Open1' }),
+				makeShiftGridRow({
+					date: '2026-12-28',
+					start: '9am',
+					end: '11am',
+					location: 'Maple Station',
+					volunteer: 'Alex Reed',
+					status: 'Confirmed with sheets',
+					id: 'OldRow2Book1'
+				})
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', '', ''],
+				shiftsData
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+
+			// Ticked row 2 unticked with refusal reason and earlier date preserved
+			expect(env.placesSheet.getRange(2, FILL_COL).getValue()).toBe(false);
+			expect(env.placesSheet.getRange(2, FILL_COL).getNote()).toBe('Not displayed: Info is in Order is off.');
+			expect(env.placesSheet.getRange(2, THROUGH_COL).getValue()).toBe(
+				'Thu, Dec 24. Last tick not displayed: Info is in Order is off.'
+			);
+
+			// Ready siblings (rows 3 & 4) ran: old 9am-11am open shift removed, booked kept, 1pm-3pm & 3pm-5pm added
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-21 3pm-5pm Maple Station',
+				'2026-12-28 1pm-3pm Maple Station',
+				'2026-12-28 3pm-5pm Maple Station',
+				'2026-12-28 9am-11am Maple Station (Alex Reed)'
+			]);
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toContain('Displayed 1pm–3pm');
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toContain('Displayed 3pm–5pm');
+			expect(env.placesSheet.getRange(3, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.placesSheet.getRange(4, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+
+			expect(env.toasts[1]).toBe(
+				'Added 4, removed 1. 2 other rows of this place were updated. Hover over the ticked box to see why it was not displayed.'
+			);
+		});
+
+		test('unticked sibling with blank Spots per shift or another problem is left alone silently and its open shifts stay', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ startTime: '4pm', endTime: '6pm', spotsPerShift: '', ticked: false, displayedThrough: 'Keep Blank' }),
+				makePlaceGridRow({ startTime: '', endTime: '', spotsPerShift: 1, ticked: false, displayedThrough: 'Keep NoTimes' })
+			];
+			const beforeBlankRow = [...placesData[2]];
+			const beforeNoTimesRow = [...placesData[3]];
+			const shiftsData = [
+				SHIFTS_HEADERS,
+				// Open shift inside the blank-spots sibling's 4pm-6pm window must survive!
+				makeShiftGridRow({ date: '2026-12-21', start: '4pm', end: '6pm', location: 'Maple Station', id: 'BlankWindow1' }),
+				// Old open shift outside every window gets cleaned up
+				makeShiftGridRow({ date: '2026-12-21', start: '8am', end: '10am', location: 'Maple Station', id: 'StaleWindow1' })
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', 'Keep blank note', 'Keep missing note'],
+				shiftsData
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+
+			// Blank-spots sibling and missing-times sibling untouched cell by cell
+			expect(env.placesData[2]).toEqual(beforeBlankRow);
+			expect(env.placesData[3]).toEqual(beforeNoTimesRow);
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toBe('Keep blank note');
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toBe('Keep missing note');
+
+			// Open shift in blank-spots sibling's window stayed; stale shift removed; row 2 added
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-21 4pm-6pm Maple Station',
+				'2026-12-28 1pm-3pm Maple Station'
+			]);
+			expect(env.toasts[1]).toBe('Done. Added 2, removed 1. Hover over the box to see what changed.');
+		});
+
+		test('two siblings ticked at once run once each and pull in a third unticked sibling once', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ startTime: '3pm', endTime: '5pm', ticked: true }),
+				makePlaceGridRow({ startTime: '4pm', endTime: '6pm', ticked: false })
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', '', ''],
+				shiftsData: [SHIFTS_HEADERS]
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 2, 1)
+			});
+
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-21 3pm-5pm Maple Station',
+				'2026-12-21 4pm-6pm Maple Station',
+				'2026-12-28 1pm-3pm Maple Station',
+				'2026-12-28 3pm-5pm Maple Station',
+				'2026-12-28 4pm-6pm Maple Station'
+			]);
+			expect(env.placesSheet.getRange(2, FILL_COL).getValue()).toBe(false);
+			expect(env.placesSheet.getRange(3, FILL_COL).getValue()).toBe(false);
+			expect(env.placesSheet.getRange(4, FILL_COL).getValue()).toBe(false);
+			expect(env.placesSheet.getRange(2, FILL_COL).getNote()).toContain('Added 2, removed 0.');
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toContain('Added 2, removed 0.');
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toContain('Added 2, removed 0.');
+			expect(env.toasts[1]).toBe('Done. Added 6, removed 0. All 3 rows of this place were updated.');
+		});
+
+		test('spotsSweepTicked_ updates all ready siblings, leaves unready and blank-spots siblings untouched, and is idempotent on a second sweep', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ name: '  maple station ', startTime: '3pm', endTime: '5pm', ticked: false }),
+				makePlaceGridRow({ name: 'MAPLE STATION', startTime: '4pm', endTime: '6pm', ticked: false, infoInOrder: false, displayedThrough: 'Keep Off' }),
+				makePlaceGridRow({ name: 'Maple Station', startTime: '6pm', endTime: '8pm', spotsPerShift: '', ticked: false, displayedThrough: 'Keep Blank' })
+			];
+			const beforeOff = [...placesData[3]];
+			const beforeBlank = [...placesData[4]];
+			const shiftsData = [
+				SHIFTS_HEADERS,
+				makeShiftGridRow({ date: '2026-12-21', start: '9am', end: '11am', location: 'Maple Station', id: 'SweepOld0001' }),
+				makeShiftGridRow({ date: '2026-12-21', start: '6pm', end: '8pm', location: 'Maple Station', id: 'SweepKeep001' })
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', '', 'Off note', 'Blank note'],
+				shiftsData
+			});
+
+			const count = env.ctx.spotsSweepTicked_();
+			expect(count).toBe(2);
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-21 3pm-5pm maple station',
+				'2026-12-21 6pm-8pm Maple Station',
+				'2026-12-28 1pm-3pm Maple Station',
+				'2026-12-28 3pm-5pm maple station'
+			]);
+			expect(env.placesSheet.getRange(2, FILL_COL).getValue()).toBe(false);
+			expect(env.placesSheet.getRange(2, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.placesSheet.getRange(3, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.placesData[3]).toEqual(beforeOff);
+			expect(env.placesData[4]).toEqual(beforeBlank);
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toBe('Off note');
+			expect(env.placesSheet.getRange(5, FILL_COL).getNote()).toBe('Blank note');
+			expect(env.logs.join('\n')).not.toContain('Maple Station');
+			expect(env.logs.join('\n')).not.toContain('maple station');
+
+			// Second sweep after ticking row 2 again adds and removes nothing
+			env.placesSheet.getRange(2, FILL_COL).setValue(true);
+			const beforeSecond = shiftSummary(env.shiftsData);
+			env.ctx.spotsSweepTicked_();
+			expect(shiftSummary(env.shiftsData)).toEqual(beforeSecond);
+			expect(env.placesSheet.getRange(2, FILL_COL).getNote()).toContain('Added 0, removed 0.');
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toContain('Added 0, removed 0.');
+		});
+
+		test('another place with a similar name is untouched while trimmed case-insensitive match runs', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ name: 'Maple Station', startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ name: '  MAPLE   STATION  ', startTime: '3pm', endTime: '5pm', ticked: false }),
+				makePlaceGridRow({ name: 'Maple Station North', startTime: '1pm', endTime: '3pm', ticked: false, displayedThrough: 'Untouched North' }),
+				makePlaceGridRow({ name: 'Maple', startTime: '1pm', endTime: '3pm', ticked: false, displayedThrough: 'Untouched Short' })
+			];
+			const beforeNorth = [...placesData[3]];
+			const beforeShort = [...placesData[4]];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', '', 'North note', 'Short note'],
+				shiftsData: [SHIFTS_HEADERS]
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+
+			expect(shiftSummary(env.shiftsData)).toEqual([
+				'2026-12-21 1pm-3pm Maple Station',
+				'2026-12-21 3pm-5pm MAPLE STATION',
+				'2026-12-28 1pm-3pm Maple Station',
+				'2026-12-28 3pm-5pm MAPLE STATION'
+			]);
+			expect(env.placesData[3]).toEqual(beforeNorth);
+			expect(env.placesData[4]).toEqual(beforeShort);
+			expect(env.placesSheet.getRange(4, FILL_COL).getNote()).toBe('North note');
+			expect(env.placesSheet.getRange(5, FILL_COL).getNote()).toBe('Short note');
+			expect(env.toasts[1]).toBe('Done. Added 4, removed 0. All 2 rows of this place were updated.');
+		});
+
+		test('refreshAllPlaces still refuses a ready row with blank Spots per shift as before', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ name: 'Maple Station', startTime: '1pm', endTime: '3pm', spotsPerShift: 1 }),
+				makePlaceGridRow({ name: 'Maple Station', startTime: '4pm', endTime: '6pm', spotsPerShift: '' })
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', ''],
+				shiftsData: [SHIFTS_HEADERS],
+				alertChoice: 'OK'
+			});
+
+			env.ctx.refreshAllPlaces();
+			expect(env.alerts[1].body).toContain('Refreshed 1 of 2 Places rows.');
+			expect(env.alerts[1].body).toContain('1 not displayed');
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toBe('Not displayed: Spots per shift missing.');
+			expect(env.placesSheet.getRange(3, THROUGH_COL).getValue()).toBe('Not displayed: Spots per shift missing.');
+		});
+
+		test('spotsFormatEditToast formats all cases cleanly and reflects real removed count when a shift is booked mid-run', () => {
+			expect(
+				core.spotsFormatEditToast({
+					processedCount: 1,
+					notDisplayedCount: 1,
+					updatedCount: 0,
+					siblingUpdatedCount: 0,
+					updatedPlaceCount: 0,
+					singlePlaceAllRowsUpdated: false,
+					totalAdded: 0,
+					totalRemoved: 0
+				})
+			).toBe('Not displayed. Hover over the box to see why.');
+
+			expect(
+				core.spotsFormatEditToast({
+					processedCount: 2,
+					notDisplayedCount: 0,
+					updatedCount: 2,
+					siblingUpdatedCount: 1,
+					updatedPlaceCount: 1,
+					singlePlaceAllRowsUpdated: false,
+					totalAdded: 4,
+					totalRemoved: 1
+				})
+			).toBe('Done. Added 4, removed 1. 2 rows of this place were updated.');
+
+			expect(
+				core.spotsFormatEditToast({
+					processedCount: 2,
+					notDisplayedCount: 1,
+					updatedCount: 1,
+					siblingUpdatedCount: 1,
+					updatedPlaceCount: 1,
+					singlePlaceAllRowsUpdated: false,
+					totalAdded: 0,
+					totalRemoved: 2
+				})
+			).toBe(
+				'Added 0, removed 2. 1 other row of this place was updated. Hover over the ticked box to see why it was not displayed.'
+			);
+
+			expect(
+				core.spotsFormatEditToast({
+					processedCount: 4,
+					notDisplayedCount: 0,
+					updatedCount: 4,
+					siblingUpdatedCount: 2,
+					updatedPlaceCount: 2,
+					singlePlaceAllRowsUpdated: false,
+					totalAdded: 8,
+					totalRemoved: 0
+				})
+			).toBe('Done. Added 8, removed 0. 4 rows were updated across 2 places.');
+
+			// End-to-end: one of the planned removals is booked mid-run -> toast counts real removals, not planned
+			const volCol = SHIFTS_HEADERS.indexOf('Volunteer');
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ startTime: '3pm', endTime: '5pm', ticked: false })
+			];
+			const shiftsData = [
+				SHIFTS_HEADERS,
+				makeShiftGridRow({ date: '2026-12-21', start: '9am', end: '11am', location: 'Maple Station', id: 'MidBook00001' }),
+				makeShiftGridRow({ date: '2026-12-28', start: '9am', end: '11am', location: 'Maple Station', id: 'MidBook00002' })
+			];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', ''],
+				shiftsData,
+				onGetFrozenRows: () => {
+					shiftsData[1][volCol] = 'Samira Patel';
+				}
+			});
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+			expect(env.toasts[1]).toBe('Done. Added 4, removed 1. All 2 rows of this place were updated.');
+		});
+
+		test('unready sibling between two ready rows stays untouched and unticked out-of-range event sibling gets no Not displayed note', () => {
+			const placesData = [
+				HEADERS_WITH_THROUGH,
+				makePlaceGridRow({ startTime: '1pm', endTime: '3pm', ticked: true }),
+				makePlaceGridRow({ startTime: '2pm', endTime: '4pm', ticked: false, infoInOrder: false, displayedThrough: 'Between Off' }),
+				makePlaceGridRow({ startTime: '3pm', endTime: '5pm', ticked: false }),
+				makePlaceGridRow({
+					type: 'Event',
+					days: '',
+					eventDate: '2027-01-03',
+					startTime: '5pm',
+					endTime: '7pm',
+					ticked: false,
+					displayedThrough: 'Future Event'
+				})
+			];
+			const beforeOff = [...placesData[2]];
+			const beforeEvent = [...placesData[4]];
+			const env = makeFakeSheetEnv({
+				placesData,
+				placesNotes: ['', '', 'Between note', '', 'Event note'],
+				shiftsData: [SHIFTS_HEADERS]
+			});
+
+			env.ctx.onEditWelcome({
+				range: env.placesSheet.getRange(2, FILL_COL, 1, 1),
+				value: 'TRUE'
+			});
+
+			expect(env.placesData[2]).toEqual(beforeOff);
+			expect(env.placesData[4]).toEqual(beforeEvent);
+			expect(env.placesSheet.getRange(3, FILL_COL).getNote()).toBe('Between note');
+			expect(env.placesSheet.getRange(5, FILL_COL).getNote()).toBe('Event note');
+			expect(env.placesSheet.getRange(2, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.placesSheet.getRange(4, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
+			expect(env.toasts[1]).toBe('Done. Added 4, removed 0. 2 rows of this place were updated.');
+		});
 	});
 });
