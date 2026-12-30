@@ -230,7 +230,7 @@ describe('the own link: the calendar first', () => {
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&day=2025-12-05`);
 		// The phone sheet: a dialog with Close back to the calendar, without the day.
 		expect(body).toContain('role="dialog"');
-		expect(body).toContain(`href="/v/${token}?${q(PLAZA_FRI)}&amp;month=2025-12"`);
+		expect(body).toContain(`href="/v/${token}?${q(PLAZA_FRI)}"`);
 	});
 
 	test('a bad day or swap is dropped without a word', async () => {
@@ -997,7 +997,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 	// Every place block of the first day panel, across both groups (priority places, then the rest).
 	const dayPanelHtml = (body: string) => body.split('class="paper panel day')[1]?.split('</section>')[0] ?? '';
 	const dayPlacesHtml = (body: string) => dayPanelHtml(body).split(/<ul class="place-list[^"]*">/).slice(1).map((g) => g.split('</ul>\n')[0]).join('');
-	const placeBlocks = (body: string) => dayPanelHtml(body).split('<li class="place-block').slice(1);
+	const placeBlocks = (body: string) => dayPanelHtml(body).split('<li class="place-block').slice(1).map((b) => b.split('<h3')[0]);
 	const groupHeads = (body: string) => [...dayPanelHtml(body).matchAll(/<h3 class="group-head[^"]*">([\s\S]*?)<\/h3>/g)].map((m) => text(m[1]).trim());
 
 	test('a ticked place: first in its day, priority place block, starred time key, no badge, plate hint, and place counts', async () => {
@@ -1127,7 +1127,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		// No open pickable key left -> plate hint omitted.
 		expect(text(dayPanelHtml(body))).not.toContain('Press a time to pick it.');
 	});
-	test('one block per place: a place with one pinned and one plain time stays in one priority block with one star, ahead of other priority places', async () => {
+	test('one block per place: a place with one pinned and one plain time stays in one block with one star under Top priority, ahead of other priority places', async () => {
 		await tick('place:test plaza');
 		const pinnedKey = 'shift:place:example market:2025-12-05:13:00-15:00';
 		const plainKey = 'shift:place:example market:2025-12-05:15:00-17:00';
@@ -1139,7 +1139,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const { data, body } = await page(token, '?day=2025-12-05');
 		// Example Market (pinned) comes before Test Plaza (place priority), with both times together earliest first.
 		expect(data.rows.map((r) => r.key)).toEqual([pinnedKey, plainKey, PLAZA_FRI]);
-		expect(groupHeads(body)).toEqual(['★ Priority shifts: please consider these first 2 places']);
+		expect(groupHeads(body)).toEqual(['★ Top priority shifts: please consider these first 1 place', '★ More priority shifts 1 place']);
 		const blocks = placeBlocks(body);
 		expect(blocks).toHaveLength(2);
 		expect(blocks[0]).toContain('Example Market');
@@ -1191,7 +1191,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(groupHeads(body)).toEqual([expect.stringMatching(/^Shifts this day \d+ places?$/)]);
 		expect(body).not.toMatch(/<h3 class="group-head[^"]*\bpri\b/);
 	});
-	test('a shift ticked on Shifts tops its day ahead of a Places priority under the one priority heading and crosses wards', async () => {
+	test('a shift ticked on Shifts tops its day ahead of a Places priority, under its own heading, and crosses wards', async () => {
 		await tick('place:test plaza');
 		const shiftKey = 'shift:place:example market:2025-12-05:14:00-16:00';
 		await db.insert(schema.shift).values({
@@ -1211,7 +1211,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const { data, body } = await page(token, '?ward=7&day=2025-12-05');
 		// Ward 2 shift ticked on Shifts appears first in Ward 7 ahead of Test Plaza (Places priority in Ward 7).
 		expect(data.rows.map((r) => r.key)).toEqual([shiftKey, PLAZA_FRI]);
-		expect(groupHeads(body)).toEqual(['★ Priority shifts: please consider these first 2 places']);
+		expect(groupHeads(body)).toEqual(['★ Top priority shifts: please consider these first 1 place', '★ More priority shifts 1 place']);
 		expect(body).toMatch(/aria-label="Fri 5 December, 2 shifts open, Priority"/);
 	});
 	test('an unticked shift with no Places priority shows nothing priority to the volunteer', async () => {

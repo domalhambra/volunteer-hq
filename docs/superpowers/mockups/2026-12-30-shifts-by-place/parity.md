@@ -16,6 +16,8 @@ It replaces the day's list in `../2026-12-07-scheduler-calendar/`. That mockup s
 ## Differences, and why
 
 - The app also shows the part of town and the street address, as before, so a place's first lines can wrap.
+- The mockup has one priority heading. The app has two when a shift is pinned, `★ Top priority shifts` and `★ More priority shifts` (Dom, 2026-12-30, after it went live).
+- The mockup's calendar shows one month with a switch. The app's runs from this week on, across months (Dom, 2026-12-30).
 - The app says `noon`, as everywhere else; the mockup says `12 pm`.
 - Not drawn in the mockup, settled while building: booked, not free, within the hour, a place to be confirmed, and changing to a different shift. The rules are in `docs/decisions.md`, 2026-12-30.
 - The sign-up page keeps a checkbox in each key, because people can take several shifts there.

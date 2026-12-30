@@ -1,6 +1,8 @@
 <script lang="ts">
-	// One month of the volunteer's own calendar (spec 4.2): open days are
-	// tinted circles with a bold number, other days plain grey. Server-rendered;
+	// The volunteer's own calendar: whole weeks from this one on, straight across the
+	// end of a month, each month named on its first day (2026-12-30). With `month`, one
+	// month and a switch: a runner's Sheet runs. Open days are tinted circles with a
+	// bold number, other days plain grey. Server-rendered;
 	// an open day is a link, so it works without JavaScript.
 	import type { CalDay } from '../schedule/calendarMonth';
 	import { addDays } from '../schedule/dates';
@@ -16,14 +18,14 @@
 		kind = 'shifts'
 	}: {
 		days: CalDay[];
-		/** YYYY-MM */
-		month: string;
+		/** YYYY-MM: show this one month, with the switch. Left out, the days run on across months. */
+		month?: string;
 		/** Today, YYYY-MM-DD: the month switch offers this month and the next. */
 		today: string;
 		/** The link for an open day (built with picksQuery). */
 		href: (date: string) => string;
 		/** The link that shows a month. */
-		monthHref: (month: string) => string;
+		monthHref?: (month: string) => string;
 		selected?: string | null;
 		/** No open shift in either month. */
 		none?: boolean;
@@ -34,10 +36,17 @@
 	const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 	const thisMonth = $derived(today.slice(0, 7));
 	const nextMonth = $derived(addDays(`${thisMonth}-01`, 32).slice(0, 7));
-	const title = $derived(
-		new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${month}-01T00:00:00Z`))
-	);
-	const monthName = (m: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long' }).format(new Date(`${m}-01T00:00:00Z`));
+	const monthWords = (m: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(`${m}-01T00:00:00Z`));
+	const monthName = (m: string) => monthWords(m, { month: 'long' });
+	/** "December 2026", "November to December 2026" or "December 2026 to January 2027": the months the days cover. */
+	const title = $derived.by(() => {
+		const full = (m: string) => monthWords(m, { month: 'long', year: 'numeric' });
+		const from = month ?? days[0]?.date.slice(0, 7) ?? thisMonth;
+		const to = month ?? days.at(-1)?.date.slice(0, 7) ?? from;
+		return from === to ? full(from) : `${from.slice(0, 4) === to.slice(0, 4) ? monthName(from) : full(from)} to ${full(to)}`;
+	});
+	/** The short month over a number: on the first day shown and on each 1st, when the days run across months. */
+	const monthMark = (date: string, i: number) => (!month && (i === 0 || date.endsWith('-01')) ? monthWords(date.slice(0, 7), { month: 'short' }) : null);
 	/** Blank cells before the 1st: Sunday is the first column, as in the mockup. */
 	const pad = $derived(days.length ? new Date(`${days[0].date}T00:00:00Z`).getUTCDay() : 0);
 	/** "Thu 10 December", as the mockup says it. */
@@ -56,11 +65,13 @@
 <section class="cal" class:runs={kind === 'runs'} aria-label={kind === 'runs' ? `Sheet runs, ${title}` : title}>
 	<div class="top">
 		<h2>{title}</h2>
-		<nav class="months" aria-label="Month">
-			{#each [thisMonth, nextMonth] as m (m)}
-				<a class="key" href={monthHref(m)} aria-current={m === month ? 'true' : undefined}>{monthName(m)}</a>
-			{/each}
-		</nav>
+		{#if month && monthHref}
+			<nav class="months" aria-label="Month">
+				{#each [thisMonth, nextMonth] as m (m)}
+					<a class="key" href={monthHref(m)} aria-current={m === month ? 'true' : undefined}>{monthName(m)}</a>
+				{/each}
+			</nav>
+		{/if}
 	</div>
 	{#if none}
 		<p class="empty">{kind === 'runs' ? 'No runs for you right now.' : 'No shifts are open yet. Check back soon, or call Lea.'}</p>
@@ -68,7 +79,8 @@
 	<div class="days">
 		{#each WEEK as w (w)}<div class="wd" aria-hidden="true">{w}</div>{/each}
 		{#each { length: pad } as _, i (i)}<div></div>{/each}
-		{#each days as d (d.date)}
+		{#each days as d, i (d.date)}
+			{@const mo = monthMark(d.date, i)}
 			{@const num = Number(d.date.slice(8, 10))}
 			{@const open = d.state === 'open'}
 			{@const mark = d.booked ? 'booked' : d.picked ? 'picked' : null}
@@ -83,7 +95,7 @@
 					aria-label={label(d)}
 					aria-current={selected === d.date ? 'date' : undefined}
 				>
-					<span class="n">{num}</span>
+					<span class="n">{#if mo}<span class="mo">{mo}</span>{/if}{num}</span>
 					{#if d.priority}<span class="pri" aria-hidden="true">★</span>{/if}
 					{#if mark === 'booked'}<span class="b">✓<span class="w"> Booked</span></span>
 					{:else if mark === 'picked'}<span class="b p">●<span class="w"> Picked</span></span>
@@ -91,7 +103,7 @@
 				</a>
 			{:else}
 				<div class="d" class:past={d.state === 'past'} class:today={d.today} aria-label={label(d)}>
-					<span class="n">{num}</span>
+					<span class="n">{#if mo}<span class="mo">{mo}</span>{/if}{num}</span>
 				</div>
 			{/if}
 		{/each}
@@ -168,6 +180,14 @@
 		border-radius: 50%;
 		font-size: var(--fs-body);
 		line-height: 1;
+	}
+	/* The month sits inside the circle, over the number, so its row is no taller than the rest. */
+	.n:has(.mo) {
+		flex-direction: column;
+	}
+	.mo {
+		font-size: var(--fs-label);
+		font-weight: 700;
 	}
 	.d.open {
 		color: var(--link-hover);

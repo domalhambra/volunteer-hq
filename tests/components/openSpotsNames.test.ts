@@ -143,12 +143,12 @@ describe('the priority star on the open-spots list', () => {
 		expect(laterBlock).toMatch(/^[^">]*is-priority/);
 		expect(laterBlock).toContain('★');
 	});
-	it('splits the day in at most two headed groups counting places, with no Top/More headings', () => {
+	it('splits the day in headed groups counting places: pinned, other priority, the rest', () => {
 		expect(listBody).not.toContain('priority-legend');
-		expect(text).not.toContain('Top priority shifts');
-		expect(text).not.toContain('More priority shifts');
-		expect(text).toContain(`${PRIORITY_HEAD} 3 places`);
-		expect(listBody.match(/<li class="grouphead[^"]*\bpri\b/g)).toHaveLength(1);
+		expect(text).toContain('★ Top priority shifts: please consider these first 1 place');
+		expect(text).toContain('★ More priority shifts 2 places');
+		expect(text).not.toContain(PRIORITY_HEAD);
+		expect(listBody.match(/<li class="grouphead[^"]*\bpri\b/g)).toHaveLength(2);
 		expect(text).toContain('Other shifts this day 2 places');
 		const priAt = listBody.search(/<li class="grouphead[^"]*\bpri\b/);
 		const otherAt = listBody.indexOf('Other shifts this day');

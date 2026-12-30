@@ -1,8 +1,8 @@
 /**
- * One month of the volunteer calendar. Pure: the page passes the open spots,
+ * The days of the volunteer calendar. Pure: the page passes the open spots,
  * the dates of the shifts the person holds, and the dates of their picks.
  */
-import { addDays } from './dates';
+import { addDays, weekday } from './dates';
 import { isVolunteerPriority } from './priorities';
 import type { OpenSpot } from '../server/app/volunteer';
 
@@ -21,16 +21,25 @@ export type CalDay = {
 	asked?: number;
 };
 
-/** Every day of `month` (YYYY-MM), the 1st first. Leading blanks are not returned; the component pads by weekday. */
-export function monthDays(month: string, today: string, open: OpenSpot[], booked: string[], picked: string[]): CalDay[] {
-	const first = `${month}-01`;
+/** The calendar never shows fewer weeks than this, so a short list of dates still reads as a calendar. */
+const LEAST_WEEKS = 4;
+
+/**
+ * Whole weeks, Sunday first, from the week of `today` to the week of `last`, the
+ * furthest day with something on it, straight across the end of a month (Dom,
+ * 2026-12-30: a December page ending on the 31st read as no shifts after it).
+ */
+export function comingDays(today: string, last: string | null, open: OpenSpot[], booked: string[], picked: string[]): CalDay[] {
+	const first = addDays(today, -(weekday(today) % 7));
+	const least = addDays(first, LEAST_WEEKS * 7 - 1);
+	const end = last && last > least ? addDays(last, 6 - (weekday(last) % 7)) : least;
 	const days: CalDay[] = [];
 	const openOn = new Map<string, number>();
 	for (const s of open) openOn.set(s.date, (openOn.get(s.date) ?? 0) + 1);
 	const priorityOn = new Set(open.filter(isVolunteerPriority).map((s) => s.date));
 	const hasBooked = new Set(booked);
 	const hasPicked = new Set(picked);
-	for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) {
+	for (let date = first; date <= end; date = addDays(date, 1)) {
 		const live = openOn.has(date) || hasBooked.has(date);
 		days.push({
 			date,

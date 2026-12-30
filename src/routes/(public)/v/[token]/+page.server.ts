@@ -29,7 +29,7 @@ import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { emptyWardLine, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { isVolunteerPriority } from '../../../../lib/schedule/priorities';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
-import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
+import { comingDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayItem } from '../../../../lib/schedule/ownLink';
 import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
@@ -87,9 +87,6 @@ export const load: PageServerLoad = async (event) => {
 	// (2026-12-08) anyone on People books; the Onboarding form gates sheets only.
 	const synced = writesWorkbook(group.mode);
 	const moved = appEdits(group.mode);
-	// The calendar covers this month and the next (4.2).
-	const thisMonth = today.slice(0, 7);
-	const nextMonth = addDays(`${thisMonth}-01`, 32).slice(0, 7);
 	const openByKey = new Map(open.map((s) => [s.key, s]));
 
 	// The picks, from the address (4.3). Bad values are dropped without a word.
@@ -139,17 +136,13 @@ export const load: PageServerLoad = async (event) => {
 	const doneKeys = q.getAll('done').filter((k) => live.some((m) => m.shift.key === k));
 	const screen = doneKeys.length ? 'done' : step === 'pick' ? 'cal' : step;
 
-	// The month shown: asked for, the chosen day's, or the first with an open shift.
-	const months = [thisMonth, nextMonth];
+	// The calendar runs from this week to the last day with a shift, whatever the filters, so it keeps its shape as they change.
 	const bookedDates = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift.date);
 	const pickedDates = picked.map((s) => s.date);
-	const daysOf = (m: string) => monthDays(m, today, shown, bookedDates, pickedDates);
-	const firstOpen = (m: string) => daysOf(m).find((d) => d.state === 'open' && d.open > 0)?.date ?? null;
-	const askedMonth = q.get('month');
-	const month = askedMonth && months.includes(askedMonth) ? askedMonth : day && months.includes(day.slice(0, 7)) ? day.slice(0, 7) : (firstOpen(thisMonth) ?? firstOpen(nextMonth) ?? thisMonth).slice(0, 7);
-	const days = daysOf(month);
-	// Desktop shows a day from the start: the chosen one, else the first bookable day of the month.
-	const selected = day ?? firstOpen(month);
+	const lastDate = [...open.map((s) => s.date), ...bookedDates].sort().at(-1) ?? null;
+	const days = comingDays(today, lastDate, shown, bookedDates, pickedDates);
+	// Desktop shows a day from the start: the chosen one, else the first bookable day.
+	const selected = day ?? days.find((d) => d.state === 'open' && d.open > 0)?.date ?? null;
 	const held = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift);
 	const rows = selected ? dayRows(selected, shown, shownFull, live.map((m) => m.shift), held, picked) : [];
 	const base = { ...picks, step: 'pick' as const };
@@ -280,19 +273,18 @@ export const load: PageServerLoad = async (event) => {
 		title: swap ? 'Pick your new shift' : live.length ? 'Book an additional shift' : 'Book a shift',
 		swapping: swapping ? { day: dayMonthWords(swapping.shift.date), where: placeLine(swapping.shift).title } : null,
 		today,
-		month,
 		days,
-		/** No open shift in either month (4.2, 13.8). */
+		/** No open shift in the calendar's reach (4.2, 13.8). */
 		none: open.length === 0,
 		selected,
 		selectedWords: selected ? selectedDayWords(selected) : null,
 		/** The filters at the top of the booking area, in the order time, ward: links read here, so they work without script. */
-		filters: filterKeys(token, base, filter, day ? '' : `month=${month}`, open),
+		filters: filterKeys(token, base, filter, open),
 		/** Priority checkbox beside the calendar legend (P-2): hidden fields keep every other filter, pick and day. */
 		hasPriority: open.some(isVolunteerPriority),
 		priOnly: filter.pri,
-		priFields: [...new URLSearchParams(linkTo(token, { ...base, filter: narrowsNothing({ ...filter, pri: false }) ? undefined : { ...filter, pri: false } }, day ? '' : `month=${month}`).split('?')[1] ?? '').entries()],
-		/** A filter is on and leaves no open shift in either month. */
+		priFields: [...new URLSearchParams(linkTo(token, { ...base, filter: narrowsNothing({ ...filter, pri: false }) ? undefined : { ...filter, pri: false } }).split('?')[1] ?? '').entries()],
+		/** A filter is on and leaves no open shift. */
 		filteredOut: open.length > 0 && shown.length === 0,
 		/** A ward is picked, some shifts show (ticked Shifts priorities from other wards), and none is in that ward. */
 		emptyWardNote: emptyWardLine(filter.ward, shown),
@@ -301,7 +293,7 @@ export const load: PageServerLoad = async (event) => {
 		calQuery: picksQuery({ ...base, day: null }),
 		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
 		sheetOpen: !!day,
-		closeHref: linkTo(token, { ...base, day: null }, day ? `month=${day.slice(0, 7)}` : ''),
+		closeHref: linkTo(token, { ...base, day: null }),
 		rows: rows.map((r) => ({
 			...r,
 			/** B2: an open shift that starts within the hour shows the two ways to book: here with sheets, or by phone. */
@@ -361,8 +353,8 @@ type FilterKey = { label: string; href: string; current: boolean };
  * The booking area's filter keys: Time of day and Ward. Each key keeps the picks, the day and the other filters (including priority).
  * Ward offers All and each ward with an open spot among those the other filters leave (Ward 1 to 8 order).
  */
-function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { tod: FilterKey[]; ward: FilterKey[] } {
-	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n }, extra);
+function filterKeys(token: string, base: Picks, now: SpotNarrow, open: PublicShift[]): { tod: FilterKey[]; ward: FilterKey[] } {
+	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n });
 	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
 	return {
 		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),

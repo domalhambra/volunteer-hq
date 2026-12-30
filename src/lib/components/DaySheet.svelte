@@ -26,7 +26,11 @@
 		placed = true;
 		// The calendar is in the section just before the sheet.
 		const cal = root?.previousElementSibling?.querySelector('.cal-col');
-		if (cal) window.scrollTo({ top: Math.max(0, cal.getBoundingClientRect().top + window.scrollY - 8) });
+		// A day in a late week goes just above the sheet, so the picked day is never under it.
+		const day = cal?.querySelector('[aria-current="date"]');
+		const top = cal ? cal.getBoundingClientRect().top - 8 : 0;
+		const low = day && root ? day.getBoundingClientRect().bottom + 8 - (window.innerHeight - root.offsetHeight) : top;
+		if (cal) window.scrollTo({ top: Math.max(0, Math.max(top, low) + window.scrollY) });
 		close.focus({ preventScroll: true });
 	});
 </script>
