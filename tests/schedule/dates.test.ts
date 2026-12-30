@@ -7,6 +7,7 @@ import {
 	monthDayOrdinal,
 	shortName,
 	shortWeekdayDateWords,
+	timeRange,
 	timeWords,
 	todayIn,
 	whenPhrase,
@@ -74,6 +75,19 @@ describe('words', () => {
 		expect(timeWords('16:30', '18:00')).toBe('4:30 to 6 pm');
 		expect(timeWords('09:00', '11:00')).toBe('9 to 11 am');
 		expect(timeWords('00:00', '01:00')).toBe('midnight to 1 am');
+	});
+
+	test('timeRange uses an en dash with no spaces and shows the start alone when there is no end', () => {
+		expect(timeRange('09:00', '10:00')).toBe('9–10 am');
+		expect(timeRange('11:00', '13:00')).toBe('11 am–1 pm');
+		expect(timeRange('10:00', '12:00')).toBe('10 am–noon');
+		expect(timeRange('16:00', '18:00')).toBe('4–6 pm');
+		expect(timeRange('11:30', '13:30')).toBe('11:30 am–1:30 pm');
+		expect(timeRange('12:00', '14:00')).toBe('noon–2 pm');
+		expect(timeRange('00:00', '01:00')).toBe('midnight–1 am');
+		expect(timeRange('09:45', '')).toBe('9:45 am');
+		expect(timeRange('12:00', '')).toBe('noon');
+		expect(timeRange('00:00', '')).toBe('midnight');
 	});
 
 	test('a short name is the first name and an initial', () => {

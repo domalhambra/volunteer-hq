@@ -128,8 +128,7 @@ function clock(time: string): { words: string; half: 'am' | 'pm' | null } {
 	};
 }
 
-/** "10 am to noon", "4 to 6 pm", "9 am to 1 pm". */
-export function timeWords(start: string, end: string): string {
+function formatRange(start: string, end: string, join: string): string {
 	// A shift with a Start and no End shows the start alone: "9:45 am".
 	if (!end) {
 		const only = clock(start);
@@ -138,9 +137,19 @@ export function timeWords(start: string, end: string): string {
 	const a = clock(start);
 	const b = clock(end);
 	const tail = b.half ? `${b.words} ${b.half}` : b.words;
-	if (!a.half) return `${a.words} to ${tail}`;
-	if (a.half === b.half) return `${a.words} to ${tail}`;
-	return `${a.words} ${a.half} to ${tail}`;
+	if (!a.half) return `${a.words}${join}${tail}`;
+	if (a.half === b.half) return `${a.words}${join}${tail}`;
+	return `${a.words} ${a.half}${join}${tail}`;
+}
+
+/** "10 am to noon", "4 to 6 pm", "9 am to 1 pm". */
+export function timeWords(start: string, end: string): string {
+	return formatRange(start, end, ' to ');
+}
+
+/** "10 am–noon", "4–6 pm", "9 am–1 pm": compact time range with an en dash and no spaces. */
+export function timeRange(start: string, end: string): string {
+	return formatRange(start, end, '–');
 }
 
 /** "5:20 pm": the clock time of an instant in the zone. An unknown zone falls back to UTC. */

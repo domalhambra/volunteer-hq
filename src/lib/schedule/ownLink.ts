@@ -5,7 +5,7 @@
  */
 import type { PublicShift } from '../server/app/volunteer';
 import { placeLine } from './calendarMonth';
-import { dayMonthWords, monthDayOrdinal, shortMonthWords, shortWeekdayWords, timeWords, weekdayWords } from './dates';
+import { dayMonthWords, monthDayOrdinal, shortMonthWords, shortWeekdayWords, timeRange, timeWords, weekdayWords } from './dates';
 import { isVolunteerPriority, volunteerDayOrder, volunteerPriorityRank } from './priorities';
 import { floating, overlapsHeld } from './spotFilter';
 
@@ -15,16 +15,19 @@ export type RowKind = 'open' | 'mine' | 'picked' | 'full' | 'clash';
 export type ShiftRow = {
 	key: string;
 	date: string;
+	start: string;
 	from: string;
 	to: string;
+	/** Compact range with an en dash ("9–10 am", "11 am–1 pm", "10 am–noon") for time keys and notes. */
+	time: string;
 	place: ReturnType<typeof placeLine>;
 	address: string | null;
 	spots: number;
 	open: number;
 	kind: RowKind;
-	/** An open, picked or clash row that is a priority (ticked on Shifts or Places): starred and listed first. */
+	/** An open, picked or clash row that is a priority (ticked on Shifts or Places): starred and lifts its place. */
 	priority: boolean;
-	/** A priority row ticked Pinned Priority on Shifts: under the first heading of its day. */
+	/** A priority row ticked Pinned Priority on Shifts: puts its place ahead of other priority places. */
 	pinned: boolean;
 };
 
@@ -33,7 +36,21 @@ const clock = (t: string) => (t ? timeWords(t, '') : '');
 
 export function shiftRow(s: PublicShift, kind: RowKind): ShiftRow {
 	const priority = isVolunteerPriority(s) && (kind === 'open' || kind === 'picked' || kind === 'clash');
-	return { key: s.key, date: s.date, from: clock(s.start), to: clock(s.end), place: placeLine(s), address: s.toConfirm ? null : s.address, spots: s.spots, open: Math.max(0, s.open), kind, priority, pinned: priority && !!s.shiftPriority };
+	return {
+		key: s.key,
+		date: s.date,
+		start: s.start,
+		from: clock(s.start),
+		to: clock(s.end),
+		time: timeRange(s.start, s.end),
+		place: placeLine(s),
+		address: s.toConfirm ? null : s.address,
+		spots: s.spots,
+		open: Math.max(0, s.open),
+		kind,
+		priority,
+		pinned: priority && !!s.shiftPriority
+	};
 }
 
 /**
@@ -58,7 +75,13 @@ export function dayRows(date: string, open: PublicShift[], full: PublicShift[], 
 	const byKey = new Map([...mine, ...full, ...open].map((s) => [s.key, s]));
 	const order = (r: ShiftRow) => {
 		const s = byKey.get(r.key);
-		return { rank: r.priority && s ? volunteerPriorityRank(s) : (2 as const), start: s?.start ?? '', place: r.place.title };
+		return {
+			rank: r.priority && s ? volunteerPriorityRank(s) : (2 as const),
+			start: r.start,
+			place: r.place.title,
+			note: r.place.note,
+			address: r.address
+		};
 	};
 	return volunteerDayOrder(rows.sort((a, b) => a.key.localeCompare(b.key)), order);
 }
