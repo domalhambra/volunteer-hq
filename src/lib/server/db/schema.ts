@@ -276,6 +276,9 @@ export const shift = pgTable(
 		// sheet order, as the last read saw them. A synced booking fills one; null
 		// for a shift read before this was kept.
 		open_sheet_ids: jsonb('open_sheet_ids').$type<string[]>(),
+		// Set when the place has several Places rows and their Info is in Order boxes disagree: whether the
+		// row this shift belongs to is offered. Null: the place's or event's own switch decides (2026-12-30).
+		offered: boolean('offered'),
 		// The organizer's note from After a shift. The app's own: a read never writes it.
 		after_note: text('after_note')
 	},

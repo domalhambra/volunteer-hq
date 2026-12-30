@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
 	buildPrioritySource,
 	comparePrioritySpots,
-	compareVolunteerSpots,
+	volunteerDayOrder,
 	isPriorityPlace,
 	isVolunteerPriority,
 	PRIORITY_BADGE,
@@ -93,31 +93,35 @@ describe('volunteer priority', () => {
 		expect(isVolunteerPriority({ shiftPriority: false, placePriority: false })).toBe(false);
 		expect(isVolunteerPriority({})).toBe(false);
 	});
-	test('compareVolunteerSpots: ticked on Shifts at 14:00, then Places priority at 09:00, then neither at 08:00', () => {
-		const spots = [
-			{ rank: volunteerPriorityRank({}), start: '08:00', place: 'Example Market' },
-			{ rank: volunteerPriorityRank({ placePriority: true }), start: '09:00', place: 'Test Plaza' },
-			{ rank: volunteerPriorityRank({ shiftPriority: true }), start: '14:00', place: 'Sample Library' }
-		];
-		expect([...spots].sort(compareVolunteerSpots).map((s) => s.place)).toEqual([
-			'Sample Library',
-			'Test Plaza',
-			'Example Market'
-		]);
+	const order = (spots: { rank: 0 | 1 | 2; start: string; place: string }[]) => volunteerDayOrder(spots, (s) => s).map((s) => `${s.start} ${s.place}`);
+	test('volunteerDayOrder: pinned, then Priority on Places, then the rest, whatever the time', () => {
+		expect(
+			order([
+				{ rank: volunteerPriorityRank({}), start: '08:00', place: 'Example Market' },
+				{ rank: volunteerPriorityRank({ placePriority: true }), start: '09:00', place: 'Test Plaza' },
+				{ rank: volunteerPriorityRank({ shiftPriority: true }), start: '14:00', place: 'Sample Library' }
+			])
+		).toEqual(['14:00 Sample Library', '09:00 Test Plaza', '08:00 Example Market']);
 	});
-	test('compareVolunteerSpots breaks ties within a rank by earliest start, then place name', () => {
-		const spots = [
-			{ rank: 2 as const, start: '09:00', place: 'Example Market' },
-			{ rank: 1 as const, start: '14:00', place: 'Test Plaza' },
-			{ rank: 1 as const, start: '14:00', place: 'Sample Library' },
-			{ rank: 2 as const, start: '09:00', place: 'Another Place' }
-		];
-		expect([...spots].sort(compareVolunteerSpots).map((s) => s.place)).toEqual([
-			'Sample Library',
-			'Test Plaza',
-			'Another Place',
-			'Example Market'
-		]);
+	test("volunteerDayOrder keeps a place's shifts together, and places go by their first shift, then name (2026-12-30)", () => {
+		expect(
+			order([
+				{ rank: 1, start: '14:00', place: 'Test Plaza' },
+				{ rank: 1, start: '11:00', place: 'Example Market' },
+				{ rank: 1, start: '09:00', place: 'Test Plaza' },
+				{ rank: 1, start: '09:00', place: 'Another Place' },
+				{ rank: 1, start: '16:00', place: 'example market ' }
+			])
+		).toEqual(['09:00 Another Place', '09:00 Test Plaza', '14:00 Test Plaza', '11:00 Example Market', '16:00 example market ']);
+	});
+	test('volunteerDayOrder: a place with one pinned shift has only that shift in the pinned part', () => {
+		expect(
+			order([
+				{ rank: 1, start: '13:00', place: 'Example Fair' },
+				{ rank: 0, start: '16:00', place: 'Example Fair' },
+				{ rank: 1, start: '09:00', place: 'Test Plaza' }
+			])
+		).toEqual(['16:00 Example Fair', '09:00 Test Plaza', '13:00 Example Fair']);
 	});
 	test('the legend and badge words', () => {
 		expect(PRIORITY_ONLY_LEGEND).toBe('Only priority shifts are displayed below.');

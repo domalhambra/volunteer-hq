@@ -2,7 +2,7 @@
 	import type { OpenSpot } from '../server/app/volunteer';
 	import { emptyWardLine, overlapsHeld, TIME_WORDS, wardParam, widerWhen, type SpotQuery } from '../schedule/spotFilter';
 	import type { Ward } from '../schedule/wards';
-	import { compareVolunteerSpots, isVolunteerPriority, volunteerPriorityRank } from '../schedule/priorities';
+	import { isVolunteerPriority, volunteerDayOrder, volunteerPriorityRank } from '../schedule/priorities';
 	import { dayGroups } from '../schedule/dayGroups';
 	import { dateWords, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
@@ -68,8 +68,8 @@
 	const days = $derived(
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
 			date,
-			list: spots.filter((s) => s.date === date).sort((a, b) => compareVolunteerSpots({ rank: volunteerPriorityRank(a), start: a.start, place: a.where }, { rank: volunteerPriorityRank(b), start: b.start, place: b.where }))
-		})).map((d) => ({ ...d, groups: dayGroups(d.list, isVolunteerPriority) }))
+			list: volunteerDayOrder(spots.filter((s) => s.date === date), (s) => ({ rank: volunteerPriorityRank(s), start: s.start, place: s.where }))
+		})).map((d) => ({ ...d, groups: dayGroups(d.list, isVolunteerPriority, (s) => !!s.shiftPriority) }))
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));
 	const later = $derived(days.slice(SHOWN_DAYS));
@@ -106,9 +106,9 @@
 
 {#snippet day(d: (typeof days)[number])}
 	<li class="dayhead">{dateWords(d.date)}</li>
-	<!-- A day with priority shifts splits in two groups, as on the Volunteer Scheduling Page (2026-12-13); a day without keeps its date alone. -->
+	<!-- A day with priority shifts splits in groups, as on the Volunteer Scheduling Page (2026-12-13); a day without keeps its date alone. -->
 	{#each d.groups as g (g.kind)}
-		{#if d.groups[0].kind === 'priority'}<li class="grouphead" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
+		{#if d.groups[0].kind !== 'other'}<li class="grouphead" class:pri={g.kind !== 'other'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></li>{/if}
 		{#each g.rows as s (s.key)}{@render row(s)}{/each}
 	{/each}
 {/snippet}

@@ -184,9 +184,9 @@
 			{/if}
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
 			{#if data.rows.length}
-				<!-- Two groups, priority shifts first (Dennis, 2026-12-12; mockup panel 2, 2026-12-13). -->
+				<!-- Pinned shifts, other priority shifts, then the rest (Dennis, 2026-12-12; Dom, 2026-12-30). -->
 				{#each dayGroups(data.rows) as g (g.kind)}
-					<h3 class="group-head" class:pri={g.kind === 'priority'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></h3>
+					<h3 class="group-head" class:pri={g.kind !== 'other'}><span>{g.head}</span>{' '}<span class="count">{g.count}</span></h3>
 					<ul class="shift-rows">
 						{#each g.rows as r (r.key)}{@render shiftRow(r, at)}{/each}
 					</ul>

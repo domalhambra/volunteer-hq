@@ -1184,3 +1184,108 @@ function spotsRowsStillOpen(plannedRows, firstValues, freshValues, cols) {
 	});
 	return out;
 }
+
+/** True when a Places row is ready to run as a sibling: named, Info is in Order ticked, Status neither Done nor Suggested. */
+function spotsIsPlaceRowReady_(row) {
+	if (!row) return false;
+	var status = spotsNormLower(row.status);
+	return (
+		spotsNormLower(row.name) !== '' &&
+		status !== 'done' &&
+		status !== 'suggested' &&
+		spotsIsChecked(row.sendVolunteers)
+	);
+}
+
+/**
+ * Expand ticked Places row numbers to include every ready sibling row with the same name
+ * (trimmed, case-insensitive). Returns unique { rowIndex, ticked } entries in sheet order.
+ */
+function spotsExpandTickedRows(tickedRowNumbers, allPlaceRows) {
+	var tickedSet = {};
+	for (var i = 0; i < tickedRowNumbers.length; i++) {
+		tickedSet[tickedRowNumbers[i]] = true;
+	}
+	var targetNames = {};
+	for (var j = 0; j < allPlaceRows.length; j++) {
+		var row = allPlaceRows[j];
+		if (!tickedSet[row.rowIndex]) continue;
+		var key = spotsNormLower(row.name);
+		if (key) targetNames[key] = true;
+	}
+	var out = [];
+	for (var k = 0; k < allPlaceRows.length; k++) {
+		var p = allPlaceRows[k];
+		if (tickedSet[p.rowIndex]) {
+			out.push({ rowIndex: p.rowIndex, ticked: true });
+		} else {
+			var pKey = spotsNormLower(p.name);
+			if (pKey && targetNames[pKey] && spotsIsPlaceRowReady_(p)) {
+				out.push({ rowIndex: p.rowIndex, ticked: false });
+			}
+		}
+	}
+	return out;
+}
+
+/** Plain-language toast message after spotsFillShiftsEdit_ finishes a run. */
+function spotsFormatEditToast(result) {
+	var updated =
+		result.updatedCount != null ? result.updatedCount : result.processedCount - result.notDisplayedCount;
+	var notDisplayed = result.notDisplayedCount || 0;
+	if (result.processedCount > 0 && updated === 0 && notDisplayed === result.processedCount) {
+		return 'Not displayed. Hover over the box to see why.';
+	}
+	var added = result.totalAdded || 0;
+	var removed = result.totalRemoved || 0;
+	var counts = 'Added ' + String(added) + ', removed ' + String(removed) + '.';
+	var siblings = result.siblingUpdatedCount || 0;
+	if (siblings <= 0) {
+		return 'Done. ' + counts + ' Hover over the box to see what changed.';
+	}
+	var places = result.updatedPlaceCount || 0;
+	if (notDisplayed > 0) {
+		var rowWord = updated === 1 ? 'row' : 'rows';
+		var verb = updated === 1 ? 'was' : 'were';
+		if (siblings === updated && places === 1) {
+			return (
+				counts +
+				' ' +
+				String(updated) +
+				' other ' +
+				rowWord +
+				' of this place ' +
+				verb +
+				' updated. Hover over the ticked box to see why it was not displayed.'
+			);
+		}
+		return (
+			'Done. ' +
+			counts +
+			' ' +
+			String(updated) +
+			' ' +
+			rowWord +
+			' ' +
+			verb +
+			' updated; ' +
+			String(notDisplayed) +
+			' not displayed (hover over the box to see why).'
+		);
+	}
+	if (places === 1) {
+		var scope = result.singlePlaceAllRowsUpdated
+			? 'All ' + String(updated) + ' rows of this place were updated.'
+			: String(updated) + ' rows of this place were updated.';
+		return 'Done. ' + counts + ' ' + scope;
+	}
+	return (
+		'Done. ' +
+		counts +
+		' ' +
+		String(updated) +
+		' rows were updated across ' +
+		String(places) +
+		' places.'
+	);
+}

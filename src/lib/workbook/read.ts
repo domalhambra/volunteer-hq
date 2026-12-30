@@ -1,5 +1,6 @@
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
+import { offeredByRow, type PlaceWindow } from './placeWindows';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
 import { canonicalTabs, ID_HEADER, locate, STACK_ID_HEADER, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
@@ -239,9 +240,12 @@ export function readWorkbook(given: Workbook): ReadResult {
 	// Either way a row gets the same record and the same key, so bookings and history carry over.
 	let locationRows: { tab: string; row: LocationRow }[];
 	let eventRows: { tab: string; row: EventRow }[];
+	let placeWindows: PlaceWindow[] = [];
 	if (columns.places) {
 		const tab = TABS.places.name;
-		const rows = parse('places', () => parsePlaces(wb[tab], columns.places!));
+		const read = parsePlaces(wb[tab], columns.places!);
+		placeWindows = read.windows;
+		const rows = parse('places', () => read);
 		locationRows = rows.flatMap((r) => (r.type === 'location' ? [{ tab, row: r.row }] : []));
 		eventRows = rows.flatMap((r) => (r.type === 'event' ? [{ tab, row: r.row }] : []));
 	} else {
@@ -299,6 +303,12 @@ export function readWorkbook(given: Workbook): ReadResult {
 		list: (row, kind, column) => list(TABS.shifts.name, row, kind, column),
 		place: (row, table, key) => place(TABS.shifts.name, row, table, key)
 	});
+	// A place with several Places rows: each shift follows the row it belongs to (2026-12-30).
+	const nameByKey = new Map([...places.map((p) => [p.key, p.name] as const), ...events.map((e) => [e.key, e.event ?? ''] as const)]);
+	for (const shift of shifts) {
+		const offered = offeredByRow(placeWindows, nameByKey.get((shift.placeKey ?? shift.eventKey)!) ?? '', shift);
+		if (offered !== null) shift.offered = offered;
+	}
 
 	// Availability.
 	const availability: AvailabilityRecord[] = [];
