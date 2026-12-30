@@ -222,6 +222,116 @@ function spotsThroughFailureText(current, reason) {
 	return m[1] + '. Last tick ' + why.charAt(0).toLowerCase() + why.slice(1);
 }
 
+/**
+ * What Shifts displayed through should say now for a row displayed before, or null to leave
+ * the cell alone. Worked out from the row, its last tick (the checkbox note) and Shifts, so
+ * it follows an edit made after the tick and goes back to the plain date when undone. A
+ * failed tick's message and a date that has passed are left as they are. A change of Days
+ * is not seen: the note does not hold the days. The place list is not asked here or in
+ * spotsPlanOffRow: it is a formula, and can still be empty right after an edit.
+ */
+function spotsThroughNow(input) {
+	var row = input.placeRow;
+	if (/^Taken off Shifts/.test(String(row.through == null ? '' : row.through))) {
+		if (!spotsIsChecked(row.sendVolunteers)) return null;
+		var back = spotsInspectPlaceRow(row, input.tzPartsFn, null, input.todayIso);
+		return 'Taken off Shifts. ' + (back.ok ? 'Tick Display Shifts to put them back.' : back.reason);
+	}
+	if (!/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}/.test(String(row.through == null ? '' : row.through))) return null;
+	var memory = spotsParseNote(row.note, input.todayIso);
+	if (!memory || memory.throughIso < input.todayIso) return null;
+	var base = spotsFormatDisplayThrough(memory.throughIso);
+	var status = spotsNormLower(row.status);
+	var inspected = spotsInspectPlaceRow(row, input.tzPartsFn, null, input.todayIso);
+	if (!inspected.ok) {
+		var off = status === 'done' || status === 'suggested' || !spotsIsChecked(row.sendVolunteers);
+		return base + (off ? '. Hidden from volunteers: ' : '. Changed since: ') + inspected.reason;
+	}
+	if (
+		inspected.startMin !== memory.startMin ||
+		inspected.endMin !== memory.endMin ||
+		inspected.spots !== memory.spots ||
+		(inspected.mode === 'event' && inspected.eventIso !== memory.throughIso)
+	) {
+		return base + '. Changed since, tick again.';
+	}
+	var expected = 0;
+	// From today, not tomorrow: a shift later today still counts.
+	var range = spotsDateRange(spotsAddDays(input.todayIso, -1), memory.throughIso);
+	for (var d = 0; d < range.dates.length; d++) {
+		var iso = range.dates[d];
+		if (inspected.mode === 'event' ? iso !== inspected.eventIso : !inspected.daySet[spotsWeekdayShort(iso)]) continue;
+		expected += 1;
+		for (var s = 0; s < input.shiftRows.length; s++) {
+			var sh = input.shiftRows[s];
+			if (sh.dateIso !== iso || spotsNormLower(sh.location) !== inspected.nameKey || !spotsIsShiftRowActive(sh)) continue;
+			if (sh.startMin < inspected.endMin && sh.endMin > inspected.startMin) return base;
+		}
+	}
+	return expected ? base + '. None on Shifts now.' : base;
+}
+
+/** The last display of a row whose note was replaced by a refused tick: its times as they are, through the date still in its cell. Null without one. */
+function spotsMemoryFromThrough(row, todayIso) {
+	var m = /^[A-Z][a-z]{2}, ([A-Z][a-z]{2}) (\d{1,2})/.exec(String(row.through == null ? '' : row.through));
+	var month = m ? SPOTS_MONTH_MAP[m[1].toLowerCase()] : 0;
+	var dates = month ? spotsResolveMonthDayPair(month, Number(m[2]), month, Number(m[2]), todayIso) : null;
+	var startMin = spotsClock(row.startTime);
+	var endMin = spotsClock(row.endTime);
+	if (!dates || startMin < 0 || endMin <= startMin) return null;
+	return { startMin: startMin, endMin: endMin, spots: 1, fromIso: todayIso, throughIso: dates.throughIso };
+}
+
+/**
+ * For a row displayed before whose Info is in Order is now off: which of its open shifts to
+ * take off Shifts, from today on. Null for any other row. Only rows Display Shifts added
+ * (Automatic), with no Volunteer and no Status, inside this row's days and times (as they are
+ * or as last displayed), and not inside another ticked row's. The new note is a Cleared one,
+ * so a later tick of Display Shifts makes the shifts again.
+ */
+function spotsPlanOffRow(input) {
+	var row = input.placeRow;
+	var nameKey = spotsNormLower(row.name);
+	var memory = spotsParseNote(row.note, input.todayIso) || spotsMemoryFromThrough(row, input.todayIso);
+	if (!nameKey || spotsIsChecked(row.sendVolunteers) || !memory || memory.throughIso < input.todayIso) return null;
+	var eventIso = spotsDateIso(row.eventDate, input.tzPartsFn);
+	var days = spotsDaysList(row.days) || [];
+	var isEvent = spotsNormLower(row.type) === 'event' || !days.length;
+	var windows = [memory, { startMin: spotsClock(row.startTime), endMin: spotsClock(row.endTime) }];
+	var others = spotsBuildLocationWindows(input.allPlaceRows, input.tzPartsFn, null, null)[nameKey] || [];
+	var removed = [];
+	var typed = 0;
+	var booked = [];
+	for (var i = 0; i < input.shiftRows.length; i++) {
+		var sh = input.shiftRows[i];
+		if (spotsNormLower(sh.location) !== nameKey || !spotsIsShiftRowActive(sh)) continue;
+		if (!sh.dateIso || sh.dateIso < input.todayIso || sh.dateIso > (isEvent && eventIso > memory.throughIso ? eventIso : memory.throughIso)) continue;
+		var onDay = isEvent ? sh.dateIso === eventIso || sh.dateIso === memory.throughIso : days.indexOf(spotsWeekdayShort(sh.dateIso)) >= 0;
+		var inside = windows.some(function (w) {
+			return w.startMin >= 0 && sh.startMin >= w.startMin && sh.endMin <= w.endMin && sh.endMin > sh.startMin;
+		});
+		if (!onDay || !inside || spotsFitsAnyWindow(others, sh.dateIso, sh.startMin, sh.endMin)) continue;
+		if (spotsHasVolunteer(sh)) booked.push(spotsBookedRecord(sh));
+		else if (spotsNorm(sh.status)) continue;
+		else if (spotsNormLower(sh.source) === 'automatic') removed.push(sh.rowIndex);
+		else typed += 1;
+	}
+	return {
+		removedRowIndices: removed,
+		note: spotsFormatNote({
+			kind: 'cleared',
+			startMin: memory.startMin,
+			endMin: memory.endMin,
+			fromIso: memory.fromIso > input.todayIso ? memory.fromIso : input.todayIso,
+			throughIso: memory.throughIso,
+			removed: removed.length,
+			whenLabel: input.whenLabel,
+			keptBooked: spotsSortAndDedupeBooked(booked)
+		}),
+		through: 'Taken off Shifts' + (typed ? ', except ' + typed + ' typed by hand' : '') + ': Info is in Order is off.'
+	};
+}
+
 /** Extract YYYY-MM-DD from a Date, ISO string, M/D/YYYY string, or serial number. */
 function spotsDateIso(value, tzPartsFn) {
 	if (value == null || value === '') return '';
