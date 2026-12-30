@@ -139,7 +139,7 @@ describe('B2 and C1: a shift within the hour', () => {
 	// Friday 10:20 am Eastern: Test Plaza starts in 40 minutes.
 	const soon = () => vi.setSystemTime(new Date('2025-12-05T15:20:00Z'));
 
-	test('the day row shows the two ways, with a call and a text link, and Pick this shift', async () => {
+	test('the day block shows the two-ways card under the grid with the time in its head, keeps the row id, and omits the pick hint when nothing else is pickable', async () => {
 		soon();
 		const token = await personToken(db, orgId, DEVON);
 		const data = await ownLoad(token, '?day=2025-12-05');
@@ -147,10 +147,13 @@ describe('B2 and C1: a shift within the hour', () => {
 		expect(row.lastHour).toBe('Starts in 40 minutes');
 		const body = render(ownPage as never, { props: { data, form: null } as never }).body;
 		const t = text(body);
-		expect(t).toContain('Starts in 40 minutes: two ways to book');
+		expect(t).toContain('11 am–2 pm. Starts in 40 minutes: two ways to book');
 		expect(t).toContain('I already have petition sheets');
 		expect(t).toContain('I need petition sheets');
 		expect(t).toContain("There isn't time to get sheets to you online. Call or text Dennis to book this shift.");
+		expect(body).toContain(`id="pick-${PLAZA_FRI}"`);
+		expect(body).not.toContain('class="key key-action time-key');
+		expect(t).not.toContain('Press a time to pick it.');
 		expect(body).toContain('href="tel:+12029051153"');
 		expect(body).toContain('href="sms:+12029051153"');
 		expect(controls(body).some((c) => c.text === 'Pick this shift')).toBe(true);

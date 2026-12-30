@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B. Grouped by place, phone</title>
+
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+body{margin:0;background:#F4F8F3}
+a{color:#38619F;text-underline-offset:3px}a:hover{color:#174588}
+.pg{box-sizing:border-box;width:100%;max-width:390px;margin:0 auto;padding:16px 16px 32px;background:#F4F8F3;color:#1B1E26;font:400 18px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;display:flex;flex-direction:column;gap:12px}
+.pg *{box-sizing:border-box}.pg h2,.pg h3,.pg p,.pg ul,.pg ol{margin:0;padding:0;list-style:none}.pg button{font:inherit;color:inherit;cursor:pointer}
+.pg button:focus-visible,.pg a:focus-visible,.pg input:focus-visible{outline:3px solid #6C7793;outline-offset:2px}
+.pg h2{font-size:20px;line-height:1.2;color:#020306}.q{color:#565B67}.band{padding:8px 12px;background:#4973B3;border-radius:6px}.pg .band h2{color:#fff}
+.fl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.fl>.lb{flex:0 0 100%;font-size:15px}
+.bank{display:inline-flex;flex-wrap:wrap;gap:3px;padding:3px;background:#DEE4DD;border:1px solid #9FA8B1;border-radius:6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.2)}
+.pg .bank button{min-height:36px;padding:0 12px;background:linear-gradient(#fff,#EAEEE9);border:1px solid #9FA8B1;border-radius:4px}.pg .bank button.on{background:#D2D9D2;font-weight:700;box-shadow:inset 0 2px 3px rgba(0,0,0,.22)}
+.steps{display:flex;gap:16px;color:#565B67}.steps li{display:flex;align-items:center;gap:8px}.steps span{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;border:2px solid #9FA8B1;font-weight:700;font-size:15px}.steps .now{color:#020306;font-weight:700}.steps .now span{background:#4973B3;border-color:#4973B3;color:#fff}
+.two{display:flex;flex-direction:column;gap:16px}.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ctop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.ctop div{display:flex;gap:8px}.pg .ctop button{min-height:36px;padding:0 12px;font-weight:700;color:#38619F;background:none;border:1px solid #B8C5C2;border-radius:4px}.pg .ctop button.on{color:#fff;background:#4973B3;border-color:#4973B3}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.wd{text-align:center;font-size:15px;color:#565B67}.pg .d{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:52px;padding:4px 0;border:0;background:none;color:#565B67}.n{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;font-size:18px;line-height:1}
+.d.open .n{background:#DBE3EE;color:#174588;font-weight:700}.d.open:hover .n{box-shadow:0 0 0 2px #4973B3}.d.sel .n{background:#4973B3;color:#fff}.st{font-size:15px;line-height:1;color:#835800}
+.paper{background:#fff;border:1px solid #B8C5C2;border-radius:6px;overflow:hidden}.plate{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:8px 12px;background:linear-gradient(#fff,#EAEEE9);border-bottom:1px solid #9FA8B1}
+.pf{padding:12px;border-bottom:1px solid #D2D9D2}.pf label{display:flex;align-items:center;gap:8px;min-height:36px;font-weight:700;color:#835800;line-height:1.3;cursor:pointer}.pf input{width:20px;height:20px;margin:0;flex:none}
+.pg .gh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:8px 12px;font-size:18px;font-weight:700;line-height:1.2;background:#EAEEE9;border-bottom:1px solid #D2D9D2}.pg .gh.pri{background:#EAE0D3;color:#835800;border-color:#9B6900}.gh span+span{font-weight:400}
+.key{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;font-weight:700!important;line-height:1.15;color:#020306!important;background:linear-gradient(#fff,#EAEEE9);border:1px solid #747A86;border-radius:6px;box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(0,0,0,.22)}.key:hover{background:linear-gradient(#fff,#EFF3EE)}.key.blue,.key.on{background:#4973B3;border-color:#4973B3;color:#fff!important}.key:disabled{background:#EAEEE9;box-shadow:none;color:#565B67!important;border-color:#B8C5C2;cursor:default}
+.tray{display:flex;flex-direction:column;gap:8px;padding:12px;background:#DBE3EE;border:2px solid #4973B3;border-radius:6px}.pg .lk{align-self:flex-start;min-height:36px;padding:0;border:0;background:none;color:#38619F;text-decoration:underline}.end{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px;background:#EFF3EE}
+.pl{padding:10px 12px 12px;border-top:1px solid #D2D9D2}.pl.p{background:#EAE0D3;border-top-color:#9B6900}.ph{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;margin-bottom:6px;line-height:1.3}.ph b{color:#020306}.ts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.pg .tk{flex-direction:column;gap:1px;min-height:50px;padding:4px 6px;white-space:nowrap;font-size:18px}.tk i{font-style:normal;font-weight:400;font-size:15px;color:#565B67}.tk.on i{color:#fff}.tk em{font-style:normal;color:#835800}.tk.on em{color:#fff}
+</style>
+</helmet>
+<div class="pg">
+<div class="band"><h2>Book a shift</h2></div><div class="fl"><span class="lb">Time of day</span><div class="bank" role="group" aria-label="Time of day"><sc-for list="{{ tods }}" as="f" hint-placeholder-count="4"><button type="button" class="{{ f.cls }}" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}">{{ f.label }}</button></sc-for></div></div><div class="fl"><span class="lb">Ward</span><div class="bank" role="group" aria-label="Ward"><sc-for list="{{ wards }}" as="f" hint-placeholder-count="4"><button type="button" class="{{ f.cls }}" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}">{{ f.label }}</button></sc-for></div></div><p>Pick a day you're available on the calendar to see shifts.</p><ol class="steps" aria-label="Steps"><li class="now"><span>1</span>Pick shifts</li><li><span>2</span>Sheets</li></ol><div class="two"><div><div class="ctop"><h2>{{ monthName }}</h2><div><sc-for list="{{ months }}" as="m" hint-placeholder-count="2"><button type="button" class="{{ m.cls }}" aria-pressed="{{ m.on }}" onClick="{{ m.pick }}">{{ m.label }}</button></sc-for></div></div><div class="days"><sc-for list="{{ week }}" as="w" hint-placeholder-count="7"><div class="wd">{{ w }}</div></sc-for><sc-for list="{{ cells }}" as="c" hint-placeholder-count="35"><sc-if value="{{ c.open }}" hint-placeholder-val="{{ true }}"><button type="button" class="d open {{ c.cls }}" aria-label="{{ c.label }}" onClick="{{ c.pick }}"><span class="n">{{ c.num }}</span><sc-if value="{{ c.star }}" hint-placeholder-val="{{ true }}"><span class="st" aria-hidden="true">★</span></sc-if></button></sc-if><sc-if value="{{ c.shut }}" hint-placeholder-val="{{ false }}"><div class="d"><span class="n">{{ c.num }}</span></div></sc-if></sc-for></div></div><sc-if value="{{ tray }}" hint-placeholder-val="{{ false }}"><section class="tray" aria-label="Picked shifts"><h2>1 shift picked</h2><p>Not booked yet. Next, tell us if you need sheets.</p><p><b>{{ tray.when }}</b><br>{{ tray.place }}</p><button type="button" class="lk" onClick="{{ unpick }}">Never mind, remove this shift</button><button type="button" class="key blue">Continue booking</button></section></sc-if><section class="paper" aria-label="{{ dayWords }}"><div class="pf"><label><input type="checkbox" checked="{{ priOnly }}" onChange="{{ togglePri }}"><span aria-hidden="true">★</span><span>Select here to show the campaign's priority shifts</span></label></div><div class="plate"><h2>{{ dayWords }}</h2><span class="q">Press a time to pick it.</span></div><sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><p style="padding:12px">No shifts this day match the filters. Pick a different day or change a filter.</p></sc-if><sc-for list="{{ placeGroups }}" as="g" hint-placeholder-count="2"><h3 class="gh {{ g.cls }}"><span>{{ g.head }}</span><span>{{ g.count }}</span></h3><ul><sc-for list="{{ g.places }}" as="p" hint-placeholder-count="4"><li class="pl {{ g.row }}"><div class="ph"><b>{{ p.place }}</b><span class="q">{{ p.ward }} · <a href="#map" onClick="{{ stay }}">Open in maps</a></span></div><div class="ts"><sc-for list="{{ p.times }}" as="r" hint-placeholder-count="3"><button type="button" class="key tk {{ r.on }}" disabled="{{ r.full }}" aria-label="{{ r.say }}" onClick="{{ r.pick }}"><span><sc-if value="{{ r.pri }}" hint-placeholder-val="{{ true }}"><em aria-hidden="true">★ </em></sc-if>{{ r.time }}</span><i>{{ r.under }}</i></button></sc-for></div></li></sc-for></ul></sc-for><div class="end"><h2>None of these work?</h2><p>Suggest a place and time. The coordinator will look at it and get back to you.</p><button type="button" class="key">Suggest a place and time</button></div></section><section class="paper"><div class="end"><h2>Want to collect on your own time?</h2><p>Get sheets now. No shift or set hours needed.</p><button type="button" class="key">Get sheets without picking a shift</button></div></section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2797}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { day: '2027-01-02', month: 1, tod: 'any', ward: 'Any', pri: false, picked: null, part: 'am' }; }
+  data() {
+    // [place, ward, priority place, [[start, end, shifts, open, pinned]]]. All made up.
+    return {
+      '2026-12-31': [['Harvest Hall', 'Ward 2', 0, [[10, 12, 3, 3, 0], [12, 14, 3, 2, 0]]], ['Northgate Library', 'Ward 4', 1, [[9, 11, 4, 4, 0], [14, 16, 4, 1, 0]]]],
+      '2027-01-02': [
+        ['Harvest Hall Open House', 'Ward 2', 0, [[9, 10, 5, 4, 1]]],
+        ['Riverside Winter Fair', 'Ward 6', 0, [[13, 15, 5, 5, 1], [15, 17, 5, 5, 1], [17, 19, 5, 3, 0]]],
+        ['Maple Street Market', 'Ward 5', 1, [[9, 11, 4, 4, 0], [11, 13, 4, 2, 0]]],
+        ['Northgate Library', 'Ward 4', 1, [[10, 12, 3, 3, 0], [14, 16, 3, 1, 0]]],
+        ['Cedar Station Entrance', 'Ward 1', 0, [[7, 9, 2, 2, 0], [16, 18, 2, 1, 0], [18, 20, 2, 2, 0]]],
+        ['Fern Park Dog Run', 'Ward 3', 0, [[8, 10, 2, 2, 0], [16, 17.5, 2, 2, 0]]],
+        ['Eastside Rec Center', 'Ward 7', 0, [[8, 10, 3, 0, 0], [12, 14, 3, 3, 0], [17, 19, 3, 2, 0]]],
+        ['Grocery Row', 'Ward 8', 0, [[11, 13, 2, 1, 0], [17, 19, 2, 2, 0]]]
+      ],
+      '2027-01-03': [['Riverside Winter Fair', 'Ward 6', 0, [[12, 14, 5, 5, 1], [14, 16, 5, 4, 1]]], ['Maple Street Market', 'Ward 5', 1, [[9, 11, 4, 3, 0]]], ['Fern Park Dog Run', 'Ward 3', 0, [[8, 10, 2, 2, 0], [15, 17, 2, 2, 0]]], ['Cedar Station Entrance', 'Ward 1', 0, [[16, 18, 2, 2, 0]]]]
+    };
+  }
+  renderVals() {
+    const s = this.state, D = this.data();
+    const set = (o) => () => this.setState(o);
+    const ap = (h) => (h < 12 ? 'am' : 'pm');
+    const num = (h) => { const w = Math.floor(h), m = Math.round((h - w) * 60); return ((w + 11) % 12) + 1 + (m ? ':' + String(m).padStart(2, '0') : ''); };
+    const one = (h) => num(h) + ' ' + ap(h);
+    const range = (a, b) => (ap(a) === ap(b) ? num(a) : one(a)) + '–' + one(b);
+    const words = { '2026-12-31': ['Thursday, December 31st', 'Thu, Dec 31'], '2027-01-02': ['Saturday, January 2nd', 'Sat, Jan 2'], '2027-01-03': ['Sunday, January 3rd', 'Sun, Jan 3'] };
+    const partOf = (h) => (h < 12 ? 'am' : h < 17 ? 'pm' : 'eve');
+    const rowsOf = (day, free) => D[day].flatMap(([place, ward, pp, times]) => times.map(([a, b, spots, open, pin]) => {
+      const id = day + place + a, on = s.picked === id, full = open === 0, pri = !!(pin || pp), time = range(a, b);
+      return { id, place, ward, a, spots, open, pin: !!pin, pri, full, has: !full, time, from: one(a), to: one(b), left: full ? 'Full' : open + ' open', under: on ? '✓ Picked' : full ? 'Full' : open + ' open', on: on ? 'on' : '', cls: (pri ? 'p ' : '') + (on ? 'k' : ''), short: on ? '✓' : full ? 'Full' : 'Pick', long: on ? '✓ Picked' : 'Pick this shift', say: (on ? 'Picked: ' : full ? 'Full: ' : 'Pick this shift: ') + place + ', ' + words[day][1] + ', ' + time + (pri ? ', priority shift' : ''), when: words[day][0] + ', ' + time, pick: set({ picked: on ? null : id }) };
+    })).filter((r) => (free || s.tod === 'any' || partOf(r.a) === s.tod) && (s.ward === 'Any' || r.ward === s.ward) && (!s.pri || r.pri));
+    const cStyle = !!this.partsOnly;
+    const rows = rowsOf(s.day, cStyle);
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const firstOf = (list, p) => Math.min(...list.filter((r) => r.place === p).map((r) => r.a));
+    const sorted = (list) => [...list].sort((x, y) => firstOf(list, x.place) - firstOf(list, y.place) || x.place.localeCompare(y.place) || x.a - y.a);
+    const pin = rows.filter((r) => r.pin), more = rows.filter((r) => r.pri && !r.pin), rest = rows.filter((r) => !r.pri);
+    const groups = [];
+    const add = (head, cls, list) => { if (list.length) groups.push({ head, cls, count: plural(list.length, 'shift'), rows: sorted(list) }); };
+    add('★ Top priority shifts: please consider these first', 'pri', pin);
+    add(pin.length ? '★ More priority shifts' : '★ Priority shifts: please consider these first', 'pri', more);
+    add(groups.length ? 'Other shifts this day' : 'Shifts this day', '', rest);
+    const places = [...new Set(sorted(rows).map((r) => r.place))].map((p) => { const t = rows.filter((r) => r.place === p); return { place: p, ward: t[0].ward, times: t, rank: t.some((r) => r.pin) ? 0 : t.some((r) => r.pri) ? 1 : 2 }; }).sort((x, y) => x.rank - y.rank);
+    const placeGroups = [];
+    const addP = (head, cls, row, list) => { if (list.length) placeGroups.push({ head, cls, row, count: plural(list.length, 'place'), places: list }); };
+    addP('★ Priority shifts: please consider these first', 'pri', 'p', places.filter((p) => p.rank < 2));
+    addP(placeGroups.length ? 'Other shifts this day' : 'Shifts this day', '', '', places.filter((p) => p.rank === 2));
+    const inPart = (k) => rowsOf(s.day, true).filter((r) => partOf(r.a) === k).sort((x, y) => (x.pin ? 0 : x.pri ? 1 : 2) - (y.pin ? 0 : y.pri ? 1 : 2) || x.a - y.a || x.place.localeCompare(y.place));
+    const parts = [['am', 'Morning'], ['pm', 'Afternoon'], ['eve', 'Evening']].map(([k, label]) => { const list = inPart(k); return { label, rows: list, n: list.length, count: plural(list.length, 'shift'), on: s.part === k, cls: s.part === k ? 'on' : '', pick: set({ part: k }) }; });
+    const jan = s.month === 1, len = 31, pad = jan ? 5 : 2;
+    const cells = [...Array(pad)].map(() => ({ num: '', shut: true, open: false })).concat([...Array(len)].map((_, i) => {
+      const d = (jan ? '2027-01-' : '2026-12-') + String(i + 1).padStart(2, '0'), list = D[d] ? rowsOf(d).filter((r) => r.open) : [];
+      return { num: i + 1, open: list.length > 0, shut: !list.length, star: list.some((r) => r.pri), cls: s.day === d ? 'sel' : '', label: list.length ? words[d][0] + ', ' + plural(list.length, 'shift') + ' open' : '', pick: set({ day: d }) };
+    }));
+    const all = Object.keys(D).flatMap((d) => D[d].flatMap(([place, , , t]) => t.map(([a, b]) => ({ id: d + place + a, when: words[d][0] + ', ' + range(a, b), place }))));
+    return {
+      groups, placeGroups, parts, partRows: inPart(s.part), empty: rows.length === 0, dayWords: words[s.day][0],
+      week: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], cells, monthName: jan ? 'January 2027' : 'December 2026',
+      months: [['December', 12], ['January', 1]].map(([label, m]) => ({ label, on: s.month === m, cls: s.month === m ? 'on' : '', pick: set({ month: m }) })),
+      tods: [['any', 'Any'], ['am', 'Morning'], ['pm', 'Afternoon'], ['eve', 'Evening']].map(([k, label]) => ({ label, on: s.tod === k, cls: s.tod === k ? 'on' : '', pick: set({ tod: k }) })),
+      wards: ['Any', 'Ward 1', 'Ward 2', 'Ward 3', 'Ward 4', 'Ward 5', 'Ward 6', 'Ward 7', 'Ward 8'].map((w) => ({ label: w, on: s.ward === w, cls: s.ward === w ? 'on' : '', pick: set({ ward: w }) })),
+      strip: Object.keys(D).map((d) => { const l = rowsOf(d, true).filter((r) => r.open); return { label: words[d][1], count: plural(l.length, 'shift') + ' open', star: l.some((r) => r.pri), is: s.day === d, on: s.day === d ? 'on' : '', pick: set({ day: d }) }; }),
+      tray: all.find((r) => r.id === s.picked) || null, unpick: set({ picked: null }), priOnly: s.pri, togglePri: () => this.setState({ pri: !s.pri }), stay: (e) => e.preventDefault()
+    };
+  }
+}
+
+</script>
+<script>class DCLogic{constructor(p){this.props=p||{}}setState(o){Object.assign(this.state,o);draw()}}
+const C=new Function('DCLogic',document.querySelector('[data-dc-script]').textContent+';return Component')(DCLogic);const inst=new C({});
+const x=document.querySelector('x-dc');const hel=x.querySelector('helmet');document.head.append(...hel.childNodes);hel.remove();
+const tpl=x.innerHTML;const T=document.createElement('template');T.innerHTML=tpl;const missing=new Set();
+const get=(s,p)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;let v=s;for(const k of p.split('.')){if(v==null||!(k in Object(v))){missing.add(p);return}v=v[k]}return v};
+const fill=(n,s,out)=>{if(n.nodeType===3){out.append(n.data.replace(/\{\{(.*?)\}\}/g,(_,p)=>get(s,p)??''));return}if(n.nodeType!==1)return;
+const t=n.localName;if(t==='sc-for'){for(const it of get(s,n.getAttribute('list').slice(2,-2))||[])for(const c of n.childNodes)fill(c,{...s,[n.getAttribute('as')]:it},out);return}
+if(t==='sc-if'){if(get(s,n.getAttribute('value').slice(2,-2)))for(const c of n.childNodes)fill(c,s,out);return}
+const e=document.createElement(t);for(const a of n.attributes){const m=a.value.match(/^\{\{([^}]*)\}\}$/);if(m){const v=get(s,m[1]);if(a.name.startsWith('on'))e.addEventListener(a.name.slice(2),v);else if(typeof v==='boolean'&&!a.name.startsWith('aria')){if(v)e.setAttribute(a.name,'')}else if(v!=null)e.setAttribute(a.name,v)}else e.setAttribute(a.name,a.value.replace(/\{\{(.*?)\}\}/g,(_,p)=>get(s,p)??''))}
+for(const c of n.childNodes)fill(c,s,e);out.append(e)};
+function draw(){const f=document.createDocumentFragment();const v=inst.renderVals();for(const c of T.content.childNodes)fill(c,v,f);x.replaceChildren(f)}
+draw();document.fonts.ready.then(()=>setTimeout(()=>{const p=document.querySelector('.pg');const list=document.querySelector('.paper[aria-label]');const over=[...document.querySelectorAll('.pg *')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline'&&e.clientWidth>0).map(e=>e.className+':'+e.textContent.slice(0,30));
+document.title=JSON.stringify({h:Math.ceil(p.getBoundingClientRect().height),panel:Math.round(list.getBoundingClientRect().height),rows:[...list.querySelectorAll('.r,.pl')].slice(0,3).map(e=>Math.round(e.getBoundingClientRect().height)),lists:[...list.querySelectorAll('ul')].reduce((n,u)=>n+u.getBoundingClientRect().height,0),missing:[...missing],over:over.slice(0,6),font:document.fonts.check('18px "Atkinson Hyperlegible"')});},600));
+</script></body>
+</html>

@@ -59,8 +59,6 @@ export function comparePrioritySpots(
 
 /** Line shown in the day panel when the priority-only filter is active. */
 export const PRIORITY_ONLY_LEGEND = 'Only priority shifts are displayed below.';
-/** Pill badge label shown on a priority shift row. */
-export const PRIORITY_BADGE = 'Priority shift';
 
 /** Places.Priority is ticked for this place, by normalized name. */
 export function isPriorityPlace(source: PrioritySource, placeName: string | null | undefined): boolean {
@@ -78,28 +76,45 @@ export type VolunteerRank = 0 | 1 | 2;
 export const volunteerPriorityRank = (s: { shiftPriority?: boolean; placePriority?: boolean }): VolunteerRank =>
 	s.shiftPriority ? 0 : s.placePriority ? 1 : 2;
 
-export type VolunteerOrder = { rank: VolunteerRank; start: string; place: string };
+export type VolunteerOrder = {
+	rank: VolunteerRank;
+	start: string;
+	place: string;
+	note?: string | null;
+	address?: string | null;
+};
+
+/** Same place on a day: normalized place title, note and address all match. */
+export function placeIdentity(place: string, note?: string | null, address?: string | null): string {
+	return `${norm(place)}\0${(note ?? '').trim()}\0${(address ?? '').trim()}`;
+}
 
 /**
- * One day's rows in the order volunteers see them (the organizer and Dom, 2026-12-30):
- * pinned on Shifts, then Priority on Places, then the rest. Inside each of the
- * three, a place's shifts stay together, earliest first, and the places go by
- * their first shift, then by name. Pass the rows of one day only.
+ * One day's rows in the order volunteers see them (Dom, 2026-12-30):
+ * each place appears once a day with all its times, earliest first. Places with
+ * a pinned shift come first, then other priority places, then the rest; inside
+ * each, places go by their first shift, then by name. Pass the rows of one day only.
  */
 export function volunteerDayOrder<R>(rows: readonly R[], by: (r: R) => VolunteerOrder): R[] {
-	const all = rows.map((row, at) => ({ row, at, ...by(row) }));
-	const group = (r: VolunteerOrder) => `${r.rank}|${norm(r.place)}`;
-	const first = new Map<string, string>();
+	const all = rows.map((row, at) => {
+		const o = by(row);
+		return { row, at, ...o, id: placeIdentity(o.place, o.note, o.address) };
+	});
+	const placeRank = new Map<string, VolunteerRank>();
+	const firstStart = new Map<string, string>();
 	for (const r of all) {
-		const seen = first.get(group(r));
-		if (seen === undefined || r.start < seen) first.set(group(r), r.start);
+		const seenRank = placeRank.get(r.id);
+		if (seenRank === undefined || r.rank < seenRank) placeRank.set(r.id, r.rank);
+		const seenStart = firstStart.get(r.id);
+		if (seenStart === undefined || r.start < seenStart) firstStart.set(r.id, r.start);
 	}
 	return all
 		.sort(
 			(a, b) =>
-				a.rank - b.rank ||
-				first.get(group(a))!.localeCompare(first.get(group(b))!) ||
+				placeRank.get(a.id)! - placeRank.get(b.id)! ||
+				firstStart.get(a.id)!.localeCompare(firstStart.get(b.id)!) ||
 				norm(a.place).localeCompare(norm(b.place)) ||
+				a.id.localeCompare(b.id) ||
 				a.start.localeCompare(b.start) ||
 				a.at - b.at
 		)

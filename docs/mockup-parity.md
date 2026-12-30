@@ -37,6 +37,7 @@ Two copies of the Pipeline mockup also drifted: red team rulings (C4, G2, G9, G1
 
 | Mockup | Artifact |
 |---|---|
+| `superpowers/mockups/2026-12-30-shifts-by-place/B-by-place.html` | Proposed: a shorter shift list (B) |
 | `superpowers/mockups/2026-12-07-scheduler-calendar/s/proposed-scheduler-calendar.html` | Proposed: the scheduler as a calendar |
 | `superpowers/mockups/2026-12-07-messages-queue/s/proposed-messages.html` | Proposed: Messages, two layouts |
 | `superpowers/mockups/2026-12-07-email-templates-tab/index.html` | Proposed: Email templates tab |
