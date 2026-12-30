@@ -132,13 +132,13 @@ describe('open spots carry the Places Priority and Shifts Priority ticks', () =>
 });
 
 describe('a place with several Places rows', () => {
-	const headers = [...PLACES_HEADERS, 'Start time', 'End time'];
+	const headers = [...new Set([...PLACES_HEADERS, 'Start time', 'End time', 'Priority'])];
 	const FRI_SERIAL = 45996; // 2025-12-05
 	/** Test Station: weekday mornings on the first row, Friday afternoons on the second, two open Friday shifts. */
-	function station(first: boolean, second: boolean): Workbook {
+	function station(first: boolean, second: boolean, priority: [boolean, boolean] = [false, false]): Workbook {
 		const wb = withPlaces(undefined, headers);
-		const placeRow = (days: string, start: string, end: string, on: boolean): Cell[] => {
-			const cells: Record<string, Cell> = { Name: 'Test Station', Type: 'Location', 'Days (locations)': days, 'Start time': start, 'End time': end, 'Send volunteers': on };
+		const placeRow = (days: string, start: string, end: string, on: boolean, pri: boolean): Cell[] => {
+			const cells: Record<string, Cell> = { Name: 'Test Station', Type: 'Location', 'Days (locations)': days, 'Start time': start, 'End time': end, 'Send volunteers': on, Priority: pri };
 			return headers.map((h) => cells[h] ?? null);
 		};
 		const shiftRow = (time: string): Cell[] => {
@@ -147,7 +147,7 @@ describe('a place with several Places rows', () => {
 		};
 		return {
 			...wb,
-			Places: [...wb['Places'], placeRow('Mon, Tue, Wed, Thu, Fri', '7am', '9am', first), placeRow('Fri', '2pm', '3:30pm', second)],
+			Places: [...wb['Places'], placeRow('Mon, Tue, Wed, Thu, Fri', '7am', '9am', first, priority[0]), placeRow('Fri', '2pm', '3:30pm', second, priority[1])],
 			Shifts: [...wb['Shifts'], shiftRow('7–9am'), shiftRow('2–3:30pm')]
 		};
 	}
@@ -175,5 +175,25 @@ describe('a place with several Places rows', () => {
 		if (!again.ok) throw new Error('the made-up workbook did not read');
 		await applyRead(db, orgId, again, new Date('2025-12-01T13:00:00Z'));
 		expect(await starts(orgId)).toEqual(['07:00', '14:00']);
+	});
+
+	const stars = async (orgId: string) =>
+		(await openSpots(db, await group(orgId), WED_EVENING, 14)).filter((s) => s.where === 'Test Station').map((s) => [s.start, s.placePriority, s.priority]);
+
+	test("Priority on one row stars only that row's shifts, whichever row comes first", async () => {
+		expect(await stars(await seededGroup(db, station(true, true, [true, false]), 'First priority'))).toEqual([['07:00', true, 'place'], ['14:00', false, null]]);
+		expect(await stars(await seededGroup(db, station(true, true, [false, true]), 'Second priority'))).toEqual([['07:00', false, null], ['14:00', true, 'place']]);
+		expect(await stars(await seededGroup(db, station(true, true, [true, true]), 'Both priority'))).toEqual([['07:00', true, 'place'], ['14:00', true, 'place']]);
+	});
+
+	test('the open spots board stars only the ticked row, and unticking it clears the star on the next read', async () => {
+		const orgId = await seededGroup(db, station(true, true, [true, false]));
+		const cells = async () => openBoard(await fitContext(db, orgId, '2025-12-05', ZONE, WED_EVENING)).rows.find((r) => r.key === 'place:test station')!.cells;
+		const kinds = async () => (await cells()).map((c) => c.priority);
+		expect((await kinds()).filter((k) => k === 'place')).toHaveLength(1);
+		const again = readWorkbook(station(true, true));
+		if (!again.ok) throw new Error('the made-up workbook did not read');
+		await applyRead(db, orgId, again, new Date('2025-12-01T13:00:00Z'));
+		expect((await kinds()).filter((k) => k === 'place')).toHaveLength(0);
 	});
 });

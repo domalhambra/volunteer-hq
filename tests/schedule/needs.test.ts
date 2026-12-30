@@ -33,7 +33,7 @@ function shift(over: Partial<ShiftView>): ShiftView {
 		end: '12:00',
 		spots: 2,
 		priority: false,
-		where: { kind: 'place', key: 'place:example market', name: 'Example Market', address: null, private: false, offered: true },
+		where: { kind: 'place', key: 'place:example market', name: 'Example Market', address: null, private: false, offered: true, priority: false },
 		people: [],
 		gone: [],
 		open: 2,

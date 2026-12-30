@@ -224,7 +224,7 @@ export const place = pgTable(
 		send_volunteers: boolean('send_volunteers').notNull().default(true),
 		// The place is not set yet; a volunteer sees "Place to be confirmed".
 		to_confirm: boolean('to_confirm').notNull().default(false),
-		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
+		// The workbook's Places Priority tick box: its shifts are ◆ priorities, unless `shift.place_priority` says otherwise.
 		priority: boolean('priority').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
@@ -254,7 +254,7 @@ export const event = pgTable(
 		bookable: boolean('bookable').notNull(),
 		// The old Events tab's Confidential is ticked. An event from Places is never private.
 		private: boolean('private').notNull(),
-		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
+		// The workbook's Places Priority tick box: its shifts are ◆ priorities, unless `shift.place_priority` says otherwise.
 		priority: boolean('priority').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
@@ -281,6 +281,8 @@ export const shift = pgTable(
 		// Set when the place has several Places rows and their Info is in Order boxes disagree: whether the
 		// row this shift belongs to is offered. Null: the place's or event's own switch decides (2026-12-30).
 		offered: boolean('offered'),
+		// The same for the Places rows' Priority boxes. Null: the place's or event's own tick decides (2026-12-30).
+		place_priority: boolean('place_priority'),
 		// The organizer's note from After a shift. The app's own: a read never writes it.
 		after_note: text('after_note')
 	},
