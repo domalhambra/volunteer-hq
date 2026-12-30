@@ -2140,3 +2140,11 @@ Structure lock: this changes formulas on `Email templates` (six check cells, six
 | The badge volunteers see stays `★ Priority shift`. | It covers both kinds of priority, a pinned shift and a priority place. | None known. |
 
 Structure lock: wording only, on Dom's word. Order: this merge, then the script, then the heading and every place in the workbook that names it.
+
+## 2026-12-30, the order of a day's shifts on the volunteer pages
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| In each group of a day, a place's shifts stay together, earliest first, and the places go by their first shift (`volunteerDayOrder` in `src/lib/schedule/priorities.ts`). Replaces earliest start, then place name. | The organizer asked for time order with each place grouped. Three times at one place were spread down a long list. | A place with an early and a late shift lists the late one above another place's earlier shift. |
+| Pinned shifts get their own heading, `★ Top priority shifts: please consider these first`; the other priority shifts then sit under `★ More priority shifts`. With nothing pinned the old heading stays. Changes the two groups of 2026-12-13. | Under one heading the times ran 9 am to 8:30 pm and then started again at 9 am, which read as no order at all (Dom, 2026-12-30). | One more heading on a day with pinned shifts. |
+| Only the ticked shift moves to the top. Another time at the same place stays with the priority places until it is ticked too. | The tick says exactly which shift. | A place with one pinned time of three shows in two groups. |

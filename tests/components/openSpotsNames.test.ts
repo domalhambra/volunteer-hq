@@ -32,7 +32,8 @@ const renderSpots = (spots: never[]) =>
 	render(OpenSpots as never, {
 		props: { spots, total: spots.length, held: [], query: { when: '2w', tod: 'any', part: null }, action: '?/take' } as never
 	}).body;
-const PRI_HEAD = '★ Priority shifts: please consider these first';
+const PINNED_HEAD = '★ Top priority shifts: please consider these first';
+const MORE_HEAD = '★ More priority shifts';
 
 describe('the priority star on the open-spots list', () => {
 	const body = renderSpots([
@@ -98,10 +99,12 @@ describe('the priority star on the open-spots list', () => {
 		expect(laterRow).toMatch(/class="[^"]*is-priority/);
 		expect(laterRow).toContain('priority-badge');
 	});
-	it('splits the day in two headed groups, priority first, and drops the old legend line (2026-12-13)', () => {
+	it('splits the day in headed groups, pinned first, then the other priority shifts, and drops the old legend line (2026-12-30)', () => {
 		expect(body).not.toContain('priority-legend');
 		expect(text).not.toContain('Priority shift: please consider these first.');
-		expect(text).toContain(`${PRI_HEAD} 3 shifts`);
+		expect(text).toContain(`${PINNED_HEAD} 1 shift`);
+		expect(text).toContain(`${MORE_HEAD} 2 shifts`);
+		expect(body.match(/<li class="grouphead[^"]*\bpri\b/g)).toHaveLength(2);
 		expect(text).toContain('Other shifts this day 2 shifts');
 		const priAt = body.search(/<li class="grouphead[^"]*\bpri\b/);
 		const otherAt = body.indexOf('Other shifts this day');

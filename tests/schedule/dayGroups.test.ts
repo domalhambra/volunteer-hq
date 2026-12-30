@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ALL_GROUP_HEAD, OTHER_GROUP_HEAD, PRIORITY_GROUP_HEAD, dayGroups } from '../../src/lib/schedule/dayGroups';
+import { ALL_GROUP_HEAD, MORE_PRIORITY_GROUP_HEAD, OTHER_GROUP_HEAD, PINNED_GROUP_HEAD, PRIORITY_GROUP_HEAD, dayGroups } from '../../src/lib/schedule/dayGroups';
 
 describe('dayGroups', () => {
 	const row = (key: string, priority: boolean) => ({ key, priority });
@@ -25,12 +25,27 @@ describe('dayGroups', () => {
 		expect(dayGroups([row('a', true)]).map((g) => g.kind)).toEqual(['priority']);
 	});
 
+	test('pinned shifts have their own heading, and the other priority shifts come under More priority shifts (2026-12-30)', () => {
+		const groups = dayGroups([{ key: 'a', priority: true, pinned: true }, { key: 'b', priority: true, pinned: false }, { key: 'c', priority: false, pinned: false }]);
+		expect(groups.map((g) => [g.kind, g.head, g.count])).toEqual([
+			['pinned', PINNED_GROUP_HEAD, '1 shift'],
+			['priority', MORE_PRIORITY_GROUP_HEAD, '1 shift'],
+			['other', OTHER_GROUP_HEAD, '1 shift']
+		]);
+	});
+
+	test('a pinned shift that is no longer a priority row, such as one already booked, goes with the rest', () => {
+		expect(dayGroups([{ key: 'a', priority: false, pinned: true }]).map((g) => g.kind)).toEqual(['other']);
+	});
+
 	test('no rows, no groups', () => {
 		expect(dayGroups([])).toEqual([]);
 	});
 
 	test('the words', () => {
 		expect(PRIORITY_GROUP_HEAD).toBe('★ Priority shifts: please consider these first');
+		expect(PINNED_GROUP_HEAD).toBe('★ Top priority shifts: please consider these first');
+		expect(MORE_PRIORITY_GROUP_HEAD).toBe('★ More priority shifts');
 		expect(OTHER_GROUP_HEAD).toBe('Other shifts this day');
 		expect(ALL_GROUP_HEAD).toBe('Shifts this day');
 	});

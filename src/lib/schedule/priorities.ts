@@ -80,11 +80,28 @@ export const volunteerPriorityRank = (s: { shiftPriority?: boolean; placePriorit
 
 export type VolunteerOrder = { rank: VolunteerRank; start: string; place: string };
 
-/** Volunteer order: ticked on Shifts, then Priority on Places, then the rest; earliest start, then place name. */
-export function compareVolunteerSpots(a: VolunteerOrder, b: VolunteerOrder): number {
-	return (
-		a.rank - b.rank ||
-		a.start.localeCompare(b.start) ||
-		a.place.localeCompare(b.place)
-	);
+/**
+ * One day's rows in the order volunteers see them (Dennis and Dom, 2026-12-30):
+ * pinned on Shifts, then Priority on Places, then the rest. Inside each of the
+ * three, a place's shifts stay together, earliest first, and the places go by
+ * their first shift, then by name. Pass the rows of one day only.
+ */
+export function volunteerDayOrder<R>(rows: readonly R[], by: (r: R) => VolunteerOrder): R[] {
+	const all = rows.map((row, at) => ({ row, at, ...by(row) }));
+	const group = (r: VolunteerOrder) => `${r.rank}|${norm(r.place)}`;
+	const first = new Map<string, string>();
+	for (const r of all) {
+		const seen = first.get(group(r));
+		if (seen === undefined || r.start < seen) first.set(group(r), r.start);
+	}
+	return all
+		.sort(
+			(a, b) =>
+				a.rank - b.rank ||
+				first.get(group(a))!.localeCompare(first.get(group(b))!) ||
+				norm(a.place).localeCompare(norm(b.place)) ||
+				a.start.localeCompare(b.start) ||
+				a.at - b.at
+		)
+		.map((r) => r.row);
 }

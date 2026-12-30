@@ -1150,7 +1150,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		expect(groupHeads(body)).toEqual([expect.stringMatching(/^Shifts this day \d+ shifts?$/)]);
 		expect(body).not.toMatch(/<h3 class="group-head[^"]*\bpri\b/);
 	});
-	test('a shift ticked on Shifts tops its day ahead of a Places priority, in one Priority shifts group, and crosses wards', async () => {
+	test('a shift ticked on Shifts tops its day ahead of a Places priority, under its own heading, and crosses wards', async () => {
 		await tick('place:test plaza');
 		const shiftKey = 'shift:place:example market:2025-12-05:14:00-16:00';
 		await db.insert(schema.shift).values({
@@ -1170,7 +1170,7 @@ describe('the priority star on the own link (2026-12-09)', () => {
 		const { data, body } = await page(token, '?ward=7&day=2025-12-05');
 		// Ward 2 shift ticked on Shifts appears first in Ward 7 ahead of Test Plaza (Places priority in Ward 7).
 		expect(data.rows.map((r) => r.key)).toEqual([shiftKey, PLAZA_FRI]);
-		expect(groupHeads(body)).toEqual(['★ Priority shifts: please consider these first 2 shifts']);
+		expect(groupHeads(body)).toEqual(['★ Top priority shifts: please consider these first 1 shift', '★ More priority shifts 1 shift']);
 		expect(body).toMatch(/aria-label="Fri 5 December, 2 shifts open, Priority"/);
 	});
 	test('an unticked shift with no Places priority shows nothing priority to the volunteer', async () => {

@@ -6,7 +6,7 @@
 import type { PublicShift } from '../server/app/volunteer';
 import { placeLine } from './calendarMonth';
 import { dayMonthWords, monthDayOrdinal, shortMonthWords, shortWeekdayWords, timeWords, weekdayWords } from './dates';
-import { compareVolunteerSpots, isVolunteerPriority, volunteerPriorityRank } from './priorities';
+import { isVolunteerPriority, volunteerDayOrder, volunteerPriorityRank } from './priorities';
 import { floating, overlapsHeld } from './spotFilter';
 
 /** What a shift row on a day offers: book it, it is yours, picked, full, or at the same time as one held or picked. */
@@ -24,18 +24,21 @@ export type ShiftRow = {
 	kind: RowKind;
 	/** An open, picked or clash row that is a priority (ticked on Shifts or Places): starred and listed first. */
 	priority: boolean;
+	/** A priority row ticked Pinned Priority on Shifts: under the first heading of its day. */
+	pinned: boolean;
 };
 
 /** "10 am" and "1 pm": a row's start and end, each on its own. */
 const clock = (t: string) => (t ? timeWords(t, '') : '');
 
 export function shiftRow(s: PublicShift, kind: RowKind): ShiftRow {
-	return { key: s.key, date: s.date, from: clock(s.start), to: clock(s.end), place: placeLine(s), address: s.toConfirm ? null : s.address, spots: s.spots, open: Math.max(0, s.open), kind, priority: isVolunteerPriority(s) && (kind === 'open' || kind === 'picked' || kind === 'clash') };
+	const priority = isVolunteerPriority(s) && (kind === 'open' || kind === 'picked' || kind === 'clash');
+	return { key: s.key, date: s.date, from: clock(s.start), to: clock(s.end), place: placeLine(s), address: s.toConfirm ? null : s.address, spots: s.spots, open: Math.max(0, s.open), kind, priority, pinned: priority && !!s.shiftPriority };
 }
 
 /**
- * Every shift on `date`, soonest first: open ones, full ones and the ones the
- * person holds. `held` are the shifts the person holds that count against a new
+ * Every shift on `date`, in the order of `volunteerDayOrder`: open ones, full ones
+ * and the ones the person holds. `held` are the shifts the person holds that count against a new
  * one (a shift being swapped out does not); `picked` the shifts in the tray.
  */
 export function dayRows(date: string, open: PublicShift[], full: PublicShift[], mine: PublicShift[], held: PublicShift[], picked: PublicShift[]): ShiftRow[] {
@@ -57,7 +60,7 @@ export function dayRows(date: string, open: PublicShift[], full: PublicShift[], 
 		const s = byKey.get(r.key);
 		return { rank: r.priority && s ? volunteerPriorityRank(s) : (2 as const), start: s?.start ?? '', place: r.place.title };
 	};
-	return rows.sort((a, b) => compareVolunteerSpots(order(a), order(b)) || a.key.localeCompare(b.key));
+	return volunteerDayOrder(rows.sort((a, b) => a.key.localeCompare(b.key)), order);
 }
 
 export type TrayItem = {
