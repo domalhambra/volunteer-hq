@@ -3373,4 +3373,94 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			expect(left(env)).toHaveLength(4);
 		});
 	});
+
+	describe('Display Shifts after the times on Places changed', () => {
+		const PH = [...PLACES_HEADERS.slice(0, 13), 'Shifts displayed through', ...PLACES_HEADERS.slice(13)];
+		const SH = [...SHIFTS_HEADERS, 'Automatic or Manual', 'Pinned Priority'];
+		const col = (h: string) => PH.indexOf(h) + 1;
+		const at = (h: string) => SH.indexOf(h);
+		const NOTE = 'Displayed 9am–10am, 3 spots each, Dec 19. Added 3, removed 0. Dec 17, 4:12pm';
+		const place = (over: Record<string, unknown> = {}) => {
+			const base: Record<string, unknown> = {
+				Name: 'TEST Ceremony', Type: 'Event', Status: 'Active', 'Date (events)': '2026-12-19', 'Start time': '9am', 'End time': '10:30am', 'Spots per shift': 3,
+				'Info is in Order': true, 'Display Shifts (in Shifts tab)': false, 'Shifts displayed through': 'Sat, Dec 19', 'Place list for Shifts (automatic)': 'TEST Ceremony', ...over
+			};
+			return PH.map((h) => base[h] ?? '');
+		};
+		const shift = (id: string, start: string, end: string, over: Record<string, unknown> = {}) => {
+			const base: Record<string, unknown> = { Date: '2026-12-19', Start: start, End: end, Location: 'TEST Ceremony', 'Automatic or Manual': 'Automatic', 'Pinned Priority': false, ID: id, ...over };
+			return SH.map((h) => base[h] ?? '');
+		};
+		const env = (places: unknown[][], notes: string[], shifts: unknown[][]) =>
+			makeFakeSheetEnv({ placesData: [PH, ...places], placesNotes: ['', ...notes], shiftsData: [SH, ...shifts] });
+		const tick = (e: ReturnType<typeof env>, row = 2) => {
+			e.placesSheet.getRange(row, col('Display Shifts (in Shifts tab)')).setValue(true);
+			e.ctx.onEditWelcome({ range: e.placesSheet.getRange(row, col('Display Shifts (in Shifts tab)')), value: 'TRUE' });
+		};
+		const rows = (e: ReturnType<typeof env>) =>
+			e.shiftsData.slice(1).filter((r) => r[at('ID')]).map((r) => `${r[at('Start')]}-${r[at('End')]} ${r[at('Volunteer')] || 'open'}${r[at('Pinned Priority')] === true ? ' pinned' : ''}`);
+		const through = (e: ReturnType<typeof env>, row = 2) => {
+			e.ctx.spotsSettlePlaces_();
+			return e.placesSheet.getRange(row, col('Shifts displayed through')).getValue();
+		};
+
+		test('a longer end time replaces the open shifts, keeps their pins, and leaves the booked one', () => {
+			const pin = { 'Pinned Priority': true };
+			const e = env([place()], [NOTE], [
+				shift('a', '9am', '10am', { ...pin, Volunteer: 'Casey Sample', Status: 'Confirmed with sheets' }),
+				shift('b', '9am', '10am', pin),
+				shift('c', '9am', '10am', pin)
+			]);
+			expect(through(e)).toBe('Sat, Dec 19. Changed since, tick again.');
+			tick(e);
+			expect(rows(e)).toEqual(['9am-10am Casey Sample pinned', '9am-10:30am open pinned', '9am-10:30am open pinned']);
+			expect(e.shiftsData[1][at('ID')]).toBe('a');
+			expect(through(e)).toBe('Sat, Dec 19. 1 booked shift has other times.');
+			tick(e);
+			expect(rows(e)).toHaveLength(3);
+			e.shiftsSheet.getRange(2, at('End') + 1).setValue('10:30am');
+			expect(through(e)).toBe('Sat, Dec 19');
+		});
+
+		test('open shifts typed by hand or changed by hand stay', () => {
+			const e = env([place()], [NOTE], [
+				shift('typed', '9am', '10am', { 'Automatic or Manual': 'Manual' }),
+				shift('changed', '9:30am', '10:30am'),
+				shift('made', '9am', '10am')
+			]);
+			tick(e);
+			expect(rows(e)).toEqual(['9am-10am open', '9:30am-10:30am open', '9am-10:30am open']);
+			expect(through(e)).toBe('Sat, Dec 19. 2 open shifts have other times.');
+		});
+
+		test('a row ticked before this fix says its shifts have other times', () => {
+			const e = env([place()], [NOTE.replace('10am', '10:30am')], [shift('a', '9am', '10am', { Volunteer: 'Casey Sample', Status: 'Tentative' }), shift('b', '9am', '10am'), shift('c', '9am', '10am')]);
+			expect(through(e)).toBe('Sat, Dec 19. 1 booked and 2 open shifts have other times.');
+		});
+
+		test('unchanged times replace nothing, and a pin survives a move to later times', () => {
+			const same = env([place({ 'End time': '10am' })], [NOTE], [shift('a', '9am', '10am'), shift('b', '9am', '10am'), shift('c', '9am', '10am')]);
+			tick(same);
+			expect(same.shiftsData.slice(1, 4).map((r) => r[at('ID')])).toEqual(['a', 'b', 'c']);
+			const moved = env([place({ 'Start time': '9:30am', 'Spots per shift': 1 })], [NOTE], [shift('a', '9am', '10am', { 'Pinned Priority': true })]);
+			tick(moved);
+			expect(rows(moved)).toEqual(['9:30am-10:30am open pinned']);
+		});
+
+		test("another row's shift with the same old times stays, and its pin does not spread to other days", () => {
+			const e = env(
+				[place({ 'Spots per shift': 1 }), place({ 'Start time': '9am', 'End time': '10am', 'Spots per shift': 1 })],
+				[NOTE, NOTE.replace('3 spots', '1 spot')],
+				[shift('a', '9am', '10am', { 'Pinned Priority': true })]
+			);
+			tick(e);
+			expect(rows(e)).toContain('9am-10am open pinned');
+		});
+
+		test('longer times that need two shifts split them', () => {
+			const e = env([place({ 'End time': '1pm', 'Spots per shift': 1 })], [NOTE], [shift('a', '9am', '10am')]);
+			tick(e);
+			expect(rows(e)).toEqual(['9am-11am open', '11am-1pm open']);
+		});
+	});
 });

@@ -258,6 +258,10 @@ function spotsThroughNow(input) {
 		return base + '. Changed since, tick again.';
 	}
 	var expected = 0;
+	var shown = false;
+	var otherBooked = 0;
+	var otherOpen = 0;
+	var locWindows = spotsBuildLocationWindows(input.allPlaceRows, input.tzPartsFn, null, null)[inspected.nameKey] || [];
 	// From today, not tomorrow: a shift later today still counts.
 	var range = spotsDateRange(spotsAddDays(input.todayIso, -1), memory.throughIso);
 	for (var d = 0; d < range.dates.length; d++) {
@@ -267,10 +271,18 @@ function spotsThroughNow(input) {
 		for (var s = 0; s < input.shiftRows.length; s++) {
 			var sh = input.shiftRows[s];
 			if (sh.dateIso !== iso || spotsNormLower(sh.location) !== inspected.nameKey || !spotsIsShiftRowActive(sh)) continue;
-			if (sh.startMin < inspected.endMin && sh.endMin > inspected.startMin) return base;
+			if (sh.startMin >= inspected.endMin || sh.endMin <= inspected.startMin) continue;
+			shown = true;
+			if (spotsPiecesOn(locWindows, iso)[sh.startMin + '-' + sh.endMin]) continue;
+			if (spotsHasVolunteer(sh)) otherBooked += 1;
+			else otherOpen += 1;
 		}
 	}
-	return expected ? base + '. None on Shifts now.' : base;
+	var other = [];
+	if (otherBooked) other.push(otherBooked + ' booked');
+	if (otherOpen) other.push(otherOpen + ' open');
+	if (other.length) return base + '. ' + other.join(' and ') + (otherBooked + otherOpen === 1 ? ' shift has' : ' shifts have') + ' other times.';
+	return expected && !shown ? base + '. None on Shifts now.' : base;
 }
 
 /** The last display of a row whose note was replaced by a refused tick: its times as they are, through the date still in its cell. Null without one. */
@@ -727,6 +739,19 @@ function spotsSortAndDedupeBooked(records) {
 	return out;
 }
 
+/** The start and end of every shift the place's active rows ask for on one date, as 'start-end' keys. */
+function spotsPiecesOn(locWindows, dateIso) {
+	var out = {};
+	var weekday = spotsWeekdayShort(dateIso);
+	for (var i = 0; i < locWindows.length; i++) {
+		var w = locWindows[i];
+		if (w.mode === 'event' ? w.eventIso !== dateIso : !(w.daySet && w.daySet[weekday])) continue;
+		var pieces = spotsSplitWindow(w.startMin, w.endMin);
+		for (var p = 0; p < pieces.length; p++) out[pieces[p].startMin + '-' + pieces[p].endMin] = true;
+	}
+	return out;
+}
+
 /** Plan adds, empty-row removals, kept booked rows, and new checkbox note for a single Places row. */
 function spotsPlanRow(input) {
 	var placeRow = input.placeRow;
@@ -789,7 +814,9 @@ function spotsPlanRow(input) {
 			endMin: sEnd,
 			volunteer: spotsNorm(sr.volunteer),
 			status: spotsNorm(sr.status),
-			hasVolunteer: spotsHasVolunteer(sr)
+			hasVolunteer: spotsHasVolunteer(sr),
+			automatic: spotsNormLower(sr.source) === 'automatic',
+			pinned: sr.pinned === true
 		});
 	}
 
@@ -881,6 +908,23 @@ function spotsPlanRow(input) {
 		memory.startMin === inspected.startMin &&
 		memory.endMin === inspected.endMin;
 
+	// Step C2: open shifts the last tick made for times Places no longer has. They can still fit
+	// inside longer times, so Step B keeps them. One whose times someone changed by hand stays.
+	if (memory && !timesUnchanged) {
+		var oldPieces = {};
+		spotsSplitWindow(memory.startMin, memory.endMin).forEach(function (o) {
+			oldPieces[o.startMin + '-' + o.endMin] = true;
+		});
+		for (var c2 = 0; c2 < locShifts.length; c2++) {
+			var old = locShifts[c2];
+			var oldKey = old.startMin + '-' + old.endMin;
+			if (removedSet[old.rowIndex] || range.skipSet[old.dateIso] || !old.automatic || old.hasVolunteer || old.status || !oldPieces[oldKey]) continue;
+			if (old.startMin < inspected.startMin || old.endMin > inspected.endMin) continue;
+			if (inspected.mode === 'event' ? old.dateIso !== inspected.eventIso : !inspected.daySet[spotsWeekdayShort(old.dateIso)]) continue;
+			if (!spotsPiecesOn(locWindows, old.dateIso)[oldKey]) removedSet[old.rowIndex] = true;
+		}
+	}
+
 	var pieces = spotsSplitWindow(inspected.startMin, inspected.endMin);
 	var targetDates = [];
 	if (inspected.mode === 'event') {
@@ -891,6 +935,18 @@ function spotsPlanRow(input) {
 			if (inspected.daySet[spotsWeekdayShort(dtIso)]) targetDates.push(dtIso);
 		}
 	}
+
+	// A new shift is pinned when one it replaces was, in this plan or an earlier one of the run.
+	var goneRows = (input.goneRows || []).concat(
+		locShifts.filter(function (g) {
+			return removedSet[g.rowIndex];
+		})
+	);
+	var pinnedPiece = function (iso, pc) {
+		return goneRows.some(function (g) {
+			return g.pinned && g.dateIso === iso && (g.nameKey || inspected.nameKey) === inspected.nameKey && g.startMin < pc.endMin && g.endMin > pc.startMin;
+		});
+	};
 
 	// Step D: Reconcile each piece on each target date against non-removed rows
 	for (var t = 0; t < targetDates.length; t++) {
@@ -925,7 +981,8 @@ function spotsPlanRow(input) {
 						endMin: piece.endMin,
 						start: startLabel,
 						end: endLabel,
-						location: inspected.name
+						location: inspected.name,
+						pinned: pinnedPiece(dateIso, piece)
 					});
 				}
 			} else if (matching.length > inspected.spots) {

@@ -628,7 +628,8 @@ function spotsShiftRowsOf_(shifts, tzDateFn) {
 			location: locCell,
 			volunteer: sv[sc.volunteer],
 			status: sv[sc.status],
-			source: sc.source >= 0 ? sv[sc.source] : ''
+			source: sc.source >= 0 ? sv[sc.source] : '',
+			pinned: sc.priority >= 0 && spotsIsChecked(sv[sc.priority])
 		});
 	}
 	return { rows: shiftRows, existingIds: existingIds };
@@ -845,6 +846,8 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 		if (cKey) placeRowCountByName[cKey] = (placeRowCountByName[cKey] || 0) + 1;
 	}
 
+	// Pinned shifts this run removes, so the ones that replace them are pinned too.
+	var goneRows = [];
 	var allRemovedExisting = {};
 	var allAdded = [];
 	var noteUpdates = [];
@@ -873,7 +876,8 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 			todayIso: todayIso,
 			whenLabel: whenLabel,
 			tzPartsFn: tzDateFn,
-			placeListSet: placeListSet
+			placeListSet: placeListSet,
+			goneRows: goneRows
 		});
 		if (plan.ok && plan.added.length) {
 			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
@@ -926,7 +930,9 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 		if (plan.removedRowIndices.length) {
 			var nextShifts = [];
 			for (var si = 0; si < shiftRows.length; si++) {
-				if (!removedNow[shiftRows[si].rowIndex]) nextShifts.push(shiftRows[si]);
+				var kept = shiftRows[si];
+				if (!removedNow[kept.rowIndex]) nextShifts.push(kept);
+				else if (kept.pinned) goneRows.push({ nameKey: spotsNormLower(kept.location), dateIso: kept.dateIso, startMin: kept.startMin, endMin: kept.endMin, pinned: true });
 			}
 			shiftRows = nextShifts;
 		}
@@ -943,7 +949,9 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 				endMin: item.endMin,
 				location: item.location,
 				volunteer: '',
-				status: ''
+				status: '',
+				source: SPOTS_SOURCE_AUTOMATIC,
+				pinned: item.pinned === true
 			});
 		}
 		for (var bi = 0; bi < plan.keptBooked.length; bi++) {
@@ -1122,7 +1130,7 @@ function spotsAppendShiftsRows_(shiftsSheet, sc, added, existingIds, tz) {
 			rowArr[sc.volunteer] = '';
 			rowArr[sc.status] = '';
 			if (sc.source >= 0) rowArr[sc.source] = SPOTS_SOURCE_AUTOMATIC;
-			if (sc.priority >= 0) rowArr[sc.priority] = false;
+			if (sc.priority >= 0) rowArr[sc.priority] = item.pinned === true;
 			rowArr[sc.id] = spotsNewId(existingIds);
 			rowsToWrite.push(rowArr);
 		}
