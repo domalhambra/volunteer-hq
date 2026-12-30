@@ -5,17 +5,45 @@
 
 var SPOTS_PLACES_TAB = 'Places';
 var SPOTS_SHIFTS_TAB = 'Shifts';
+var SPOTS_LINKS_TAB = 'Developer Decoded';
+/** How the heading over the links starts, in lowercase. */
+var SPOTS_LINKS_HEADING = 'quick links';
 var SPOTS_LOCK_MS = 20000;
 /** Shifts columns that fill themselves, by their key in spotsReadShiftsGrid_. */
 var SPOTS_FORMULA_KEYS = ['time', 'ward', 'spots', 'placePriority'];
 
-/** Add the Volunteer HQ menu with Refresh all places and Clear Email Blast. */
+/** Add the Volunteer HQ menu with Refresh all places, Clear Email Blast, and Useful links. */
 function onOpen() {
 	SpreadsheetApp.getUi()
 		.createMenu('Volunteer HQ')
 		.addItem('Refresh all places', 'refreshAllPlaces')
 		.addItem('Clear Email Blast', 'clearWelcomeBlastTicks')
+		.addItem('Useful links', 'openUsefulLinks')
 		.addToUi();
+}
+
+/**
+ * Menu command: Volunteer HQ > Useful links. Goes to the Quick Links on Developer
+ * Decoded, found by their heading. A pop-up with links in it would need a
+ * permission this script does not have.
+ */
+function openUsefulLinks() {
+	var ss = SpreadsheetApp.getActiveSpreadsheet();
+	var sheet = ss.getSheetByName(SPOTS_LINKS_TAB);
+	var row = 0;
+	if (sheet && sheet.getLastRow() > 0) {
+		var cells = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+		for (var r = 0; r < cells.length && !row; r++) {
+			if (spotsNormLower(cells[r][0]).indexOf(SPOTS_LINKS_HEADING) === 0) row = r + 1;
+		}
+	}
+	if (!row) {
+		var ui = SpreadsheetApp.getUi();
+		ui.alert('Useful links', 'The Quick Links on Developer Decoded are missing. Ask Dom to put them back.', ui.ButtonSet.OK);
+		return;
+	}
+	ss.setActiveSheet(sheet);
+	sheet.getRange(row, 1).activate();
 }
 
 /** Called from onEditWelcome(e). Handles Display Shifts (in Shifts tab) ticks on Places; returns true if handled. */
@@ -122,21 +150,17 @@ function spotsFillShiftsEdit_(e) {
 			if (!rowNumbers.length) return true;
 			var runStart = Date.now();
 			try {
-				var result = spotsRunPlaceRows_(ss, rowNumbers);
+				var result = spotsRunPlaceRows_(ss, rowNumbers, { includeSiblings: true });
 				runMs = Date.now() - runStart;
 				if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
 					SpreadsheetApp.flush();
 				}
-				if (result.processedCount > 0 && result.notDisplayedCount === result.processedCount) {
-					spotsToast_(ss, 'Not displayed. Hover over the box to see why.', 8);
-				} else {
-					spotsToast_(ss, 'Done. Hover over the box to see what changed.', 8);
-				}
+				spotsToast_(ss, spotsFormatEditToast(result), 8);
 				console.log(
 					'spotsFillShiftsEdit: tab=' +
 						SPOTS_PLACES_TAB +
 						' rows=' +
-						rowNumbers.join(',') +
+						(result.ranRows && result.ranRows.length ? result.ranRows.join(',') : rowNumbers.join(',')) +
 						' added=' +
 						result.totalAdded +
 						' removed=' +
@@ -198,7 +222,7 @@ function spotsSweepTicked_() {
 		if (!rowNumbers.length) return 0;
 
 		try {
-			var result = spotsRunPlaceRows_(ss, rowNumbers);
+			var result = spotsRunPlaceRows_(ss, rowNumbers, { includeSiblings: true });
 			if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
 				SpreadsheetApp.flush();
 			}
@@ -206,13 +230,13 @@ function spotsSweepTicked_() {
 				'spotsSweepTicked: tab=' +
 					SPOTS_PLACES_TAB +
 					' rows=' +
-					rowNumbers.join(',') +
+					(result.ranRows && result.ranRows.length ? result.ranRows.join(',') : rowNumbers.join(',')) +
 					' added=' +
 					result.totalAdded +
 					' removed=' +
 					result.totalRemoved
 			);
-			return rowNumbers.length;
+			return result.processedCount;
 		} catch (runErr) {
 			var errKind = runErr && runErr.name ? runErr.name : 'Error';
 			spotsUntickRowNumbers_(sheet, fillCol, rowNumbers, 'Not displayed: ' + errKind + '.');
@@ -315,7 +339,7 @@ function refreshAllPlaces() {
 			}
 			var rowNumbers = [];
 			for (var k = 0; k < selected.rows.length; k++) rowNumbers.push(selected.rows[k].rowIndex);
-			summary = spotsRunPlaceRows_(ss, rowNumbers);
+			summary = spotsRunPlaceRows_(ss, rowNumbers, { includeSiblings: false });
 			console.log(
 				'refreshAllPlaces: rows=' +
 					rowNumbers.join(',') +
@@ -541,7 +565,7 @@ function spotsReadShiftsDvRules_(shiftsSheet, sc, placeListSet, tzDateFn) {
 	return rules;
 }
 /** Execute planning and sheet writes for a list of 1-based Places row numbers. */
-function spotsRunPlaceRows_(ss, rowNumbers) {
+function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 	var placesSheet = ss.getSheetByName(SPOTS_PLACES_TAB);
 	var shiftsSheet = ss.getSheetByName(SPOTS_SHIFTS_TAB);
 	if (!placesSheet || !shiftsSheet) {
@@ -623,6 +647,27 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		});
 	}
 
+	var includeSiblings = !opts || opts.includeSiblings !== false;
+	var runEntries;
+	if (includeSiblings) {
+		runEntries = spotsExpandTickedRows(rowNumbers, allPlaceRows);
+	} else {
+		runEntries = [];
+		var seenReq = {};
+		for (var rq = 0; rq < rowNumbers.length; rq++) {
+			var rn = rowNumbers[rq];
+			if (seenReq[rn] || !placeByRowNum[rn]) continue;
+			seenReq[rn] = true;
+			runEntries.push({ rowIndex: rn, ticked: true });
+		}
+	}
+
+	var placeRowCountByName = {};
+	for (var cni = 0; cni < allPlaceRows.length; cni++) {
+		var cKey = spotsNormLower(allPlaceRows[cni].name);
+		if (cKey) placeRowCountByName[cKey] = (placeRowCountByName[cKey] || 0) + 1;
+	}
+
 	var allRemovedExisting = {};
 	var allAdded = [];
 	var noteUpdates = [];
@@ -631,11 +676,17 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 	var totalRemoved = 0;
 	var refusedCount = 0;
 	var notDisplayedCount = 0;
+	var updatedCount = 0;
+	var siblingUpdatedCount = 0;
+	var updatedPlaceKeys = {};
+	var ranRows = [];
 	var keptBookedKeys = {};
 	var nextTempRow = -1;
 
-	for (var i = 0; i < rowNumbers.length; i++) {
-		var rowNum = rowNumbers[i];
+	for (var i = 0; i < runEntries.length; i++) {
+		var entry = runEntries[i];
+		var rowNum = entry.rowIndex;
+		var isSibling = !entry.ticked;
 		var placeRow = placeByRowNum[rowNum];
 		if (!placeRow) continue;
 		var plan = spotsPlanRow({
@@ -650,25 +701,41 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		if (plan.ok && plan.added.length) {
 			var dvCheck = spotsValidateNewRows(plan.added, shiftsDvRules);
 			if (!dvCheck.ok) {
-				noteUpdates.push({ rowNum: rowNum, note: 'Not displayed: ' + dvCheck.reason });
+				if (isSibling) continue;
+				noteUpdates.push({ rowNum: rowNum, note: 'Not displayed: ' + dvCheck.reason, untick: true });
 				throughUpdates.push({ rowNum: rowNum, reason: 'Not displayed: ' + dvCheck.reason });
 				refusedCount += 1;
 				notDisplayedCount += 1;
+				ranRows.push(rowNum);
 				continue;
 			}
 		}
-		noteUpdates.push({ rowNum: rowNum, note: plan.note });
 		if (!plan.ok) {
+			if (isSibling) continue;
+			noteUpdates.push({ rowNum: rowNum, note: plan.note, untick: true });
 			throughUpdates.push({ rowNum: rowNum, reason: plan.note });
 			refusedCount += 1;
 			notDisplayedCount += 1;
+			ranRows.push(rowNum);
 			continue;
 		}
-		if (plan.note && plan.note.indexOf('Not displayed:') === 0) {
+		var isNotDisplayedNote = Boolean(plan.note && plan.note.indexOf('Not displayed:') === 0);
+		if (isNotDisplayedNote && isSibling) {
+			continue;
+		}
+		noteUpdates.push({ rowNum: rowNum, note: plan.note, untick: !isSibling });
+		ranRows.push(rowNum);
+		if (isNotDisplayedNote) {
 			throughUpdates.push({ rowNum: rowNum, reason: plan.note });
 			notDisplayedCount += 1;
-		} else if (plan.displayedThrough) {
-			throughUpdates.push({ rowNum: rowNum, text: plan.displayedThrough });
+		} else {
+			updatedCount += 1;
+			if (isSibling) siblingUpdatedCount += 1;
+			var uKey = spotsNormLower(placeRow.name);
+			if (uKey) updatedPlaceKeys[uKey] = true;
+			if (plan.displayedThrough) {
+				throughUpdates.push({ rowNum: rowNum, text: plan.displayedThrough });
+			}
 		}
 		totalAdded += plan.added.length;
 		totalRemoved += plan.removedRowIndices.length;
@@ -763,10 +830,10 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		spotsAppendShiftsRows_(shiftsSheet, sc, allAdded, existingIds, tz);
 	}
 
-	// Update Display Shifts (in Shifts tab) checkboxes (false) and notes on Places
+	// Update Display Shifts (in Shifts tab) checkboxes (false for ticked rows) and notes on Places
 	for (var ni = 0; ni < noteUpdates.length; ni++) {
 		var cell = placesSheet.getRange(noteUpdates[ni].rowNum, places.fillCol);
-		cell.setValue(false);
+		if (noteUpdates[ni].untick) cell.setValue(false);
 		cell.setNote(noteUpdates[ni].note);
 	}
 
@@ -800,10 +867,20 @@ function spotsRunPlaceRows_(ss, rowNumbers) {
 		throughRange.setValues(nextVals);
 	}
 
+	var updatedPlaceKeyList = Object.keys(updatedPlaceKeys);
+	var updatedPlaceCount = updatedPlaceKeyList.length;
+	var singlePlaceAllRowsUpdated =
+		updatedPlaceCount === 1 && updatedCount === (placeRowCountByName[updatedPlaceKeyList[0]] || 0);
+
 	return {
 		processedCount: noteUpdates.length,
 		refusedCount: refusedCount,
 		notDisplayedCount: notDisplayedCount,
+		updatedCount: updatedCount,
+		siblingUpdatedCount: siblingUpdatedCount,
+		updatedPlaceCount: updatedPlaceCount,
+		singlePlaceAllRowsUpdated: singlePlaceAllRowsUpdated,
+		ranRows: ranRows,
 		totalAdded: totalAdded,
 		totalRemoved: totalRemoved,
 		keptBookedCount: Object.keys(keptBookedKeys).length
