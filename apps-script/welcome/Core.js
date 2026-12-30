@@ -36,7 +36,9 @@ var WELCOME_PERSONAL_SENT_CHIP = 'Personal Welcome Sent';
 var WELCOME_PERSONAL_GONE_NOTE = 'This email is no longer in Gmail Drafts, and no sent copy was found. To make a new draft, clear this label.';
 var WELCOME_ERROR_NO_EMAIL_CHIP = 'Email Error: No Email Address';
 var WELCOME_ERROR_NO_LINK_CHIP = 'Email Error: Needs Web App Link';
-var WELCOME_ERROR_CHIPS = [WELCOME_ERROR_NO_EMAIL_CHIP, WELCOME_ERROR_NO_LINK_CHIP];
+/** A Send Welcome Status without the tick in Ready for Individual Email (Dom, 2026-12-30). */
+var WELCOME_ERROR_NOT_READY_CHIP = 'Email Error: Not Ready for Individual Email';
+var WELCOME_ERROR_CHIPS = [WELCOME_ERROR_NO_EMAIL_CHIP, WELCOME_ERROR_NO_LINK_CHIP, WELCOME_ERROR_NOT_READY_CHIP];
 
 /**
  * Email Status dropdown chips: the Welcome outcome chips plus the chips
@@ -48,6 +50,7 @@ var EMAIL_STATUS_CHIPS = [
 	WELCOME_PERSONAL_SENT_CHIP,
 	WELCOME_ERROR_NO_EMAIL_CHIP,
 	WELCOME_ERROR_NO_LINK_CHIP,
+	WELCOME_ERROR_NOT_READY_CHIP,
 	'1 Onboarding form',
 	'4 Booked',
 	'6 Reminder',
@@ -568,6 +571,21 @@ function welcomeRefusalReason(cells, columns, readyCol) {
 	return '';
 }
 
+/**
+ * What Email Status should say about the box, or null when it already says it. The
+ * Not Ready error stands while Status is a Send Welcome choice, the box is unticked
+ * and no Welcome email went; a tick or another Status takes it off. Its dated note stays.
+ */
+function welcomePlanNotReadyCell(cells, columns, readyCol, noteValue, isoDate) {
+	var row = cells || [];
+	var stamp = row[columns.stamp];
+	var want = welcomeSendChoice_(row[columns.status]) && !welcomeIsTicked(row[readyCol]) && welcomeOpen_(stamp);
+	var has = welcomeChips_(stamp).indexOf(welcomeNorm_(WELCOME_ERROR_NOT_READY_CHIP)) >= 0;
+	if (want === has) return null;
+	if (!want) return { value: removeEmailChip(stamp, WELCOME_ERROR_NOT_READY_CHIP), note: null };
+	return { value: addEmailChip(stamp, WELCOME_ERROR_NOT_READY_CHIP), note: addEmailNote(noteValue, welcomeNoteFor('not-ready', isoDate)) };
+}
+
 /** Plain pop-up message for one or more Ready for Individual Email refusals. Never holds a name, email, or link. */
 function welcomeRefusalToast(reasons) {
 	var list = reasons || [];
@@ -747,6 +765,7 @@ function welcomeNoteFor(result, isoDate) {
 	if (result === 'personal-sent') return 'Personal Welcome sent, seen in Gmail ' + isoDate;
 	if (result === 'missing-email') return 'Welcome not sent ' + isoDate + ': no email address';
 	if (result === 'missing-link') return 'Welcome not sent ' + isoDate + ': needs Web app link';
+	if (result === 'not-ready') return 'Welcome not sent ' + isoDate + ': Ready for Individual Email is not ticked';
 	throw new Error('Unknown result for a note');
 }
 
@@ -822,7 +841,7 @@ function welcomePlanErrorCell(cellValue, noteValue, result, isoDate) {
 function welcomePlanSentCell(cellValue, noteValue, outcome, isoDate) {
 	var rawVal = String(cellValue == null ? '' : cellValue);
 	var rawNote = String(noteValue == null ? '' : noteValue);
-	var cleaned = removeEmailChip(removeEmailChip(rawVal, WELCOME_ERROR_NO_EMAIL_CHIP), WELCOME_ERROR_NO_LINK_CHIP);
+	var cleaned = WELCOME_ERROR_CHIPS.reduce(removeEmailChip, rawVal);
 	if (outcome === 'personal-sent') cleaned = removeEmailChip(cleaned, WELCOME_PERSONAL_CHIP);
 	var nextValue = addEmailChip(cleaned, welcomeChipFor(outcome));
 	if (outcome === 'personal') {

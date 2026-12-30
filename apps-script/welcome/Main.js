@@ -460,6 +460,24 @@ function welcomeRun_(edit) {
 			}
 		}
 	}
+	if (readyCol >= 0) {
+		// Before any send, so a ticked row never keeps the error, whatever happens to its email.
+		rows.forEach(function (cells, n) {
+			if (!welcomeBlank_(formulas[n]) || !welcomePlanNotReadyCell(cells, columns, readyCol, '', today)) return;
+			var at = welcomeLiveRow_(people, values, n + 2, live);
+			if (!at) return changedRow(n + 2);
+			try {
+				var cell = people.getRange(at, columns.stamp + 1);
+				var plan = welcomePlanNotReadyCell(cells, columns, readyCol, cell.getNote(), today);
+				cell.setValue(plan.value);
+				if (plan.note !== null) cell.setNote(plan.note);
+				SpreadsheetApp.flush();
+				cells[columns.stamp] = plan.value;
+			} catch (err) {
+				console.log('Welcome email: row ' + at + ' Not Ready error could not be written: ' + welcomeErrorKind_(err) + '.');
+			}
+		});
+	}
 	var due = dueRows(rows, columns, formulas, asked, readyCol);
 	function sendingKey(cells) {
 		var id = idCol >= 0 ? welcomeTrim_(cells[idCol]) : '';
