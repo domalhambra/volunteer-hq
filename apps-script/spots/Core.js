@@ -21,6 +21,8 @@ var SPOTS_PRIORITY_OLD_HEADERS = ['Priority shift', 'Prioritize just this shift'
 /** Shifts' formula column beside it (2026-12-23): ◆ when the place is ticked Priority on Places. */
 var SPOTS_PLACE_PRIORITY_HEADER = 'Priority location';
 var SPOTS_PLACE_PRIORITY_OLD_HEADERS = ['Place is a priority'];
+/** Shifts' formula column (2026-12-30): whether volunteers can see the shift. Optional: without it nothing is written. */
+var SPOTS_ON_SCHEDULER_HEADER = 'On Scheduler';
 
 var SPOTS_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 var SPOTS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

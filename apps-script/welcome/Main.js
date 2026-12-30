@@ -249,8 +249,8 @@ function welcomePeopleEditMatters_(e, sheet) {
 		var r = e.range;
 		var width = Math.max(sheet.getLastColumn(), r.getLastColumn());
 		var headerRow = sheet.getRange(1, 1, 1, width).getValues()[0];
-		var props = PropertiesService.getScriptProperties();
-		var readyRequired = Boolean(props && props.getProperty(WELCOME_READY_SEEN_KEY));
+		var readyRequired = false;
+		try { readyRequired = Boolean(PropertiesService.getScriptProperties().getProperty(WELCOME_READY_SEEN_KEY)); } catch (_err) { /* The timed run reports a missing heading. */ }
 		return welcomeEditTouches(headerRow, r.getColumn(), r.getLastColumn(), readyRequired);
 	} catch (err) {
 		return true;
