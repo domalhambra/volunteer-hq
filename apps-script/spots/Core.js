@@ -959,7 +959,12 @@ function spotsPlanRow(input) {
 				var cand = locShifts[li];
 				if (removedSet[cand.rowIndex]) continue;
 				if (cand.dateIso !== dateIso) continue;
-				if (cand.startMin < inspected.startMin || cand.endMin > inspected.endMin) continue;
+				// A booked shift partly outside this row's times still fills a spot, unless it is another row's.
+				if (
+					(cand.startMin < inspected.startMin || cand.endMin > inspected.endMin) &&
+					(!cand.hasVolunteer || spotsFitsAnyWindow(locWindows, dateIso, cand.startMin, cand.endMin))
+				)
+					continue;
 				if (cand.startMin < piece.endMin && cand.endMin > piece.startMin) {
 					matching.push(cand);
 				}

@@ -3457,6 +3457,26 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			expect(rows(e)).toContain('9am-10am open pinned');
 		});
 
+		test('a booked shift that only overlaps the new times fills a spot, so no second shift is added', () => {
+			const e = env([place({ 'Start time': '9:30am', 'Spots per shift': 1 })], [NOTE.replace('3 spots', '1 spot')], [shift('a', '9am', '10:30am', { Volunteer: 'Casey Sample', Status: 'Confirmed with sheets' })]);
+			tick(e);
+			expect(rows(e)).toEqual(['9am-10:30am Casey Sample']);
+			expect(through(e)).toBe('Sat, Dec 19. 1 booked shift has other times.');
+			e.placesSheet.getRange(2, col('Spots per shift')).setValue(2);
+			tick(e);
+			expect(rows(e)).toEqual(['9am-10:30am Casey Sample', '9:30am-10:30am open']);
+		});
+
+		test("a booked shift that is another row's does not fill this row's spot", () => {
+			const e = env(
+				[place({ 'Start time': '9:30am', 'Spots per shift': 1 }), place({ 'End time': '10am', 'Spots per shift': 1 })],
+				[NOTE.replace('3 spots', '1 spot'), NOTE.replace('3 spots', '1 spot')],
+				[shift('a', '9am', '10am', { Volunteer: 'Casey Sample', Status: 'Tentative' })]
+			);
+			tick(e);
+			expect(rows(e)).toEqual(['9am-10am Casey Sample', '9:30am-10:30am open']);
+		});
+
 		test('longer times that need two shifts split them', () => {
 			const e = env([place({ 'End time': '1pm', 'Spots per shift': 1 })], [NOTE], [shift('a', '9am', '10am')]);
 			tick(e);
