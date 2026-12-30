@@ -34,7 +34,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 
 4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Before you rename, move or reword, find what depends on it and change it all together.
 
-5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished. When the app or a script decides something by itself, it says why, next to the result. When it can't decide, it says why and who can fix it. It never answers "not found" or does nothing.
+5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished. When the app or a script decides something by itself, it says why, next to the result, and the reason stays there after any pop-up is gone. When it can't decide, it says why and who can fix it. It never answers "not found" or does nothing.
 
 6. **People's own entries win.** Automation adds and suggests. It never overwrites, clears, merges or hides what someone typed or ticked.
 
