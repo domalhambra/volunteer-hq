@@ -340,6 +340,19 @@ describe('the Places tab', () => {
 		expect(result.problems.filter((p) => p.tab === 'Places')).toEqual([]);
 	});
 
+	test('an event keeps its Area, so volunteers can find it by ward (2026-12-30)', () => {
+		const result = read(
+			withPlacesAdded([
+				{ Name: 'Ward Fair', Type: 'Event', Area: 'Ward 2', 'Date (events)': 45997, Hours: '1–2pm', 'Send volunteers': true },
+				{ Name: 'No Ward Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Send volunteers': true }
+			])
+		);
+		expect(result.events.filter((e) => e.event?.endsWith('Ward Fair')).map((e) => [e.event, e.area])).toEqual([
+			['Ward Fair', 'Ward 2'],
+			['No Ward Fair', null]
+		]);
+	});
+
 	test('an event shift with no Spots on Shifts means 2 spots', () => {
 		let workbook = withPlacesAdded([
 			{ Name: 'Quiet Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Send volunteers': true }

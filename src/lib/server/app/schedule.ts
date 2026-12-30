@@ -241,7 +241,7 @@ export async function describeShifts(
 				address: e.address,
 				private: e.private,
 				offered: s.offered ?? e.bookable,
-				ward: null
+				ward: wardOf(e.area)
 			};
 		}
 		if (!where) continue;

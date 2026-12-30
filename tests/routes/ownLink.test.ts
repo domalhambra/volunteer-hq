@@ -1296,6 +1296,18 @@ describe('the own link: time, ward and priority filters (P-1, P-2)', () => {
 		expect(all.rows.map((r) => r.key).sort()).toEqual([LIBRARY_NEXT, MARKET_NEXT].sort());
 	});
 
+	test('an event shows under its own ward and no other, ticked Priority on Places or not (2026-12-30)', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await db.insert(schema.event).values({ org_id: orgId, source_key: 'event:ward fair', source_row: 950, event: 'Ward Fair', area: 'Ward 2', date: '2025-12-12', bookable: true, private: false });
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: 'shift:ward fair', source_row: 951, event_key: 'event:ward fair', date: '2025-12-12', start_time: '13:00', end_time: '15:00', spots: 2 });
+		for (const priority of [false, true]) {
+			await db.update(schema.event).set({ priority }).where(eq(schema.event.source_key, 'event:ward fair'));
+			const under = async (q: string) => (await loadF(token, `?day=2025-12-12${q}`)).rows.map((r) => r.key).includes('shift:ward fair');
+			expect([await under(''), await under('&ward=2'), await under('&ward=7')]).toEqual([true, true, false]);
+		}
+		expect((await loadF(token)).filters.ward.map((k) => k.label)).toContain('Ward 2');
+	});
+
 	test('the ward combines with time, and every link keeps the filters on', async () => {
 		await wards();
 		const token = await personToken(db, orgId, DEVON);

@@ -115,6 +115,7 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					date,
 					event: eventName,
 					address: r.text('Address'),
+					area: r.text('Area'),
 					start: hours?.start ?? null,
 					end: hours?.end ?? null,
 					estCrowd: null,
