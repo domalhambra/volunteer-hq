@@ -81,7 +81,7 @@ export const volunteerPriorityRank = (s: { shiftPriority?: boolean; placePriorit
 export type VolunteerOrder = { rank: VolunteerRank; start: string; place: string };
 
 /**
- * One day's rows in the order volunteers see them (Dennis and Dom, 2026-12-30):
+ * One day's rows in the order volunteers see them (the organizer and Dom, 2026-12-30):
  * pinned on Shifts, then Priority on Places, then the rest. Inside each of the
  * three, a place's shifts stay together, earliest first, and the places go by
  * their first shift, then by name. Pass the rows of one day only.

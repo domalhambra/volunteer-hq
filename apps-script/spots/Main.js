@@ -10,7 +10,7 @@ var SPOTS_LINKS_TAB = 'Developer Decoded';
 var SPOTS_LINKS_HEADING = 'quick links';
 var SPOTS_LOCK_MS = 20000;
 /** Shifts columns that fill themselves, by their key in spotsReadShiftsGrid_. */
-var SPOTS_FORMULA_KEYS = ['time', 'ward', 'spots', 'placePriority'];
+var SPOTS_FORMULA_KEYS = ['time', 'ward', 'spots', 'placePriority', 'onScheduler'];
 
 /** Add the Volunteer HQ menu with Refresh all places, Clear Email Blast, and Useful links. */
 function onOpen() {
@@ -510,6 +510,7 @@ function spotsReadShiftsGrid_(shiftsSheet) {
 		source: { header: SPOTS_SOURCE_HEADER, required: false },
 		priority: { header: SPOTS_PRIORITY_HEADER, aliases: SPOTS_PRIORITY_OLD_HEADERS, required: false },
 		placePriority: { header: SPOTS_PLACE_PRIORITY_HEADER, aliases: SPOTS_PLACE_PRIORITY_OLD_HEADERS, required: false },
+		onScheduler: { header: SPOTS_ON_SCHEDULER_HEADER, required: false },
 		id: 'ID'
 	});
 	if (found.missing.length) {

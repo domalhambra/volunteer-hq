@@ -17,6 +17,8 @@ var WELCOME_MUST = 'your link';
 
 var EMAIL_STATUS_HEADER = 'Email Status';
 var WELCOME_STAMP_HEADER_OLD = 'Welcome email sent';
+var WELCOME_READY_HEADER = 'Ready for Individual Email';
+var WELCOME_UNTICKED_TOAST = 'Not sent yet. Tick Ready for Individual Email to send it.';
 
 /** People's headers the script reads, by their text. */
 var WELCOME_HEADERS = {
@@ -34,7 +36,9 @@ var WELCOME_PERSONAL_SENT_CHIP = 'Personal Welcome Sent';
 var WELCOME_PERSONAL_GONE_NOTE = 'This email is no longer in Gmail Drafts, and no sent copy was found. To make a new draft, clear this label.';
 var WELCOME_ERROR_NO_EMAIL_CHIP = 'Email Error: No Email Address';
 var WELCOME_ERROR_NO_LINK_CHIP = 'Email Error: Needs Web App Link';
-var WELCOME_ERROR_CHIPS = [WELCOME_ERROR_NO_EMAIL_CHIP, WELCOME_ERROR_NO_LINK_CHIP];
+/** A Send Welcome Status without the tick in Ready for Individual Email (Dom, 2026-12-30). */
+var WELCOME_ERROR_NOT_READY_CHIP = 'Email Error: Not Ready for Individual Email';
+var WELCOME_ERROR_CHIPS = [WELCOME_ERROR_NO_EMAIL_CHIP, WELCOME_ERROR_NO_LINK_CHIP, WELCOME_ERROR_NOT_READY_CHIP];
 
 /**
  * Email Status dropdown chips: the Welcome outcome chips plus the chips
@@ -46,6 +50,7 @@ var EMAIL_STATUS_CHIPS = [
 	WELCOME_PERSONAL_SENT_CHIP,
 	WELCOME_ERROR_NO_EMAIL_CHIP,
 	WELCOME_ERROR_NO_LINK_CHIP,
+	WELCOME_ERROR_NOT_READY_CHIP,
 	'1 Onboarding form',
 	'4 Booked',
 	'6 Reminder',
@@ -521,6 +526,12 @@ function welcomeCallDone_(c) {
 	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS;
 }
 
+/** Whether a row's Status is one of the two Send Welcome choices: trimmed, case and inner spaces ignored. */
+function welcomeSendChoice_(c) {
+	var norm = welcomeNorm_(c).replace(/\s+/g, ' ');
+	return norm === WELCOME_STATUS || norm === WELCOME_STATUS_NO_CALL;
+}
+
 /** Whether a row's Status is either Draft Personal Welcome choice: trimmed, case and inner spaces ignored. */
 function welcomePersonal_(c) {
 	return WELCOME_STATUS_PERSONAL.indexOf(welcomeNorm_(c).replace(/\s+/g, ' ')) >= 0;
@@ -528,7 +539,90 @@ function welcomePersonal_(c) {
 
 /** Whether a row's Status asks for the Welcome email, sent or drafted: after the onboarding call, or before it. */
 function welcomeWanted_(c) {
-	return welcomeCallDone_(c) || welcomePersonal_(c) || welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS_NO_CALL;
+	return welcomeSendChoice_(c) || welcomePersonal_(c);
+}
+
+/** 0-based index of Ready for Individual Email on People, or -1 when missing. */
+function welcomeReadyColumn(headerRow) {
+	return (headerRow || []).map(welcomeNorm_).indexOf(welcomeNorm_(WELCOME_READY_HEADER));
+}
+
+/** True when a Ready for Individual Email cell is ticked (boolean true or pasted text TRUE). Anything else is false. */
+function welcomeIsTicked(value) {
+	if (value === true) return true;
+	return typeof value === 'string' && welcomeNorm_(value) === 'true';
+}
+
+/**
+ * Why a ticked Ready for Individual Email row is refused, or '' when it is not refused.
+ * Only a ticked row can be refused. Missing email or link is not a refusal (box stays ticked).
+ */
+function welcomeRefusalReason(cells, columns, readyCol) {
+	if (typeof readyCol !== 'number' || readyCol < 0) return '';
+	var row = cells || [];
+	if (!welcomeIsTicked(row[readyCol])) return '';
+	var status = row[columns.status];
+	if (welcomePersonal_(status)) return 'draft-choice';
+	if (!welcomeSendChoice_(status)) return 'wrong-status';
+	var stamp = row[columns.stamp];
+	if (!welcomeOpen_(stamp)) {
+		return welcomeInDraft_(stamp) ? 'draft-waiting' : 'already-sent';
+	}
+	return '';
+}
+
+/**
+ * What Email Status should say about the box, or null when it already says it. The
+ * Not Ready error stands while Status is a Send Welcome choice, the box is unticked
+ * and no Welcome email went; a tick or another Status takes it off. Its dated note stays.
+ */
+function welcomePlanNotReadyCell(cells, columns, readyCol, noteValue, isoDate) {
+	var row = cells || [];
+	var stamp = row[columns.stamp];
+	var want = welcomeSendChoice_(row[columns.status]) && !welcomeIsTicked(row[readyCol]) && welcomeOpen_(stamp);
+	var has = welcomeChips_(stamp).indexOf(welcomeNorm_(WELCOME_ERROR_NOT_READY_CHIP)) >= 0;
+	if (want === has) return null;
+	if (!want) return { value: removeEmailChip(stamp, WELCOME_ERROR_NOT_READY_CHIP), note: null };
+	return { value: addEmailChip(stamp, WELCOME_ERROR_NOT_READY_CHIP), note: addEmailNote(noteValue, welcomeNoteFor('not-ready', isoDate)) };
+}
+
+/** Plain pop-up message for one or more Ready for Individual Email refusals. Never holds a name, email, or link. */
+function welcomeRefusalToast(reasons) {
+	var list = reasons || [];
+	if (!list.length) return '';
+	var counts = { wrongStatus: 0, draftChoice: 0, alreadySent: 0, draftWaiting: 0 };
+	for (var i = 0; i < list.length; i++) {
+		if (list[i] === 'wrong-status') counts.wrongStatus++;
+		else if (list[i] === 'draft-choice') counts.draftChoice++;
+		else if (list[i] === 'already-sent') counts.alreadySent++;
+		else if (list[i] === 'draft-waiting') counts.draftWaiting++;
+	}
+	var total = counts.wrongStatus + counts.draftChoice + counts.alreadySent + counts.draftWaiting;
+	if (!total) return '';
+	if (total === 1) {
+		if (counts.wrongStatus) return 'Not sent. Pick a Send Welcome Status first, then tick Ready for Individual Email.';
+		if (counts.draftChoice) return 'Not sent. Draft Personal Welcome saves a draft on its own and does not use Ready for Individual Email.';
+		if (counts.draftWaiting) return 'Not sent. A personal Welcome draft is already waiting in Gmail Drafts. Send or delete it, and clear Personal Email in Draft to send again.';
+		return 'Not sent. This person already has a Welcome email. Clear the Welcome label in Email Status to send another.';
+	}
+	if (counts.wrongStatus === total) {
+		return total + ' not sent: Status is not a Send Welcome choice. Pick a Send Welcome Status first, then tick Ready for Individual Email.';
+	}
+	if (counts.draftChoice === total) {
+		return total + ' not sent: Draft Personal Welcome saves a draft on its own and does not use Ready for Individual Email.';
+	}
+	if (counts.draftWaiting === total) {
+		return total + ' not sent: a personal Welcome draft is already waiting in Gmail Drafts. Send or delete it, and clear Personal Email in Draft to send again.';
+	}
+	if (counts.alreadySent === total) {
+		return total + ' not sent: already have a Welcome email. Clear the Welcome label in Email Status to send another.';
+	}
+	var parts = [];
+	if (counts.wrongStatus) parts.push(counts.wrongStatus + ' not set to Send Welcome');
+	if (counts.draftChoice) parts.push(counts.draftChoice + ' set to Draft Personal Welcome');
+	if (counts.alreadySent) parts.push(counts.alreadySent + (counts.alreadySent === 1 ? ' already has a Welcome email' : ' already have a Welcome email'));
+	if (counts.draftWaiting) parts.push(counts.draftWaiting + (counts.draftWaiting === 1 ? ' has a personal draft waiting' : ' have a personal draft waiting'));
+	return total + ' not sent: ' + parts.join(', ') + '. Fix Status or clear the Welcome label in Email Status, then tick again.';
 }
 
 /**
@@ -621,16 +715,22 @@ function welcomeHasLink_(c) {
  * corresponding Email Error chip(s) with dated notes) or 'skip' (leave it alone).
  * A row is due when its Status is Onboard Call Done, Send Welcome; Not Called, Send
  * Welcome; or either Draft Personal Welcome, and Email Status has no Welcome Sent,
- * Personal Email in Draft, Personal Welcome Sent or legacy stop/sent word. `stampFormulas`, when given, holds
- * each row's formula in that column: a row with a formula there is skipped. `asked`, when given, is true for
- * each row whose new draft was asked for (welcomeAsksNewDraft): there, Email Status does not hold it back.
+ * Personal Email in Draft, Personal Welcome Sent or legacy stop/sent word. When
+ * `readyCol` is 0 or higher, Send Welcome rows also require Ready for Individual Email
+ * to be ticked (Draft Personal Welcome rows do not use the box). `stampFormulas`, when
+ * given, holds each row's formula in that column: a row with a formula there is skipped.
+ * `asked`, when given, is true for each row whose new draft was asked for
+ * (welcomeAsksNewDraft): there, Email Status does not hold it back.
  */
-function dueRows(rows, columns, stampFormulas, asked) {
+function dueRows(rows, columns, stampFormulas, asked, readyCol) {
+	var hasReady = typeof readyCol === 'number' && readyCol >= 0;
 	return (rows || []).map(function (cells, i) {
 		cells = cells || [];
 		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return 'skip';
-		if (!welcomeWanted_(cells[columns.status])) return 'skip';
-		if (!welcomeOpen_(cells[columns.stamp]) && !(asked && asked[i] && welcomePersonal_(cells[columns.status]))) return 'skip';
+		var status = cells[columns.status];
+		if (!welcomeWanted_(status)) return 'skip';
+		if (hasReady && welcomeSendChoice_(status) && !welcomeIsTicked(cells[readyCol])) return 'skip';
+		if (!welcomeOpen_(cells[columns.stamp]) && !(asked && asked[i] && welcomePersonal_(status))) return 'skip';
 		var noEmail = welcomeBlank_(cells[columns.email]);
 		var noLink = !welcomeHasLink_(cells[columns.link]);
 		if (noEmail && noLink) return 'missing-both';
@@ -665,6 +765,7 @@ function welcomeNoteFor(result, isoDate) {
 	if (result === 'personal-sent') return 'Personal Welcome sent, seen in Gmail ' + isoDate;
 	if (result === 'missing-email') return 'Welcome not sent ' + isoDate + ': no email address';
 	if (result === 'missing-link') return 'Welcome not sent ' + isoDate + ': needs Web app link';
+	if (result === 'not-ready') return 'Welcome not sent ' + isoDate + ': Ready for Individual Email is not ticked';
 	throw new Error('Unknown result for a note');
 }
 
@@ -740,7 +841,7 @@ function welcomePlanErrorCell(cellValue, noteValue, result, isoDate) {
 function welcomePlanSentCell(cellValue, noteValue, outcome, isoDate) {
 	var rawVal = String(cellValue == null ? '' : cellValue);
 	var rawNote = String(noteValue == null ? '' : noteValue);
-	var cleaned = removeEmailChip(removeEmailChip(rawVal, WELCOME_ERROR_NO_EMAIL_CHIP), WELCOME_ERROR_NO_LINK_CHIP);
+	var cleaned = WELCOME_ERROR_CHIPS.reduce(removeEmailChip, rawVal);
 	if (outcome === 'personal-sent') cleaned = removeEmailChip(cleaned, WELCOME_PERSONAL_CHIP);
 	var nextValue = addEmailChip(cleaned, welcomeChipFor(outcome));
 	if (outcome === 'personal') {
@@ -956,14 +1057,18 @@ function welcomePeopleIdColumn(headerRow) {
 /**
  * Whether a People edit across 1-based columns firstCol to lastCol can change the
  * Welcome pass: it touches Name, Email, Status, Web app link, Email Status (or
- * Welcome email sent) or ID, the columns the pass and its sort guard read. True
- * when any of the first five is missing, so the pass runs and reports it as before.
- * Pure. Added 2026-12-18: before it, every People edit ran a full pass.
+ * Welcome email sent), Ready for Individual Email (when present) or ID, the columns
+ * the pass and its sort guard read. True when any required column is missing (including
+ * Ready for Individual Email once `readyRequired` is true), so the pass runs and
+ * reports it as before. Pure. Added 2026-12-18: before it, every People edit ran a full pass.
  */
-function welcomeEditTouches(headerRow, firstCol, lastCol) {
+function welcomeEditTouches(headerRow, firstCol, lastCol, readyRequired) {
 	var cols = findColumns(headerRow);
 	if (cols.missing.length) return true;
+	var ready = welcomeReadyColumn(headerRow);
+	if (readyRequired && ready < 0) return true;
 	var read = [cols.name, cols.email, cols.status, cols.link, cols.stamp];
+	if (ready >= 0) read.push(ready);
 	var id = welcomePeopleIdColumn(headerRow);
 	if (id >= 0) read.push(id);
 	for (var i = 0; i < read.length; i++) {
@@ -1801,6 +1906,8 @@ function welcomeRowsEqual(a, b, cols) {
 }
 
 /** The People columns that decide the Welcome email, 0-based. */
-function welcomeCompareCols(columns, idCol) {
-	return [columns.name, columns.email, columns.status, columns.link, columns.stamp, idCol].filter(function (c) { return c >= 0; });
+function welcomeCompareCols(columns, idCol, readyCol) {
+	var cols = [columns.name, columns.email, columns.status, columns.link, columns.stamp, idCol];
+	if (typeof readyCol === 'number' && readyCol >= 0) cols.push(readyCol);
+	return cols.filter(function (c) { return c >= 0; });
 }

@@ -37,11 +37,18 @@ type Core = {
 	removeEmailChip(cellText: unknown, chip: unknown): string;
 	addEmailChip(cellText: unknown, chip: unknown): string;
 	addEmailNote(noteText: unknown, entry: unknown): string;
-	dueRows(rows: unknown[][], columns: Columns, formulas?: string[]): string[];
+	dueRows(rows: unknown[][], columns: Columns, formulas?: string[], asked?: boolean[], readyCol?: number): string[];
 	baselineRows(rows: unknown[][], columns?: Columns, formulas?: string[]): boolean[];
 	welcomeChipFor(result: string): string;
 	welcomeNoteFor(result: string, isoDate: string): string;
-	welcomeEditTouches(headerRow: unknown[], firstCol: number, lastCol: number): boolean;
+	welcomeEditTouches(headerRow: unknown[], firstCol: number, lastCol: number, readyRequired?: boolean): boolean;
+	WELCOME_READY_HEADER: string;
+	WELCOME_UNTICKED_TOAST: string;
+	welcomeReadyColumn(headerRow: unknown[]): number;
+	welcomeIsTicked(value: unknown): boolean;
+	welcomeRefusalReason(cells: unknown[], columns: Columns, readyCol: number): string;
+	welcomeRefusalToast(reasons: string[]): string;
+	welcomeCompareCols(columns: Columns, idCol: number, readyCol?: number): number[];
 	welcomePlanErrorCell(
 		cellValue: unknown,
 		noteValue: unknown,
@@ -569,6 +576,7 @@ describe('Main.js', () => {
 		const gmailMessages: { to: string; subject: string; dateMs: number; isDraft: boolean; id?: string }[] = [...(opts.gmailMessages ?? [])];
 		const gmailSearches: { query: string; start: number; max: number }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
+		const toasts: { message: string; title?: string; seconds?: number }[] = [];
 		const logs: string[] = [];
 		const propOps: { op: string; key?: string }[] = [];
 		const props: Record<string, string> = { liveSpreadsheetId: opts.liveId ?? 'made-up-live-id', ...(opts.props ?? {}) };
@@ -639,7 +647,10 @@ describe('Main.js', () => {
 			getId: () => opts.spreadsheetId ?? 'made-up-live-id',
 			getSheetByName: (n: string) => (sheets[n] ? sheet(sheets[n]) : null),
 			getSpreadsheetTimeZone: () => opts.sheetZone ?? 'America/New_York',
-			getName: () => 'Made-up workbook'
+			getName: () => 'Made-up workbook',
+			toast: (message: string, title?: string, seconds?: number) => {
+				toasts.push({ message, title, seconds });
+			}
 		};
 		const globals = {
 			console: { log: (s: string) => logs.push(s) },
@@ -785,6 +796,7 @@ describe('Main.js', () => {
 			gmailMessages,
 			gmailSearches,
 			mailed,
+			toasts,
 			logs,
 			sheets,
 			props,
@@ -2013,6 +2025,771 @@ describe('Main.js', () => {
 			expect(ctx.welcomeMailMessageMatches({ ...base, dateMs: since - 60001 }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
 			expect(ctx.welcomeMailMessageMatches({ ...base, to: 'notsam@example.com' }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
 			expect(ctx.welcomeMailMessageMatches({ ...base, subject: 'Other subject' }, 'send', 'sam@example.com', 'Welcome, Sam', since)).toBe(false);
+		});
+	});
+
+	describe('Ready for Individual Email checkbox', () => {
+		const READY_HEADER = [
+			'Name',
+			'Phone',
+			'Email',
+			'Status',
+			'Web app link',
+			'Email Status',
+			'Ready for Email Blast',
+			'Ready for Individual Email',
+			'ID'
+		];
+		const READY_COL = READY_HEADER.indexOf('Ready for Individual Email') + 1;
+		const STATUS_COL = READY_HEADER.indexOf('Status') + 1;
+		const EMAIL_COL = READY_HEADER.indexOf('Email') + 1;
+		const LINK_COL = READY_HEADER.indexOf('Web app link') + 1;
+		const STAMP_COL = READY_HEADER.indexOf('Email Status') + 1;
+		const BLAST_COL = READY_HEADER.indexOf('Ready for Email Blast') + 1;
+
+		type ReadyRow = {
+			name?: string;
+			phone?: string;
+			email?: string;
+			status?: string;
+			link?: string;
+			stamp?: string;
+			blast?: unknown;
+			ready?: unknown;
+			id?: string;
+		};
+
+		const readyRow = (r: ReadyRow = {}) => [
+			r.name ?? 'Sam Rivera',
+			r.phone ?? '202-555-0101',
+			r.email !== undefined ? r.email : 'sam@example.com',
+			r.status !== undefined ? r.status : DONE,
+			r.link !== undefined ? r.link : LINK,
+			r.stamp !== undefined ? r.stamp : '',
+			r.blast ?? false,
+			r.ready !== undefined ? r.ready : false,
+			r.id !== undefined ? r.id : 'p-1'
+		];
+
+		const editCell = (
+			f: ReturnType<typeof fakes>,
+			row: number,
+			col: number,
+			opts: { lastRow?: number; lastCol?: number; value?: unknown; oldValue?: unknown } = {}
+		) => {
+			const peopleSheet = f.ctx.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('People');
+			return {
+				range: {
+					getSheet: () => peopleSheet,
+					getRow: () => row,
+					getLastRow: () => opts.lastRow ?? row,
+					getColumn: () => col,
+					getLastColumn: () => opts.lastCol ?? col
+				},
+				...(opts.value !== undefined ? { value: opts.value } : {}),
+				...(opts.oldValue !== undefined ? { oldValue: opts.oldValue } : {})
+			};
+		};
+
+		const checkPlainPopup = (msg: string, secrets: string[]) => {
+			expect(msg).not.toMatch(/[—–]/);
+			expect(msg).not.toMatch(/\b(he|him|his|she|her|hers)\b/i);
+			for (const s of secrets) expect(msg).not.toContain(s);
+		};
+
+		test('column missing and never seen: edit and timed run work as today without remembering the column', () => {
+			const pEdit = [
+				[...HEADER, 'ID'],
+				['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']
+			];
+			const fEdit = fakes({ templates: templates('Send'), people: pEdit });
+			fEdit.ctx.onEditWelcome(editCell(fEdit, 2, 4, { value: DONE, oldValue: FORM }));
+			expect(fEdit.gmail.map((g) => g.to)).toEqual(['sam@example.com']);
+			expect(fEdit.sheets.People.values[1][5]).toBe('Welcome Sent');
+			expect(fEdit.toasts).toEqual([]);
+			expect(fEdit.props.welcomeReadyColSeen).toBeUndefined();
+
+			const pTimed = [
+				[...HEADER, 'ID'],
+				['Alex Kim', '', 'alex@example.com', NO_CALL, `${LINK}-2`, '', 'p-2']
+			];
+			const fTimed = fakes({ templates: templates('Send'), people: pTimed });
+			fTimed.ctx.runWelcome();
+			expect(fTimed.gmail.map((g) => g.to)).toEqual(['alex@example.com']);
+			expect(fTimed.sheets.People.values[1][5]).toBe('Welcome Sent');
+			expect(fTimed.toasts).toEqual([]);
+			expect(fTimed.props.welcomeReadyColSeen).toBeUndefined();
+		});
+
+		test('existing person with a Send Welcome status, unsent and unticked, on the first run after the column appears: nothing is sent, Email Status says why, and column is remembered', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam Rivera', email: 'sam@example.com', status: DONE, ready: false, id: 'p-1' }),
+					readyRow({ name: 'Alex Kim', email: 'alex@example.com', status: NO_CALL, ready: false, id: 'p-2' }),
+					readyRow({ name: 'Jo Park', email: '', status: DONE, link: '', ready: false, id: 'p-3' })
+				]
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			for (const r of [1, 2, 3]) expect(f.sheets.People.values[r][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.writes).toHaveLength(3);
+			f.ctx.runWelcome();
+			expect(f.writes).toHaveLength(3);
+			expect(f.toasts).toEqual([]);
+			expect(f.props.welcomeReadyColSeen).toBeTruthy();
+		});
+
+		test('column present: Send Welcome Status alone sends nothing on edit or timed run, and hand Status edit shows the Not sent yet pop-up', () => {
+			for (const status of [DONE, NO_CALL]) {
+				const f = fakes({
+					templates: templates('Send'),
+					people: [READY_HEADER, readyRow({ status, ready: false })]
+				});
+				f.ctx.onEditWelcome(editCell(f, 2, STATUS_COL, { value: status, oldValue: FORM }));
+				expect(f.gmail).toEqual([]);
+				expect(f.writes).toHaveLength(1);
+				expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+				expect(f.toasts).toHaveLength(1);
+				expect(f.toasts[0].message).toBe('Not sent yet. Tick Ready for Individual Email to send it.');
+				checkPlainPopup(f.toasts[0].message, ['Sam', 'Rivera', 'sam@example.com', LINK]);
+
+				f.ctx.runWelcome();
+				expect(f.gmail).toEqual([]);
+				expect(f.writes).toHaveLength(1);
+				expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+				expect(f.toasts).toHaveLength(1);
+			}
+		});
+
+		test('the Not Ready error comes off when the box is ticked or the Status changes, and leaves other labels alone', () => {
+			const NOT_READY = 'Email Error: Not Ready for Individual Email';
+			const start = () => {
+				const f = fakes({ templates: templates('Send'), people: [READY_HEADER, readyRow({ status: DONE, ready: false, stamp: '1 Onboarding form' })] });
+				f.ctx.runWelcome();
+				expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('1 Onboarding form, ' + NOT_READY);
+				return f;
+			};
+			const ticked = start();
+			ticked.sheets.People.values[1][READY_COL - 1] = true;
+			ticked.ctx.runWelcome();
+			expect(ticked.gmail).toHaveLength(1);
+			expect(ticked.sheets.People.values[1][STAMP_COL - 1]).toContain('Welcome Sent');
+			expect(ticked.sheets.People.values[1][STAMP_COL - 1]).not.toContain(NOT_READY);
+
+			const changed = start();
+			changed.sheets.People.values[1][STATUS_COL - 1] = UNINTERESTED;
+			changed.ctx.runWelcome();
+			expect(changed.gmail).toEqual([]);
+			expect(changed.sheets.People.values[1][STAMP_COL - 1]).toBe('1 Onboarding form');
+
+			const noEmail = start();
+			noEmail.sheets.People.values[1][READY_COL - 1] = true;
+			noEmail.sheets.People.values[1][READY_HEADER.indexOf('Email')] = '';
+			noEmail.ctx.runWelcome();
+			expect(noEmail.gmail).toEqual([]);
+			expect(noEmail.sheets.People.values[1][STAMP_COL - 1]).toBe('1 Onboarding form, Email Error: No Email Address');
+		});
+
+		test('someone already emailed never gets the Not Ready error', () => {
+			for (const stamp of ['Welcome Sent', 'Personal Email in Draft', 'Already onboarded']) {
+				const f = fakes({ templates: templates('Send'), people: [READY_HEADER, readyRow({ status: DONE, ready: false, stamp })] });
+				f.ctx.runWelcome();
+				expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe(stamp);
+				expect(f.gmail).toEqual([]);
+			}
+		});
+
+		test('Status changed by hand to Send Welcome shows no Not sent yet pop-up when already Welcome Sent, when box is ticked, or when Status is not Send Welcome', () => {
+			const fSent = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, stamp: 'Welcome Sent', ready: false })]
+			});
+			fSent.ctx.onEditWelcome(editCell(fSent, 2, STATUS_COL, { value: DONE, oldValue: NO_CALL }));
+			expect(fSent.gmail).toEqual([]);
+			expect(fSent.toasts).toEqual([]);
+
+			const fDont = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONT_WELCOME, ready: false })]
+			});
+			fDont.ctx.onEditWelcome(editCell(fDont, 2, STATUS_COL, { value: DONT_WELCOME, oldValue: FORM }));
+			expect(fDont.toasts).toEqual([]);
+		});
+
+		test('order does not matter: Status then tick sends and unticks, from edit and from timed run', () => {
+			// Edit path: Status first (not sent, pop-up), then tick (sends and unticks).
+			const fEdit = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: FORM, ready: false })]
+			});
+			fEdit.sheets.People.values[1][STATUS_COL - 1] = NO_CALL;
+			fEdit.ctx.onEditWelcome(editCell(fEdit, 2, STATUS_COL, { value: NO_CALL, oldValue: FORM }));
+			expect(fEdit.gmail).toEqual([]);
+			expect(fEdit.toasts.map((t) => t.message)).toEqual(['Not sent yet. Tick Ready for Individual Email to send it.']);
+
+			fEdit.sheets.People.values[1][READY_COL - 1] = true;
+			fEdit.ctx.onEditWelcome(editCell(fEdit, 2, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+			expect(fEdit.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'sam@example.com']]);
+			expect(fEdit.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(fEdit.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			expect(fEdit.toasts).toHaveLength(1);
+
+			// Timed run path: Status set then box ticked, caught by 5-minute run.
+			const fTimed = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })]
+			});
+			fTimed.ctx.runWelcome();
+			expect(fTimed.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'sam@example.com']]);
+			expect(fTimed.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(fTimed.sheets.People.values[1][READY_COL - 1]).toBe(false);
+		});
+
+		test('order does not matter: tick already there then Status set to Send Welcome sends and unticks, from edit and from timed run', () => {
+			// Edit path: box already ticked (e.g. ticked while mode was Off), then mode turned Send and Status edited.
+			const fEdit = fakes({
+				templates: templates('Off'),
+				people: [READY_HEADER, readyRow({ status: FORM, ready: true })]
+			});
+			fEdit.ctx.onEditWelcome(editCell(fEdit, 2, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+			expect(fEdit.gmail).toEqual([]);
+			expect(fEdit.sheets.People.values[1][READY_COL - 1]).toBe(true);
+
+			// Switch mode to Send and change Status by hand while tick is already there.
+			fEdit.sheets['Email templates'].values[2][2] = 'Send';
+			fEdit.sheets.People.values[1][STATUS_COL - 1] = DONE;
+			fEdit.ctx.onEditWelcome(editCell(fEdit, 2, STATUS_COL, { value: DONE, oldValue: FORM }));
+			expect(fEdit.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'sam@example.com']]);
+			expect(fEdit.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(fEdit.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			expect(fEdit.toasts).toEqual([]);
+
+			// Timed run path: tick already there and Status changed before the 5-minute run.
+			const fTimed = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: NO_CALL, ready: true })]
+			});
+			fTimed.ctx.runWelcome();
+			expect(fTimed.gmail.map((g) => [g.kind, g.to])).toEqual([['sent', 'sam@example.com']]);
+			expect(fTimed.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(fTimed.sheets.People.values[1][READY_COL - 1]).toBe(false);
+		});
+
+		test('column disappears or is renamed after being seen: sends nothing, alerts once a day naming the heading, never falls back to Status alone', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: false })]
+			});
+			// Run 1 sees the column and remembers it.
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.props.welcomeReadyColSeen).toBeTruthy();
+
+			// Column is renamed -> timed run sends nothing and alerts naming the heading.
+			f.sheets.People.values[0] = [...READY_HEADER];
+			f.sheets.People.values[0][READY_COL - 1] = 'Ready for Welcome';
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.mailed).toHaveLength(1);
+			expect(f.mailed[0].body).toContain('Ready for Individual Email');
+			expect(f.mailed[0].body).not.toMatch(/[—–]/);
+
+			// Second run same day does not resend the alert, and edit trigger also sends nothing.
+			f.ctx.runWelcome();
+			f.ctx.onEditWelcome(editCell(f, 2, STATUS_COL, { value: DONE, oldValue: FORM }));
+			expect(f.gmail).toEqual([]);
+			expect(f.mailed).toHaveLength(1);
+
+			// Column deleted completely -> still sends nothing (never falls back to Status alone).
+			f.sheets.People.values = [
+				[...HEADER, 'ID'],
+				['Sam Rivera', '', 'sam@example.com', DONE, LINK, '', 'p-1']
+			];
+			f.setToday('2026-12-09');
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.mailed).toHaveLength(2);
+			expect(f.mailed[1].body).toContain('Ready for Individual Email');
+
+			// Edit to any column when column is missing after being seen still triggers the missing-column check.
+			f.setToday('2026-12-10');
+			f.ctx.onEditWelcome(editCell(f, 2, 2));
+			expect(f.gmail).toEqual([]);
+			expect(f.mailed).toHaveLength(3);
+			expect(f.mailed[2].body).toContain('Ready for Individual Email');
+
+			// Restoring the column resumes normal ticked-only behavior.
+			f.sheets.People.values = [READY_HEADER, readyRow({ status: DONE, ready: true })];
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+		});
+
+		test('Draft Personal Welcome choices do not use the box and keep working as today, including asking for a new draft', () => {
+			for (const personalStatus of [PERSONAL, PERSONAL_DONE]) {
+				const f = fakes({
+					templates: templates('Send'),
+					people: [READY_HEADER, readyRow({ status: personalStatus, ready: false })]
+				});
+				f.ctx.runWelcome();
+				expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+				expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Personal Email in Draft');
+				expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			}
+
+			// Missing link on an unticked Draft Personal Welcome row still writes the error chip as today.
+			const fMissing = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: PERSONAL, link: '', ready: false })]
+			});
+			fMissing.ctx.runWelcome();
+			expect(fMissing.gmail).toEqual([]);
+			expect(fMissing.sheets.People.values[1][STAMP_COL - 1]).toBe('Email Error: Needs Web App Link');
+
+			// Ticking the box on an un-drafted Draft Personal Welcome row unticks with refusal pop-up and still creates the draft.
+			const fTicked = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: PERSONAL, ready: true })]
+			});
+			fTicked.ctx.onEditWelcome(editCell(fTicked, 2, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+			expect(fTicked.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+			expect(fTicked.sheets.People.values[1][STAMP_COL - 1]).toBe('Personal Email in Draft');
+			expect(fTicked.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			expect(fTicked.toasts).toHaveLength(1);
+			expect(fTicked.toasts[0].message).toMatch(/Draft Personal Welcome/i);
+
+			// Asking for a new personal draft on hand Status edit works while box is unticked.
+			const fRedraft = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, stamp: 'Welcome Sent', ready: false })]
+			});
+			fRedraft.sheets.People.values[1][STATUS_COL - 1] = PERSONAL_DONE;
+			fRedraft.ctx.onEditWelcome(editCell(fRedraft, 2, STATUS_COL, { value: PERSONAL_DONE, oldValue: DONE }));
+			expect(fRedraft.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+			expect(fRedraft.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent, Personal Email in Draft');
+			expect(fRedraft.toasts).toEqual([]);
+		});
+
+		test('box works like a button: refusals untick and show pop-up on edit, untick on timed run, and unticked rows are never refused', () => {
+			const cases: [string, ReadyRow, RegExp][] = [
+				['Status not a Send Welcome choice (Form)', { status: FORM, ready: true }, /Send Welcome/i],
+				["Status not a Send Welcome choice (Don't Welcome)", { status: DONT_WELCOME, ready: true }, /Send Welcome/i],
+				['Status not a Send Welcome choice (blank)', { status: '', ready: true }, /Send Welcome/i],
+				['Status is Draft Personal Welcome', { status: PERSONAL, stamp: 'Personal Email in Draft', ready: true }, /Draft Personal Welcome/i],
+				['already has Welcome Sent', { status: DONE, stamp: 'Welcome Sent', ready: true }, /already has a Welcome email/i],
+				['already has Personal Welcome Sent', { status: NO_CALL, stamp: 'Personal Welcome Sent', ready: true }, /already has a Welcome email/i],
+				['already has a personal draft waiting', { status: DONE, stamp: 'Personal Email in Draft', ready: true }, /draft/i]
+			];
+			for (const [_label, rowOver, pattern] of cases) {
+				// Edit path: unticks and shows pop-up with why and what to do.
+				const fEdit = fakes({
+					templates: templates('Send'),
+					people: [
+						READY_HEADER,
+						readyRow(rowOver),
+						readyRow({ name: 'Alex Kim', email: 'alex@example.com', status: FORM, ready: false, id: 'p-2' }),
+						readyRow({ name: 'Jo Park', email: 'jo@example.com', status: DONE, stamp: 'Welcome Sent', ready: false, id: 'p-3' })
+					]
+				});
+				fEdit.ctx.onEditWelcome(editCell(fEdit, 2, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+				expect(fEdit.gmail).toEqual([]);
+				expect(fEdit.sheets.People.values[1][READY_COL - 1]).toBe(false);
+				expect(fEdit.toasts).toHaveLength(1);
+				expect(fEdit.toasts[0].message).toMatch(pattern);
+				checkPlainPopup(fEdit.toasts[0].message, ['Sam', 'Rivera', 'sam@example.com', 'Alex', 'alex@example.com', LINK]);
+
+				// Timed run path: unticks and sends nothing.
+				const fTimed = fakes({
+					templates: templates('Send'),
+					people: [READY_HEADER, readyRow(rowOver)]
+				});
+				fTimed.ctx.runWelcome();
+				expect(fTimed.gmail).toEqual([]);
+				expect(fTimed.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			}
+		});
+
+		test('missing email or scheduling link: unticked rows get only the Not Ready error; ticked rows get error chips and stay ticked, then send automatically once filled', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Test Ana', email: '', status: DONE, link: `${LINK}-1`, ready: false, id: 'p-1' }),
+					readyRow({ name: 'Test Ben', email: 'ben@example.com', status: NO_CALL, link: '', ready: false, id: 'p-2' }),
+					readyRow({ name: 'Test Cy', email: '', status: DONE, link: `${LINK}-3`, ready: true, id: 'p-3' }),
+					readyRow({ name: 'Test Dee', email: 'dee@example.com', status: NO_CALL, link: '', ready: true, id: 'p-4' })
+				]
+			});
+			// Tick edit on row 4 (missing email) and row 5 (missing link): writes error chips immediately, leaves boxes ticked, no refusal pop-up.
+			f.ctx.onEditWelcome(editCell(f, 4, READY_COL, { lastRow: 5 }));
+			expect(f.gmail).toEqual([]);
+			expect(f.toasts).toEqual([]);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[2][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[3][STAMP_COL - 1]).toBe('Email Error: No Email Address');
+			expect(f.sheets.People.values[3][READY_COL - 1]).toBe(true);
+			expect(f.sheets.People.values[4][STAMP_COL - 1]).toBe('Email Error: Needs Web App Link');
+			expect(f.sheets.People.values[4][READY_COL - 1]).toBe(true);
+
+			// Timed run also leaves unticked rows with only the Not Ready error and keeps ticked rows ticked.
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[2][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[3][READY_COL - 1]).toBe(true);
+			expect(f.sheets.People.values[4][READY_COL - 1]).toBe(true);
+
+			// Fill missing email on Cy and missing link on Dee -> sends automatically, clears error chips, writes Welcome Sent, and unticks both!
+			f.sheets.People.values[3][EMAIL_COL - 1] = 'cy@example.com';
+			f.ctx.onEditWelcome(editCell(f, 4, EMAIL_COL));
+			expect(f.gmail.map((g) => g.to)).toEqual(['cy@example.com']);
+			expect(f.sheets.People.values[3][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[3][READY_COL - 1]).toBe(false);
+
+			f.sheets.People.values[4][LINK_COL - 1] = `${LINK}-4`;
+			f.ctx.runWelcome();
+			expect(f.gmail.map((g) => g.to)).toEqual(['cy@example.com', 'dee@example.com']);
+			expect(f.sheets.People.values[4][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[4][READY_COL - 1]).toBe(false);
+		});
+
+		test('send succeeds but untick throws: second run sends no second email and unticks cleanly, with no cell value logged', () => {
+			let failUntick = true;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				failWrite: (_row, col) => failUntick && col === READY_COL
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(true);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+			expect(f.logs.join('\n')).not.toMatch(/Sam|Rivera|sam@|Secret Value/);
+
+			// Second run after untick starts working again: sends nothing more and unticks the box.
+			failUntick = false;
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+		});
+
+		test('send succeeds but Email Status write fails: second run finishes Welcome Sent and unticks without sending a second email', () => {
+			let failStamp = true;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				failWrite: (_row, col) => failStamp && col === STAMP_COL
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('');
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(true);
+			expect(f.props['welcomeSending:p-1']).toBeDefined();
+
+			failStamp = false;
+			f.advanceMs(5 * 60 * 1000);
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('box unticked between planning and sending: does not send', () => {
+			let unticked = false;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				onBeforeRead: (row, _col, rows, cols) => {
+					if (!unticked && row === 2 && rows === 1 && cols > 1) {
+						unticked = true;
+						f.sheets.People.values[1][READY_COL - 1] = false;
+					}
+				}
+			});
+			f.ctx.runWelcome();
+			expect(unticked).toBe(true);
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+		});
+
+		test('box unticked while the email goes: the person still gets Welcome Sent, and a later tick sends no second email', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				onBeforeRead: () => {
+					if (f.gmail.length === 1) f.sheets.People.values[1][READY_COL - 1] = false;
+				}
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.props['welcomeSending:p-1']).toBeUndefined();
+		});
+
+		test('a run stopped mid-send, then the box unticked and ticked again: Gmail is asked first, so no second email', () => {
+			let failStamp = true;
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })],
+				failWrite: (_row, col) => failStamp && col === STAMP_COL
+			});
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			failStamp = false;
+			f.sheets.People.values[1][READY_COL - 1] = false;
+			f.advanceMs(10 * 60 * 1000);
+			f.ctx.runWelcome();
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			f.sheets.People.values[1][READY_COL - 1] = true;
+			f.ctx.runWelcome();
+			expect(f.gmail).toHaveLength(1);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+		});
+
+		test('row moving between planning and sending: duplicate or missing ID sends nothing; unique ID sort stamps and unticks the moved row', () => {
+			// Duplicate ID + row moved between planning and sending -> does not send.
+			let movedDup = false;
+			const fDup = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam Rivera', email: 'sam@example.com', status: DONE, ready: true, id: 'dup-1' }),
+					readyRow({ name: 'Alex Kim', email: 'alex@example.com', status: UNINTERESTED, ready: false, id: 'dup-1' })
+				],
+				onBeforeRead: (row, _col, rows, cols) => {
+					if (!movedDup && row === 2 && rows === 1 && cols > 1) {
+						movedDup = true;
+						const v = fDup.sheets.People.values;
+						[v[1], v[2]] = [v[2], v[1]];
+					}
+				}
+			});
+			fDup.ctx.runWelcome();
+			expect(movedDup).toBe(true);
+			expect(fDup.gmail).toEqual([]);
+			expect(fDup.writes).toEqual([]);
+
+			// No ID + row moved between planning and sending -> does not send.
+			let movedNoId = false;
+			const fNoId = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam Rivera', email: 'sam@example.com', status: DONE, ready: true, id: '' }),
+					readyRow({ name: 'Alex Kim', email: 'alex@example.com', status: UNINTERESTED, ready: false, id: '' })
+				],
+				onBeforeRead: (row, _col, rows, cols) => {
+					if (!movedNoId && row === 2 && rows === 1 && cols > 1) {
+						movedNoId = true;
+						const v = fNoId.sheets.People.values;
+						[v[1], v[2]] = [v[2], v[1]];
+					}
+				}
+			});
+			fNoId.ctx.runWelcome();
+			expect(movedNoId).toBe(true);
+			expect(fNoId.gmail).toEqual([]);
+			expect(fNoId.writes).toEqual([]);
+
+			// Unique ID + whole-row sort while email is on its way -> Welcome Sent AND untick land on the moved row, never the old row.
+			const fSorted = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam Rivera', email: 'sam@example.com', status: DONE, ready: true, id: 'p-1' }),
+					readyRow({ name: 'Alex Kim', email: 'alex@example.com', status: UNINTERESTED, ready: false, id: 'p-2' })
+				],
+				onBeforeSend: () => {
+					const v = fSorted.sheets.People.values;
+					[v[1], v[2]] = [v[2], v[1]];
+				}
+			});
+			fSorted.ctx.runWelcome();
+			expect(fSorted.gmail).toHaveLength(1);
+			expect(fSorted.sheets.People.values[1][STAMP_COL - 1]).toBe('');
+			expect(fSorted.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			expect(fSorted.sheets.People.values[2][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(fSorted.sheets.People.values[2][READY_COL - 1]).toBe(false);
+		});
+
+		test('edit to Ready for Individual Email starts the Welcome pass and ignores non-Welcome columns like Ready for Email Blast', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })]
+			});
+			f.ctx.onEditWelcome(editCell(f, 2, BLAST_COL));
+			expect(f.gmail).toEqual([]);
+			expect(f.lockCalls()).toBe(0);
+
+			f.ctx.onEditWelcome(editCell(f, 2, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+			expect(f.gmail).toHaveLength(1);
+			expect(f.lockCalls()).toBe(1);
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+		});
+
+		test('tick on a filtered or sorted sheet acts on the right person', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Avery One', email: 'avery@example.com', status: DONE, ready: false, id: 'p-1' }),
+					readyRow({ name: 'Blake Two', email: 'blake@example.com', status: FORM, ready: false, id: 'p-2' }),
+					readyRow({ name: 'Casey Three', email: 'casey@example.com', status: NO_CALL, ready: false, id: 'p-3' }),
+					readyRow({ name: 'Devon Four', email: 'devon@example.com', status: DONE, ready: true, id: 'p-4' })
+				]
+			});
+			// Row 5 (Devon Four) is ticked while earlier rows are hidden/filtered or sorted above it.
+			f.ctx.onEditWelcome(editCell(f, 5, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+			expect(f.gmail.map((g) => g.to)).toEqual(['devon@example.com']);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[3][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[4][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[4][READY_COL - 1]).toBe(false);
+		});
+
+		test('ticks arrive as true or text TRUE from a paste; anything else is not ticked', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam One', email: 'sam@example.com', status: DONE, ready: true, id: 'p-1' }),
+					readyRow({ name: 'Alex Two', email: 'alex@example.com', status: NO_CALL, ready: 'TRUE', id: 'p-2' }),
+					readyRow({ name: 'Jo Three', email: 'jo@example.com', status: DONE, ready: 'FALSE', id: 'p-3' }),
+					readyRow({ name: 'Lee Four', email: 'lee@example.com', status: DONE, ready: 'yes', id: 'p-4' }),
+					readyRow({ name: 'Max Five', email: 'max@example.com', status: DONE, ready: 1, id: 'p-5' }),
+					readyRow({ name: 'Kim Six', email: 'kim@example.com', status: FORM, ready: 'yes', id: 'p-6' })
+				]
+			});
+			f.ctx.onEditWelcome(editCell(f, 2, READY_COL, { lastRow: 7 }));
+			expect(f.gmail.map((g) => g.to)).toEqual(['sam@example.com', 'alex@example.com']);
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			expect(f.sheets.People.values[2][READY_COL - 1]).toBe(false);
+			expect(f.sheets.People.values[3][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[4][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			expect(f.sheets.People.values[5][STAMP_COL - 1]).toBe('Email Error: Not Ready for Individual Email');
+			// Non-tick value on wrong-status row is not treated as a tick and not refused.
+			expect(f.sheets.People.values[6][READY_COL - 1]).toBe('yes');
+			expect(f.toasts).toEqual([]);
+		});
+
+		test('pasting several ticks at once judges each row by itself and shows one pop-up summing refusals by count', () => {
+			const f = fakes({
+				templates: templates('Send'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam Send', email: 'sam@example.com', status: DONE, ready: true, id: 'p-1' }),
+					readyRow({ name: 'Alex Form', email: 'alex@example.com', status: FORM, ready: 'TRUE', id: 'p-2' }),
+					readyRow({ name: 'Jo Unint', email: 'jo@example.com', status: UNINTERESTED, ready: true, id: 'p-3' }),
+					readyRow({ name: 'Lee Sent', email: 'lee@example.com', status: DONE, stamp: 'Welcome Sent', ready: true, id: 'p-4' }),
+					readyRow({ name: 'Max Draft', email: 'max@example.com', status: NO_CALL, stamp: 'Personal Email in Draft', ready: true, id: 'p-5' }),
+					readyRow({ name: 'Kim NoLink', email: 'kim@example.com', status: DONE, link: '', ready: true, id: 'p-6' })
+				]
+			});
+			f.ctx.onEditWelcome(editCell(f, 2, READY_COL, { lastRow: 7 }));
+			expect(f.gmail.map((g) => g.to)).toEqual(['sam@example.com']);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+			// Refused rows are all unticked.
+			expect(f.sheets.People.values[2][READY_COL - 1]).toBe(false);
+			expect(f.sheets.People.values[3][READY_COL - 1]).toBe(false);
+			expect(f.sheets.People.values[4][READY_COL - 1]).toBe(false);
+			expect(f.sheets.People.values[5][READY_COL - 1]).toBe(false);
+			// Missing-link row gets error chip and stays ticked.
+			expect(f.sheets.People.values[6][STAMP_COL - 1]).toBe('Email Error: Needs Web App Link');
+			expect(f.sheets.People.values[6][READY_COL - 1]).toBe(true);
+			// One pop-up sums up all 4 refusals by count, with no names, emails, links, em dashes or gendered pronouns.
+			expect(f.toasts).toHaveLength(1);
+			expect(f.toasts[0].message).toContain('4 not sent');
+			expect(f.toasts[0].message).toContain('2');
+			expect(f.toasts[0].message).toContain('1');
+			checkPlainPopup(f.toasts[0].message, ['Sam', 'Alex', 'Jo', 'Lee', 'Max', 'Kim', 'example.com', LINK]);
+		});
+
+		test('Welcome mode Off: nothing is sent, ticks stay as they are, and no pop-ups show on edit or timed run', () => {
+			const f = fakes({
+				templates: templates('Off'),
+				people: [
+					READY_HEADER,
+					readyRow({ name: 'Sam One', email: 'sam@example.com', status: DONE, ready: true, id: 'p-1' }),
+					readyRow({ name: 'Alex Two', email: 'alex@example.com', status: FORM, ready: true, id: 'p-2' }),
+					readyRow({ name: 'Jo Three', email: 'jo@example.com', status: DONE, ready: false, id: 'p-3' })
+				]
+			});
+			f.ctx.onEditWelcome(editCell(f, 2, READY_COL, { lastRow: 3 }));
+			f.ctx.onEditWelcome(editCell(f, 4, STATUS_COL, { value: DONE, oldValue: FORM }));
+			f.ctx.runWelcome();
+			expect(f.gmail).toEqual([]);
+			expect(f.writes).toEqual([]);
+			expect(f.toasts).toEqual([]);
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(true);
+			expect(f.sheets.People.values[2][READY_COL - 1]).toBe(true);
+			expect(f.sheets.People.values[3][READY_COL - 1]).toBe(false);
+		});
+
+		test('Draft mode with column present: ticked Send Welcome row drafts and unticks', () => {
+			const f = fakes({
+				templates: templates('Draft'),
+				people: [READY_HEADER, readyRow({ status: DONE, ready: true })]
+			});
+			f.ctx.onEditWelcome(editCell(f, 2, READY_COL, { value: 'TRUE', oldValue: 'FALSE' }));
+			expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([['draft', 'sam@example.com']]);
+			expect(f.sheets.People.values[1][STAMP_COL - 1]).toBe('Welcome Sent');
+			expect(f.sheets.People.values[1][READY_COL - 1]).toBe(false);
+		});
+
+		test('Core helpers: welcomeReadyColumn, welcomeIsTicked, welcomeEditTouches, dueRows, welcomeRefusalReason, welcomeRefusalToast, welcomeCompareCols', () => {
+			expect(core.WELCOME_READY_HEADER).toBe('Ready for Individual Email');
+			expect(core.WELCOME_UNTICKED_TOAST).toBe('Not sent yet. Tick Ready for Individual Email to send it.');
+			expect(core.welcomeReadyColumn(HEADER)).toBe(-1);
+			expect(core.welcomeReadyColumn(['Name', '  ready for individual email '])).toBe(1);
+
+			expect(core.welcomeIsTicked(true)).toBe(true);
+			expect(core.welcomeIsTicked('TRUE')).toBe(true);
+			expect(core.welcomeIsTicked(' true ')).toBe(true);
+			for (const notTicked of [false, 'FALSE', 'false', '', ' ', null, undefined, 1, '1', 'yes', 'x']) {
+				expect(core.welcomeIsTicked(notTicked)).toBe(false);
+			}
+
+			expect(core.welcomeEditTouches(READY_HEADER, READY_COL, READY_COL)).toBe(true);
+			expect(core.welcomeEditTouches(READY_HEADER, BLAST_COL, BLAST_COL)).toBe(false);
+			expect(core.welcomeEditTouches(HEADER, 2, 2, false)).toBe(false);
+			expect(core.welcomeEditTouches(HEADER, 2, 2, true)).toBe(true);
+
+			const cols = core.findColumns(READY_HEADER);
+			const rIdx = core.welcomeReadyColumn(READY_HEADER);
+			expect(core.welcomeCompareCols(cols, 8, -1)).not.toContain(rIdx);
+			expect(core.welcomeCompareCols(cols, 8, rIdx)).toContain(rIdx);
+
+			expect(core.dueRows([readyRow({ status: DONE, ready: false })], cols, undefined, undefined, rIdx)).toEqual(['skip']);
+			expect(core.dueRows([readyRow({ status: DONE, ready: true })], cols, undefined, undefined, rIdx)).toEqual(['send']);
+			expect(core.dueRows([readyRow({ status: NO_CALL, ready: 'TRUE' })], cols, undefined, undefined, rIdx)).toEqual(['send']);
+			expect(core.dueRows([readyRow({ status: DONE, email: '', ready: false })], cols, undefined, undefined, rIdx)).toEqual(['skip']);
+			expect(core.dueRows([readyRow({ status: DONE, email: '', ready: true })], cols, undefined, undefined, rIdx)).toEqual(['missing-email']);
+			expect(core.dueRows([readyRow({ status: PERSONAL, ready: false })], cols, undefined, undefined, rIdx)).toEqual(['send']);
+
+			expect(core.welcomeRefusalReason(readyRow({ status: FORM, ready: false }), cols, rIdx)).toBe('');
+			expect(core.welcomeRefusalReason(readyRow({ status: FORM, ready: true }), cols, rIdx)).toBe('wrong-status');
+			expect(core.welcomeRefusalReason(readyRow({ status: PERSONAL, ready: true }), cols, rIdx)).toBe('draft-choice');
+			expect(core.welcomeRefusalReason(readyRow({ status: DONE, stamp: 'Welcome Sent', ready: true }), cols, rIdx)).toBe('already-sent');
+			expect(core.welcomeRefusalReason(readyRow({ status: DONE, stamp: 'Personal Welcome Sent', ready: true }), cols, rIdx)).toBe('already-sent');
+			expect(core.welcomeRefusalReason(readyRow({ status: DONE, stamp: 'Personal Email in Draft', ready: true }), cols, rIdx)).toBe('draft-waiting');
+			expect(core.welcomeRefusalReason(readyRow({ status: DONE, stamp: 'Email Blast Sent', ready: true }), cols, rIdx)).toBe('');
+			expect(core.welcomeRefusalReason(readyRow({ status: DONE, email: '', ready: true }), cols, rIdx)).toBe('');
+
+			expect(core.welcomeRefusalToast([])).toBe('');
+			for (const single of ['wrong-status', 'draft-choice', 'already-sent', 'draft-waiting']) {
+				const msg = core.welcomeRefusalToast([single]);
+				expect(msg.length).toBeGreaterThan(10);
+				checkPlainPopup(msg, ['Sam', 'example.com']);
+				const multiSame = core.welcomeRefusalToast([single, single]);
+				expect(multiSame).toContain('2 not sent');
+				checkPlainPopup(multiSame, ['Sam', 'example.com']);
+			}
 		});
 	});
 });

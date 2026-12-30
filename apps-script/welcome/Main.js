@@ -6,12 +6,14 @@
  * - docs/superpowers/specs/2026-12-10-piggyback-emails-on-welcome-triggers-design.md
  * Install guide: docs/runbooks/welcome-email-script.md
  *
- * It writes only People's Email Status (or Welcome email sent) column. Script
- * Properties hold only the baseline date, alert dates, the live workbook ID, the
- * hashed People fingerprint, and a sending record (`welcomeSending:<People ID>`)
- * while an email is on its way. Logs carry row numbers and counts, never a name,
- * an email or a link. A new draft that was asked for is kept there too, by People ID,
- * until it is made (`welcomeRedraft:<People ID>`).
+ * It writes only People's Email Status (or Welcome email sent) column and unticks
+ * Ready for Individual Email when that column is present. Script Properties hold
+ * only the baseline date, alert dates, the live workbook ID, whether Ready for
+ * Individual Email has been seen (`welcomeReadyColSeen`), the hashed People
+ * fingerprint, and a sending record (`welcomeSending:<People ID>`) while an email
+ * is on its way. Logs carry row numbers and counts, never a name, an email or a
+ * link. A new draft that was asked for is kept there too, by People ID, until it
+ * is made (`welcomeRedraft:<People ID>`).
  */
 
 var WELCOME_PEOPLE = 'People';
@@ -20,6 +22,7 @@ var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
 var WELCOME_SORT_FAILURE_KEY = 'welcomeSortHoldMailedOn';
 var WELCOME_NO_ID_KEY = 'welcomeNoIdAlertedOn';
 var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
+var WELCOME_READY_SEEN_KEY = 'welcomeReadyColSeen';
 var WELCOME_NO_ID_WORDS =
 	'People has no ID column; the People sort guard is off. Add the ID column back to protect against one-column sorts.';
 var WELCOME_SWEEP_BUDGET_MS = 4 * 60 * 1000;
@@ -248,10 +251,35 @@ function welcomePeopleEditMatters_(e, sheet) {
 		var r = e.range;
 		var width = Math.max(sheet.getLastColumn(), r.getLastColumn());
 		var headerRow = sheet.getRange(1, 1, 1, width).getValues()[0];
-		return welcomeEditTouches(headerRow, r.getColumn(), r.getLastColumn());
+		var readyRequired = false;
+		try { readyRequired = Boolean(PropertiesService.getScriptProperties().getProperty(WELCOME_READY_SEEN_KEY)); } catch (_err) { /* The timed run reports a missing heading. */ }
+		return welcomeEditTouches(headerRow, r.getColumn(), r.getLastColumn(), readyRequired);
 	} catch (err) {
 		return true;
 	}
+}
+
+/** Shows a Volunteer HQ toast; a toast that fails never stops the pass. */
+function welcomeToast_(ss, message, seconds) {
+	if (!ss || typeof ss.toast !== 'function' || !message) return;
+	try {
+		ss.toast(message, 'Volunteer HQ', seconds || 8);
+	} catch (err) {
+		console.log('Welcome email: toast error: ' + welcomeErrorKind_(err) + '.');
+	}
+}
+
+/** True when a single-cell Status edit set a Send Welcome choice on an open, unticked row. */
+function welcomeShouldShowUntickedToast_(edit, rows, columns, readyCol, stampFormulas) {
+	if (!edit || readyCol < 0) return false;
+	if (edit.firstRow < 2 || edit.firstRow !== edit.lastRow) return false;
+	var statusCol1 = columns.status + 1;
+	if (edit.firstCol !== statusCol1 || edit.lastCol !== statusCol1) return false;
+	var idx = edit.firstRow - 2;
+	if (idx < 0 || idx >= rows.length) return false;
+	if (stampFormulas && !welcomeBlank_(stampFormulas[idx])) return false;
+	var cells = rows[idx] || [];
+	return welcomeSendChoice_(cells[columns.status]) && !welcomeIsTicked(cells[readyCol]) && welcomeOpen_(cells[columns.stamp]);
 }
 
 /**
@@ -351,12 +379,20 @@ function welcomeRun_(edit) {
 	var values = people.getDataRange().getValues();
 	if (values.length < 2) return;
 	var columns = findColumns(values[0]);
-	if (columns.missing.length) {
-		welcomeFail_(headingAlertWords(WELCOME_PEOPLE, columns.missing, values, 'Welcome emails'));
+	var readyCol = welcomeReadyColumn(values[0]);
+	var props = PropertiesService.getScriptProperties();
+	var readySeen = Boolean(props.getProperty(WELCOME_READY_SEEN_KEY));
+	var missing = columns.missing.slice();
+	if (readyCol < 0 && readySeen) missing.push(WELCOME_READY_HEADER);
+	if (missing.length) {
+		welcomeFail_(headingAlertWords(WELCOME_PEOPLE, missing, values, 'Welcome emails'));
 		return;
 	}
+	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+	if (readyCol >= 0 && !readySeen) {
+		props.setProperty(WELCOME_READY_SEEN_KEY, today);
+	}
 	var idCol = welcomePeopleIdColumn(values[0]);
-	var props = PropertiesService.getScriptProperties();
 	if (idCol < 0) {
 		console.log('Welcome email: People has no ID column; the People sort guard is off.');
 		welcomeAlertOnce_(props, WELCOME_NO_ID_KEY, WELCOME_NO_ID_WORDS);
@@ -373,8 +409,12 @@ function welcomeRun_(edit) {
 	}
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
-	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-	var live = { id: idCol, cols: welcomeCompareCols(columns, idCol), counts: welcomeIdCounts(values, idCol) };
+	var readyFormulas = readyCol >= 0
+		? people.getRange(2, readyCol + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; })
+		: null;
+	var live = { id: idCol, cols: welcomeCompareCols(columns, idCol, readyCol), counts: welcomeIdCounts(values, idCol) };
+	// After a send the box no longer counts: unticked while the email went, the row must still get Welcome Sent.
+	var liveSent = { id: idCol, cols: welcomeCompareCols(columns, idCol), counts: live.counts };
 	var asked = welcomeAskedRows_(props, rows, columns, idCol, live);
 	function askedAndInDraft(cells, i) { return asked[i] && welcomeInDraft_(cells[columns.stamp]); }
 	// Before any new draft: `values` does not show this run's labels yet.
@@ -391,7 +431,56 @@ function welcomeRun_(edit) {
 		}
 		asked[i] = false;
 	});
-	var due = dueRows(rows, columns, formulas, asked);
+	function changedRow(rowNumber) {
+		console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
+	}
+	var counts = { sent: 0, drafted: 0, finished: 0, error: 0, held: 0, failed: 0, refused: 0 };
+	var refusalReasons = [];
+	if (readyCol >= 0) {
+		for (var rIdx = 0; rIdx < rows.length; rIdx++) {
+			if (readyFormulas && !welcomeBlank_(readyFormulas[rIdx])) continue;
+			var refusal = welcomeRefusalReason(rows[rIdx], columns, readyCol);
+			if (!refusal) continue;
+			var rRowNumber = rIdx + 2;
+			var rLiveRow = welcomeLiveRow_(people, values, rRowNumber, live);
+			if (!rLiveRow) {
+				changedRow(rRowNumber);
+				continue;
+			}
+			try {
+				people.getRange(rLiveRow, readyCol + 1).setValue(false);
+				SpreadsheetApp.flush();
+				rows[rIdx][readyCol] = false;
+				refusalReasons.push(refusal);
+				counts.refused++;
+				console.log('Welcome email: row ' + rLiveRow + ' refused (' + refusal + ').');
+			} catch (err) {
+				console.log(
+					'Welcome email: row ' + rLiveRow + ' refused (' + refusal + '), but ' +
+					WELCOME_READY_HEADER + ' could not be unticked: ' + welcomeErrorKind_(err) + '.'
+				);
+			}
+		}
+	}
+	if (readyCol >= 0) {
+		// Before any send, so a ticked row never keeps the error, whatever happens to its email.
+		rows.forEach(function (cells, n) {
+			if (!welcomeBlank_(formulas[n]) || !welcomePlanNotReadyCell(cells, columns, readyCol, '', today)) return;
+			var at = welcomeLiveRow_(people, values, n + 2, live);
+			if (!at) return changedRow(n + 2);
+			try {
+				var cell = people.getRange(at, columns.stamp + 1);
+				var plan = welcomePlanNotReadyCell(cells, columns, readyCol, cell.getNote(), today);
+				cell.setValue(plan.value);
+				if (plan.note !== null) cell.setNote(plan.note);
+				SpreadsheetApp.flush();
+				cells[columns.stamp] = plan.value;
+			} catch (err) {
+				console.log('Welcome email: row ' + at + ' Not Ready error could not be written: ' + welcomeErrorKind_(err) + '.');
+			}
+		});
+	}
+	var due = dueRows(rows, columns, formulas, asked, readyCol);
 	function sendingKey(cells) {
 		var id = idCol >= 0 ? welcomeTrim_(cells[idCol]) : '';
 		return id && live.counts[id] === 1 ? WELCOME_SENDING_PREFIX + id : '';
@@ -407,14 +496,10 @@ function welcomeRun_(edit) {
 		? welcomeLoadSending_(props, WELCOME_SENDING_PREFIX, dueKeys, function (k) { return !!doneKeys[k]; })
 		: {};
 
-	var counts = { sent: 0, drafted: 0, finished: 0, error: 0, held: 0, failed: 0 };
 	var failedRows = [];
 	var unrecordedRows = [];
 	var quotaOut = false;
 	var gate = null;
-	function changedRow(rowNumber) {
-		console.log('Welcome email: People row ' + rowNumber + ' changed during the run; left for the next run.');
-	}
 	for (var i = 0; i < rows.length; i++) {
 		if (due[i] === 'skip') continue;
 		var rowNumber = i + 2;
@@ -501,7 +586,7 @@ function welcomeRun_(edit) {
 				continue;
 			}
 			// Sending takes a second or more, and someone may have sorted People meanwhile.
-			liveRow = key ? welcomeLiveRow_(people, values, rowNumber, live) : liveRow;
+			liveRow = key ? welcomeLiveRow_(people, values, rowNumber, liveSent) : liveRow;
 			if (!liveRow) {
 				record.outcome = outcome;
 				welcomePutSending_(props, key, record);
@@ -525,13 +610,32 @@ function welcomeRun_(edit) {
 		// The request first: a stop between the two must not make a second draft.
 		if (asked[i] && personal && outcome === 'drafted') welcomeDropSending_(props, WELCOME_REDRAFT_PREFIX + welcomeTrim_(cells[idCol]));
 		if (key) welcomeDropSending_(props, key);
+		if (readyCol >= 0 && !personal && welcomeIsTicked(cells[readyCol]) && !(readyFormulas && !welcomeBlank_(readyFormulas[i]))) {
+			try {
+				people.getRange(liveRow, readyCol + 1).setValue(false);
+				SpreadsheetApp.flush();
+			} catch (err) {
+				console.log(
+					'Welcome email: row ' + liveRow + ' ' + outcome + ', but ' +
+					WELCOME_READY_HEADER + ' could not be unticked: ' + welcomeErrorKind_(err) + '.'
+				);
+			}
+		}
 		if (earlier) counts.finished++;
 		console.log('Welcome email: row ' + liveRow + ' done' + (earlier ? ' (finished from an earlier run)' : '') + '.');
+	}
+	if (edit) {
+		if (refusalReasons.length) {
+			welcomeToast_(ss, welcomeRefusalToast(refusalReasons), 8);
+		} else if (welcomeShouldShowUntickedToast_(edit, rows, columns, readyCol, formulas)) {
+			welcomeToast_(ss, WELCOME_UNTICKED_TOAST, 8);
+		}
 	}
 	console.log(
 		'Welcome email: ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
 		counts.finished + ' finished from an earlier run, ' +
-		counts.error + ' missing contact/link, ' + counts.held + ' held, ' + counts.failed + ' failed.'
+		counts.error + ' missing contact/link, ' + counts.held + ' held, ' + counts.failed + ' failed' +
+		(counts.refused ? ', ' + counts.refused + ' refused' : '') + '.'
 	);
 	var report = [];
 	if (failedRows.length) {

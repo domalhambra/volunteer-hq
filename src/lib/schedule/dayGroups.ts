@@ -15,7 +15,7 @@ const countWords = (n: number) => `${n} ${n === 1 ? 'shift' : 'shifts'}`;
 
 /**
  * Splits a day's rows into up to three groups, keeping each row's order: pinned
- * shifts, the other priority shifts, then the rest (Dennis, 2026-12-12; the pinned
+ * shifts, the other priority shifts, then the rest (the organizer, 2026-12-12; the pinned
  * group is Dom's, 2026-12-30: under one heading the times seemed to start over). A
  * group with no rows is left out, so a day with no priority shift has one group,
  * "Shifts this day". `isPriority` and `isPinned` pick the rows: the day panel's own
