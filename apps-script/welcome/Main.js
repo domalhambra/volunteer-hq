@@ -85,6 +85,7 @@ function runWelcome() {
 			} else {
 				var tSweep = Date.now();
 				spotsSweepTicked_();
+				if (typeof spotsSettlePlaces_ === 'function') spotsSettlePlaces_();
 				sweepMs = Date.now() - tSweep;
 			}
 		}
@@ -140,6 +141,7 @@ function welcomeOnEdit_(e) {
 	if (typeof emailsTestDraftEdit_ === 'function' && emailsTestDraftEdit_(e)) return;
 	if (typeof emailsFollowUpEdit_ === 'function') emailsFollowUpEdit_(e);
 	if (typeof spotsFillShiftsEdit_ === 'function' && spotsFillShiftsEdit_(e)) return;
+	if (typeof spotsPlacesEdit_ === 'function' && spotsPlacesEdit_(e)) return;
 	var sheet = e && e.range && e.range.getSheet();
 	if (!sheet) return;
 	var name = sheet.getName();

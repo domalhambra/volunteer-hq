@@ -1306,6 +1306,7 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 				refreshAllPlaces: () => void;
 				openUsefulLinks: () => void;
 				spotsSweepTicked_: () => number;
+				spotsSettlePlaces_: () => { removed: number; written: number };
 				spotsFillShiftsEdit_: (e: unknown) => boolean;
 				spotsRunPlaceRows_: (
 					ss: unknown,
@@ -3211,6 +3212,165 @@ describe('SpotsMain + WelcomeMain + Sort guard + app reader integration', () => 
 			expect(env.placesSheet.getRange(2, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
 			expect(env.placesSheet.getRange(4, THROUGH_COL).getValue()).toBe('Fri, Jan 1');
 			expect(env.toasts[1]).toBe('Done. Added 4, removed 0. 2 rows of this place were updated.');
+		});
+	});
+
+	describe('Places edits that are not a tick of Display Shifts', () => {
+		const PH = [...PLACES_HEADERS.slice(0, 13), 'Shifts displayed through', ...PLACES_HEADERS.slice(13)];
+		const SH = [...SHIFTS_HEADERS, 'Automatic or Manual'];
+		const col = (h: string) => PH.indexOf(h) + 1;
+		const place = (over: Record<string, unknown>) => {
+			const base: Record<string, unknown> = {
+				Name: 'TEST Station', Type: 'Location', Status: 'Active', 'Spots per shift': 1, 'Info is in Order': true,
+				'Display Shifts (in Shifts tab)': false, 'Shifts displayed through': 'Fri, Jan 1', 'Place list for Shifts (automatic)': 'TEST Station', ...over
+			};
+			return PH.map((h) => base[h] ?? '');
+		};
+		const shift = (date: string, start: string, end: string, over: Record<string, unknown> = {}) => {
+			const base: Record<string, unknown> = { Date: date, Start: start, End: end, Location: 'TEST Station', 'Automatic or Manual': 'Automatic', ID: `${date}${start}`, ...over };
+			return SH.map((h) => base[h] ?? '');
+		};
+		const NOTE_SAT = 'Displayed 2pm–4pm, 1 spot each, Dec 19 to Jan 1. Added 2, removed 0. Dec 18, 4:12pm';
+		const NOTE_MON = 'Displayed 7am–9am, 1 spot each, Dec 19 to Jan 1. Added 2, removed 0. Dec 18, 4:12pm';
+		// Dec 19 and 26 are Saturdays, Dec 21 a Monday. The made-up clock reads Dec 18.
+		function twoRows(sat: Record<string, unknown> = {}, satShifts?: unknown[][]) {
+			return makeFakeSheetEnv({
+				placesData: [
+					PH,
+					place({ 'Days (locations)': 'Mon', 'Start time': '7am', 'End time': '9am' }),
+					place({ 'Days (locations)': 'Sat', 'Start time': '2pm', 'End time': '4pm', ...sat }),
+					place({ Name: 'TEST Station 2', 'Days (locations)': 'Sat', 'Start time': '2pm', 'End time': '4pm', 'Shifts displayed through': '' })
+				],
+				placesNotes: ['', NOTE_MON, NOTE_SAT, ''],
+				shiftsData: [
+					SH,
+					shift('2026-12-21', '7am', '9am'),
+					...(satShifts ?? [shift('2026-12-19', '2pm', '4pm'), shift('2026-12-26', '2pm', '4pm')]),
+					shift('2026-12-19', '2pm', '4pm', { Location: 'TEST Station 2', ID: 'other' })
+				]
+			});
+		}
+		type Env = ReturnType<typeof makeFakeSheetEnv>;
+		const edit = (env: Env, row: number, header: string, value: unknown) => {
+			env.placesSheet.getRange(row, col(header)).setValue(value);
+			env.ctx.onEditWelcome({ range: env.placesSheet.getRange(row, col(header)), value: String(value).toUpperCase() });
+		};
+		const through = (env: Env, row: number) => env.placesSheet.getRange(row, col('Shifts displayed through')).getValue();
+		const note = (env: Env, row: number) => env.placesSheet.getRange(row, col('Display Shifts (in Shifts tab)')).getNote();
+		const left = (env: Env) => env.shiftsData.slice(1).map((r) => r[SH.indexOf('ID')]).filter(Boolean);
+
+		test("unticking Info is in Order takes that row's open shifts off Shifts and nothing else", () => {
+			const env = twoRows();
+			edit(env, 3, 'Info is in Order', false);
+			expect(left(env)).toEqual(['2026-12-217am', 'other']);
+			expect(through(env, 3)).toBe('Taken off Shifts: Info is in Order is off.');
+			expect(through(env, 2)).toBe('Fri, Jan 1');
+			expect(note(env, 3)).toContain('Cleared 2pm–4pm');
+			expect(env.toasts.at(-1)).toBe('Took 2 open shifts off the Shifts tab, because Info is in Order is off.');
+			expect(env.wasLockReleased()).toBe(true);
+		});
+
+		test('booked, answered and hand-typed shifts stay, and the messages say so', () => {
+			const env = twoRows({}, [
+				shift('2026-12-19', '2pm', '4pm', { Volunteer: 'Casey Sample', Status: 'Tentative', ID: 'booked' }),
+				shift('2026-12-26', '2pm', '4pm', { 'Automatic or Manual': 'Manual', ID: 'typed' }),
+				shift('2026-12-26', '2pm', '4pm', { ID: 'open' })
+			]);
+			edit(env, 3, 'Info is in Order', false);
+			expect(left(env)).toEqual(['2026-12-217am', 'booked', 'typed', 'other']);
+			expect(through(env, 3)).toBe('Taken off Shifts, except 1 typed by hand: Info is in Order is off.');
+			expect(note(env, 3)).toContain('Kept booked: Dec 19');
+		});
+
+		test("a shift another ticked row of the place covers stays", () => {
+			const env = twoRows();
+			env.placesSheet.getRange(2, col('Days (locations)')).setValue('Mon, Sat');
+			env.placesSheet.getRange(2, col('End time')).setValue('6pm');
+			edit(env, 3, 'Info is in Order', false);
+			expect(left(env)).toContain('2026-12-192pm');
+		});
+
+		test('ticking it again says what to do, and Display Shifts puts the shifts back', () => {
+			const env = twoRows();
+			edit(env, 3, 'Info is in Order', false);
+			edit(env, 3, 'Info is in Order', true);
+			expect(through(env, 3)).toBe('Taken off Shifts. Tick Display Shifts to put them back.');
+			edit(env, 3, 'Display Shifts (in Shifts tab)', true);
+			const sat = env.shiftsData.filter((r) => r[4] === 'TEST Station' && r[1] === '2pm');
+			expect(sat).toHaveLength(2);
+			expect(through(env, 3)).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/);
+		});
+
+		test('changing the times or spots says so, and changing them back restores the date', () => {
+			const env = twoRows();
+			edit(env, 3, 'Start time', '3pm');
+			expect(through(env, 3)).toBe('Fri, Jan 1. Changed since, tick again.');
+			expect(left(env)).toHaveLength(4);
+			edit(env, 3, 'Start time', '2pm');
+			expect(through(env, 3)).toBe('Fri, Jan 1');
+			edit(env, 3, 'Spots per shift', 2);
+			expect(through(env, 3)).toBe('Fri, Jan 1. Changed since, tick again.');
+			edit(env, 3, 'Start time', '');
+			expect(through(env, 3)).toBe('Fri, Jan 1. Changed since: Start time missing.');
+		});
+
+		test('Status Done says the row is hidden and leaves Shifts alone', () => {
+			const env = twoRows();
+			edit(env, 3, 'Status', 'Done');
+			expect(through(env, 3)).toBe('Fri, Jan 1. Hidden from volunteers: Status is Done.');
+			expect(left(env)).toHaveLength(4);
+		});
+
+		test('the 5-minute run catches a pasted change and shifts deleted by hand, and writes nothing the second time', () => {
+			const env = twoRows({}, []);
+			env.ctx.spotsSettlePlaces_();
+			expect(through(env, 3)).toBe('Fri, Jan 1. None on Shifts now.');
+			expect(env.ctx.spotsSettlePlaces_()).toMatchObject({ removed: 0, written: 0 });
+		});
+
+		test('a never-displayed row, a failed tick, a waiting tick and an unrelated column are left alone', () => {
+			const env = twoRows({ 'Shifts displayed through': "Fri, Jan 1. Last tick didn't work, tick again." });
+			env.placesSheet.getRange(3, col('Display Shifts (in Shifts tab)')).setNote('Not displayed: Error.');
+			edit(env, 4, 'Info is in Order', false);
+			expect(through(env, 4)).toBe('');
+			expect(through(env, 3)).toBe("Fri, Jan 1. Last tick didn't work, tick again.");
+			expect(left(env)).toHaveLength(4);
+			const waiting = twoRows({ 'Display Shifts (in Shifts tab)': true, 'Info is in Order': false });
+			waiting.ctx.spotsSettlePlaces_();
+			expect(left(waiting)).toHaveLength(4);
+			const other = twoRows({ 'Info is in Order': false });
+			edit(other, 3, 'Notes', 'hello');
+			expect(left(other)).toHaveLength(4);
+		});
+
+		test("a refused tick on the switched-off row does not keep its shifts on Shifts", () => {
+			const env = twoRows({ 'Info is in Order': false, 'Shifts displayed through': 'Fri, Jan 1. Last tick not displayed: Info is in Order is off.' });
+			env.placesSheet.getRange(3, col('Display Shifts (in Shifts tab)')).setNote('Not displayed: Info is in Order is off.');
+			expect(env.ctx.spotsSettlePlaces_()).toMatchObject({ removed: 2 });
+			expect(left(env)).toEqual(['2026-12-217am', 'other']);
+			expect(through(env, 3)).toBe('Taken off Shifts: Info is in Order is off.');
+		});
+
+		test("a shift later today counts, and is taken off too", () => {
+			const env = twoRows({ 'Days (locations)': 'Fri' }, [shift('2026-12-18', '2pm', '4pm', { ID: 'today' })]);
+			env.ctx.spotsSettlePlaces_();
+			expect(through(env, 3)).toBe('Fri, Jan 1');
+			edit(env, 3, 'Info is in Order', false);
+			expect(left(env)).not.toContain('today');
+		});
+
+		test('an event row, in a place with an empty place list, is taken off by its date', () => {
+			const env = twoRows({ Type: 'Event', 'Days (locations)': '', 'Date (events)': '2026-12-19', 'Place list for Shifts (automatic)': '', 'Shifts displayed through': 'Sat, Dec 19' });
+			env.placesSheet.getRange(3, col('Display Shifts (in Shifts tab)')).setNote('Displayed 2pm–4pm, 1 spot each, Dec 19. Added 1, removed 0. Dec 18, 4:12pm');
+			edit(env, 3, 'Info is in Order', false);
+			expect(left(env)).toEqual(['2026-12-217am', '2026-12-262pm', 'other']);
+		});
+
+		test('nothing is taken off when Places has no Info is in Order column', () => {
+			const env = twoRows({ 'Info is in Order': false });
+			env.placesData[0][col('Info is in Order') - 1] = 'Something else';
+			env.ctx.spotsSettlePlaces_();
+			expect(left(env)).toHaveLength(4);
 		});
 	});
 });

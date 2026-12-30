@@ -2148,7 +2148,7 @@ Structure lock: wording only, on Dom's word. Order: this merge, then the script,
 | When a place has several `Places` rows and their **Info is in Order** boxes disagree, each shift is offered or hidden by the row it belongs to: the row whose day and times it fits, else one it overlaps, else the place is on while any row is ticked (`offeredByRow` in `src/lib/workbook/placeWindows.ts`; column `shift.offered`, migration `drizzle/0053_easy_lizard.sql`). Retires, for this box only, the rule that a second row with the same name is ignored (`same-name-twice`, PL-7). | Dom unticked two of a place's four rows and their shifts stayed on the scheduling page, because only the first row was read. A place with a row for each set of times is normal use. Unticking the first row had the opposite fault: it hid every row's shifts. | A hand-typed shift outside every row's times stays up until every row is unticked. |
 | The last step uses "any row is ticked", not the first row. | Home's open shift count and Needs Attention already count a place that way. | None known. |
 | Priority, address, area and quadrant still come from the first row. | Nobody has asked for more, and those belong to the place, not to its times. | A change to them on a later row is ignored, as before. |
-| Nothing changes in the workbook: Home still counts the hidden row's open shifts until **Display Shifts** clears them, and Needs Attention does not list a booking on an unticked row while another row of that place is ticked. | The structure lock runs to 2027-01-03. | An organizer sees an open shift on Home that volunteers can't see. |
+| Nothing changes in the workbook (changed the same day, below): Home still counts the hidden row's open shifts until **Display Shifts** clears them, and Needs Attention does not list a booking on an unticked row while another row of that place is ticked. | The structure lock runs to 2027-01-03. | An organizer sees an open shift on Home that volunteers can't see. |
 
 ## 2026-12-30, the order of a day's shifts on the volunteer pages
 
@@ -2169,3 +2169,15 @@ Structure lock: wording only, on Dom's word. Order: this merge, then the script,
 | `Useful links` in the Volunteer HQ menu goes to the Quick Links on Developer Decoded. | Links inside a pop-up need a permission the script does not have, and asking for it could stop the triggers. | One more click than a pop-up. |
 
 Structure lock: Dom asked for the two columns before 2027-01-03, on 2026-12-30. Order: the script first, then the columns and the Email Status label, then the guide words.
+
+## 2026-12-30, Places and Shifts stay in step without a tick
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Unticking **Info is in Order** on a displayed `Places` row takes that row's open shifts off `Shifts`, from today on (`spotsPlanOffRow` in `apps-script/spots/Core.js`). Retires the row of 2026-12-30 above that left them for Display Shifts to clear. | Dom's word: volunteers could not see the shifts while Home still counted them. | An unticked box by mistake needs two ticks to undo, and a Pinned Priority tick on those shifts is lost. |
+| Only `Automatic` rows with no Volunteer and no Status go. A row typed by hand stays, and the message counts it. | People's own entries win. | A hand-typed open shift stays on Home until someone deletes it. |
+| `Shifts displayed through` is worked out from the row, its last tick and `Shifts` (`spotsThroughNow`), at each edit of a Places row and in the 5-minute run. | It was only written at a tick, so it still gave a date after the times changed or the shifts were gone. | One more read of Places and Shifts in each run. |
+| Neither rule asks the place list. | It is a formula, and can be empty for a moment after an edit. A shift another row covers could then be deleted. | None known. |
+| Status Done or Suggested changes the message only. | Nobody has asked for more. | Home counts those open shifts if another row of the place is on. |
+
+Structure lock: a fix, on Dom's word. No column or heading changes.

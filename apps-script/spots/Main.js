@@ -565,29 +565,8 @@ function spotsReadShiftsDvRules_(shiftsSheet, sc, placeListSet, tzDateFn) {
 	}
 	return rules;
 }
-/** Execute planning and sheet writes for a list of 1-based Places row numbers. */
-function spotsRunPlaceRows_(ss, rowNumbers, opts) {
-	var placesSheet = ss.getSheetByName(SPOTS_PLACES_TAB);
-	var shiftsSheet = ss.getSheetByName(SPOTS_SHIFTS_TAB);
-	if (!placesSheet || !shiftsSheet) {
-		throw new Error('Missing Places or Shifts tab');
-	}
-	var places = spotsReadPlacesGrid_(placesSheet);
-	if (!places.ok) {
-		throw new Error('Missing Places columns: ' + places.missing.join(', '));
-	}
-	var shifts = spotsReadShiftsGrid_(shiftsSheet);
-	if (!shifts.ok) {
-		throw new Error('Missing Shifts columns: ' + shifts.missing.join(', '));
-	}
-
-	var tz = ss.getSpreadsheetTimeZone() || SPOTS_TZ;
-	var todayIso = spotsTodayIso_(tz);
-	var whenLabel = spotsWhenLabel_(tz);
-	var tzDateFn = function (dt) {
-		return Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
-	};
-
+/** Places rows as the planners read them, by row number too, and the names in the place list (null without that column). */
+function spotsPlaceRowsOf_(places) {
 	var pc = places.cols;
 	var allPlaceRows = [];
 	var placeByRowNum = {};
@@ -613,14 +592,18 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 			endTime: disp[pc.endTime] || vals[pc.endTime],
 			spotsPerShift: vals[pc.spotsPerShift],
 			sendVolunteers: vals[pc.sendVolunteers],
-			note: places.fillNotesCol[r] || ''
+			note: places.fillNotesCol[r] || '',
+			through: pc.displayedThrough >= 0 ? vals[pc.displayedThrough] : ''
 		};
 		allPlaceRows.push(obj);
 		placeByRowNum[obj.rowIndex] = obj;
 	}
+	return { rows: allPlaceRows, byRowNum: placeByRowNum, placeListSet: placeListSet };
+}
 
+/** Shifts rows as the planners read them, blank ones left out, and every ID in use. */
+function spotsShiftRowsOf_(shifts, tzDateFn) {
 	var sc = shifts.cols;
-	var shiftsDvRules = spotsReadShiftsDvRules_(shiftsSheet, sc, placeListSet, tzDateFn);
 	var existingIds = {};
 	var shiftRows = [];
 	for (var sr = 1; sr < shifts.values.length; sr++) {
@@ -644,9 +627,202 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 			endMin: spotsClock(endCell),
 			location: locCell,
 			volunteer: sv[sc.volunteer],
-			status: sv[sc.status]
+			status: sv[sc.status],
+			source: sc.source >= 0 ? sv[sc.source] : ''
 		});
 	}
+	return { rows: shiftRows, existingIds: existingIds };
+}
+
+/** Deletes the planned Shifts rows (highest first) that a fresh read still shows as open and unchanged. Returns how many. */
+function spotsDeleteOpenRows_(shiftsSheet, toDelete, plannedValues, sc) {
+	if (!toDelete.length) return 0;
+	// Read sheet bounds before the fresh snapshot so no extra reads sit between it and the deletes.
+	var frozen = shiftsSheet.getFrozenRows();
+	var maxRows = shiftsSheet.getMaxRows();
+	var freshLastRow = shiftsSheet.getLastRow();
+	var freshLastCol = shiftsSheet.getLastColumn();
+	var freshValues =
+		freshLastRow >= 1 && freshLastCol >= 1
+			? shiftsSheet.getRange(1, 1, freshLastRow, freshLastCol).getValues()
+			: [];
+	var stillOpen = spotsRowsStillOpen(toDelete, plannedValues, freshValues, sc);
+	if (stillOpen.length) {
+		// Sheets refuses to delete every row below the frozen header; add a blank row at the bottom first.
+		if (maxRows - stillOpen.length <= frozen) {
+			shiftsSheet.insertRowAfter(maxRows);
+		}
+		// Delete bottom-to-top in neighbouring runs so earlier row numbers never shift.
+		var di = 0;
+		while (di < stillOpen.length) {
+			var runEnd = stillOpen[di];
+			var runStart = runEnd;
+			while (di + 1 < stillOpen.length && stillOpen[di + 1] === runStart - 1) {
+				di += 1;
+				runStart = stillOpen[di];
+			}
+			shiftsSheet.deleteRows(runStart, runEnd - runStart + 1);
+			di += 1;
+		}
+		if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+			SpreadsheetApp.flush();
+		}
+	}
+	var leftAlone = toDelete.length - stillOpen.length;
+	if (leftAlone > 0) {
+		console.log(
+			'spotsRunPlaceRows: left ' +
+				leftAlone +
+				' Shifts ' +
+				(leftAlone === 1 ? 'row' : 'rows') +
+				' that changed during the run.'
+		);
+	}
+	return stillOpen.length;
+}
+
+/**
+ * Keeps Places and Shifts in step after an edit that was not a tick of Display Shifts. A
+ * displayed row whose Info is in Order went off has its open shifts taken off Shifts
+ * (spotsPlanOffRow). Then every Shifts displayed through cell says what is true now
+ * (spotsThroughNow). Writes only what changed. The caller holds the lock. Never throws.
+ */
+function spotsSettlePlaces_() {
+	var done = { removed: 0, written: 0 };
+	try {
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		var placesSheet = ss && ss.getSheetByName(SPOTS_PLACES_TAB);
+		var shiftsSheet = ss && ss.getSheetByName(SPOTS_SHIFTS_TAB);
+		if (!placesSheet || !shiftsSheet) return done;
+		var places = spotsReadPlacesGrid_(placesSheet);
+		if (!places.ok || places.displayedThroughCol < 1) return done;
+		var shifts = spotsReadShiftsGrid_(shiftsSheet);
+		if (!shifts.ok) return done;
+		var tz = ss.getSpreadsheetTimeZone() || SPOTS_TZ;
+		var tzDateFn = function (dt) {
+			return Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
+		};
+		var placeRead = spotsPlaceRowsOf_(places);
+		var input = {
+			allPlaceRows: placeRead.rows,
+			shiftRows: spotsShiftRowsOf_(shifts, tzDateFn).rows,
+			todayIso: spotsTodayIso_(tz),
+			whenLabel: spotsWhenLabel_(tz),
+			tzPartsFn: tzDateFn
+		};
+		var writes = [];
+		var gone = {};
+		for (var i = 0; i < placeRead.rows.length; i++) {
+			var row = placeRead.rows[i];
+			// A row still waiting for its tick to run is left to that run.
+			if (spotsIsChecked(places.values[row.rowIndex - 1][places.cols.fillShifts])) continue;
+			input.placeRow = row;
+			var off = spotsPlanOffRow(input);
+			if (off) {
+				for (var g = 0; g < off.removedRowIndices.length; g++) gone[off.removedRowIndices[g]] = true;
+				writes.push({ row: row, note: off.note, through: off.through });
+				continue;
+			}
+			var text = spotsThroughNow(input);
+			if (text !== null && text !== String(row.through)) writes.push({ row: row, through: text });
+		}
+		var toDelete = Object.keys(gone)
+			.map(Number)
+			.sort(function (a, b) {
+				return b - a;
+			});
+		done.removed = spotsDeleteOpenRows_(shiftsSheet, toDelete, shifts.values, shifts.cols);
+		for (var w = 0; w < writes.length; w++) {
+			var rowNum = writes[w].row.rowIndex;
+			var cell = placesSheet.getRange(rowNum, places.displayedThroughCol);
+			if (cell.getFormula()) continue;
+			if (writes[w].note) placesSheet.getRange(rowNum, places.fillCol).setNote(writes[w].note);
+			cell.setNumberFormat('@');
+			cell.setValue(writes[w].through);
+			done.written += 1;
+		}
+		if (done.removed || done.written) {
+			console.log('spotsSettlePlaces: removed=' + done.removed + ' messages=' + done.written);
+		}
+	} catch (err) {
+		console.log('spotsSettlePlaces error: ' + (err && err.name ? err.name : 'Error'));
+	}
+	return done;
+}
+
+/** Called from onEditWelcome(e) for any other edit on Places. A busy lock leaves it to the 5-minute run. Returns true for a Places edit. */
+function spotsPlacesEdit_(e) {
+	try {
+		var sheet = e && e.range && e.range.getSheet();
+		if (!sheet || sheet.getName() !== SPOTS_PLACES_TAB) return false;
+		if (e.range.getLastRow() < 2) return true;
+		var cols = spotsFindCols(sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0], {
+			name: 'Name',
+			status: 'Status',
+			days: 'Days (locations)',
+			eventDate: 'Date (events)',
+			startTime: 'Start time',
+			endTime: 'End time',
+			spotsPerShift: 'Spots per shift',
+			sendVolunteers: { header: 'Info is in Order', aliases: ['Ready for Shifts', 'Send volunteers'] }
+		}).cols;
+		var first = e.range.getColumn() - 1;
+		var last = e.range.getLastColumn() - 1;
+		var matters = Object.keys(cols).some(function (key) {
+			return cols[key] >= first && cols[key] <= last;
+		});
+		if (!matters) return true;
+		var lock = LockService.getScriptLock();
+		if (!lock.tryLock(SPOTS_LOCK_MS)) return true;
+		var done;
+		try {
+			done = spotsSettlePlaces_();
+		} finally {
+			lock.releaseLock();
+		}
+		if (done.removed) {
+			spotsToast_(sheet.getParent(), 'Took ' + done.removed + ' open ' + (done.removed === 1 ? 'shift' : 'shifts') + ' off the Shifts tab, because Info is in Order is off.', 8);
+		}
+		return true;
+	} catch (err) {
+		console.log('spotsPlacesEdit error: ' + (err && err.name ? err.name : 'Error'));
+		return true;
+	}
+}
+
+/** Execute planning and sheet writes for a list of 1-based Places row numbers. */
+function spotsRunPlaceRows_(ss, rowNumbers, opts) {
+	var placesSheet = ss.getSheetByName(SPOTS_PLACES_TAB);
+	var shiftsSheet = ss.getSheetByName(SPOTS_SHIFTS_TAB);
+	if (!placesSheet || !shiftsSheet) {
+		throw new Error('Missing Places or Shifts tab');
+	}
+	var places = spotsReadPlacesGrid_(placesSheet);
+	if (!places.ok) {
+		throw new Error('Missing Places columns: ' + places.missing.join(', '));
+	}
+	var shifts = spotsReadShiftsGrid_(shiftsSheet);
+	if (!shifts.ok) {
+		throw new Error('Missing Shifts columns: ' + shifts.missing.join(', '));
+	}
+
+	var tz = ss.getSpreadsheetTimeZone() || SPOTS_TZ;
+	var todayIso = spotsTodayIso_(tz);
+	var whenLabel = spotsWhenLabel_(tz);
+	var tzDateFn = function (dt) {
+		return Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
+	};
+
+	var placeRead = spotsPlaceRowsOf_(places);
+	var allPlaceRows = placeRead.rows;
+	var placeByRowNum = placeRead.byRowNum;
+	var placeListSet = placeRead.placeListSet;
+
+	var sc = shifts.cols;
+	var shiftsDvRules = spotsReadShiftsDvRules_(shiftsSheet, sc, placeListSet, tzDateFn);
+	var shiftRead = spotsShiftRowsOf_(shifts, tzDateFn);
+	var existingIds = shiftRead.existingIds;
+	var shiftRows = shiftRead.rows;
 
 	var includeSiblings = !opts || opts.includeSiblings !== false;
 	var runEntries;
@@ -781,50 +957,7 @@ function spotsRunPlaceRows_(ss, rowNumbers, opts) {
 		.sort(function (a, b) {
 			return b - a;
 		});
-	if (toDelete.length) {
-		// Read sheet bounds before the fresh snapshot so no extra reads sit between it and the deletes.
-		var frozen = shiftsSheet.getFrozenRows();
-		var maxRows = shiftsSheet.getMaxRows();
-		var freshLastRow = shiftsSheet.getLastRow();
-		var freshLastCol = shiftsSheet.getLastColumn();
-		var freshValues =
-			freshLastRow >= 1 && freshLastCol >= 1
-				? shiftsSheet.getRange(1, 1, freshLastRow, freshLastCol).getValues()
-				: [];
-		var stillOpen = spotsRowsStillOpen(toDelete, shifts.values, freshValues, sc);
-		if (stillOpen.length) {
-			// Sheets refuses to delete every row below the frozen header; add a blank row at the bottom first.
-			if (maxRows - stillOpen.length <= frozen) {
-				shiftsSheet.insertRowAfter(maxRows);
-			}
-			// Delete bottom-to-top in neighbouring runs so earlier row numbers never shift.
-			var di = 0;
-			while (di < stillOpen.length) {
-				var runEnd = stillOpen[di];
-				var runStart = runEnd;
-				while (di + 1 < stillOpen.length && stillOpen[di + 1] === runStart - 1) {
-					di += 1;
-					runStart = stillOpen[di];
-				}
-				shiftsSheet.deleteRows(runStart, runEnd - runStart + 1);
-				di += 1;
-			}
-			if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
-				SpreadsheetApp.flush();
-			}
-		}
-		var leftAlone = toDelete.length - stillOpen.length;
-		if (leftAlone > 0) {
-			totalRemoved -= leftAlone;
-			console.log(
-				'spotsRunPlaceRows: left ' +
-					leftAlone +
-					' Shifts ' +
-					(leftAlone === 1 ? 'row' : 'rows') +
-					' that changed during the run.'
-			);
-		}
-	}
+	totalRemoved -= toDelete.length - spotsDeleteOpenRows_(shiftsSheet, toDelete, shifts.values, sc);
 
 	// Append newly generated open spots
 	if (allAdded.length) {
