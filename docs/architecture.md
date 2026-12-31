@@ -273,7 +273,7 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 - Database: Neon Postgres.
 - Domain: `volunteer.ankitdc.org`, the primary address on the Netlify site `plateworks-volunteer-hq`. DNS is a CNAME in Cloudflare, DNS only. The first address, `vhq.plateworks.org`, is an alias that `netlify.toml` sends to the primary address with a 301.
 - First deploy: `runbooks/first-deploy.md`. Before a real workbook is connected: `runbooks/rehearse-a-workbook.md`.
-- Environment variables: the names are in `.env.example`. `DATABASE_URL_DIRECT` is read by the production build only, for the migrations. `MIGRATE` is read off Netlify only. `KEEP_DB_WARM` (`1`) keeps Neon awake through `/warm`. `READ_ONLY_WHEN_USED` (`1`) lets the 15-minute scheduled read skip when the site was not used in the last 60 minutes. The values live in Netlify environment settings and the macOS login Keychain, never in a file.
+- Environment variables: the names are in `.env.example`. `DATABASE_URL_DIRECT` is read by the production build only, for the migrations. `MIGRATE` is read off Netlify only. `KEEP_DB_WARM` (`1`) keeps Neon awake through `/warm`. `READ_ONLY_WHEN_USED` (`1`) lets the 15-minute scheduled read skip when the site was not used in the last 60 minutes. `VHQ_NEXT` (`on`) opens the new look pages to signed-in members and reads runner marks from People's Can deliver column. `VHQ_NEXT_EMAILS` (`on`) lets through new look saves that can make a spreadsheet script email a volunteer. The values live in Netlify environment settings and the macOS login Keychain, never in a file.
 
 ## Verification harness
 
