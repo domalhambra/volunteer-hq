@@ -265,6 +265,25 @@ describe('SSR rendering of location components', () => {
 		}).body;
 		expect(visHtml).toContain('Volunteers will stop seeing 4 open shifts at Elm Street Library.');
 		expect(visHtml).toContain('Everyone already booked (Bram Sato and Priya Nair) stays booked.');
+		expect(visHtml).toContain('five minutes');
+		expect(visHtml).toContain('unbooked automatic shifts');
+		expect(visHtml).toContain('Display Shifts (in Shifts tab)');
+		expect(visHtml).toContain('Places tab of the spreadsheet');
+		expect(visHtml).not.toContain('—');
+
+		const restoreHtml = render(VisibilityToggle, {
+			props: {
+				locationKey: detail.key,
+				name: detail.name,
+				shown: false,
+				upcomingOpenShiftsCount: 0,
+				upcomingBookedNames: [],
+				canSyncUpdate: true
+			}
+		}).body;
+		expect(restoreHtml).toContain('Display Shifts (in Shifts tab)');
+		expect(restoreHtml).toContain('Places tab of the spreadsheet');
+		expect(restoreHtml).not.toContain('—');
 
 		const calHtml = render(LocationCalendar, {
 			props: {

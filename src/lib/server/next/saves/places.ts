@@ -707,10 +707,14 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		const batch = newBatch();
 		let words: string;
 		if (on) {
-			words =
+			const backLead =
 				openUpcomingShifts > 0
 					? `${name} is back on the schedule. Volunteers can see ${plural(openUpcomingShifts, 'open shift', 'open shifts')} at ${name}.`
 					: `${name} is back on the schedule, with no open shifts yet.`;
+			const backNote = synced
+				? ` Any unbooked automatic shifts the spreadsheet removed while ${name} was off do not come back by turning ${name} back on; tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+				: '';
+			words = `${backLead}${backNote}`;
 		} else {
 			const hideLead =
 				openUpcomingShifts > 0
@@ -720,7 +724,10 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 				bookedNames.length > 0
 					? ` ${joinNames(bookedNames)} ${bookedNames.length === 1 ? 'stays' : 'stay'} booked.`
 					: ' Everyone booked stays booked.';
-			words = `${hideLead}${stayNote}`;
+			const scriptWarning = synced
+				? ` Within about five minutes, the spreadsheet removes unbooked automatic shifts at ${name}, and putting ${name} back on the schedule will not bring removed automatic shifts back. Tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+				: '';
+			words = `${hideLead}${stayNote}${scriptWarning}`;
 		}
 
 		const done =
@@ -804,6 +811,7 @@ export async function undoPlaceSave(
 
 	const deleteWriteIds: string[] = [];
 	const plannedUpdates: PlannedPlaceRestore[] = [];
+	let landedHidePlaceName: string | null = null;
 	let queued = false;
 
 	const res = await undo(
@@ -835,6 +843,7 @@ export async function undoPlaceSave(
 		async (t, lines: ChangeRow[]): Promise<string | null> => {
 			deleteWriteIds.length = 0;
 			plannedUpdates.length = 0;
+			landedHidePlaceName = null;
 			if (!writesWorkbook(org.mode)) return null;
 
 			const txScoped = forOrg(t, org.id);
@@ -893,6 +902,9 @@ export async function undoPlaceSave(
 						const prevVal = w.expect && h in w.expect ? w.expect[h] : '';
 						restoreCells[h] = prevVal;
 						expectNow[h] = currentKnown;
+						if (h === SEND_HEADER && same(writtenVal, 'FALSE') && same(prevVal, 'TRUE')) {
+							landedHidePlaceName = placeName;
+						}
 					}
 					plannedUpdates.push({
 						sheetId: w.sheet_id,
@@ -919,6 +931,12 @@ export async function undoPlaceSave(
 		return { ok: false, why };
 	}
 	if (queued) await flushIfReady(db, org, now);
+	if (landedHidePlaceName) {
+		return {
+			ok: true,
+			words: `Put ${landedHidePlaceName} back on the schedule. Any unbooked automatic shifts the spreadsheet already removed do not come back with Undo; tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+		};
+	}
 	return { ok: true, words: UNDONE };
 };
 

@@ -63,7 +63,7 @@ export const SAVES = {
 	addPlace: { fields: ['name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: a new row' },
 	editPlace: { fields: ['place', 'name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: Name, Address, Area, Quadrant, Notes' },
 	placePriority: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Priority' },
-	/** Off: volunteers no longer see the location. Everyone booked stays booked. */
+	/** Off: volunteers no longer see the location; the spot script removes unbooked automatic shifts within about five minutes. Everyone booked stays booked. */
 	showPlace: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Info is in Order' },
 
 	// The campaign
