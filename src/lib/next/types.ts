@@ -4,6 +4,8 @@
  * page shows about a person or a task is made on the server, so a page works
  * without JavaScript.
  */
+import type { TaskForm } from './saves';
+
 export type StepId = 'new' | 'talked' | 'needs_sheets' | 'ready' | 'waiting_report' | 'sheets_coming' | 'being_counted' | 'done_ask_again' | 'resting';
 
 /** The eight steps. A step is always written with its number. `resting` is not a step. */
@@ -52,6 +54,8 @@ export type Task = {
 	/** The organizer's or the volunteer's own words, with where they came from. */
 	note: { text: string; from: string } | null;
 	handOff: HandOff | null;
+	/** The form that finishes the task. Left out: the button has nothing to save yet. */
+	form?: TaskForm | null;
 };
 
 /** One row of the checklist: one task, or the same job for several people folded into one. */
