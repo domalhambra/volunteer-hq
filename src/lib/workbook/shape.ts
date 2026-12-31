@@ -106,7 +106,8 @@ export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> =
 	},
 	// TODO (2026-12-20): remove after the Live and Sandbox Places renames.
 	Places: {
-		'Info is in Order': ['Ready for Shifts', 'Send volunteers']
+		'Info is in Order': ['Ready for Shifts', 'Send volunteers'],
+		'Display Shifts (in Shifts tab)': ['Create Shifts']
 	},
 	// TODO (2026-12-30): remove after the Live and Sandbox Shifts renames to Pinned Priority.
 	Shifts: {
@@ -149,6 +150,10 @@ export const STATUS_HEADER = 'Status';
 /** Places' Start time and End time (2026-12-09, L-46): half-hour dropdowns; Hours joins them. Optional. */
 export const START_TIME_HEADER = 'Start time';
 export const END_TIME_HEADER = 'End time';
+/** Places' spot-builder columns (2026-12-18): spots per shift, the tick box, and the script's status cell. Optional. */
+export const SPOTS_PER_SHIFT_HEADER = 'Spots per shift';
+export const DISPLAY_SHIFTS_HEADER = 'Display Shifts (in Shifts tab)';
+export const DISPLAYED_THROUGH_HEADER = 'Shifts displayed through';
 
 /** Places' column for priority sites: TRUE makes the open shifts on that row's days and times a priority (◆). Also People's optional Priority column (1 High / 2 Medium). */
 export const PRIORITY_HEADER = 'Priority';
@@ -250,7 +255,16 @@ export const TABS = {
 		// Start time and End time (2026-12-09, L-46): an event's times when both are
 		// filled; Hours, now their joined formula, is read otherwise.
 		// ID is optional: present workbooks do not have it yet, so nothing is stamped when absent.
-		optional: [PRIORITY_HEADER, STATUS_HEADER, START_TIME_HEADER, END_TIME_HEADER, ID_HEADER]
+		optional: [
+			PRIORITY_HEADER,
+			STATUS_HEADER,
+			START_TIME_HEADER,
+			END_TIME_HEADER,
+			SPOTS_PER_SHIFT_HEADER,
+			DISPLAY_SHIFTS_HEADER,
+			DISPLAYED_THROUGH_HEADER,
+			ID_HEADER
+		]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
@@ -336,6 +350,7 @@ export type TabKey = keyof typeof TABS;
  * The other computed columns sit outside the read headers and never count.
  */
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
+	places: [DISPLAYED_THROUGH_HEADER],
 	shifts: ['Spots'],
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],

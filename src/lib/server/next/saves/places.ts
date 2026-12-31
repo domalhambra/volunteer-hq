@@ -28,7 +28,7 @@ import { columnOf, knownCells, queueWrite, replaceUntried, same } from '../../sy
 import { newSheetId, type Cells } from '../../sync/sheets';
 import { parseYes } from '../../../workbook/cells';
 import { norm, placeKey } from '../../../workbook/keys';
-import { ID_HEADER, PRIORITY_HEADER, SEND_HEADER, STATUS_HEADER, TABS } from '../../../workbook/shape';
+import { ID_HEADER, PRIORITY_HEADER, SEND_HEADER, SPOTS_PER_SHIFT_HEADER, STATUS_HEADER, TABS } from '../../../workbook/shape';
 import { zonedInstant } from '../../../schedule/dates';
 import { wardOf } from '../../../schedule/wards';
 import { joinNames, plural, possessive } from '../words';
@@ -57,6 +57,7 @@ export type PlaceSheetRow = {
 	priorityRaw: string;
 	shown: boolean;
 	shownRaw: string;
+	spotsPerShift: number | null;
 };
 
 export type PlaceFieldConflicts = {
@@ -176,6 +177,7 @@ export async function readPlaceSheetState(
 			const notesCol = columnOf(cols, 'Notes', PLACES_TAB);
 			const priCol = columnOf(cols, PRIORITY_HEADER, PLACES_TAB);
 			const sendCol = columnOf(cols, SEND_HEADER, PLACES_TAB);
+			const spotsCol = columnOf(cols, SPOTS_PER_SHIFT_HEADER, PLACES_TAB);
 
 			const importRows = await scoped.select(
 				schema.import_row,
@@ -197,7 +199,11 @@ export async function readPlaceSheetState(
 					priority: priCol !== undefined ? parseYes(r.cells[priCol]) === true : false,
 					priorityRaw: priCol !== undefined ? checkboxExpect(r.cells[priCol]) : '',
 					shown: sendCol !== undefined ? parseYes(r.cells[sendCol]) === true : true,
-					shownRaw: sendCol !== undefined ? checkboxExpect(r.cells[sendCol]) : ''
+					shownRaw: sendCol !== undefined ? checkboxExpect(r.cells[sendCol]) : '',
+					spotsPerShift:
+						spotsCol !== undefined && /^\d+$/.test(cellStr(r.cells[spotsCol]))
+							? Number(cellStr(r.cells[spotsCol]))
+							: null
 				};
 				if (sheetId) {
 					overlayWritesOnPlaceRow(base, activeWrites.filter((w) => w.sheet_id === sheetId));
@@ -226,7 +232,8 @@ export async function readPlaceSheetState(
 				priority: Boolean(target.row.priority),
 				priorityRaw: target.row.priority ? 'TRUE' : 'FALSE',
 				shown: target.kind === 'place' ? target.row.send_volunteers : target.row.bookable,
-				shownRaw: (target.kind === 'place' ? target.row.send_volunteers : target.row.bookable) ? 'TRUE' : 'FALSE'
+				shownRaw: (target.kind === 'place' ? target.row.send_volunteers : target.row.bookable) ? 'TRUE' : 'FALSE',
+				spotsPerShift: null
 			};
 			overlayWritesOnPlaceRow(synth, rowWrites);
 			rows.push(synth);
@@ -282,6 +289,10 @@ function overlayWritesOnPlaceRow(row: PlaceSheetRow, writes: readonly (typeof sc
 				row.shown = parseYes(c[alias]) === true;
 				row.shownRaw = checkboxExpect(c[alias]);
 			}
+		}
+		if (SPOTS_PER_SHIFT_HEADER in c) {
+			const sp = cellStr(c[SPOTS_PER_SHIFT_HEADER]);
+			row.spotsPerShift = /^\d+$/.test(sp) ? Number(sp) : null;
 		}
 	}
 }
@@ -743,6 +754,8 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 			const want = on ? 'TRUE' : 'FALSE';
 			for (const row of snap.rows) {
 				if (!row.sheetId) continue;
+				// A removed time row holds Info is in Order off with Spots per shift 0: keep it off when showing the location again.
+				if (on && row.spotsPerShift === 0 && !row.shown) continue;
 				if (same(row.shownRaw, want)) continue;
 				await queueWrite(t, org.id, {
 					tab: PLACES_TAB,
