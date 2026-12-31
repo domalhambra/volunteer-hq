@@ -1,10 +1,11 @@
 <script lang="ts">
+	import SaveForm from '../SaveForm.svelte';
 	import type { Choices } from '../saves';
 	import { settle } from '../settle';
 	import ShiftDetail from './ShiftDetail.svelte';
 	import { GRID_HOURS } from './times';
 	import { scheduleUrl } from './urls';
-	import type { ScheduleData, ScheduleFilter, ScheduleShift } from './types';
+	import type { ScheduleData, ScheduleFilter, ScheduleLocationRow, ScheduleShift } from './types';
 
 	const FILTER_OPTIONS: readonly { id: ScheduleFilter; label: string }[] = [
 		{ id: 'all', label: 'Every Shift' },
@@ -89,6 +90,25 @@
 		return out;
 	});
 </script>
+
+{#snippet placeStar(row: ScheduleLocationRow)}
+	{#if data.canEdit}
+		<span
+			class="sc-loc-star-wrap"
+			class:is-star={row.isPriorityPlace}
+			title={row.isPriorityPlace ? `Remove priority from ${row.name}` : `Make ${row.name} a priority`}
+		>
+			<SaveForm
+				save="placePriority"
+				quick
+				fields={{ place: row.placeKey, on: row.isPriorityPlace ? '0' : '1' }}
+				label={row.isPriorityPlace ? '★' : '☆'}
+			/>
+		</span>
+	{:else}
+		<span class="sc-loc-star" aria-hidden="true">{row.isPriorityPlace ? '★' : '☆'}</span>
+	{/if}
+{/snippet}
 
 {#snippet spotSquares(sh: ScheduleShift)}
 	{@const shownCount = Math.min(sh.spots, 12)}
@@ -243,7 +263,7 @@
 							<div class="sc-day-row">
 								<div class="sc-day-loc">
 									<div class="sc-loc-head">
-										<span class="sc-loc-star" aria-hidden="true">{row.isPriorityPlace ? '★' : '☆'}</span>
+										{@render placeStar(row)}
 										<a class="sc-loc-link" href={row.href}>{row.name}</a>
 										{#if row.quadrant}
 											<span class="sc-loc-quad">{row.quadrant}</span>
@@ -331,7 +351,7 @@
 								<tr class="sc-loc-row">
 									<th class="sc-loc-cell" scope="row">
 										<div class="sc-loc-head">
-											<span class="sc-loc-star" aria-hidden="true">{row.isPriorityPlace ? '★' : '☆'}</span>
+											{@render placeStar(row)}
 											<a class="sc-loc-link" href={row.href}>{row.name}</a>
 											{#if row.quadrant}
 												<span class="sc-loc-quad">{row.quadrant}</span>
@@ -437,7 +457,7 @@
 					{/if}
 					<section class="sc-phone-loc">
 						<div class="sc-loc-head">
-							<span class="sc-loc-star" aria-hidden="true">{entry.row.isPriorityPlace ? '★' : '☆'}</span>
+							{@render placeStar(entry.row)}
 							<a class="sc-loc-link" href={entry.row.href}>{entry.row.name}</a>
 							{#if entry.row.quadrant}
 								<span class="sc-loc-quad">{entry.row.quadrant}</span>
@@ -771,6 +791,34 @@
 		color: var(--text-muted);
 		font-size: var(--fs-body);
 		line-height: 1.3;
+	}
+	.sc-loc-star-wrap {
+		display: inline-flex;
+		flex: none;
+	}
+	.sc-loc-star-wrap :global(.save) {
+		gap: 0;
+	}
+	.sc-loc-star-wrap :global(.key) {
+		min-width: var(--control-min);
+		min-height: var(--control-min);
+		padding: 0;
+		display: inline-grid;
+		place-items: center;
+		font-size: var(--fs-body);
+		border-color: transparent;
+		background: transparent;
+		color: var(--text-muted);
+	}
+	.sc-loc-star-wrap :global(.key:hover) {
+		border-color: var(--border);
+		background: var(--surface-raised);
+		color: var(--text);
+	}
+	.sc-loc-star-wrap.is-star :global(.key) {
+		background: var(--next-gold);
+		color: var(--text);
+		border-color: var(--border-strong);
 	}
 	.sc-loc-link {
 		font-weight: 600;

@@ -1,0 +1,118 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	let {
+		active,
+		upcomingShiftsCount,
+		recurringCount,
+		oneOffCount,
+		action
+	}: {
+		active: 'shifts' | 'recurring' | 'oneoff';
+		upcomingShiftsCount: number;
+		recurringCount: number;
+		oneOffCount: number;
+		action?: Snippet;
+	} = $props();
+</script>
+
+<div class="sched-views-bar">
+	<nav class="sched-views" aria-label="Schedule Views">
+		<a
+			class="sched-view-tab"
+			class:is-on={active === 'shifts'}
+			href="/next/schedule"
+			aria-current={active === 'shifts' ? 'page' : undefined}
+		>
+			<span class="tab-label">Shifts</span>
+			<span class="tab-count">{upcomingShiftsCount}</span>
+		</a>
+		<a
+			class="sched-view-tab"
+			class:is-on={active === 'recurring'}
+			href="/next/schedule/locations"
+			aria-current={active === 'recurring' ? 'page' : undefined}
+		>
+			<span class="tab-label">Recurring Locations</span>
+			<span class="tab-count">{recurringCount}</span>
+		</a>
+		<a
+			class="sched-view-tab"
+			class:is-on={active === 'oneoff'}
+			href="/next/schedule/locations?tab=oneoff"
+			aria-current={active === 'oneoff' ? 'page' : undefined}
+		>
+			<span class="tab-label">One-Off Locations</span>
+			<span class="tab-count">{oneOffCount}</span>
+		</a>
+	</nav>
+	{#if action}
+		<div class="sched-view-action">
+			{@render action()}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.sched-views-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
+		border-bottom: 1px solid var(--next-row);
+	}
+	.sched-views {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0 var(--space-4);
+	}
+	.sched-view-tab {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		min-height: var(--control-h);
+		padding: var(--space-2) 0;
+		border-bottom: 3px solid transparent;
+		color: var(--text-muted);
+		font-weight: 400;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	:global(.next) a.sched-view-tab {
+		text-decoration: none;
+		color: var(--text-muted);
+	}
+	:global(.next) a.sched-view-tab:hover {
+		color: var(--text);
+	}
+	:global(.next) a.sched-view-tab.is-on {
+		color: var(--text);
+		font-weight: 600;
+		border-bottom-color: var(--text);
+	}
+	.tab-label {
+		line-height: var(--lh-tight);
+	}
+	.tab-count {
+		font-size: var(--fs-label);
+		font-weight: 400;
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.sched-view-action {
+		padding-bottom: var(--space-2);
+		flex: 0 1 auto;
+		max-width: 100%;
+	}
+	@media (max-width: 480px) {
+		.sched-views {
+			gap: 0 var(--space-3);
+		}
+		.sched-view-tab {
+			font-size: var(--fs-label);
+			gap: var(--space-1);
+		}
+	}
+</style>
