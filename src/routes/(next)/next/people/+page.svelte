@@ -41,7 +41,11 @@
 
 	{#if visibleGroups.length === 0}
 		<section class="empty-state">
-			<p class="empty-words">Nobody matches.</p>
+			<p class="empty-words">
+				{data.people.filters.stars
+					? 'The trial can’t show priority volunteers yet. VHQ 1.0 doesn’t read the Priority column in the spreadsheet.'
+					: 'Nobody matches.'}
+			</p>
 			<a class="key next-key" href="/next/people" onclick={() => setQuery('')}>
 				Clear the Filters
 			</a>

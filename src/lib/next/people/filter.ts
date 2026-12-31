@@ -69,8 +69,9 @@ export function formatHome(address: string | null, quadrant: string | null): str
 	const cleanAddress = (address ?? '').trim().replace(/,\s*$/, '');
 	const cleanQuadrant = (quadrant ?? '').trim();
 	if (cleanAddress && cleanQuadrant) {
-		const endsWithQuadrant = new RegExp(`\\b${cleanQuadrant}$`, 'i').test(cleanAddress);
-		return endsWithQuadrant ? cleanAddress : `${cleanAddress} ${cleanQuadrant}`;
+		// The address may end in the quadrant, or in the quadrant and a ZIP code.
+		const saysQuadrant = new RegExp(`\\b${cleanQuadrant}(,?\\s*\\d{5})?$`, 'i').test(cleanAddress);
+		return saysQuadrant ? cleanAddress : `${cleanAddress} ${cleanQuadrant}`;
 	}
 	if (cleanAddress) return cleanAddress;
 	if (cleanQuadrant) return `Lives in ${cleanQuadrant}`;

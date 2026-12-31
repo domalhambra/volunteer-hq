@@ -125,6 +125,13 @@ describe('new look data: seeding and loaders', () => {
 			samples.people.groups.map((g) => [g.id, g.heading, g.count])
 		);
 
+		// Inside a step: newest signup first, then the soonest shift, with whoever still needs something on top.
+		const inStep = (id: string) => people.groups.find((g) => g.id === id)!.people.map((p) => p.who.name);
+		expect(inStep('new').slice(0, 4).sort()).toEqual(['Jasper Iverson', 'Maren Larkin', 'Nell Avery', 'Petra Ochoa']);
+		expect(inStep('needs_sheets')[0]).toBe('Mabel Nash');
+		const needs = people.groups.find((g) => g.id === 'needs_sheets')!.people.map((p) => p.facts.some((f) => f.open));
+		expect(needs).toEqual([...needs].sort((a, b) => Number(b) - Number(a)));
+
 		// Compare facts for all 96 people against expected.facts.
 		for (const [id, expFacts] of Object.entries(expected.facts as Record<string, { k: string; v: string }[]>)) {
 			const row = rowsByKey.get(`trial:${id}`)!;

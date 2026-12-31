@@ -31,12 +31,30 @@ function matchesFilters(pv: PersonView, filters: PeopleFilters): boolean {
 	return true;
 }
 
+/** Steps whose people are listed by their next shift, the soonest first. */
+const BY_SHIFT: readonly StepId[] = ['needs_sheets', 'ready'];
+
+/**
+ * The order inside a step, as in the mockup: new signups newest first, booked
+ * volunteers by their next shift, and whoever still needs something above
+ * everyone who doesn't.
+ */
+function inOrder(step: StepId, list: readonly PersonView[]): PersonView[] {
+	const sorted = [...list];
+	if (step === 'new') sorted.sort((a, b) => (b.signedUpOn ?? '').localeCompare(a.signedUpOn ?? ''));
+	if (BY_SHIFT.includes(step)) sorted.sort((a, b) => (a.upcoming[0]?.start.getTime() ?? Infinity) - (b.upcoming[0]?.start.getTime() ?? Infinity));
+	const open = (pv: PersonView) => pv.facts.some((f) => f.open);
+	return [...sorted.filter(open), ...sorted.filter((pv) => !open(pv))];
+}
+
 export async function peoplePage(db: Db, org: Group, filters: PeopleFilters): Promise<People> {
 	const state = await loadNextState(db, org);
 	const matched = state.people.filter((pv) => matchesFilters(pv, filters));
 
 	const byStep = new Map<StepId, PersonRow[]>();
-	for (const pv of matched) {
+	const views = new Map<StepId, PersonView[]>();
+	for (const pv of matched) views.set(pv.step, [...(views.get(pv.step) ?? []), pv]);
+	for (const pv of [...views].flatMap(([step, list]) => inOrder(step, list))) {
 		const row: PersonRow = {
 			who: pv.who,
 			quadrant: pv.person.home_quadrant ?? null,
@@ -124,7 +142,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 			? `Booked for ${upcoming.map((b) => `${when(b)} at ${b.placeName}`).join(', and ')}`
 			: pv.person.welcome_sent && past.length === 0
 				? `No shift booked. Welcome email sent. Waiting for ${who.name} to pick a shift`
-				: 'No shift booked. Open to book one';
+				: 'No shift booked';
 	parts.push({
 		id: 'shift',
 		title: 'Shift',
@@ -159,7 +177,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 	let reportSummary: string;
 	let reportLines: Fact[] = [];
 	if (earlier) {
-		reportSummary = `Received for ${when(earlier)}: ${signaturesCountWords(earlier.reportedCount ?? 0)}. Open to correct the number`;
+		reportSummary = `Received for ${when(earlier)}: ${signaturesCountWords(earlier.reportedCount ?? 0)}`;
 		reportLines = [
 			{ label: 'Shift', value: `${when(earlier)}, ${earlier.placeName}` },
 			{ label: 'Reported', value: signaturesCountWords(earlier.reportedCount ?? 0) }
@@ -169,7 +187,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		reportLines = asking.facts;
 	} else if (toReport) {
 		reportSummary = toReport.hasReport
-			? `Received: ${signaturesCountWords(toReport.reportedCount ?? 0)}. Open to correct the number`
+			? `Received: ${signaturesCountWords(toReport.reportedCount ?? 0)}`
 			: `The shift on ${when(toReport)} is over`;
 		reportLines = toReport.hasReport
 			? [
@@ -263,7 +281,8 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		emailSummary = welcome === 'Welcome Sent' ? '1 sent' : welcome;
 		emailLines = [{ label: 'Welcome email', value: welcome }];
 	} else {
-		emailSummary = 'Nothing sent yet';
+		// Which shift emails went out is on Shifts, in Emails sent. The app does not read that column yet.
+		emailSummary = 'The trial can’t see shift emails yet';
 	}
 	parts.push({
 		id: 'emails',

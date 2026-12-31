@@ -15,7 +15,7 @@
 		aria-label={row.star ? 'Priority volunteer' : undefined}
 		aria-hidden={row.star ? undefined : 'true'}
 	>
-		{row.star ? '★' : '☆'}
+		{row.star ? '★' : ''}
 	</span>
 
 	<span class="col-name">
@@ -53,7 +53,7 @@
 		grid-template-columns: 36px minmax(0, 1fr);
 		gap: var(--space-1) var(--space-3);
 		align-items: start;
-		padding: var(--space-3) var(--space-1);
+		padding: var(--space-1);
 		border-bottom: 1px solid var(--next-row);
 	}
 	.star-mark {
@@ -62,10 +62,8 @@
 		justify-content: center;
 		width: var(--control-min);
 		min-height: var(--control-min);
-		border: 1px solid var(--section-300);
+		border: 1px solid transparent;
 		border-radius: var(--radius-key);
-		background: var(--surface);
-		color: var(--text-muted);
 		font-size: var(--fs-body);
 		line-height: 1;
 	}
