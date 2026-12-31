@@ -9,7 +9,7 @@ import { ROOM, SHUT, Spring, clamp, moves } from './spring';
 import { wakeFocusRing } from './focusRing';
 
 /** Critically damped decay from 1 at u=0 to 0 at u=1, matching response `SHUT.down`. */
-export function springDecay(u: number, response = SHUT.down, durationSec = 0.36): number {
+export function springDecay(u: number, response: number = SHUT.down, durationSec = 0.36): number {
 	if (u <= 0) return 1;
 	if (u >= 1) return 0;
 	const w = (2 * Math.PI) / response;
