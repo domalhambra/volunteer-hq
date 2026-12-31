@@ -2,7 +2,6 @@
 	import { onDestroy, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 	import { STEPS, type StepId } from '../../../../lib/next/types';
-	import PipelineBar from '../../../../lib/next/pipeline/PipelineBar.svelte';
 	import PipelineStep from '../../../../lib/next/pipeline/PipelineStep.svelte';
 	import PipelineEmails from '../../../../lib/next/pipeline/PipelineEmails.svelte';
 	import { moves } from '../../../../lib/next/motion';
@@ -161,21 +160,6 @@
 		}
 	}
 
-	function pickStep(id: StepId) {
-		const details = document.querySelector<HTMLDetailsElement>(`details[data-stage-details="${id}"]`);
-		const summary = document.getElementById(`pipe-step-${id}`);
-		if (!summary) return;
-		if (details && !details.open) {
-			// Click the summary so `use:settle` animates open and keeps its own state in sync.
-			summary.click();
-		}
-		openStep = id;
-		summary.scrollIntoView({
-			block: 'start',
-			behavior: moves() ? 'smooth' : 'auto'
-		});
-		summary.focus({ preventScroll: true });
-	}
 </script>
 
 <svelte:head>
@@ -184,14 +168,6 @@
 
 <main class="wrap pipe-main">
 	<p class="sr" role="status" aria-live="polite">{statusWords}</p>
-
-	<PipelineBar
-		steps={pipeline.steps}
-		resting={pipeline.resting}
-		counts={shownCounts}
-		{openStep}
-		onpick={pickStep}
-	/>
 
 	<div class="pipe-page">
 		<ol class="pipe-path" aria-label="Volunteer steps">

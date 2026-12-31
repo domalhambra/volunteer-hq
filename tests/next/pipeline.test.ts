@@ -13,7 +13,6 @@ import {
 	movedSentence,
 	STAGGER_MS
 } from '../../src/lib/next/pipeline/flight';
-import { placeBarLabels } from '../../src/lib/next/pipeline/barLayout';
 import { RESTING, STEPS, type StepId } from '../../src/lib/next/types';
 
 vi.mock('$app/state', () => ({
@@ -185,34 +184,6 @@ describe('pipeline flight diffing and formatting', () => {
 	});
 });
 
-describe('bar label placement', () => {
-	it('places wide labels in 1 row, tighter labels in 2 rows, and falls back to list on phones', () => {
-		const wide = placeBarLabels(
-			[
-				{ w: 100, mid: 60, half: 60 },
-				{ w: 100, mid: 200, half: 60 }
-			],
-			400
-		);
-		expect(wide.mode).toBe('placed');
-		expect(wide.rows).toBe(1);
-
-		const tight = placeBarLabels(
-			[
-				{ w: 140, mid: 60, half: 60 },
-				{ w: 140, mid: 140, half: 40 },
-				{ w: 140, mid: 220, half: 40 }
-			],
-			320
-		);
-		expect(tight.mode).toBe('placed');
-		expect(tight.rows).toBe(2);
-
-		const phone = placeBarLabels([{ w: 100, mid: 60, half: 60 }], 320, { isPhone: true });
-		expect(phone.mode).toBe('list');
-	});
-});
-
 describe('/next/pipeline server rendering', () => {
 	const prevDev = process.env.VHQ_DEV;
 	beforeEach(() => {
@@ -223,7 +194,7 @@ describe('/next/pipeline server rendering', () => {
 		else process.env.VHQ_DEV = prevDev;
 	});
 
-	it('renders the proportional bar, all 8 steps + Temporarily Unavailable, tasks, facts, Show N More, and VHQ 1.0 emails', async () => {
+	it('renders all 8 steps + Temporarily Unavailable, tasks, facts, Show N More, and VHQ 1.0 emails', async () => {
 		const db = await testDb();
 		const { org } = await seedNewLook(db);
 		const pipeline = await pipelinePage(db, org);
@@ -232,13 +203,6 @@ describe('/next/pipeline server rendering', () => {
 			props: { data: { pipeline, openStep: 'needs_sheets' } } as never
 		});
 		const text = flat(body);
-
-		// Proportional bar links to every non-zero step.
-		for (const step of [...pipeline.steps, pipeline.resting]) {
-			if (step.count > 0) {
-				expect(body).toContain(`href="/next/pipeline?open=${step.id}#pipe-step-${step.id}"`);
-			}
-		}
 
 		// All 8 steps + Temporarily Unavailable appear with headings, move text, and counts.
 		for (const step of pipeline.steps) {
