@@ -349,7 +349,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		if (!saved.ok) return;
 		expect(saved.words).toContain('Saved in the app only.');
 		expect(saved.words).toContain('2,500 signatures by Friday, February 12');
-		expect(saved.words).toContain('Home page was not changed');
+		expect(saved.words).toContain('Home tab was not changed');
 		expect(saved.change).toBeTruthy();
 
 		// Never writes to workbook (Home data holds formulas)
