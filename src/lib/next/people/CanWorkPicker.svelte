@@ -16,13 +16,13 @@
 	} = $props();
 
 	const DAYS = [
-		{ full: 'Monday', short: 'Mon' },
-		{ full: 'Tuesday', short: 'Tue' },
-		{ full: 'Wednesday', short: 'Wed' },
-		{ full: 'Thursday', short: 'Thu' },
-		{ full: 'Friday', short: 'Fri' },
-		{ full: 'Saturday', short: 'Sat' },
-		{ full: 'Sunday', short: 'Sun' }
+		{ full: 'Monday', short: 'Mon', narrow: 'Mo' },
+		{ full: 'Tuesday', short: 'Tue', narrow: 'Tu' },
+		{ full: 'Wednesday', short: 'Wed', narrow: 'We' },
+		{ full: 'Thursday', short: 'Thu', narrow: 'Th' },
+		{ full: 'Friday', short: 'Fri', narrow: 'Fr' },
+		{ full: 'Saturday', short: 'Sat', narrow: 'Sa' },
+		{ full: 'Sunday', short: 'Sun', narrow: 'Su' }
 	] as const;
 
 	const TIMES = [
@@ -138,7 +138,8 @@
 						checked={on}
 						onchange={() => toggleDay(d.full)}
 					/>
-					<span aria-hidden="true">{d.short}</span>
+					<span class="day-short" aria-hidden="true">{d.short}</span>
+					<span class="day-narrow" aria-hidden="true">{d.narrow}</span>
 					<span class="sr">{d.full}</span>
 				</label>
 			{/each}
@@ -179,6 +180,7 @@
 		flex-direction: column;
 		gap: var(--space-2);
 		min-width: 0;
+		container-type: inline-size;
 	}
 	.canwork-summary {
 		font-size: var(--fs-body);
@@ -186,7 +188,7 @@
 	}
 	.week-grid {
 		display: grid;
-		grid-template-columns: minmax(4.75rem, 1.35fr) repeat(7, minmax(0, 1fr));
+		grid-template-columns: max-content repeat(7, minmax(0, 1fr));
 		gap: 0;
 		width: 100%;
 		background: var(--surface-raised);
@@ -206,11 +208,15 @@
 		min-height: var(--control-min);
 		padding: var(--space-1);
 		background: var(--surface-raised);
+		border-top: 0;
+		border-left: 0;
 		border-right: 1px solid var(--next-row);
 		border-bottom: 1px solid var(--next-row);
 		color: var(--text);
 		font-size: var(--fs-label);
 		line-height: 1.1;
+		overflow-wrap: normal;
+		white-space: nowrap;
 	}
 	.week-corner,
 	.week-day,
@@ -221,6 +227,21 @@
 	.week-part {
 		justify-content: flex-start;
 		padding: var(--space-1) var(--space-2);
+	}
+	.day-narrow {
+		display: none;
+	}
+	@container (max-width: 340px) {
+		.day-short {
+			display: none;
+		}
+		.day-narrow {
+			display: inline;
+		}
+		.week-day,
+		.week-cell {
+			padding: var(--space-1) 0;
+		}
 	}
 	.week-day.is-on,
 	.week-part.is-on {
@@ -233,7 +254,6 @@
 		outline-offset: -3px;
 	}
 	.week-cell {
-		border: 0;
 		border-radius: 0;
 		cursor: pointer;
 		font-weight: 700;
