@@ -35,8 +35,8 @@ export const MOVEMENT_OPTIONS: readonly { value: MovementChoice; label: string }
 export const DISPLAY_SAVED_WORDS = {
 	colors: {
 		computer: 'Saved. The pages are light or dark when the computer is.',
-		light: 'Saved. The pages are always light in this browser.',
-		dark: 'Saved. The pages are always dark in this browser.'
+		light: 'Saved. The pages are always light in your browser.',
+		dark: 'Saved. The pages are always dark in your browser.'
 	},
 	movement: {
 		computer: 'Saved. Cards and numbers move, unless the computer asks for less movement.',
