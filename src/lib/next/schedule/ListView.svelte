@@ -181,14 +181,17 @@
 			<div class="day-tools-top">
 				<div class="find-wrap">
 					<label class="sr" for="list-shift-find">Find a Location or Volunteer</label>
-					<input
-						id="list-shift-find"
-						class="find-input"
-						type="search"
-						name="q"
-						placeholder="Find a location or volunteer"
-						value={data.params.q}
-					/>
+					<div class="find-row">
+						<input
+							id="list-shift-find"
+							class="find-input"
+							type="search"
+							name="q"
+							placeholder="Find a location or volunteer"
+							value={data.params.q}
+						/>
+						<button type="submit" class="key next-key apply-btn">Search</button>
+					</div>
 				</div>
 
 				<div class="day-group" role="group" aria-label="Sort Shifts">
@@ -242,8 +245,6 @@
 				>
 					<span aria-hidden="true">★</span> Show Only Priority Shifts
 				</a>
-
-				<button type="submit" class="key next-key apply-btn">Filter</button>
 
 				{#if data.filtered}
 					<a class="key next-key apply-btn" href={data.clearFiltersHref}>Show All Shifts</a>
@@ -357,7 +358,7 @@
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: var(--space-2);
 	}
-	.cal-day {
+	:global(.next) a.cal-day {
 		width: 100%;
 		height: 100%;
 		min-height: 9rem;
@@ -376,17 +377,18 @@
 		text-decoration: none;
 		box-sizing: border-box;
 	}
-	.cal-day:hover {
+	:global(.next) a.cal-day:hover {
 		border-color: var(--border);
+		text-decoration: none;
 	}
-	.cal-day.is-past {
+	:global(.next) a.cal-day.is-past {
 		background: var(--section-150);
 		color: var(--text-muted);
 	}
-	.cal-day.is-current {
+	:global(.next) a.cal-day.is-current {
 		border-top: 2px solid var(--next-action);
 	}
-	.cal-day.is-picked {
+	:global(.next) a.cal-day.is-picked {
 		border: 2px solid var(--text);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -471,10 +473,17 @@
 		gap: var(--space-2) var(--space-4);
 	}
 	.find-wrap {
-		flex: 1 1 14rem;
-		max-width: 22rem;
+		flex: 1 1 15rem;
+		max-width: 24rem;
+	}
+	.find-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
 	}
 	.find-input {
+		flex: 1 1 auto;
+		min-width: 0;
 		width: 100%;
 	}
 	.day-group {
@@ -531,6 +540,8 @@
 		border: 2px solid var(--text-strong);
 	}
 	.apply-btn {
+		flex: none;
+		white-space: nowrap;
 		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-3);
 		text-decoration: none;
@@ -557,7 +568,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.else-link {
+	:global(.next) a.else-link {
 		display: inline-flex;
 		flex-direction: column;
 		padding: var(--space-1) var(--space-3);
@@ -608,11 +619,13 @@
 	.shift-item {
 		border-bottom: 1px solid var(--next-row);
 	}
-	details.shift-row > summary.shift-line {
+	details.shift-row > summary.shift-line,
+	details.shift-row[open] > summary.shift-line {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-items: center;
 		gap: var(--space-1) var(--space-3);
+		width: 100%;
 		min-height: var(--control-h);
 		padding: var(--space-2) 0;
 		list-style: none;
@@ -623,6 +636,7 @@
 		box-shadow: none;
 		color: var(--text);
 		font-weight: 400;
+		text-decoration: none;
 	}
 	details.shift-row > summary.shift-line::-webkit-details-marker,
 	details.shift-row > summary.shift-line::after {
@@ -631,6 +645,13 @@
 	}
 	details.shift-row:not([open]) > summary.shift-line:hover {
 		background: var(--surface);
+		background-image: none;
+		text-decoration: none;
+	}
+	details.shift-row[open] > summary.shift-line:hover {
+		background: transparent;
+		background-image: none;
+		text-decoration: none;
 	}
 	details.shift-row[open] {
 		background: var(--surface);
@@ -720,7 +741,8 @@
 	}
 
 	@media (min-width: 760px) {
-		details.shift-row > summary.shift-line {
+		details.shift-row > summary.shift-line,
+		details.shift-row[open] > summary.shift-line {
 			grid-template-columns: 5.5rem 8.5rem minmax(0, 1.1fr) minmax(0, 1.1fr) 11.5rem auto;
 			gap: var(--space-1) var(--space-3);
 		}

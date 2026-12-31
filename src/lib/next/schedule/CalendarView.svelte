@@ -151,14 +151,17 @@
 
 			<div class="sc-field sc-find-field">
 				<label class="sc-field-lbl" for="sc-find">Find a Location or Volunteer</label>
-				<input
-					id="sc-find"
-					class="sc-find"
-					type="search"
-					name="q"
-					placeholder="Find a location or volunteer"
-					value={data.params.q}
-				/>
+				<div class="sc-find-row">
+					<input
+						id="sc-find"
+						class="sc-find"
+						type="search"
+						name="q"
+						placeholder="Find a location or volunteer"
+						value={data.params.q}
+					/>
+					<button type="submit" class="key next-key sc-apply-btn">Search</button>
+				</div>
 			</div>
 
 			<a
@@ -169,8 +172,6 @@
 			>
 				<span aria-hidden="true">★</span> Show Only Priority Shifts
 			</a>
-
-			<button type="submit" class="key next-key sc-apply-btn">Filter</button>
 		</form>
 	</div>
 
@@ -541,10 +542,17 @@
 		min-width: 9rem;
 	}
 	.sc-find-field {
-		flex: 1 1 12rem;
-		max-width: 17rem;
+		flex: 1 1 14rem;
+		max-width: 21rem;
+	}
+	.sc-find-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
 	}
 	.sc-find {
+		flex: 1 1 auto;
+		min-width: 0;
 		width: 100%;
 	}
 	.star-toggle {
@@ -565,6 +573,8 @@
 		border: 2px solid var(--text-strong);
 	}
 	.sc-apply-btn {
+		flex: none;
+		white-space: nowrap;
 		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-3);
 	}
@@ -602,7 +612,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.sc-else-link {
+	:global(.next) a.sc-else-link {
 		display: inline-flex;
 		flex-direction: column;
 		padding: var(--space-1) var(--space-3);
@@ -612,8 +622,9 @@
 		font-size: var(--fs-label);
 		text-decoration: none;
 	}
-	.sc-else-link:hover {
+	:global(.next) a.sc-else-link:hover {
 		border-color: var(--text);
+		text-decoration: none;
 	}
 	.sc-else-none {
 		margin: 0;
@@ -694,7 +705,7 @@
 	.sc-day-th.is-current {
 		border-bottom: 2px solid var(--next-action);
 	}
-	.sc-day-hd-btn {
+	:global(.next) a.sc-day-hd-btn {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
@@ -705,8 +716,9 @@
 		padding: var(--space-2) var(--space-2);
 		text-decoration: none;
 	}
-	.sc-day-hd-btn:hover {
+	:global(.next) a.sc-day-hd-btn:hover {
 		background: var(--surface-raised);
+		text-decoration: none;
 	}
 	.sc-day-wd {
 		font-size: var(--fs-label);
@@ -839,6 +851,7 @@
 	}
 
 	/* Compact shift chip */
+	:global(.next) a.sc-shift-btn,
 	.sc-shift-btn {
 		display: grid;
 		gap: 0;
@@ -858,20 +871,26 @@
 		overflow: hidden;
 		box-sizing: border-box;
 	}
+	:global(.next) a.sc-shift-btn:hover,
 	.sc-shift-btn:hover {
 		border-color: var(--text);
+		text-decoration: none;
 	}
+	:global(.next) a.sc-shift-btn.is-empty,
 	.sc-shift-btn.is-empty {
 		background: var(--section-100);
 		border: 1px dashed var(--border);
 	}
+	:global(.next) a.sc-shift-btn.is-full,
 	.sc-shift-btn.is-full {
 		background: var(--section-150);
 		border: 1px solid var(--border);
 	}
+	:global(.next) a.sc-shift-btn.is-priority,
 	.sc-shift-btn.is-priority {
 		border-left: 3px solid var(--next-action);
 	}
+	:global(.next) a.sc-shift-btn.is-past,
 	.sc-shift-btn.is-past {
 		background: var(--surface);
 		border: 1px solid var(--next-row);
@@ -881,6 +900,7 @@
 		background: var(--text-muted);
 		border-color: var(--text-muted);
 	}
+	:global(.next) a.sc-shift-btn.is-open,
 	.sc-shift-btn.is-open {
 		border-color: var(--next-action);
 		outline: 2px solid var(--focus-ring);
@@ -906,13 +926,13 @@
 		color: inherit;
 	}
 
-	@media (min-width: 760px) and (max-width: 999px) {
+	@media (min-width: 760px) and (max-width: 1099px) {
 		.sc-table {
 			min-width: 0;
 		}
 		.sc-table thead th.sc-corner,
 		.sc-loc-cell {
-			width: 8rem;
+			width: 8.5rem;
 			padding: var(--space-1) var(--space-2);
 		}
 		.sc-table .sc-sh-top {
@@ -1004,7 +1024,7 @@
 	}
 	.sc-day-track {
 		position: relative;
-		min-height: calc(var(--lanes, 1) * (var(--control-h) + var(--space-2)) + var(--space-2));
+		min-height: calc(var(--lanes, 1) * (var(--control-h) + var(--space-3)) + var(--space-2));
 	}
 	.sc-hour-lines {
 		position: absolute;
@@ -1021,8 +1041,8 @@
 	}
 	.sc-bar {
 		position: absolute;
-		top: calc(var(--lane, 0) * (var(--control-h) + var(--space-2)) + var(--space-1));
-		height: var(--control-h);
+		top: calc(var(--lane, 0) * (var(--control-h) + var(--space-3)) + var(--space-1));
+		min-height: calc(var(--control-h) + var(--space-1));
 		z-index: 2;
 	}
 	.sc-day-detail {
@@ -1036,7 +1056,7 @@
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: var(--space-1);
 	}
-	.sc-phone-day-btn {
+	:global(.next) a.sc-phone-day-btn {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -1049,10 +1069,14 @@
 		color: var(--text);
 		text-decoration: none;
 	}
-	.sc-phone-day-btn.is-current {
+	:global(.next) a.sc-phone-day-btn:hover {
+		border-color: var(--text);
+		text-decoration: none;
+	}
+	:global(.next) a.sc-phone-day-btn.is-current {
 		border-color: var(--next-action);
 	}
-	.sc-phone-day-btn.is-picked {
+	:global(.next) a.sc-phone-day-btn.is-picked {
 		background: var(--text);
 		color: var(--section-100);
 		border-color: var(--text);
@@ -1095,11 +1119,18 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	details.sc-phone-fold > summary.sc-phone-shift {
+	details.sc-phone-fold > summary.sc-phone-shift,
+	details.sc-phone-fold[open] > summary.sc-phone-shift {
 		list-style: none;
 		background-image: none;
+		box-shadow: none;
 		min-height: var(--control-h);
 		padding: var(--space-2) var(--space-3);
+		text-decoration: none;
+	}
+	details.sc-phone-fold > summary.sc-phone-shift:hover {
+		background-image: none;
+		text-decoration: none;
 	}
 	details.sc-phone-fold > summary.sc-phone-shift::-webkit-details-marker,
 	details.sc-phone-fold > summary.sc-phone-shift::after {

@@ -357,9 +357,24 @@
 	details.time-fold > summary.time-trigger {
 		list-style: none;
 		background-image: none;
+		box-shadow: none;
 		width: fit-content;
 		min-height: var(--control-min);
 		padding: var(--space-1) var(--space-3);
+		text-decoration: none;
+	}
+	details.find-fold[open] > summary.find-trigger {
+		background: var(--next-action);
+		color: var(--next-on-action);
+		border-color: var(--next-action);
+		box-shadow: none;
+	}
+	details.confirm-fold[open] > summary.cancel-trigger,
+	details.time-fold[open] > summary.time-trigger {
+		background: var(--surface-raised);
+		color: var(--text);
+		border-color: var(--text);
+		box-shadow: none;
 	}
 	details.confirm-fold > summary::-webkit-details-marker,
 	details.find-fold > summary::-webkit-details-marker,

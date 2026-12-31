@@ -147,11 +147,29 @@
 		min-width: 0;
 		max-width: 100%;
 	}
-	details.add-shifts > summary.add-trigger {
+	details.add-shifts[open] {
+		flex: 1 1 100%;
+		width: 100%;
+	}
+	details.add-shifts > summary.add-trigger,
+	details.add-shifts[open] > summary.add-trigger {
 		list-style: none;
+		background: var(--next-action);
 		background-image: none;
+		color: var(--next-on-action);
+		border: 1px solid var(--next-action);
+		box-shadow: none;
 		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-4);
+		text-decoration: none;
+	}
+	details.add-shifts > summary.add-trigger:hover,
+	details.add-shifts[open] > summary.add-trigger:hover {
+		background: var(--next-action);
+		color: var(--next-on-action);
+		outline: 2px solid var(--focus-ring);
+		outline-offset: 1px;
+		text-decoration: none;
 	}
 	details.add-shifts > summary.add-trigger::-webkit-details-marker {
 		display: none;
@@ -173,7 +191,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		width: min(100%, 44rem);
+		width: min(100%, 48rem);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
@@ -193,13 +211,13 @@
 		font-size: var(--fs-label);
 		font-weight: 600;
 		color: var(--text);
+		flex-basis: auto;
 	}
 	.days-fieldset {
 		border: 0;
 		padding: 0;
 		margin: 0;
-		display: flex;
-		flex-direction: column;
+		display: grid;
 		gap: var(--space-2);
 		width: 100%;
 	}
@@ -209,7 +227,9 @@
 	}
 	.days-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+		grid-auto-rows: auto;
+		align-items: center;
 		gap: var(--space-2);
 	}
 	.day-choice {
@@ -222,6 +242,8 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-key);
 		font-size: var(--fs-label);
+		font-weight: 400;
+		line-height: 1.2;
 		cursor: pointer;
 	}
 	.day-choice.is-picked {
@@ -231,6 +253,10 @@
 	}
 	.day-choice input {
 		margin: 0;
+		width: auto;
+		height: auto;
+		min-height: 0;
+		flex: none;
 	}
 	.time-row {
 		display: flex;
