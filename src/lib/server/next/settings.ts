@@ -64,6 +64,7 @@ export type SettingsDropSpot = {
 export type SettingsPageData = {
 	canEdit: boolean;
 	canEditGoal: boolean;
+	goalFromSpreadsheet: boolean;
 	readsWorkbook: boolean;
 	mode: 'mirror' | 'synced' | 'moved';
 	today: string;
@@ -75,7 +76,6 @@ export type SettingsPageData = {
 		deadlineWords: string | null;
 		daysLeft: number | null;
 		source: 'app' | 'workbook' | 'none';
-		workbookNote: string | null;
 		verified: number | null;
 	};
 	timeZone: {
@@ -96,8 +96,6 @@ export type SettingsPageData = {
 	team: SettingsTeamMember[];
 };
 
-const numText = (n: number) => Math.round(n).toLocaleString('en-US');
-
 /** Loads all real VHQ 1.0 settings and team members for `/next/settings`. */
 export async function settingsPage(
 	db: Db,
@@ -109,51 +107,29 @@ export async function settingsPage(
 	const today = todayIn(group.time_zone, currentNow);
 	const scoped = forOrg(db, group.id);
 
-	const [teamRows, homeRows, goalRows, batches, numbers] = await Promise.all([
+	const [teamRows, homeRows, batches, numbers, settings] = await Promise.all([
 		members(db, group.id),
 		scoped.select(schema.home_setting),
-		scoped.select(schema.goal),
 		scoped.select(schema.signature_batch),
-		homeNumbers(db, group, currentNow)
+		homeNumbers(db, group, currentNow),
+		groupSettings(db, group)
 	]);
 
-	// Keep `groupSettings` aligned with `overview.ts`: app goal row wins once saved,
-	// with a quiet note if the connected workbook's Home tab holds a different value.
+	// Uses `groupSettings`: while the group reads its spreadsheet, Home's Settings
+	// win; otherwise (no Home settings, or moved off the spreadsheet) the app's goal wins.
 	const home = homeRows[0] ?? null;
-	const appGoal = goalRows[0] ?? null;
 	const readsWorkbook = keepsReading(group.mode);
-	const fallback = await groupSettings(db, group);
+	const goalFromSpreadsheet = readsWorkbook && home !== null && home.goal !== null && home.goal > 0;
 
-	let goalSignatures: number | null = null;
-	let goalDeadline: string | null = null;
-	let goalSource: 'app' | 'workbook' | 'none' = 'none';
-	let workbookNote: string | null = null;
-
-	if (appGoal && appGoal.signatures > 0) {
-		goalSignatures = appGoal.signatures;
-		goalDeadline = appGoal.by_date ?? (readsWorkbook ? (home?.deadline ?? null) : null);
-		goalSource = 'app';
-		if (readsWorkbook && home && (home.goal != null || home.deadline != null)) {
-			const wbGoal = home.goal != null ? Math.round(home.goal) : null;
-			const wbDeadline = home.deadline ?? null;
-			const differs =
-				(wbGoal !== null && wbGoal !== goalSignatures) ||
-				(wbDeadline !== null && wbDeadline !== goalDeadline);
-			if (differs) {
-				const parts = [
-					wbGoal !== null ? `${numText(wbGoal)} signatures` : null,
-					wbDeadline ? `by ${fullDayHeading(wbDeadline)}` : null
-				].filter(Boolean);
-				workbookNote = `Saved in the app only. The spreadsheet’s Home page still shows ${parts.join(' ')}.`;
-			} else {
-				workbookNote = 'Saved in the app only. The spreadsheet’s Home page is not edited by the app.';
-			}
-		}
-	} else if (readsWorkbook && (fallback.goal !== null || fallback.deadline !== null)) {
-		goalSignatures = fallback.goal !== null && fallback.goal > 0 ? Math.round(fallback.goal) : null;
-		goalDeadline = fallback.deadline ?? null;
-		goalSource = goalSignatures !== null || goalDeadline !== null ? 'workbook' : 'none';
-	}
+	const goalSignatures =
+		settings.goal !== null && settings.goal > 0 ? Math.round(settings.goal) : null;
+	const goalDeadline = settings.deadline ?? null;
+	const goalSource: 'app' | 'workbook' | 'none' =
+		goalSignatures !== null || goalDeadline !== null
+			? goalFromSpreadsheet
+				? 'workbook'
+				: 'app'
+			: 'none';
 
 	const batchVerified = batches.reduce((sum, b) => sum + b.good, 0);
 	const verifiedTotal = numbers.stages.validated + batchVerified;
@@ -198,7 +174,8 @@ export async function settingsPage(
 
 	return {
 		canEdit,
-		canEditGoal: canEdit && canChange(group.mode),
+		canEditGoal: canEdit && canChange(group.mode) && !goalFromSpreadsheet,
+		goalFromSpreadsheet,
 		readsWorkbook,
 		mode: group.mode,
 		today,
@@ -210,7 +187,6 @@ export async function settingsPage(
 			deadlineWords: goalDeadline ? fullDayHeading(goalDeadline) : null,
 			daysLeft,
 			source: goalSource,
-			workbookNote,
 			verified
 		},
 		timeZone: {

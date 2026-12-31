@@ -93,7 +93,8 @@ describe('Settings (/next/settings) and Display preferences', () => {
 
 		const data = await settingsPage(db, org, maya);
 		expect(data.canEdit).toBe(true);
-		expect(data.canEditGoal).toBe(true);
+		expect(data.canEditGoal).toBe(false);
+		expect(data.goalFromSpreadsheet).toBe(true);
 		expect(data.campaignName).toBe('Made-up Campaign');
 		expect(data.goal.signatures).toBe(2500);
 		expect(data.goal.deadline).toBe('2027-02-12');
@@ -109,6 +110,9 @@ describe('Settings (/next/settings) and Display preferences', () => {
 		expect(html).toContain('Made-up Campaign');
 		expect(html).toContain('2,500 verified signatures');
 		expect(html).toContain('Friday, February 12');
+		expect(html).toContain('The goal and deadline come from the Home tab of the spreadsheet.');
+		expect(html).not.toContain('Saved in the app only');
+		expect(html).not.toContain('action="/next/save?/goal"');
 		expect(html).toContain('America/New York (Eastern)');
 		expect(html).toContain('Maya Ellison');
 		expect(html).toContain('Viewer Example');
@@ -248,22 +252,18 @@ describe('Settings (/next/settings) and Display preferences', () => {
 		}
 	});
 
-	it('saves and undoes Signature Goal and Deadline through the shared goal save', async () => {
+	it('lets Home settings win in Settings and refuses goal edits while reading Home, then allows edits with Undo when moved or with no Home settings', async () => {
 		const db = await testDb();
 		const { org } = await seedNewLook(db);
-		await db.insert(schema.home_setting).values({
-			org_id: org.id,
-			source_key: 'home:settings',
-			source_row: 2,
-			goal: 2500,
-			deadline: '2027-02-12',
-			weekly_goal: 400,
-			campaign_start: '2026-12-28',
-			campaign_end: '2027-02-12',
-			overdue_days: 7
-		});
 		const by = 'maya@example.org';
 		const [maya] = await db.select().from(schema.member).where(eq(schema.member.email, by));
+
+		// With no Home settings yet, goal and deadline are editable and Undo works.
+		const noHome = await settingsPage(db, org, maya);
+		expect(noHome.canEditGoal).toBe(true);
+		expect(noHome.goalFromSpreadsheet).toBe(false);
+		expect(draw(noHome)).toContain('action="/next/save?/goal"');
+		expect(draw(noHome)).not.toContain('Saved in the app only');
 
 		const goalRun = RUNS.goal!;
 		const saved = await goalRun(
@@ -278,12 +278,54 @@ describe('Settings (/next/settings) and Display preferences', () => {
 		expect(loaded.goal.deadline).toBe('2027-02-19');
 		expect(loaded.goal.deadlineWords).toBe('Friday, February 19');
 		expect(loaded.goal.source).toBe('app');
-		expect(loaded.goal.workbookNote).toContain('Saved in the app only.');
+		expect(draw(loaded)).toContain('action="/next/save?/goal"');
 
-		const undone = await runNextUndo(db, org, by, TRIAL_NOW, saved.change);
+		// Once Home settings arrive, Home wins over the app goal and edits are refused.
+		await db.insert(schema.home_setting).values({
+			org_id: org.id,
+			source_key: 'home:settings',
+			source_row: 2,
+			goal: 2500,
+			deadline: '2027-02-12',
+			weekly_goal: 400,
+			campaign_start: '2026-12-28',
+			campaign_end: '2027-02-12',
+			overdue_days: 7
+		});
+		const withHome = await settingsPage(db, org, maya);
+		expect(withHome.goal.signatures).toBe(2500);
+		expect(withHome.goal.deadline).toBe('2027-02-12');
+		expect(withHome.goal.source).toBe('workbook');
+		expect(withHome.goalFromSpreadsheet).toBe(true);
+		expect(withHome.canEditGoal).toBe(false);
+		const withHomeHtml = draw(withHome);
+		expect(withHomeHtml).not.toContain('action="/next/save?/goal"');
+		expect(withHomeHtml.match(/The goal and deadline come from the Home tab of the spreadsheet\./g)).toHaveLength(2);
+
+		const refused = await goalRun(
+			{ db, org, by, now: TRIAL_NOW },
+			formDataOf({ goal: '7000', deadline: '2027-02-25' })
+		);
+		expect(refused).toEqual({
+			ok: false,
+			why: 'Not saved. The goal and deadline come from the Home tab of the spreadsheet.'
+		});
+
+		// Once moved off the spreadsheet, the app goal is editable again and Undo restores it.
+		const [movedOrg] = await db
+			.update(schema.org)
+			.set({ mode: 'moved' })
+			.where(eq(schema.org.id, org.id))
+			.returning();
+		const movedLoaded = await settingsPage(db, movedOrg, maya);
+		expect(movedLoaded.canEditGoal).toBe(true);
+		expect(movedLoaded.goalFromSpreadsheet).toBe(false);
+		expect(movedLoaded.goal.signatures).toBe(6000);
+
+		const undone = await runNextUndo(db, movedOrg, by, TRIAL_NOW, saved.change);
 		expect(undone.ok).toBe(true);
-		const afterUndo = await settingsPage(db, org, maya);
-		expect(afterUndo.goal.signatures).toBe(2500);
-		expect(afterUndo.goal.deadline).toBe('2027-02-12');
+		const afterUndo = await settingsPage(db, movedOrg, maya);
+		expect(afterUndo.goal.signatures).toBeNull();
+		expect(afterUndo.goal.deadline).toBeNull();
 	});
 });

@@ -105,11 +105,13 @@
 	});
 
 	const goalReadOnlyNote = $derived(
-		!s.canEdit
-			? 'Only organizers can change campaign settings.'
-			: s.readsWorkbook
-				? 'Change the signature goal and deadline in the spreadsheet while the group is read-only.'
-				: null
+		s.goalFromSpreadsheet
+			? 'The goal and deadline come from the Home tab of the spreadsheet.'
+			: !s.canEdit
+				? 'Only organizers can change campaign settings.'
+				: s.readsWorkbook
+					? 'Change the signature goal and deadline in the spreadsheet while the group is read-only.'
+					: null
 	);
 </script>
 
@@ -164,7 +166,6 @@
 				value={goalDisplay}
 				empty={s.goal.signatures === null}
 				help="The Overview page measures verified signatures against the signature goal."
-				note={s.goal.workbookNote}
 				action="/next/save?/goal"
 				hiddenFields={{ deadline: s.goal.deadline ?? '' }}
 				saveLabel="Save Signature Goal"
@@ -193,9 +194,6 @@
 					</div>
 					{#if goalPreview}
 						<p class="field-preview quiet">{goalPreview}</p>
-					{/if}
-					{#if s.readsWorkbook}
-						<p class="field-preview quiet">Saved in the app only. The spreadsheet’s Home page is not changed.</p>
 					{/if}
 				</div>
 			</SettingRow>
@@ -231,9 +229,6 @@
 					/>
 					{#if deadlinePreview}
 						<p class="field-preview quiet">{deadlinePreview}</p>
-					{/if}
-					{#if s.readsWorkbook}
-						<p class="field-preview quiet">Saved in the app only. The spreadsheet’s Home page is not changed.</p>
 					{/if}
 				</div>
 			</SettingRow>

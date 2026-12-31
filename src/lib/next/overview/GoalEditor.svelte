@@ -14,12 +14,14 @@
 		verified,
 		today,
 		canEdit,
+		goalFromSpreadsheet,
 		readsWorkbook
 	}: {
 		goal: GoalInfo;
 		verified: number | null;
 		today: string;
 		canEdit: boolean;
+		goalFromSpreadsheet: boolean;
 		readsWorkbook: boolean;
 	} = $props();
 
@@ -170,9 +172,6 @@
 							</div>
 						</div>
 						<p id="ov-goal-note" class="goal-note quiet">{previewNote}</p>
-						{#if readsWorkbook}
-							<p class="goal-note quiet">Saved in the app only. The spreadsheet’s Home page is not changed.</p>
-						{/if}
 					</SaveForm>
 					{#if !justSaved}
 						<button type="button" class="key next-key goal-close" onclick={handleClose}>Not Yet</button>
@@ -181,6 +180,8 @@
 			</div>
 		</details>
 	</div>
+{:else if goalFromSpreadsheet}
+	<p class="goal-readonly quiet">The goal and deadline come from the Home tab of the spreadsheet.</p>
 {:else if readsWorkbook}
 	<p class="goal-readonly quiet">Change the signature goal and deadline in the spreadsheet while the group is read-only.</p>
 {/if}

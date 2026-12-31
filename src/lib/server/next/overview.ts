@@ -12,6 +12,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, daysBetween, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { groupSettings } from '../app/homeNumbers';
 import { canChange, keepsReading } from '../app/mode';
 import type {
 	BarPiece,
@@ -64,7 +65,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 	const [
 		state,
 		homeRows,
-		goalRows,
+		settings,
 		batches,
 		countSources,
 		countChanges,
@@ -75,7 +76,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 	] = await Promise.all([
 		loadNextState(db, group),
 		scoped.select(schema.home_setting),
-		scoped.select(schema.goal),
+		groupSettings(db, group),
 		scoped.select(schema.signature_batch),
 		scoped.select(schema.count_source),
 		scoped.select(schema.count_change),
@@ -86,41 +87,21 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 	]);
 
 	const home = homeRows[0] ?? null;
-	const appGoal = goalRows[0] ?? null;
 	const readsWorkbook = keepsReading(group.mode);
+	const goalFromSpreadsheet = readsWorkbook && home !== null && home.goal !== null && home.goal > 0;
 
 	// ---- Goal & deadline ----
-	// When the organizer saves a goal in the app, the app row shows right away so
-	// Edit the Goal works in place; if the connected workbook's Home tab holds a
-	// different value, a quiet note says so.
-	let goalSignatures: number | null = null;
-	let goalDeadline: string | null = null;
-	let goalSource: GoalInfo['source'] = 'none';
-	let workbookNote: string | null = null;
-
-	if (appGoal && appGoal.signatures > 0) {
-		goalSignatures = appGoal.signatures;
-		goalDeadline = appGoal.by_date ?? (readsWorkbook ? (home?.deadline ?? null) : null);
-		goalSource = 'app';
-		if (readsWorkbook && home && (home.goal != null || home.deadline != null)) {
-			const wbGoal = home.goal != null ? Math.round(home.goal) : null;
-			const wbDeadline = home.deadline ?? null;
-			const differs = (wbGoal !== null && wbGoal !== goalSignatures) || (wbDeadline !== null && wbDeadline !== goalDeadline);
-			if (differs) {
-				const parts = [
-					wbGoal !== null ? `${numText(wbGoal)} signatures` : null,
-					wbDeadline ? `by ${fullDayHeading(wbDeadline)}` : null
-				].filter(Boolean);
-				workbookNote = `Saved in the app only. The spreadsheet’s Home page still shows ${parts.join(' ')}.`;
-			} else {
-				workbookNote = 'Saved in the app only. The spreadsheet’s Home page is not edited by the app.';
-			}
-		}
-	} else if (readsWorkbook && home && (home.goal != null || home.deadline != null)) {
-		goalSignatures = home.goal != null && home.goal > 0 ? Math.round(home.goal) : null;
-		goalDeadline = home.deadline ?? null;
-		goalSource = goalSignatures !== null || goalDeadline !== null ? 'workbook' : 'none';
-	}
+	// Uses `groupSettings`: while the group reads its spreadsheet, Home's Settings
+	// win; otherwise (no Home settings, or moved off the spreadsheet) the app's goal wins.
+	const goalSignatures =
+		settings.goal !== null && settings.goal > 0 ? Math.round(settings.goal) : null;
+	const goalDeadline = settings.deadline ?? null;
+	const goalSource: GoalInfo['source'] =
+		goalSignatures !== null || goalDeadline !== null
+			? goalFromSpreadsheet
+				? 'workbook'
+				: 'app'
+			: 'none';
 
 	const daysLeft = goalDeadline ? Math.max(0, daysBetween(today, goalDeadline)) : null;
 	const goal: GoalInfo = {
@@ -128,8 +109,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		deadline: goalDeadline,
 		deadlineWords: goalDeadline ? fullDayHeading(goalDeadline) : null,
 		daysLeft,
-		source: goalSource,
-		workbookNote
+		source: goalSource
 	};
 
 	// ---- Totals & unverified signatures ----
@@ -544,7 +524,8 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		campaignName: group.name?.trim() || 'Campaign',
 		today,
 		todayWords: fullDayHeading(today),
-		canEditGoal: canChange(group.mode),
+		canEditGoal: canChange(group.mode) && !goalFromSpreadsheet,
+		goalFromSpreadsheet,
 		readsWorkbook,
 		goal,
 		totals,
