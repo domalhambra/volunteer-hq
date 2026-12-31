@@ -131,7 +131,7 @@ export function placeBarLabels(
 		}
 	}
 
-	if (!best) return { mode: 'list', rows: 0, placed: [] };
+	if (!best || best.score >= 1000) return { mode: 'list', rows: 0, placed: [] };
 
 	const placed = new Array<PlacedLabel>(n);
 	best.r0Idx.forEach((idx, k) => {

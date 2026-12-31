@@ -216,7 +216,7 @@
 		background: var(--section-100);
 		border-radius: var(--radius-key);
 	}
-	.pbar-piece {
+	.pbar-box a.pbar-piece {
 		display: block;
 		flex: 0 1 0;
 		min-width: 6px;
@@ -225,15 +225,16 @@
 		text-decoration: none;
 		transition: flex-grow 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.14s ease-out;
 	}
-	.pbar-piece.is-hot,
-	.pbar-piece.is-pressed {
+	.pbar-box a.pbar-piece.is-hot,
+	.pbar-box a.pbar-piece.is-pressed {
 		outline: 2px solid var(--text);
 		outline-offset: 1px;
 	}
 	.pbar-labels {
 		position: relative;
 		list-style: none;
-		margin-top: var(--space-2);
+		margin: var(--space-2) 0 0;
+		padding: 0;
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
@@ -283,7 +284,7 @@
 	.pbar-labels:global(.is-placed) .pbar-label-item.is-hot::before {
 		background: var(--text);
 	}
-	.pbar-label-btn {
+	.pbar-box a.pbar-label-btn {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -298,15 +299,16 @@
 		border-radius: var(--radius-key);
 		text-decoration: none;
 	}
-	.pbar-label-btn:hover,
-	.pbar-label-item.is-hot .pbar-label-btn,
-	.pbar-label-btn.is-pressed {
+	.pbar-box a.pbar-label-btn:hover,
+	.pbar-label-item.is-hot a.pbar-label-btn,
+	.pbar-box a.pbar-label-btn.is-pressed {
 		border-color: var(--text);
 		box-shadow: inset 0 0 0 1px var(--text);
 		background: var(--surface-raised);
+		color: var(--text);
 		text-decoration: none;
 	}
-	.pbar-label-btn.is-pressed {
+	.pbar-box a.pbar-label-btn.is-pressed {
 		font-weight: 600;
 	}
 	.pbar-fig {
@@ -355,14 +357,13 @@
 
 	@media (max-width: 620px) {
 		.pbar-labels:global(.is-list) {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
+			display: flex;
+			flex-wrap: wrap;
 			gap: var(--space-1);
 		}
-		.pbar-labels:global(.is-list) .pbar-label-btn {
-			width: 100%;
-			min-height: var(--control-h);
-			padding: var(--space-2) var(--space-3);
+		.pbar-labels:global(.is-list) a.pbar-label-btn {
+			min-height: var(--control-min);
+			padding: var(--space-1) var(--space-2);
 			justify-content: flex-start;
 		}
 	}

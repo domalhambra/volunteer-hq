@@ -237,6 +237,11 @@
 		border-radius: var(--radius);
 		list-style: none;
 	}
+	summary.pipe-step-btn {
+		text-decoration: none;
+		background-image: none;
+		box-shadow: none;
+	}
 	summary.pipe-step-btn::-webkit-details-marker {
 		display: none;
 	}
@@ -244,13 +249,27 @@
 		content: none;
 		display: none;
 	}
-	summary.pipe-step-btn:hover {
+	summary.pipe-step-btn:hover,
+	summary.pipe-step-btn:active {
 		background: var(--surface-raised);
+		background-image: none;
 		border-color: var(--text);
+		color: var(--text);
+		text-decoration: none;
+		box-shadow: none;
 	}
-	details.pipe-step-details[open]:not([data-shutting='yes']) > summary.pipe-step-btn {
+	details.pipe-step-details[open] > summary.pipe-step-btn {
 		background: var(--surface-raised);
-		border: 2px solid var(--text);
+		background-image: none;
+		border-color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--text);
+		color: var(--text);
+		text-decoration: none;
+	}
+	details.pipe-step-details[open]:global([data-shutting='yes']) > summary.pipe-step-btn {
+		background: var(--surface);
+		border-color: var(--next-row);
+		box-shadow: none;
 	}
 	.pipe-step-btn.is-disabled {
 		background: var(--section-100);
@@ -439,6 +458,8 @@
 
 	.pipe-people {
 		list-style: none;
+		margin: 0;
+		padding: 0;
 		display: grid;
 		gap: var(--space-2);
 	}

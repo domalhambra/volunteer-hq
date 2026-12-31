@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 	import { STEPS, type StepId } from '../../../../lib/next/types';
 	import PipelineBar from '../../../../lib/next/pipeline/PipelineBar.svelte';
@@ -40,6 +40,7 @@
 
 	let lastSteps: Map<string, StepId> | null = null;
 	let cancelFlights: (() => void) | null = null;
+	let pendingRaf = 0;
 
 	const shownCounts = $derived.by(() => {
 		const out = zeroRecord();
@@ -64,8 +65,11 @@
 	}
 
 	// Compare person -> step map before and after `invalidateAll`.
+	// Only `allSteps` is tracked; internal flight state is updated inside `untrack`
+	// so state writes never re-trigger this effect and cancel a queued flight.
 	$effect(() => {
-		const flatPeople: StepPersonRef[] = allSteps.flatMap((s) =>
+		const currentSteps = allSteps;
+		const flatPeople: StepPersonRef[] = currentSteps.flatMap((s) =>
 			s.people.map((p) => ({
 				key: p.person.who.key,
 				name: p.person.who.name,
@@ -73,75 +77,79 @@
 			}))
 		);
 
-		const res = computePipelineMoves(lastSteps, flatPeople);
-		lastSteps = res.nextSteps;
+		untrack(() => {
+			const res = computePipelineMoves(lastSteps, flatPeople);
+			lastSteps = res.nextSteps;
 
-		// Drop stale arrival tags if someone moved elsewhere or left.
-		const nextArrived: Record<string, StepId> = {};
-		for (const [k, sid] of Object.entries(arrivedByPerson)) {
-			if (res.nextSteps.get(k) === sid) nextArrived[k] = sid;
-		}
-
-		if (res.moved.length === 0) {
-			if (Object.keys(nextArrived).length !== Object.keys(arrivedByPerson).length) {
-				arrivedByPerson = nextArrived;
+			// Drop stale arrival tags if someone moved elsewhere or left.
+			const nextArrived: Record<string, StepId> = {};
+			for (const [k, sid] of Object.entries(arrivedByPerson)) {
+				if (res.nextSteps.get(k) === sid) nextArrived[k] = sid;
 			}
-			return;
-		}
 
-		for (const m of res.moved) {
-			nextArrived[m.personKey] = m.toStep;
-		}
-		arrivedByPerson = nextArrived;
-		statusWords = res.moved.map((m) => movedSentence(m.name, m.toStep)).join(' ');
+			if (res.moved.length === 0) {
+				if (Object.keys(nextArrived).length !== Object.keys(arrivedByPerson).length) {
+					arrivedByPerson = nextArrived;
+				}
+				return;
+			}
 
-		if (prefersReducedMotion() || res.flights.length === 0) return;
+			for (const m of res.moved) {
+				nextArrived[m.personKey] = m.toStep;
+			}
+			arrivedByPerson = nextArrived;
+			statusWords = res.moved.map((m) => movedSentence(m.name, m.toStep)).join(' ');
 
-		cancelFlights?.();
-		const delta = zeroRecord();
-		const incoming = zeroRecord();
-		for (const f of res.flights) {
-			delta[f.fromStep] += 1;
-			delta[f.toStep] -= 1;
-			incoming[f.toStep] += 1;
-		}
-		pendingDelta = delta;
-		incomingByStep = incoming;
+			if (prefersReducedMotion() || res.flights.length === 0) return;
 
-		const stepMeta = new Map(allSteps.map((s) => [s.id, s]));
-		const raf = requestAnimationFrame(() => {
-			const targets: FlightTarget[] = res.flights.map((flight) => {
-				const targetStep = stepMeta.get(flight.toStep);
-				const fromEl = document.getElementById(`pipe-step-${flight.fromStep}`);
-				const toEl = document.getElementById(`pipe-step-${flight.toStep}`);
-				const shownBefore = Math.max(0, (targetStep?.count ?? 0) + pendingDelta[flight.toStep]);
-				return {
-					flight,
-					fromEl,
-					toEl,
-					targetHeading: targetStep?.heading ?? '',
-					targetNum: targetStep?.n ?? 0,
-					shownCountBefore: shownBefore,
-					onLand: () => {
-						pendingDelta = {
-							...pendingDelta,
-							[flight.fromStep]: Math.max(0, pendingDelta[flight.fromStep] - 1),
-							[flight.toStep]: Math.min(0, pendingDelta[flight.toStep] + 1)
-						};
-						incomingByStep = {
-							...incomingByStep,
-							[flight.toStep]: Math.max(0, incomingByStep[flight.toStep] - 1)
-						};
-					}
-				};
+			if (pendingRaf) cancelAnimationFrame(pendingRaf);
+			cancelFlights?.();
+
+			const delta = zeroRecord();
+			const incoming = zeroRecord();
+			for (const f of res.flights) {
+				delta[f.fromStep] += 1;
+				delta[f.toStep] -= 1;
+				incoming[f.toStep] += 1;
+			}
+			pendingDelta = delta;
+			incomingByStep = incoming;
+
+			const stepMeta = new Map(currentSteps.map((s) => [s.id, s]));
+			pendingRaf = requestAnimationFrame(() => {
+				pendingRaf = 0;
+				const targets: FlightTarget[] = res.flights.map((flight) => {
+					const targetStep = stepMeta.get(flight.toStep);
+					const fromEl = document.getElementById(`pipe-step-${flight.fromStep}`);
+					const toEl = document.getElementById(`pipe-step-${flight.toStep}`);
+					const shownBefore = Math.max(0, (targetStep?.count ?? 0) + delta[flight.toStep]);
+					return {
+						flight,
+						fromEl,
+						toEl,
+						targetHeading: targetStep?.heading ?? '',
+						targetNum: targetStep?.n ?? 0,
+						shownCountBefore: shownBefore,
+						onLand: () => {
+							pendingDelta = {
+								...pendingDelta,
+								[flight.fromStep]: Math.max(0, pendingDelta[flight.fromStep] - 1),
+								[flight.toStep]: Math.min(0, pendingDelta[flight.toStep] + 1)
+							};
+							incomingByStep = {
+								...incomingByStep,
+								[flight.toStep]: Math.max(0, incomingByStep[flight.toStep] - 1)
+							};
+						}
+					};
+				});
+				cancelFlights = runFlights(targets);
 			});
-			cancelFlights = runFlights(targets);
 		});
-
-		return () => cancelAnimationFrame(raf);
 	});
 
 	onDestroy(() => {
+		if (pendingRaf) cancelAnimationFrame(pendingRaf);
 		cancelFlights?.();
 	});
 
@@ -238,6 +246,8 @@
 	.pipe-path,
 	.pipe-resting-list {
 		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
 	.pipe-path {
 		display: grid;

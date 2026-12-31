@@ -25,8 +25,8 @@
 {#snippet emailRow(email: PipelineEmail)}
 	<div class="es-row es-mail">
 		<div class="es-when">
-			<p class="es-label">Sent When</p>
-			<p class="es-trigger"><span>{email.sentWhen}</span></p>
+			<p class="es-label"><span>Sent When</span></p>
+			<p class="es-trigger">{email.sentWhen}</p>
 			{#if email.notSentWhen}
 				<div class="es-fact">
 					<p class="es-label">Not Sent When</p>
@@ -145,9 +145,9 @@
 	}
 
 	.es-line {
-		--rail: 50px;
-		--mid: 24px;
-		--num: 30px;
+		--rail: calc(var(--space-6) + var(--space-4));
+		--mid: 22px;
+		--num: 28px;
 	}
 	.es-box,
 	.es-way {
@@ -211,7 +211,7 @@
 		gap: var(--space-1) var(--space-4);
 		min-height: 46px;
 		padding-block: var(--space-2);
-		padding-inline-start: calc(var(--space-6) + var(--space-4));
+		padding-inline-start: var(--rail);
 	}
 	.es-step-name {
 		display: flex;
@@ -269,15 +269,15 @@
 	.es-mail {
 		gap: var(--space-2) 0;
 		padding-block: var(--space-2);
-		padding-inline-start: calc(var(--space-6) + var(--space-4));
+		padding-inline-start: var(--rail);
 		align-items: start;
 	}
 	.es-mail::after {
 		content: '';
 		position: absolute;
 		left: var(--mid);
-		top: 18px;
-		width: 16px;
+		top: 17px;
+		width: calc(var(--rail) - var(--mid) - 4px);
 		height: 2px;
 		background: var(--border);
 	}
@@ -342,13 +342,13 @@
 
 	@media (max-width: 699px) {
 		.es-line {
-			--rail: 40px;
+			--rail: calc(var(--space-6) + var(--space-2));
 			--mid: 18px;
 			--num: 26px;
 		}
 		.es-step,
 		.es-mail {
-			padding-inline-start: calc(var(--space-6) + var(--space-2));
+			padding-inline-start: var(--rail);
 			padding-inline-end: var(--space-2);
 		}
 		.es-what .es-count {
@@ -378,20 +378,18 @@
 		.es-when::before {
 			content: '';
 			position: absolute;
-			left: -24px;
+			left: calc(var(--mid) - var(--rail));
 			right: 0;
-			top: 28px;
+			top: 10px;
 			height: 2px;
 			background: var(--border);
 		}
-		.es-trigger {
+		.es-label {
 			position: relative;
 		}
-		.es-trigger span {
+		.es-label span {
 			background: var(--ground);
 			padding-inline: var(--space-1) var(--space-2);
-			box-decoration-break: clone;
-			-webkit-box-decoration-break: clone;
 		}
 	}
 </style>
