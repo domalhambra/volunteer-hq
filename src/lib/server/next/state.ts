@@ -12,6 +12,7 @@ import { inHand, outFor, reportIn } from '../../schedule/custody';
 import { addDays, todayIn, zonedInstant } from '../../schedule/dates';
 import { droppedSince, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { wardsIn } from '../../schedule/wards';
+import { norm } from '../../workbook/keys';
 import { keepsReading } from '../app/mode';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import type { Fact, HandOff, SectionId, StepId, Task, Who } from '../../next/types';
@@ -20,6 +21,8 @@ import {
 	addressWords,
 	canWorkWords,
 	dropoffPlanPhrase,
+	followUpNoteLabel,
+	followUpVerb,
 	formatPhone,
 	handOffWords,
 	plural,
@@ -68,9 +71,27 @@ export type BookingStateView = {
 	completedHandOff: HandOff;
 };
 
+export type FollowUpView = {
+	due: string;
+	text: string;
+	how: 'call' | 'email' | 'text' | null;
+	set_on: string | null;
+};
+
+/** Lowercased chip names from Shifts' Emails sent cell (e.g. confirmation, day-before, after-shift). */
+export function emailChips(raw: string | null | undefined): Set<string> {
+	const set = new Set<string>();
+	for (const part of (raw ?? '').split(',')) {
+		const clean = part.trim().toLowerCase();
+		if (clean) set.add(clean);
+	}
+	return set;
+}
+
 export type PersonView = {
 	person: typeof schema.person.$inferSelect;
 	who: Who;
+	star: boolean;
 	step: StepId;
 	facts: Fact[];
 	wards: string[];
@@ -80,7 +101,7 @@ export type PersonView = {
 	signedUpOn: string | null;
 	signupNote: { text: string; from: string } | null;
 	organizerNotes: { text: string; from: string }[];
-	followUp: typeof schema.follow_up.$inferSelect | null;
+	followUp: FollowUpView | null;
 	awayUntil: string | null;
 	uninterested: boolean;
 	awayBackDue: boolean;
@@ -98,6 +119,8 @@ export type TaskEntry = {
 	shiftDate?: string;
 	shiftStart?: string;
 	shiftPriority?: boolean;
+	/** People covered by a grouped task (such as send_booked), for step filtering and `others`. */
+	people?: { key: string; step: StepId }[];
 	task: Task;
 };
 
@@ -552,10 +575,25 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 			step = 'new';
 		}
 
-		const openFollowUp =
+		const openFollowUpRow =
 			(followUpsByPerson.get(p.source_key) ?? [])
 				.filter((f) => f.done_at === null)
 				.sort((a, b) => a.due.localeCompare(b.due))[0] ?? null;
+		const openFollowUp: FollowUpView | null = openFollowUpRow
+			? {
+					due: openFollowUpRow.due,
+					text: openFollowUpRow.text,
+					how: openFollowUpRow.how ?? null,
+					set_on: openFollowUpRow.set_on ?? null
+				}
+			: filled(p.follow_up_on)
+				? {
+						due: p.follow_up_on,
+						text: p.next_step ?? '',
+						how: null,
+						set_on: null
+					}
+				: null;
 
 		const theirSignups = (signupsByPerson.get(p.source_key) ?? []).sort((a, b) =>
 			(a.submitted_on ?? '').localeCompare(b.submitted_on ?? '')
@@ -572,6 +610,14 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		if (filled(p.notes) && !organizerNotes.some((n) => n.text.trim() === p.notes!.trim())) {
 			organizerNotes.push({ text: p.notes.trim(), from: 'People notes' });
 		}
+		if (
+			filled(p.interaction_notes) &&
+			!organizerNotes.some((n) => p.interaction_notes!.includes(n.text.trim()))
+		) {
+			organizerNotes.push({ text: p.interaction_notes.trim(), from: 'Interaction notes' });
+		}
+
+		const star = norm(p.priority ?? '') === '1 high';
 
 		const facts = buildPersonFacts({
 			name,
@@ -590,6 +636,7 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		const pv: PersonView = {
 			person: p,
 			who,
+			star,
 			step,
 			facts,
 			wards,
@@ -716,8 +763,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 				task: {
 					id: `call_followup_${shortId}`,
 					who,
-					title: words.followUpTitle(who.name),
-					sub: words.followUpSub(followUp.due, followUp.text),
+					title: words.followUpTitle(who.name, followUp.how),
+					sub: words.followUpSub(followUp.due, followUp.text, followUp.set_on),
 					step,
 					action: words.followUpAction,
 					finishes: false,
@@ -810,6 +857,48 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 	);
 	for (const entry of callEntries) {
 		tasks.push({ section: entry.section, jobKey: entry.jobKey, task: entry.task });
+	}
+
+	// 1b. External Messaging: upcoming bookings whose person has an email and no Confirmation chip in Shifts Emails sent.
+	const pendingBooked: { pv: PersonView; b: BookingStateView }[] = [];
+	for (const pv of people) {
+		if (!pv.who.email) continue;
+		for (const b of pv.upcoming) {
+			if (!emailChips(b.booking.emails_sent).has('confirmation')) {
+				pendingBooked.push({ pv, b });
+			}
+		}
+	}
+	if (pendingBooked.length > 0) {
+		const count = pendingBooked.length;
+		const openNeedsSheets = pendingBooked.filter(({ b }) => !b.hasSheets && b.blankHandOff.state === 'nobody').length;
+		const sub =
+			count === 1
+				? pendingBooked[0].b.hasSheets
+					? 'Has sheets.'
+					: openNeedsSheets
+						? 'Needs blank sheets.'
+						: 'Blank sheets arranged.'
+				: openNeedsSheets > 0
+					? `${plural(openNeedsSheets, 'volunteer still needs', 'volunteers still need')} blank sheets.`
+					: '';
+		tasks.push({
+			section: 'messages',
+			jobKey: 'send_booked',
+			people: pendingBooked.map(({ pv }) => ({ key: pv.who.key, step: pv.step })),
+			task: {
+				id: 'send_booked',
+				who: null,
+				title: `Send “You’re booked” to ${plural(count, 'person', 'people')}`,
+				sub,
+				step: null,
+				action: 'Send',
+				finishes: false,
+				facts: [],
+				note: null,
+				handOff: null
+			}
+		});
 	}
 
 	// 2. Blank sheets (upcoming bookings needing sheets: nobody assigned, volunteer picking up, or unconfirmed delivery).
@@ -1084,7 +1173,7 @@ function buildPersonFacts(input: {
 	step: StepId;
 	today: string;
 	signedUpOn: string | null;
-	followUp: typeof schema.follow_up.$inferSelect | null;
+	followUp: FollowUpView | null;
 	awayUntil: string | null;
 	awayBackDue: boolean;
 	uninterested: boolean;
@@ -1093,10 +1182,10 @@ function buildPersonFacts(input: {
 	finishedPast: BookingStateView[];
 }): Fact[] {
 	const { name, step, today, signedUpOn, followUp, awayUntil, awayBackDue, upcoming, unfinishedPast, finishedPast } = input;
-	const followUpFact = (f: typeof schema.follow_up.$inferSelect): Fact => {
+	const followUpFact = (f: FollowUpView): Fact => {
 		const due = f.due <= today;
 		return {
-			label: `Call ${due ? 'due' : 'on'}`,
+			label: `${followUpVerb(f.how)} ${due ? 'due' : 'on'}`,
 			value: shortDayWords(f.due),
 			...(due ? { open: true } : {})
 		};
@@ -1115,7 +1204,7 @@ function buildPersonFacts(input: {
 			const noteText = followUp.text.trim().replace(/\.$/, '');
 			return [
 				followUpFact(followUp),
-				...(noteText ? [{ label: 'Note', value: noteText }] : [])
+				...(noteText ? [{ label: followUpNoteLabel(followUp.set_on), value: noteText }] : [])
 			];
 		}
 		case 'needs_sheets': {
@@ -1190,7 +1279,7 @@ export function profileWaitingLine(pv: PersonView, today: string): string {
 		return `Nothing for you to do. ${who.name} is currently uninterested.`;
 	}
 	if (followUp && followUp.due > today) {
-		return `Nothing for you to do. Call on ${shortDayWords(followUp.due)}.`;
+		return `Nothing for you to do. ${followUpVerb(followUp.how)} on ${shortDayWords(followUp.due)}.`;
 	}
 	if (step === 'talked') {
 		return `${who.name} has no shift and no follow-up date yet, so Today’s Checklist has no task for ${who.name}.`;

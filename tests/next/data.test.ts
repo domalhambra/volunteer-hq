@@ -18,34 +18,6 @@ const flatSpace = (s: string) => s.replace(/\u00a0/g, ' ');
  * Every other person, step, fact, section, job and task is compared strictly.
  */
 const ALLOWED_FACT_DIFFS: Record<string, { reason: string; expectedLabel?: Record<string, string>; expectedValue?: Record<string, string> }> = {
-	// follow_up has no `how` (call/email/text) and no `setOn` date.
-	june: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Monday, Jan 11': 'Note' } },
-	walt: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Monday, Jan 11': 'Note' } },
-	vera: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Sunday, Jan 10': 'Note' } },
-	wes: {
-		reason: 'follow_up has no contact method (text) and no setOn date',
-		expectedLabel: { 'Text due': 'Call due', 'Your note, Saturday, Jan 9': 'Note' }
-	},
-	anders: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Friday, Jan 8': 'Note' } },
-	beau: {
-		reason: 'follow_up has no contact method (email) and no setOn date',
-		expectedLabel: { 'Email due': 'Call due', 'Your note, Thursday, Jan 7': 'Note' }
-	},
-	caleb: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Wednesday, Jan 6': 'Note' } },
-	daphne: {
-		reason: 'follow_up has no contact method (text) and no setOn date',
-		expectedLabel: { 'Text on': 'Call on', 'Your note, Tuesday, Jan 5': 'Note' }
-	},
-	elena: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Sunday, Jan 10': 'Note' } },
-	gideon: {
-		reason: 'follow_up has no contact method (email) and no setOn date',
-		expectedLabel: { 'Email on': 'Call on', 'Your note, Saturday, Jan 9': 'Note' }
-	},
-	hana: { reason: 'follow_up has no setOn date', expectedLabel: { 'Your note, Friday, Jan 8': 'Note' } },
-	isla: {
-		reason: 'follow_up has no contact method (text) and no setOn date',
-		expectedLabel: { 'Text on': 'Call on', 'Your note, Thursday, Jan 7': 'Note' }
-	},
 	// Sheet log has no column for a runner holding completed sheets before reaching the office.
 	tova: {
 		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
@@ -76,18 +48,13 @@ const ALLOWED_FACT_DIFFS: Record<string, { reason: string; expectedLabel?: Recor
 /**
  * Allowed checklist differences from `newLook.samples.json`, each tied to a
  * missing workbook/schema column or mockup-only baseline constant:
- * - `messages` section (`send_booked`): Shifts does not store which emails went out.
  * - `completed_sheets`: only Yusuf (volunteer drop-off) is a task; Tova, Xavier, Zadie and
  *   Bruno read as planned runner pickups until Collected on or Collection scheduled passes.
- * - `followup` task titles/subs: no `how` (call/email/text) or `setOn` on `follow_up`.
  * - `totals`: mockup `model.js` adds hardcoded `BASE_TOTALS` (322 / 315 / 301) not in `madeUp.json`.
- * - `steps.needs_sheets.others`: Opal and Quinn join `others` because `send_booked` does not cover them.
  * - `steps.sheets_coming.others`: Tova, Xavier, Zadie and Bruno join `others` alongside Amara.
  */
 const ALLOWED_SECTION_DIFFS = {
-	omittedSections: ['messages'] as const,
 	runnerHoldingInSheetsComing: ['trial:tova', 'trial:xavier', 'trial:zadie', 'trial:bruno'] as const,
-	uncoveredWithoutBookedEmail: ['trial:opal', 'trial:quinn'] as const,
 	mockupBaseTotals: { Reported: 322, Counted: 315, Verified: 301 }
 };
 
@@ -158,26 +125,22 @@ describe('new look data: seeding and loaders', () => {
 		expect(today.step).toBeNull();
 		expect(today.others).toBeNull();
 
-		// Sections present: everything except `messages` (no email-sent record in workbook).
-		const sampleSections = samples.today.sections.filter(
-			(s) => !(ALLOWED_SECTION_DIFFS.omittedSections as readonly string[]).includes(s.id)
-		);
+		// All sections match samples.today.sections verbatim (including messages).
 		expect(today.sections.map((s) => [s.id, s.title, s.sheets, s.flow])).toEqual(
-			sampleSections.map((s) => [s.id, s.title, s.sheets, s.flow])
+			samples.today.sections.map((s) => [s.id, s.title, s.sheets, s.flow])
 		);
 
 		const bySec = new Map(today.sections.map((s) => [s.id, s]));
 		const sampleBySec = new Map(samples.today.sections.map((s) => [s.id, s]));
 
-		// Calls section: exact count (21), exact 3 jobs, exact task ids/titles/actions (with named follow-up diffs).
+		// Calls section: exact count (21), exact 3 jobs, exact task ids/titles/subs/actions.
 		const calls = bySec.get('calls')!;
 		const sampleCalls = sampleBySec.get('calls')!;
 		expect(calls.count).toBe(sampleCalls.count);
 		expect(calls.jobs.map((j) => [j.id, j.title, j.button, j.tasks.length])).toEqual(
 			sampleCalls.jobs.map((j) => [j.id, j.title, j.button, j.tasks.length])
 		);
-		// ask_report and new match verbatim on every task.
-		for (const jobId of ['ask_report', 'new'] as const) {
+		for (const jobId of ['ask_report', 'followup', 'new'] as const) {
 			const actualJob = calls.jobs.find((j) => j.id === jobId)!;
 			const sampleJob = sampleCalls.jobs.find((j) => j.id === jobId)!;
 			expect(
@@ -204,11 +167,12 @@ describe('new look data: seeding and loaders', () => {
 				}))
 			);
 		}
-		// followup: same 6 people and ids; titles default to "Call ..." and sub to "Note: ..." due to schema gap.
-		const actualFollowup = calls.jobs.find((j) => j.id === 'followup')!;
-		const sampleFollowup = sampleCalls.jobs.find((j) => j.id === 'followup')!;
-		expect(actualFollowup.tasks.map((t) => t.id)).toEqual(sampleFollowup.tasks.map((t) => t.id));
-		expect(actualFollowup.tasks.every((t) => t.title.startsWith('Call ') && t.action === 'Book or Follow Up Later')).toBe(true);
+
+		// External Messaging section: send_booked matches samples verbatim.
+		const messages = bySec.get('messages')!;
+		const sampleMessages = sampleBySec.get('messages')!;
+		expect(messages.count).toBe(sampleMessages.count);
+		expect(messages.jobs).toEqual(sampleMessages.jobs);
 
 		// Blank sheets: exact count (5), exact job, exact task words + HandOff state = nobody.
 		const blank = bySec.get('blank_sheets')!;
@@ -293,15 +257,7 @@ describe('new look data: seeding and loaders', () => {
 			const sample = samples.steps[step];
 			expect(actual.step).toBe(step);
 
-			if (step === 'needs_sheets') {
-				expect(actual.sections.map((s) => [s.id, s.count])).toEqual([['blank_sheets', 5]]);
-				const expectedOthers = [
-					...sample.others!.people.map((p) => p.who.key),
-					...ALLOWED_SECTION_DIFFS.uncoveredWithoutBookedEmail
-				].sort();
-				expect(actual.others?.title).toBe(sample.others?.title);
-				expect(actual.others?.people.map((p) => p.who.key).sort()).toEqual(expectedOthers);
-			} else if (step === 'sheets_coming') {
+			if (step === 'sheets_coming') {
 				expect(actual.sections.map((s) => [s.id, s.count])).toEqual([['completed_sheets', 1]]);
 				const expectedOthers = [
 					...sample.others!.people.map((p) => p.who.key),
@@ -367,10 +323,36 @@ describe('new look data: seeding and loaders', () => {
 		expect(waiting.groups[0].id).toBe('waiting_report');
 		expect(waiting.groups[0].count).toBe(6);
 
-		// Stars filter returns no one (Priority column not read by app yet).
-		const stars = await peoplePage(db, org, { ...empty, stars: true });
-		expect(stars.groups).toEqual([]);
-		expect(stars.total).toBe(96);
+		// Stars filter returns nobody before anyone is marked 1 High, then shows ★ Priority Volunteers first.
+		const noStars = await peoplePage(db, org, { ...empty, stars: true });
+		expect(noStars.groups).toEqual([]);
+		expect(noStars.total).toBe(96);
+
+		await db
+			.update(schema.person)
+			.set({ priority: '1 High' })
+			.where(eq(schema.person.source_key, 'trial:nell'));
+		await db
+			.update(schema.person)
+			.set({ priority: '2 Medium' })
+			.where(eq(schema.person.source_key, 'trial:bram'));
+
+		const withStars = await peoplePage(db, org, empty);
+		expect(withStars.groups[0]).toMatchObject({
+			id: 'stars',
+			heading: '★ Priority Volunteers',
+			count: 1
+		});
+		expect(withStars.groups[0].people.map((p) => [p.who.key, p.star])).toEqual([['trial:nell', true]]);
+		// Nell moved into Priority Volunteers and is not duplicated in New VHQ Signups; Bram (2 Medium) is not starred.
+		expect(withStars.groups.find((g) => g.id === 'new')!.count).toBe(8);
+		expect(withStars.groups.flatMap((g) => g.people).filter((p) => p.who.key === 'trial:nell')).toHaveLength(1);
+		expect(withStars.groups.flatMap((g) => g.people).find((p) => p.who.key === 'trial:bram')!.star).toBe(false);
+
+		const starsOnly = await peoplePage(db, org, { ...empty, stars: true });
+		expect(starsOnly.groups).toHaveLength(1);
+		expect(starsOnly.groups[0].id).toBe('stars');
+		expect(starsOnly.groups[0].people.map((p) => p.who.key)).toEqual(['trial:nell']);
 	});
 
 	it('builds Profile with all eight parts in order, next tasks, waiting note, and notes', async () => {
@@ -408,6 +390,13 @@ describe('new look data: seeding and loaders', () => {
 		expect(ada.parts[2].summary).toBe('3 shifts still need blank sheets');
 		expect(ada.parts[2].lines).toHaveLength(3);
 		expect(ada.parts[5].summary).toBe('30 signatures reported from 1 shift');
+		expect(ada.parts[6].summary).toBe('10 sent');
+		expect(ada.parts[6].lines.length).toBe(10);
+
+		// Opal: has 1 upcoming booking waiting for Confirmation email + 1 sent Confirmation email.
+		const opal = (await profilePage(db, org, 'trial:opal'))!;
+		expect(opal.parts[6].summary).toBe('1 sent, 1 waiting to be sent');
+		expect(opal.parts[6].lines.some((l) => l.value === 'Waiting to be sent' && l.open)).toBe(true);
 
 		// Rosa: runner = true, organizer note present.
 		const rosa = (await profilePage(db, org, 'trial:rosa'))!;

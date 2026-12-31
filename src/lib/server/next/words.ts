@@ -231,6 +231,16 @@ export function firstDueSub(sub: string): string {
 	return `First due ${sub.replace(/^.*By /, 'by ')}.`;
 }
 
+export function followUpVerb(how: 'call' | 'email' | 'text' | null | undefined): 'Call' | 'Email' | 'Text' {
+	if (how === 'email') return 'Email';
+	if (how === 'text') return 'Text';
+	return 'Call';
+}
+
+export function followUpNoteLabel(setOn: string | null | undefined): string {
+	return setOn ? `Your note, ${shortDayWords(setOn)}` : 'Note';
+}
+
 export function taskWords() {
 	return {
 		askReportTitle: (name: string, hasSheets: boolean, date: string) =>
@@ -239,11 +249,11 @@ export function taskWords() {
 			hasSheets ? `${shiftWhenWords(date, start, end)}, ${place}. No report yet.` : `The blank sheets never reached ${name}.`,
 		askReportAction: 'Enter Signature Report',
 
-		followUpTitle: (name: string) => `Call ${name}`,
-		followUpSub: (due: string, text: string | null) => {
+		followUpTitle: (name: string, how?: 'call' | 'email' | 'text' | null) => `${followUpVerb(how)} ${name}`,
+		followUpSub: (due: string, text: string | null, setOn?: string | null) => {
 			const clean = (text ?? '').trim().replace(/\.$/, '');
-			if (!clean) return `${shortDayWords(due)}.`;
-			return `Note: ${clean}${/[?!]$/.test(clean) ? '' : '.'}`;
+			if (!clean) return setOn ? `${shortDayWords(due)}. You set the date on ${shortDayWords(setOn)}.` : `${shortDayWords(due)}.`;
+			return `${followUpNoteLabel(setOn)}: ${clean}${/[?!]$/.test(clean) ? '' : '.'}`;
 		},
 		followUpAction: 'Book or Follow Up Later',
 
