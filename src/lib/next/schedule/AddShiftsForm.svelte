@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import SaveForm from '../SaveForm.svelte';
 	import { settle } from '../settle';
 	import { END_OPTIONS, START_OPTIONS } from './times';
@@ -6,16 +7,17 @@
 
 	let {
 		places,
-		upcomingDays,
-		defaultDay
+		upcomingDays
 	}: {
 		places: PlaceChoice[];
 		upcomingDays: DayChoice[];
-		defaultDay: string;
 	} = $props();
 
-	let placeKey = $state('');
-	let selectedDays = $state<string[]>([]);
+	// On a location's own page there is one location, so it is chosen. No day is ticked
+	// for anyone: a ticked day nobody chose would add a shift nobody asked for.
+	const only = untrack(() => (places.length === 1 ? places[0] : null));
+	let placeKey = $state(only?.key ?? '');
+	let selectedDays = $state<string[]>(only?.kind === 'event' && only.eventDate ? [only.eventDate] : []);
 	let start = $state('10:00');
 	let end = $state('12:00');
 	let spots = $state(2);
@@ -32,13 +34,11 @@
 	});
 
 	function onPlaceChange(nextKey: string) {
+		const wasEvent = selectedPlace?.kind === 'event';
 		placeKey = nextKey;
 		const pl = places.find((p) => p.key === nextKey);
-		if (pl?.kind === 'event' && pl.eventDate) {
-			selectedDays = [pl.eventDate];
-		} else if (selectedDays.length === 0 && defaultDay) {
-			selectedDays = [defaultDay];
-		}
+		if (pl?.kind === 'event' && pl.eventDate) selectedDays = [pl.eventDate];
+		else if (wasEvent) selectedDays = [];
 	}
 
 	function toggleDay(iso: string, checked: boolean) {

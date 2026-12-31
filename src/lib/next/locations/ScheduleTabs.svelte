@@ -70,6 +70,10 @@
 		gap: var(--space-2) var(--space-6);
 		border-bottom: 1px solid var(--next-row);
 	}
+	/* The form opens downward from its button: the page links stay where they were. */
+	.sched-views-bar:has(:global(details[open])) {
+		align-items: flex-start;
+	}
 	.sched-views {
 		display: flex;
 		flex-wrap: wrap;

@@ -224,7 +224,7 @@ describe('schedulePage data loader', () => {
 		expect(listHtml).not.toContain('—');
 
 		const addHtml = render(AddShiftsForm, {
-			props: { places: calData.places, upcomingDays: calData.upcomingDays, defaultDay: calData.today }
+			props: { places: calData.places, upcomingDays: calData.upcomingDays}
 		}).body;
 		expect(addHtml).toContain('Add Shifts');
 		expect(addHtml).toContain('name="place"');

@@ -175,7 +175,6 @@
 				<AddShiftsForm
 					places={[loc.placeChoice]}
 					upcomingDays={loc.upcomingDays}
-					defaultDay={loc.placeChoice.eventDate ?? loc.today}
 				/>
 			</div>
 		{/if}

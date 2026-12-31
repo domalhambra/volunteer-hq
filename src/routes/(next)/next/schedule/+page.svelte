@@ -27,7 +27,6 @@
 					<AddShiftsForm
 						places={schedule.places}
 						upcomingDays={schedule.upcomingDays}
-						defaultDay={schedule.today}
 					/>
 				{/if}
 			{/snippet}
