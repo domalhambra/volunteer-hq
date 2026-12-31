@@ -67,3 +67,16 @@ describe('Item 1: TimesRowsEditor Remove Undo', () => {
 		expect(body).toContain('Tue, Wed');
 	});
 });
+
+describe('Item 2: Priority stars quick Undo in SaveForm', () => {
+	test('SaveForm quick path keeps the star form mounted, shows inline Undo without moving the row or stealing focus', () => {
+		const src = readFileSync('src/lib/next/SaveForm.svelte', 'utf8');
+		// Currently `if (quick) { await invalidateAll(); return; }` skips Undo completely.
+		expect(src).toMatch(/quickDone/);
+		expect(src).toMatch(/quick-saved/);
+		// Must position the quick Undo notice out of flow so the row does not move
+		expect(src).toMatch(/\.quick-saved[\s\S]*?position:\s*absolute/);
+		// Must not replace the form with done on quick saves, and must not steal focus onto quick-saved
+		expect(src).not.toMatch(/quickSavedEl\?\.focus/);
+	});
+});
