@@ -69,7 +69,7 @@ export const SAVES = {
 	// The campaign
 	/** The words of one email, in the marks the tab uses. Changes every later email of its kind. */
 	emailWords: { fields: ['email', 'subject', 'body'], emails: 'may', writes: 'Email templates: subject, body' },
-	goal: { fields: ['goal', 'deadline'], emails: 'never', writes: 'Home data: goal, deadline' },
+	goal: { fields: ['goal', 'deadline'], emails: 'never', writes: 'the app only' },
 
 	// A save that could email was refused while emails are off, so there is nothing of its kind to undo.
 	// Undo never puts a sending Status back (`saves/personUndo.ts`).
