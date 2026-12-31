@@ -12,6 +12,7 @@ import {
 	COLLECT_AT_HEADER,
 	COLLECTED_HEADER,
 	COLLECTION_HEADER,
+	EMAILS_SENT_HEADER,
 	HANDOFF_HEADER,
 	RUNNER_HAS_HEADER,
 	STACK_ID_HEADER,
@@ -919,5 +920,117 @@ describe('/next sheetSaves: all 11 saves', () => {
 		const undone = await t.undoChange(res.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.signature_batch)).toHaveLength(0);
+	});
+});
+
+describe('undo of report and noShow when emails are switched off', () => {
+	const savedEmailsEnv = process.env.VHQ_NEXT_EMAILS;
+	afterEach(() => {
+		if (savedEmailsEnv === undefined) delete process.env.VHQ_NEXT_EMAILS;
+		else process.env.VHQ_NEXT_EMAILS = savedEmailsEnv;
+	});
+
+	async function setupRecent(
+		emailsSent: string = '',
+		shiftSerial = 46375,
+		now: Date = new Date('2026-12-21T12:00:00-05:00')
+	) {
+		// 46375 = 2026-12-19; 46365 = 2026-12-09 (before REPORTS_FROM 2026-12-11)
+		const t = await setup({ now });
+		if (!(t.g.wb['Shifts'][0] as string[]).includes(EMAILS_SENT_HEADER)) {
+			t.g.wb = withExtraColumn(t.g.wb, 'Shifts', EMAILS_SENT_HEADER, 99);
+		}
+		t.setCell('Shifts', 'sh-morgan-1', 'Date', shiftSerial);
+		t.setCell('Shifts', 'sh-morgan-1', EMAILS_SENT_HEADER, emailsSent);
+		t.setCell('Shifts', 'sh-morgan-2', 'Date', shiftSerial);
+		t.setCell('Shifts', 'sh-morgan-2', EMAILS_SENT_HEADER, emailsSent);
+		await t.readAt(new Date(now.getTime() - 60_000));
+		return { t, now };
+	}
+
+	test('refuses Undo of a landed report or noShow within 5 days with no After-shift chip while mayEmail() is false, and allows when mayEmail() is true', async () => {
+		delete process.env.VHQ_NEXT_EMAILS;
+		const { t, now } = await setupRecent('');
+		const b1 = await t.bookingById('sh-morgan-1');
+		const b2 = await t.bookingById('sh-morgan-2');
+
+		const rep = await sheetSaves.report!(t.at(now), formOf({ booking: b1.source_key, signatures: '12', sheets: '2' }));
+		expect(rep.ok).toBe(true);
+		if (!rep.ok || !rep.change) throw new Error('expected report');
+		await t.drain(new Date(now.getTime() + 1000));
+
+		const refusedRep = await t.undoChange(rep.change, new Date(now.getTime() + 2000));
+		expect(refusedRep.ok).toBe(false);
+		if (!refusedRep.ok) {
+			expect(refusedRep.why).toContain('How did it go?');
+			expect(refusedRep.why).toContain('spreadsheet');
+			expect(refusedRep.why).not.toContain('—');
+		}
+		expect(await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, b1.source_key))).toHaveLength(1);
+
+		const ns = await sheetSaves.noShow!(t.at(now), formOf({ booking: b2.source_key }));
+		expect(ns.ok).toBe(true);
+		if (!ns.ok || !ns.change) throw new Error('expected noShow');
+		await t.drain(new Date(now.getTime() + 3000));
+
+		const refusedNs = await t.undoChange(ns.change, new Date(now.getTime() + 4000));
+		expect(refusedNs.ok).toBe(false);
+		if (!refusedNs.ok) expect(refusedNs.why).toContain('How did it go?');
+
+		// With VHQ_NEXT_EMAILS=on, both undos go through.
+		process.env.VHQ_NEXT_EMAILS = 'on';
+		const allowedRep = await t.undoChange(rep.change, new Date(now.getTime() + 5000));
+		expect(allowedRep.ok).toBe(true);
+		const allowedNs = await t.undoChange(ns.change, new Date(now.getTime() + 6000));
+		expect(allowedNs.ok).toBe(true);
+	});
+
+	test('allows Undo while mayEmail() is false when After-shift chip is present, shift is older than 5 days, or shift is before 2026-12-11', async () => {
+		delete process.env.VHQ_NEXT_EMAILS;
+
+		// 1. After-shift chip already on the row
+		const withChip = await setupRecent('Confirmation, After-shift');
+		const bChip = await withChip.t.bookingById('sh-morgan-1');
+		const rChip = await sheetSaves.report!(withChip.t.at(withChip.now), formOf({ booking: bChip.source_key, signatures: '9', sheets: '1' }));
+		expect(rChip.ok).toBe(true);
+		if (!rChip.ok || !rChip.change) throw new Error('expected report');
+		await withChip.t.drain(new Date(withChip.now.getTime() + 1000));
+		expect((await withChip.t.undoChange(rChip.change, new Date(withChip.now.getTime() + 2000))).ok).toBe(true);
+
+		// 2. Shift ended 6 days ago (beyond EMAILS_REPORT_DAYS = 5)
+		const sixDaysLater = new Date('2026-12-25T12:00:00-05:00');
+		const oldShift = await setupRecent('', 46375, sixDaysLater);
+		const bOld = await oldShift.t.bookingById('sh-morgan-1');
+		const rOld = await sheetSaves.report!(oldShift.t.at(sixDaysLater), formOf({ booking: bOld.source_key, signatures: '9', sheets: '1' }));
+		expect(rOld.ok).toBe(true);
+		if (!rOld.ok || !rOld.change) throw new Error('expected report');
+		await oldShift.t.drain(new Date(sixDaysLater.getTime() + 1000));
+		expect((await oldShift.t.undoChange(rOld.change, new Date(sixDaysLater.getTime() + 2000))).ok).toBe(true);
+
+		// 3. Shift before 2026-12-11 (EMAILS_REPORTS_FROM) once 2026-12-11 has begun
+		const onDec12 = new Date('2026-12-12T12:00:00-05:00');
+		const preFresh = await setupRecent('', 46365, onDec12); // 2026-12-09
+		const bPre = await preFresh.t.bookingById('sh-morgan-1');
+		const rPre = await sheetSaves.report!(preFresh.t.at(onDec12), formOf({ booking: bPre.source_key, signatures: '9', sheets: '1' }));
+		expect(rPre.ok).toBe(true);
+		if (!rPre.ok || !rPre.change) throw new Error('expected report');
+		await preFresh.t.drain(new Date(onDec12.getTime() + 1000));
+		expect((await preFresh.t.undoChange(rPre.change, new Date(onDec12.getTime() + 2000))).ok).toBe(true);
+	});
+
+	test('refuses Undo while mayEmail() is false when unsure (shift record missing)', async () => {
+		delete process.env.VHQ_NEXT_EMAILS;
+		const { t, now } = await setupRecent('Confirmation, After-shift');
+		const b1 = await t.bookingById('sh-morgan-1');
+		const rep = await sheetSaves.report!(t.at(now), formOf({ booking: b1.source_key, signatures: '12', sheets: '2' }));
+		expect(rep.ok).toBe(true);
+		if (!rep.ok || !rep.change) throw new Error('expected report');
+		await t.drain(new Date(now.getTime() + 1000));
+
+		// Delete shift row so undo cannot verify shift date -> unsure -> refuse.
+		await t.scoped.delete(schema.shift, eq(schema.shift.source_key, b1.shift_key));
+		const refused = await t.undoChange(rep.change, new Date(now.getTime() + 2000));
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) expect(refused.why).toContain('How did it go?');
 	});
 });
