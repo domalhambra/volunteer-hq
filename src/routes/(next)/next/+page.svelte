@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import { watchNewRows } from '../../../lib/next/motion';
 	import StepFilter from '../../../lib/next/today/StepFilter.svelte';
 	import SectionHead from '../../../lib/next/today/SectionHead.svelte';
 	import JobRow from '../../../lib/next/today/JobRow.svelte';
@@ -34,14 +35,14 @@
 				{@const moreJobs = section.jobs.slice(SHOW_FIRST)}
 				<section class="sec-block" aria-label={section.title}>
 					<SectionHead {section} />
-					<ul class="job-list">
+					<ul class="job-list" use:watchNewRows>
 						{#each firstJobs as job (job.id)}
 							<li><JobRow {job} /></li>
 						{/each}
 					</ul>
 					{#if moreJobs.length > 0}
 						<MoreRows count={moreJobs.length} noun={section.id === 'open_shifts' ? 'Locations' : ''}>
-							<ul class="job-list more-list">
+							<ul class="job-list more-list" use:watchNewRows>
 								{#each moreJobs as job (job.id)}
 									<li><JobRow {job} /></li>
 								{/each}

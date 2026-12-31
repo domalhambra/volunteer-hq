@@ -9,19 +9,22 @@
 	-webkit-font-smoothing: antialiased;
 }
 .next :is(input, select, textarea, button, summary) { font-family: var(--font); font-size: var(--fs-body); }
-/* Two weights only */
+/* Two weights only: 400 and 600 */
 .next :is(h1, h2, h3, b, strong, button, .key) { font-weight: 600; }
 .next h1 { letter-spacing: -.015em; line-height: 1.12; }
 .next h2 { font-size: var(--fs-h2); line-height: 1.2; }
 .next summary { cursor: pointer; }
 
-/* Buttons: white and raised, so what can be pressed stands out from the page. The press gives by 4% */
+/* Buttons: white and raised, so what can be pressed stands out from the page. The press gives by 4% (max 10px via --give) */
 .next-key, .next-primary { line-height: 1.2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color .16s, color .16s, border-color .16s, opacity .16s, transform .22s cubic-bezier(.2, .8, .2, 1); }
 .next .next-key { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
 .next .next-key:hover { border-color: var(--text); background: color-mix(in srgb, var(--text) 5%, var(--surface-raised)); color: var(--text); }
 .next .next-primary { background: var(--next-action); color: var(--next-on-action); border: 1px solid var(--next-action); box-shadow: none; }
 .next .next-primary:hover { background: var(--next-action); color: var(--next-on-action); outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.next :is(.next-key, .next-primary):active { transform: scale(var(--give, .96)); transition-duration: .16s, .16s, .16s, .16s, .07s; }
+/* Script-driven transforms follow the script directly without CSS transition lag */
+.next [style*="transform"] { transition-property: background-color, color, border-color; }
+.next :is(.next-key, .next-primary):active,
+.next summary:active > :is(.next-key, .next-primary) { transform: scale(var(--give, .96)); transition-duration: .16s, .16s, .16s, .16s, .07s; }
 .next :is(.next-key, .next-primary):disabled { opacity: .55; cursor: default; transform: none; }
 
 /* Fields */
@@ -29,11 +32,101 @@
 :root .next select { appearance: none; background-image: var(--caret); background-repeat: no-repeat; background-position: right var(--space-3) center; padding-inline-end: calc(var(--space-6) + var(--space-1)); text-overflow: ellipsis; }
 .next textarea { line-height: var(--lh-body); resize: vertical; }
 
-/* Everything underlined that can be pressed has the same line, clear of the letters that hang down */
+/* Everything underlined that can be pressed has the same line, clear of the letters that hang down.
+   ink.ts draws the descender-clear line (.has-ink); words the canvas cannot match keep the browser's underline. */
 .next a:not(.key), .next .next-link { color: var(--text); text-decoration: underline 1px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: .22em; text-decoration-skip-ink: auto; }
 .next a:not(.key):hover, .next .next-link:hover { text-decoration-color: currentColor; }
 
+.next .has-ink.has-ink.has-ink { position: relative; text-decoration-line: none; }
+.next .has-ink.has-ink::before {
+	content: '';
+	position: absolute;
+	left: var(--ink-x);
+	top: var(--ink-y);
+	width: var(--ink-w);
+	height: var(--ink-h);
+	margin: 0;
+	background: currentColor;
+	-webkit-mask: var(--ink) 0 0 / 100% 100% no-repeat;
+	mask: var(--ink) 0 0 / 100% 100% no-repeat;
+	opacity: .6;
+	transition: opacity .14s;
+	pointer-events: none;
+}
+.next .has-ink:hover::before,
+.next :is(button, summary):hover .has-ink::before,
+.next .page-name.is-on .has-ink::before { opacity: 1; }
+.next .page-name.is-on .has-ink.has-ink::before { background: var(--next-action); }
+/* Task titles have a button beside them, so their underline shows only on hover */
+.next .job-summary .job-title.has-ink::before { opacity: 0; }
+@media (hover: hover) {
+	.next .job-summary:hover .job-title.has-ink::before { opacity: 1; }
+}
+
+/* Questions (use:answers): pressed button turns into its answers while open */
+.next details[data-answers-open='yes'] > summary { display: none; }
+.next [data-moving] { z-index: 1; white-space: nowrap; }
+/* Neutralize any secondary row keyframes while the shared settle spring drives the reveal */
+.next details[data-settling='yes'] li { animation: none; }
+
+/* Gliding page bar across SvelteKit navigations */
+.next .page-names.is-gliding .is-on .page-word { text-decoration-line: none; }
+.next .page-names.is-gliding .is-on .page-word::before { opacity: 0; }
+.next .page-line {
+	position: absolute;
+	left: 0;
+	top: 0;
+	height: 3px;
+	background: var(--next-action);
+	border-radius: 2px;
+	pointer-events: none;
+}
+.next .page-line.is-done { opacity: 0; transition: opacity .14s; }
+
+/* One gliding keyboard focus outline */
+.next .focus-ring {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 60;
+	border: 2px solid var(--focus-ring);
+	pointer-events: none;
+	box-sizing: border-box;
+}
+.next.has-ring :focus-visible:not([contenteditable]):not(h1):not(h2):not(h3) { outline: none; }
+
+/* Rolling numbers (Figure.svelte): keep width, roll only changed digits */
+.next .fig { display: inline-block; font-variant-numeric: tabular-nums; font-kerning: none; white-space: nowrap; }
+.next .fig-cells { display: inline-flex; }
+.next .fig-cell { position: relative; display: inline-block; }
+.next .fig-out { position: absolute; inset: 0; text-align: center; animation: fig-out .2s ease-in both; }
+.next .fig-in { display: inline-block; animation: fig-in .42s cubic-bezier(.2, .8, .3, 1) .06s both; }
+.next .fig.is-down { --way: -.45em; }
+.next .fig.is-fading { animation: fig-fade .16s ease-out both; }
+@keyframes fig-out { to { opacity: 0; transform: translateY(calc(-1 * var(--way, .45em))); } }
+@keyframes fig-in { from { opacity: 0; transform: translateY(var(--way, .45em)); } }
+@keyframes fig-fade { from { opacity: .25; } to { opacity: 1; } }
+
+/* Newly arrived rows in a list are marked in words, not only by motion */
+.next .new-tag {
+	display: inline-block;
+	justify-self: start;
+	margin-inline-start: var(--space-2);
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-key);
+	background: var(--next-sand);
+	color: var(--text);
+	font-size: var(--fs-label);
+	font-weight: 600;
+	line-height: 1.4;
+	vertical-align: baseline;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.next-key, .next-primary { transition: background-color .16s, color .16s, opacity .16s; }
-	.next :is(.next-key, .next-primary):active { transform: none; }
+	.next :is(.next-key, .next-primary):active,
+	.next summary:active > :is(.next-key, .next-primary) { transform: none; }
+	.next .has-ink.has-ink::before,
+	.next .page-line.is-done { transition: none; }
+	.next .fig-out, .next .fig-in { animation: none; }
 }

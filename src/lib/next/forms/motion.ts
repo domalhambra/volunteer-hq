@@ -1,23 +1,14 @@
 /**
  * Smooth, non-bouncing disclosure and checklist-line closing transitions
- * matching `settle.ts`. When reduced motion is requested, uses opacity fade only.
+ * backed by the shared critically damped spring motion in `src/lib/next/motion/`.
+ * When reduced motion is requested, uses opacity fade only.
  */
 import type { TransitionConfig } from 'svelte/transition';
+import { OPEN, collapseOut, moves, springDecay } from '../motion';
 
-const cubicOut = (t: number) => {
-	const f = t - 1;
-	return f * f * f + 1;
-};
-
-function reducedMotion(): boolean {
-	return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-		? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-		: false;
-}
-
-/** Grows a sub-panel downward without bouncing; fades when reduced motion is preferred. */
-export function grow(node: Element, { duration = 220 }: { duration?: number } = {}): TransitionConfig {
-	if (reducedMotion()) {
+/** Grows a sub-panel downward on the shared spring curve; fades when reduced motion is preferred. */
+export function grow(node: Element, { duration = 290 }: { duration?: number } = {}): TransitionConfig {
+	if (!moves()) {
 		return {
 			duration: 180,
 			css: (t) => `opacity: ${t};`
@@ -26,8 +17,10 @@ export function grow(node: Element, { duration = 220 }: { duration?: number } = 
 	const h = node.getBoundingClientRect().height;
 	return {
 		duration,
-		easing: cubicOut,
-		css: (t) => `height: ${(t * h).toFixed(2)}px; opacity: ${(0.2 + 0.8 * t).toFixed(3)}; overflow: clip;`
+		css: (t) => {
+			const k = 1 - springDecay(t, OPEN.down, duration / 1000);
+			return `height: ${(k * h).toFixed(2)}px; opacity: ${(0.2 + 0.8 * k).toFixed(3)}; overflow: clip;`;
+		}
 	};
 }
 
@@ -37,16 +30,5 @@ export function grow(node: Element, { duration = 220 }: { duration?: number } = 
  */
 export function collapseLine(node: Element, { active = false }: { active?: boolean } = {}): TransitionConfig {
 	if (!active) return { duration: 0 };
-	if (reducedMotion()) {
-		return {
-			duration: 220,
-			css: (t) => `opacity: ${t};`
-		};
-	}
-	const h = node.getBoundingClientRect().height;
-	return {
-		duration: 260,
-		easing: cubicOut,
-		css: (t) => `height: ${(t * h).toFixed(2)}px; opacity: ${t.toFixed(3)}; overflow: clip;`
-	};
+	return collapseOut(node as HTMLElement);
 }
