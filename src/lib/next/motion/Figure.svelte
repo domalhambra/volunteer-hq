@@ -28,6 +28,7 @@
 		cells: DigitCell[];
 	} | null>(null);
 	let seq = 0;
+	let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const text = $derived(format(value));
 
@@ -37,17 +38,23 @@
 		if (lastValue !== null && lastText !== null && lastText !== nextText) {
 			const dir = rollDirection(lastValue, nextVal);
 			if (dir) {
+				clearTimeout(settleTimer);
 				seq += 1;
+				const id = seq;
 				rolling = {
-					id: seq,
+					id,
 					dir: moves() ? dir : 'fade',
 					text: nextText,
 					cells: pairDigits(lastText, nextText)
 				};
+				settleTimer = setTimeout(() => {
+					if (rolling?.id === id) rolling = null;
+				}, 540);
 			}
 		}
 		lastValue = nextVal;
 		lastText = nextText;
+		return () => clearTimeout(settleTimer);
 	});
 </script>
 
