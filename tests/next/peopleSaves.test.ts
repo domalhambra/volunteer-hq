@@ -716,6 +716,34 @@ describe('synced Undo for People saves and Sheet log delegation', () => {
 		});
 	});
 
+	it('note Undo restores exact prior Interaction notes even when the sheet cell and DB column differed before the save', async () => {
+		const { db, org, at } = await setupSynced();
+		const scoped = forOrg(db, org.id);
+		const [avery] = await scoped.select(schema.person, eq(schema.person.name, 'Avery Example'));
+
+		// Simulate DB interaction_notes differing from the sheet cell ('Monday, Jan 11: Spoke briefly.').
+		await scoped.update(schema.person, { interaction_notes: null }, eq(schema.person.source_key, avery.source_key));
+
+		const savedNote = await runSave(at, 'note', { person: avery.source_key, text: 'Will bring two pens.' });
+		expect(savedNote.ok).toBe(true);
+		if (!savedNote.ok || !savedNote.change) return;
+
+		const okWriter: Writer = { writeRow: async () => ({ ok: true }), appendRow: async () => ({ ok: true }) };
+		await drainWrites(db, org.id, new Date('2027-01-14T09:01:00-05:00'), okWriter, () => new Date('2027-01-14T09:01:01-05:00'));
+
+		const undone = await runSave(at, 'undo', { change: savedNote.change });
+		expect(undone.ok).toBe(true);
+
+		const [afterAvery] = await scoped.select(schema.person, eq(schema.person.source_key, avery.source_key));
+		expect(afterAvery.interaction_notes).toBe('Monday, Jan 11: Spoke briefly.');
+
+		const writes = (await scoped.select(schema.sheet_write, eq(schema.sheet_write.sheet_id, avery.sheet_id!))).sort(
+			(a, b) => a.created_at.getTime() - b.created_at.getTime()
+		);
+		expect(writes).toHaveLength(2);
+		expect(writes[1].cells).toEqual({ 'Interaction notes': 'Monday, Jan 11: Spoke briefly.' });
+	});
+
 	it('refuses Undo in plain words when the People cell changed in the workbook since the save', async () => {
 		const { db, org, at } = await setupSynced();
 		const scoped = forOrg(db, org.id);

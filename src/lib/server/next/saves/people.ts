@@ -375,6 +375,14 @@ const note: SaveRun = (at, form) =>
 			by: at.by,
 			text
 		});
+		// Keep `before.interaction_notes` aligned with the sheet's actual cell so Undo restores those exact words.
+		if (INTERACTION_NOTES_HEADER in known && (person.interaction_notes ?? '') !== existingRaw) {
+			await forOrg(t, at.org.id).update(
+				schema.person,
+				{ interaction_notes: existingRaw === '' ? null : existingRaw },
+				eq(schema.person.source_key, person.source_key)
+			);
+		}
 		await updateTracked(t, at.org.id, { by: at.by, batch, words }, 'person', person.source_key, {
 			interaction_notes: nextCell
 		});
