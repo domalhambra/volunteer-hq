@@ -13,7 +13,7 @@
 		upcomingDays: DayChoice[];
 	} = $props();
 
-	// On a location's own page there is one location, so it is chosen. No day is ticked
+	// With one location to choose from, it is chosen. No day is ticked
 	// for anyone: a ticked day nobody chose would add a shift nobody asked for.
 	const only = untrack(() => (places.length === 1 ? places[0] : null));
 	let placeKey = $state(only?.key ?? '');
