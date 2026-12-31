@@ -719,6 +719,9 @@
 		color: var(--text-muted);
 		border-right: 1px solid var(--border);
 	}
+	.sc-day-th {
+		font-weight: 400;
+	}
 	.sc-day-th.is-past {
 		background: var(--section-150);
 	}
@@ -782,7 +785,7 @@
 	}
 	.sc-loc-head {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: var(--space-1);
 		min-width: 0;
 	}

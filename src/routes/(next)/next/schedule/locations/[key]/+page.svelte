@@ -18,6 +18,8 @@
 
 <main class="wrap lp-page">
 	<section class="lp-intro" aria-label={loc.name}>
+		<h1 class="lp-title">{loc.name}</h1>
+
 		<div class="lp-top-bar">
 			<a class="key next-key" href={loc.allLocationsHref}>All Locations</a>
 			{#if loc.canEdit}
@@ -33,8 +35,6 @@
 				<span class="lp-star-badge">★ Priority Location</span>
 			{/if}
 		</div>
-
-		<h1 class="lp-title">{loc.name}</h1>
 
 		<div class="lp-meta">
 			<p class="lp-type-line">{loc.kindSummary}</p>

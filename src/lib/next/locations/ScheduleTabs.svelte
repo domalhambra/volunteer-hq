@@ -58,8 +58,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
-		justify-content: space-between;
-		gap: var(--space-2) var(--space-4);
+		justify-content: flex-start;
+		gap: var(--space-2) var(--space-6);
 		border-bottom: 1px solid var(--next-row);
 	}
 	.sched-views {

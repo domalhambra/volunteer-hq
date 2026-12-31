@@ -131,6 +131,7 @@
 		position: absolute;
 		left: 0;
 		right: var(--space-2);
+		padding-top: var(--space-1);
 		font-size: var(--fs-label);
 		line-height: 1;
 		color: var(--text-muted);

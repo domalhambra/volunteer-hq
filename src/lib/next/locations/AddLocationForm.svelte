@@ -80,7 +80,7 @@
 					<ul class="dup-list">
 						{#each similarMatches as m (m.key)}
 							<li>
-								<a href={m.href}>{m.name}</a>{#if m.areaLabel} <span class="quiet">({m.areaLabel})</span>{/if}
+								<a href={m.href}>{m.name}</a>{#if m.areaLabel}{' '}<span class="quiet">({m.areaLabel})</span>{/if}
 							</li>
 						{/each}
 					</ul>

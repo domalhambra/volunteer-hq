@@ -275,7 +275,12 @@ function derivePatterns(
 					end: e.end,
 					spots: e.spots
 				}))
-				.sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+				.sort(
+					(a, b) =>
+						(a.weekdays[0] ?? 9) - (b.weekdays[0] ?? 9) ||
+						a.start.localeCompare(b.start) ||
+						a.end.localeCompare(b.end)
+				);
 		}
 
 		const source = shifts.some((s) => s.date >= today) ? shifts.filter((s) => s.date >= today) : shifts;
@@ -302,7 +307,12 @@ function derivePatterns(
 						spots: typical
 					};
 				})
-				.sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+				.sort(
+					(a, b) =>
+						(a.weekdays[0] ?? 9) - (b.weekdays[0] ?? 9) ||
+						a.start.localeCompare(b.start) ||
+						a.end.localeCompare(b.end)
+				);
 		}
 		return [];
 	}
