@@ -241,8 +241,6 @@
 	}
 	.pipe-top-actions {
 		display: flex;
-		justify-content: flex-end;
-		padding-top: var(--space-2);
 		padding-bottom: var(--space-2);
 	}
 	.pipe-empty {

@@ -49,7 +49,7 @@
 
 	let removed = $state<RemovedTimeLine | null>(null);
 	let undoBtn = $state<HTMLButtonElement | null>(null);
-	let lineBtns: Record<number, HTMLButtonElement | null> = {};
+	const lineBtns = $state<Record<number, HTMLButtonElement | null>>({});
 	let jsReady = $state(false);
 
 	onMount(() => {
@@ -493,7 +493,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-2) var(--space-3);
 		min-height: calc(var(--control-h) + var(--space-3));
 		padding: var(--space-1) 0;

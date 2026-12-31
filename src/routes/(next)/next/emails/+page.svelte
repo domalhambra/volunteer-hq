@@ -112,9 +112,6 @@
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
 	}
-	.sent-door-adder {
-		margin-inline-start: auto;
-	}
 	.sent-door-btn,
 	.blast-edit-btn,
 	.other-edit {

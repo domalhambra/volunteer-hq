@@ -69,9 +69,6 @@
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
 	}
-	.sub-head-adder {
-		margin-inline-start: auto;
-	}
 	.back-btn {
 		display: inline-flex;
 		align-items: center;

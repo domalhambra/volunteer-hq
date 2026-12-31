@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import SaveForm from '../SaveForm.svelte';
 	import type { DayChoice } from '../schedule/types';
 	import TimesRowsEditor from './TimesRowsEditor.svelte';
@@ -72,7 +73,7 @@
 	let resetSignal = $state(0);
 
 	$effect(() => {
-		if (!open) resetSignal += 1;
+		if (!open) untrack(() => (resetSignal += 1));
 	});
 
 	const overlap = $derived(findDraftOverlap(mode, lines, name));
