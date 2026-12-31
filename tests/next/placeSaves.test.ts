@@ -6,6 +6,8 @@ import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { appendRow, checkRow, writePlaceRow, writeRow } from '../../src/lib/server/sync/sheets';
 import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
+import { placeSaves } from '../../src/lib/server/next/saves/places';
+import * as sheetHelpersMod from '../../src/lib/server/next/saves/sheetHelpers';
 import { runEditPlace, runShowPlace } from '../../src/lib/server/next/saves/places';
 import { seedNewLook } from '../../src/lib/server/devNewLook';
 import type { SaveName, Saved } from '../../src/lib/next/saves';
@@ -336,6 +338,24 @@ describe('addPlace', () => {
 			expect(undoneAfter.why).toContain('Oak Library');
 			assertCleanWords(undoneAfter.why);
 		}
+	});
+
+	test('placeSaves.addPlace omits change and says to remove the row on Places when flush lands the append', async () => {
+		const { ctx, drain } = await setup({ includeIdCol: false });
+		vi.spyOn(sheetHelpersMod, 'flushIfReady').mockImplementationOnce(async () => {
+			await drain(NOW);
+		});
+
+		const added = await placeSaves.addPlace!(
+			ctx(NOW),
+			fd({ name: 'Cedar Park', address: '12 Cedar St NW', ward: 'Ward 4', quadrant: 'NW' })
+		);
+		expect(added.ok).toBe(true);
+		if (!added.ok) return;
+		assertCleanWords(added.words);
+		expect(added.change).toBeUndefined();
+		expect(added.words).toContain('Places');
+		expect(added.words).toContain('Cedar Park');
 	});
 });
 

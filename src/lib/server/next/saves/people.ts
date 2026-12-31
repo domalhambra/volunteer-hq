@@ -611,6 +611,7 @@ const addPerson: SaveRun = async (at, form) => {
 	if (!phoneDigits && !emailVal) return { ok: false, why: `Not saved. Enter a phone number or an email address for ${name}.` };
 
 	let queued = false;
+	let createdSheetId: string | null = null;
 	const result = await inGroup(at.db, at.org.id, async (t): Promise<Saved> => {
 		const existing = await forOrg(t, at.org.id).select(schema.person);
 		for (const p of existing) {
@@ -631,6 +632,7 @@ const addPerson: SaveRun = async (at, form) => {
 
 		const synced = writesWorkbook(at.org.mode);
 		const sheetId = synced ? newSheetId() : null;
+		createdSheetId = sheetId;
 		const batch = newBatch();
 		const words = `Added ${name}.`;
 		const { change } = await insertTracked(t, at.org.id, { by: at.by, batch, words }, 'person', {
@@ -661,7 +663,25 @@ const addPerson: SaveRun = async (at, form) => {
 		return { ok: true, words, change, person: key };
 	});
 
-	if (result.ok && queued) await flushIfSynced(at.db, at.org, at.now);
+	if (result.ok && queued) {
+		await flushIfSynced(at.db, at.org, at.now);
+		if (createdSheetId) {
+			const writes = await forOrg(at.db, at.org.id).select(
+				schema.sheet_write,
+				and(eq(schema.sheet_write.tab, 'People'), eq(schema.sheet_write.sheet_id, createdSheetId))
+			);
+			const tried = writes.some(
+				(w) => w.written_at !== null || w.tries > 0 || w.next_try_at !== null || w.held_at !== null || w.given_up_at !== null
+			);
+			if (tried) {
+				return {
+					ok: true,
+					words: `${result.words} To undo, remove the row for ${name} on the People tab.`,
+					...(result.person ? { person: result.person } : {})
+				};
+			}
+		}
+	}
 	return result;
 };
 

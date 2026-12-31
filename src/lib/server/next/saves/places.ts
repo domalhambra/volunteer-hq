@@ -522,6 +522,7 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 	const notes = text(form.get('notes'));
 
 	let queued = false;
+	let createdToken: string | null = null;
 	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
 		const scoped = forOrg(t, org.id);
 		const [places, events] = await Promise.all([
@@ -551,6 +552,7 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 		const hasStatusColumn = local || Boolean(cols && columnOf(cols, STATUS_HEADER, PLACES_TAB) !== undefined);
 		const hasSendColumn = local || !cols || columnOf(cols, SEND_HEADER, PLACES_TAB) !== undefined;
 		const rowToken = synced ? newSheetId() : null;
+		createdToken = rowToken;
 
 		const batch = newBatch();
 		const words = `Added ${name}.`;
@@ -595,7 +597,22 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 		return { ok: true, words: `Saved. Added ${name}.`, change };
 	});
 
-	if (result.ok && queued) await flushIfReady(db, org, now);
+	if (result.ok && queued) {
+		await flushIfReady(db, org, now);
+		if (createdToken) {
+			const writes = await forOrg(db, org.id).select(
+				schema.sheet_write,
+				and(eq(schema.sheet_write.tab, PLACES_TAB), eq(schema.sheet_write.sheet_id, createdToken))
+			);
+			const tried = writes.some((w) => !isUntried(w));
+			if (tried) {
+				return {
+					ok: true,
+					words: `${result.words} To undo, remove the row for ${name} on the Places tab.`
+				};
+			}
+		}
+	}
 	return result;
 };
 

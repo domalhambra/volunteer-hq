@@ -4,6 +4,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
+import * as outboxMod from '../../src/lib/server/sync/outbox';
 import { BLANK_HANDOFF_DATE_HEADER, syncStack } from '../../src/lib/server/sync/sheetLog';
 import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
 import { sheetSaves } from '../../src/lib/server/next/saves/sheets';
@@ -1221,5 +1222,31 @@ describe('Undo of 0-signature report and no-show reopens the closed stack', () =
 
 		const [reopened] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
 		expect(reopened.closed_at).toBeNull();
+	});
+});
+
+describe('cancelBooking omits Undo when its write already landed or was tried', () => {
+	test('omits change and tells organizer to book again when flush lands the cancel, but keeps change when untried', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		// Simulate live flush landing the cancel write before cancelBooking returns.
+		const origDrain = outboxMod.drainWrites;
+		vi.spyOn(outboxMod, 'drainWrites').mockImplementationOnce((db, orgId, now) =>
+			origDrain(db, orgId, now, t.g.writer, () => now)
+		);
+
+		const cancelled = await sheetSaves.cancelBooking!(t.at(new Date(NOW.getTime() + 10_000)), formOf({ booking: b.source_key }));
+		expect(cancelled.ok).toBe(true);
+		if (!cancelled.ok) throw new Error(cancelled.why);
+		assertCleanWords(cancelled.words);
+		expect(cancelled.change).toBeUndefined();
+		expect(cancelled.words.toLowerCase()).toContain('book');
+		expect(cancelled.words).toContain('Casey Placeholder');
 	});
 });

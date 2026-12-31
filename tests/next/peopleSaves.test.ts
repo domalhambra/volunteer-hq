@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { testDb } from '../helpers/db';
 import { makeWorkbook, PEOPLE_HEADERS, SHIFTS_HEADERS } from '../fixtures/workbook';
@@ -7,6 +7,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { drainWrites, type Writer } from '../../src/lib/server/sync/outbox';
+import * as personSyncMod from '../../src/lib/server/next/saves/personSync';
 import { insertTracked, newBatch } from '../../src/lib/server/app/history';
 import { peopleSaves } from '../../src/lib/server/next/saves/people';
 import { SENDING_STATUSES } from '../../src/lib/server/next/saves/personSync';
@@ -742,6 +743,28 @@ describe('synced Undo for People saves and Sheet log delegation', () => {
 		);
 		expect(writes).toHaveLength(2);
 		expect(writes[1].cells).toEqual({ 'Interaction notes': 'Monday, Jan 11: Spoke briefly.' });
+	});
+
+	it('addPerson omits change and says to remove the row on People when flush lands the append', async () => {
+		const { db, org, at } = await setupSynced();
+		const okWriter: Writer = { writeRow: async () => ({ ok: true }), appendRow: async () => ({ ok: true }) };
+		vi.spyOn(personSyncMod, 'flushIfSynced').mockImplementationOnce(async (d, o, now) => {
+			await drainWrites(d, o.id, now, okWriter, () => now);
+		});
+
+		const added = await runSave(at, 'addPerson', {
+			name: 'Jordan Rivera',
+			phone: '2025550199',
+			email: 'jordan@example.org'
+		});
+		expect(added.ok).toBe(true);
+		if (!added.ok) return;
+		expect(added.change).toBeUndefined();
+		expect(added.person).toBeTruthy();
+		expect(added.words).toContain('People');
+		expect(added.words).toContain('Jordan Rivera');
+		expect(added.words).not.toContain('—');
+		expect(added.words).not.toMatch(/\b(it|them|they|this|that|here)\b/i);
 	});
 
 	it('refuses Undo in plain words when the People cell changed in the workbook since the save', async () => {
