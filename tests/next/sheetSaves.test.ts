@@ -1147,3 +1147,79 @@ describe('Undo of a changed date on blankReceived and completedReceived', () => 
 		expect(t.cell('Sheet log', sheetLogId, COLLECTED_HEADER)).toBe(45997); // 2025-12-06
 	});
 });
+
+describe('Undo of 0-signature report and no-show reopens the closed stack', () => {
+	test('Undo of a 0-signature report reopens the sheet_stack that the save closed', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const omar = await t.personByEmail('omar@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const planned = await sheetSaves.planBlank!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, by: `runner:${omar.source_key}`, day: '2025-12-05', where: '12 Main St NW', sheets: '10' })
+		);
+		expect(planned.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const [openBefore] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, casey.source_key));
+		expect(openBefore.closed_at).toBeNull();
+
+		const zeroRep = await sheetSaves.report!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key, signatures: '0', sheets: '0' })
+		);
+		expect(zeroRep.ok).toBe(true);
+		if (!zeroRep.ok || !zeroRep.change) throw new Error('expected change');
+
+		const [closedAfter] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(closedAfter.closed_at).not.toBeNull();
+
+		const undone = await t.undoChange(zeroRep.change, new Date(NOW.getTime() + 20_000));
+		expect(undone.ok).toBe(true);
+
+		const [reopened] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(reopened.closed_at).toBeNull();
+	});
+
+	test('Undo of a no-show reopens the sheet_stack that the save closed', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const omar = await t.personByEmail('omar@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const planned = await sheetSaves.planBlank!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, by: `runner:${omar.source_key}`, day: '2025-12-05', where: '12 Main St NW', sheets: '10' })
+		);
+		expect(planned.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const [openBefore] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, casey.source_key));
+		expect(openBefore.closed_at).toBeNull();
+
+		const marked = await sheetSaves.noShow!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key })
+		);
+		expect(marked.ok).toBe(true);
+		if (!marked.ok || !marked.change) throw new Error('expected change');
+
+		const [closedAfter] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(closedAfter.closed_at).not.toBeNull();
+
+		const undone = await t.undoChange(marked.change, new Date(NOW.getTime() + 20_000));
+		expect(undone.ok).toBe(true);
+
+		const [reopened] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(reopened.closed_at).toBeNull();
+	});
+});

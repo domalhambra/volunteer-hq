@@ -658,11 +658,11 @@ const report: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 			}) &&
 			ctx.plan?.stack_id
 		) {
-			await scoped.update(
-				schema.sheet_stack,
-				{ closed_at: now },
-				and(eq(schema.sheet_stack.id, ctx.plan.stack_id), isNull(schema.sheet_stack.closed_at))
-			);
+			const [st] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ctx.plan.stack_id));
+			if (st && st.closed_at === null) {
+				const closed = await updateTracked(t, org.id, { by, batch, words }, 'sheet_stack', st.id, { closed_at: now });
+				note(closed?.change);
+			}
 		}
 
 		const finalWords = keptTyped ? `${words} A cell typed by hand in the spreadsheet stays as typed.` : words;
@@ -748,11 +748,11 @@ const noShow: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 		}
 
 		if (ctx.plan?.stack_id) {
-			await scoped.update(
-				schema.sheet_stack,
-				{ closed_at: now },
-				and(eq(schema.sheet_stack.id, ctx.plan.stack_id), isNull(schema.sheet_stack.closed_at))
-			);
+			const [st] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ctx.plan.stack_id));
+			if (st && st.closed_at === null) {
+				const closed = await updateTracked(t, org.id, { by, batch, words }, 'sheet_stack', st.id, { closed_at: now });
+				note(closed?.change);
+			}
 		}
 
 		const finalWords = keptTyped ? `${words} The Status typed by hand in the spreadsheet stays as typed.` : words;
