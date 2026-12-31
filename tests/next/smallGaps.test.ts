@@ -12,6 +12,10 @@ vi.mock('$app/state', () => ({
 
 import * as timesMod from '../../src/lib/next/locations/times';
 import TimesRowsEditor from '../../src/lib/next/locations/TimesRowsEditor.svelte';
+import EmailHistory from '../../src/lib/next/emails/EmailHistory.svelte';
+import { emailHistoryPage } from '../../src/lib/server/next/emails';
+import { parseTimeLinesFromForm } from '../../src/lib/server/next/saves/placeTimes';
+import type { EmailHistoryData, EmailHistoryRow } from '../../src/lib/next/emails/types';
 
 describe('Item 1: TimesRowsEditor Remove Undo', () => {
 	test('removing a weekly time line produces a quiet Undo notice and restores the row in place with its values', () => {
@@ -78,5 +82,99 @@ describe('Item 2: Priority stars quick Undo in SaveForm', () => {
 		expect(src).toMatch(/\.quick-saved[\s\S]*?position:\s*absolute/);
 		// Must not replace the form with done on quick saves, and must not steal focus onto quick-saved
 		expect(src).not.toMatch(/quickSavedEl\?\.focus/);
+	});
+});
+
+describe('Item 3: Without JavaScript (Email History & TimesRowsEditor)', () => {
+	function sampleHistoryRows(count: number): EmailHistoryRow[] {
+		return Array.from({ length: count }, (_, i) => ({
+			id: `row-${i}`,
+			personKey: `p-${i}`,
+			personName: `Volunteer ${String(i).padStart(3, '0')}`,
+			personHref: `/next/people/p-${i}`,
+			personEmail: `v${i}@example.org`,
+			emailKey: i % 2 === 0 ? 'welcome' : 'booked',
+			emailName: i % 2 === 0 ? 'Welcome Email' : 'You’re Booked',
+			emailHref: i % 2 === 0 ? '/next/emails/welcome' : '/next/emails/booked',
+			about: i % 2 === 0 ? '' : `Sat, Jan ${String((i % 20) + 1).padStart(2, '0')}`,
+			record: i % 2 === 0 ? 'Welcome Sent' : 'Confirmation',
+			tone: 'ok',
+			source: i % 2 === 0 ? 'People' : 'Shifts',
+			sortDate: `2027-01-${String((i % 28) + 1).padStart(2, '0')}`
+		}));
+	}
+
+	test('EmailHistory renders sort headers and Show All as plain GET links that preserve filters', () => {
+		const data: EmailHistoryData = {
+			rows: sampleHistoryRows(60),
+			total: 60,
+			emailOptions: [
+				{ key: 'welcome', name: 'Welcome Email' },
+				{ key: 'booked', name: 'You’re Booked' }
+			],
+			initialEmail: 'welcome',
+			initialQuery: 'Volunteer'
+		};
+
+		const { body } = render(EmailHistory, { props: { data } });
+		// Sort headers must be <a class="sent-sort" href="..."> links, not <button type="button">
+		expect(body).toMatch(/<a[^>]+class="[^"]*sent-sort[^"]*"[^>]+href="\/next\/emails\/history\?[^"]*sort=name/);
+		// Must preserve active filters in sort links
+		expect(body).toMatch(/href="\/next\/emails\/history\?[^"]*email=welcome[^"]*q=Volunteer/);
+		// Show All must be a GET link with all=1 when > 50 rows
+		const allData: EmailHistoryData = { ...data, initialEmail: '', initialQuery: '' };
+		const { body: allBody } = render(EmailHistory, { props: { data: allData } });
+		expect(allBody).toMatch(/<a[^>]+href="\/next\/emails\/history\?[^"]*all=1"[^>]*>[\s\S]*Show All 60/);
+	});
+
+	test('EmailHistory respects initialSort, initialDir, and initialAll on SSR', () => {
+		const rows = sampleHistoryRows(60);
+		const data = {
+			rows,
+			total: 60,
+			emailOptions: [{ key: 'welcome', name: 'Welcome Email' }],
+			initialEmail: '',
+			initialQuery: '',
+			initialSort: 'name',
+			initialDir: 'asc',
+			initialAll: true
+		} as EmailHistoryData;
+
+		const { body } = render(EmailHistory, { props: { data } });
+		// All 60 rows rendered when initialAll is true (no Show All button)
+		expect(body).not.toContain('Show All 60');
+		expect(body).toContain('Volunteer 059');
+		// Volunteer column marked ascending
+		expect(body).toContain('aria-sort="ascending"');
+	});
+
+	test('TimesRowsEditor renders a nojs-only spare empty row when allowNoJsSpare is enabled', () => {
+		const { body } = render(TimesRowsEditor, {
+			props: {
+				mode: 'weekly',
+				locationName: 'Elm Street Library',
+				idPrefix: 't',
+				lines: [{ sheetId: 'r1', weekdays: [2], date: '', start: '10:00', end: '12:00', spots: '2' }],
+				allowNoJsSpare: true
+			} as Record<string, unknown>
+		});
+		expect(body).toContain('nojs-spare');
+		expect(body).toContain('name="lineCount" value="2"');
+		expect(body).toContain('name="start_1"');
+
+		// Confirm placeTimes (skipBlank false) refuses an empty spare row while addPlace (skipBlank true) ignores it
+		const form = new FormData();
+		form.set('lineCount', '2');
+		form.append('days_0', 'Tue');
+		form.set('start_0', '10:00');
+		form.set('end_0', '12:00');
+		form.set('spots_0', '2');
+		form.set('start_1', '');
+		form.set('end_1', '');
+		form.set('spots_1', '2');
+		const strictDrafts = parseTimeLinesFromForm(form, 'weekly');
+		expect(timesMod.validateTimeLines('weekly', strictDrafts, 'Elm Street Library').ok).toBe(false);
+		const skippedDrafts = parseTimeLinesFromForm(form, 'weekly', { skipBlank: true });
+		expect(timesMod.validateTimeLines('weekly', skippedDrafts, 'Elm Street Library').ok).toBe(true);
 	});
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { END_OPTIONS, START_OPTIONS } from '../schedule/times';
 	import type { DayChoice } from '../schedule/types';
 	import {
@@ -27,7 +27,8 @@
 		disabled = false,
 		optional = false,
 		active = $bindable<number | null>(null),
-		resetSignal = 0
+		resetSignal = 0,
+		allowNoJsSpare = false
 	}: {
 		mode: 'weekly' | 'once';
 		locationName: string;
@@ -42,11 +43,22 @@
 		active?: number | null;
 		/** Incrementing this clears any pending removed-row Undo notice (on save or close). */
 		resetSignal?: number;
+		/** True when the server ignores a blank spare row on POST without JavaScript. */
+		allowNoJsSpare?: boolean;
 	} = $props();
 
 	let removed = $state<RemovedTimeLine | null>(null);
 	let undoBtn = $state<HTMLButtonElement | null>(null);
 	let lineBtns: Record<number, HTMLButtonElement | null> = {};
+	let jsReady = $state(false);
+
+	onMount(() => {
+		jsReady = true;
+	});
+
+	const spareIndex = $derived(lines.length);
+	const postLineCount = $derived(!jsReady && allowNoJsSpare ? lines.length + 1 : lines.length);
+	const spareDisabled = $derived(disabled || jsReady || !allowNoJsSpare);
 
 	$effect(() => {
 		void resetSignal;
@@ -160,7 +172,7 @@
 </script>
 
 <div class="times-editor">
-	<input type="hidden" name="lineCount" value={lines.length} />
+	<input type="hidden" name="lineCount" value={postLineCount} />
 
 	{#if daysOnly}
 		<p class="empty-times">
@@ -349,6 +361,98 @@
 						: `No weekly times left for ${locationName}. Saving takes open shifts off the schedule.`}
 			</p>
 		{/if}
+	{/if}
+
+	{#if !jsReady}
+		<div class="time-line-wrap nojs-spare">
+			<div class="line-fields">
+				<p class="quiet spare-label">
+					{allowNoJsSpare
+						? 'Add another time (leave blank to ignore)'
+						: 'Add another time (turn on JavaScript to add a second row)'}
+				</p>
+				{#if allowNoJsSpare}
+					<input type="hidden" name={`rowId_${spareIndex}`} value="" />
+				{/if}
+				<div class="time-line">
+					{#if mode === 'weekly'}
+						<div class="time-days" role="group" aria-label={`Days of the week for time ${spareIndex + 1}`}>
+							{#each WEEKDAY_SHORT as shortName, wdIdx (shortName)}
+								<label class="day-pill">
+									<input
+										type="checkbox"
+										name={`days_${spareIndex}`}
+										value={shortName}
+										disabled={spareDisabled}
+										aria-label={WEEKDAY_FULL[wdIdx]}
+									/>
+									<span>{shortName}</span>
+								</label>
+							{/each}
+						</div>
+					{:else}
+						<select
+							class="time-date-select"
+							id={`${idPrefix}-date-${spareIndex}`}
+							name={`date_${spareIndex}`}
+							aria-label={`Date for time ${spareIndex + 1}`}
+							disabled={spareDisabled}
+						>
+							<option value="">Choose a Date</option>
+							{#each upcomingDays as d (d.iso)}
+								<option value={d.iso}>{d.label}</option>
+							{/each}
+						</select>
+					{/if}
+
+					<div class="time-controls">
+						<select
+							class="time-hour-select"
+							id={`${idPrefix}-st-${spareIndex}`}
+							name={`start_${spareIndex}`}
+							aria-label={`Start time for time ${spareIndex + 1}`}
+							disabled={spareDisabled}
+						>
+							<option value="">Start</option>
+							{#each START_OPTIONS as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+
+						<span class="time-to-word">to</span>
+
+						<select
+							class="time-hour-select"
+							id={`${idPrefix}-en-${spareIndex}`}
+							name={`end_${spareIndex}`}
+							aria-label={`End time for time ${spareIndex + 1}`}
+							disabled={spareDisabled}
+						>
+							<option value="">End</option>
+							{#each END_OPTIONS as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+
+						<span class="time-spots-group">
+							<input
+								class="time-spots-input"
+								id={`${idPrefix}-sp-${spareIndex}`}
+								name={`spots_${spareIndex}`}
+								type="number"
+								inputmode="numeric"
+								min="1"
+								max="50"
+								aria-label={`Spots per shift for time ${spareIndex + 1}`}
+								value="2"
+								disabled={spareDisabled}
+							/>
+							<span class="time-spots-word">spots per shift</span>
+						</span>
+					</div>
+				</div>
+			</div>
+		</div>
 	{/if}
 
 	{#if overlapMessage}
@@ -564,8 +668,17 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
-	:global(.next.has-js) .nojs-remove {
+	:global(.next.has-js) .nojs-remove,
+	:global(.next.has-js) .nojs-spare {
 		display: none;
+	}
+	.nojs-spare {
+		width: 100%;
+		border-top: 1px solid var(--next-row);
+	}
+	.spare-label {
+		margin: 0;
+		font-size: var(--fs-label);
 	}
 	:global(.next:not(.has-js)) .js-only {
 		display: none;

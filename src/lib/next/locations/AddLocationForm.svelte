@@ -194,6 +194,7 @@
 							{upcomingDays}
 							{resetSignal}
 							optional={kind !== 'event'}
+							allowNoJsSpare
 						/>
 						{#if hasAnyTimeDraft}
 							<p class="quiet field-hint">

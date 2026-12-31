@@ -4,24 +4,30 @@
 	 * `Email Status` and Shifts `Emails sent`. Works both with JavaScript (live
 	 * filtering and sorting) and without JavaScript (plain GET form).
 	 */
-	import type { EmailHistoryData, EmailHistoryRow } from './types';
+	import type { EmailHistoryData, EmailHistoryRow, EmailHistorySort } from './types';
 
 	let { data }: { data: EmailHistoryData } = $props();
 
 	const FIRST = 50;
-	type SortCol = 'name' | 'email' | 'about' | 'record' | 'source';
+	type SortCol = EmailHistorySort;
 
 	// svelte-ignore state_referenced_locally
 	let emailFilter = $state(data.initialEmail);
 	// svelte-ignore state_referenced_locally
 	let query = $state(data.initialQuery);
-	let sortBy = $state<SortCol>('about');
-	let sortDesc = $state(true);
-	let showAll = $state(false);
+	// svelte-ignore state_referenced_locally
+	let sortBy = $state<SortCol>(data.initialSort ?? 'about');
+	// svelte-ignore state_referenced_locally
+	let sortDesc = $state((data.initialDir ?? 'desc') === 'desc');
+	// svelte-ignore state_referenced_locally
+	let showAll = $state(Boolean(data.initialAll));
 
 	$effect(() => {
 		emailFilter = data.initialEmail;
 		query = data.initialQuery;
+		sortBy = data.initialSort ?? 'about';
+		sortDesc = (data.initialDir ?? 'desc') === 'desc';
+		showAll = Boolean(data.initialAll);
 	});
 
 	const filtered = $derived.by(() => {
@@ -57,6 +63,50 @@
 		showAll || filtered.length <= FIRST + 3 ? filtered : filtered.slice(0, FIRST)
 	);
 
+	function historyHref(opts: {
+		email?: string;
+		q?: string;
+		sort?: SortCol;
+		dir?: 'asc' | 'desc';
+		all?: boolean;
+	}): string {
+		const params = new URLSearchParams();
+		const em = (opts.email ?? '').trim();
+		const qq = (opts.q ?? '').trim();
+		if (em) params.set('email', em);
+		if (qq) params.set('q', qq);
+		const s = opts.sort ?? 'about';
+		const d = opts.dir ?? (s === 'about' ? 'desc' : 'asc');
+		if (s !== 'about' || d !== 'desc') {
+			params.set('sort', s);
+			params.set('dir', d);
+		}
+		if (opts.all) params.set('all', '1');
+		const qs = params.toString();
+		return qs ? `/next/emails/history?${qs}` : '/next/emails/history';
+	}
+
+	function sortHref(col: SortCol): string {
+		const nextDesc = sortBy === col ? !sortDesc : false;
+		return historyHref({
+			email: emailFilter,
+			q: query,
+			sort: col,
+			dir: nextDesc ? 'desc' : 'asc',
+			all: showAll
+		});
+	}
+
+	const allHref = $derived(
+		historyHref({
+			email: emailFilter,
+			q: query,
+			sort: sortBy,
+			dir: sortDesc ? 'desc' : 'asc',
+			all: true
+		})
+	);
+
 	function toggleSort(col: SortCol) {
 		if (sortBy === col) sortDesc = !sortDesc;
 		else {
@@ -89,6 +139,13 @@
 	<p class="muted-note">No sent emails are shown in the spreadsheet yet.</p>
 {:else}
 	<form class="sent-tools" method="GET" action="/next/emails/history">
+		{#if sortBy !== 'about' || !sortDesc}
+			<input type="hidden" name="sort" value={sortBy} />
+			<input type="hidden" name="dir" value={sortDesc ? 'desc' : 'asc'} />
+		{/if}
+		{#if showAll}
+			<input type="hidden" name="all" value="1" />
+		{/if}
 		<div class="tool-group" class:is-on={Boolean(emailFilter)}>
 			<label for="sent-email">Email</label>
 			<select id="sent-email" name="email" bind:value={emailFilter}>
@@ -153,9 +210,16 @@
 						class:is-up={active && !sortDesc}
 						aria-sort={active ? (sortDesc ? 'descending' : 'ascending') : undefined}
 					>
-						<button type="button" class="sent-sort" onclick={() => toggleSort(col as SortCol)}>
+						<a
+							class="sent-sort"
+							href={sortHref(col as SortCol)}
+							onclick={(e) => {
+								e.preventDefault();
+								toggleSort(col as SortCol);
+							}}
+						>
 							{label}<span class="sent-arrow" aria-hidden="true"></span>
-						</button>
+						</a>
 					</th>
 				{/each}
 			</tr>
@@ -194,9 +258,16 @@
 
 	{#if shown.length < filtered.length}
 		<div class="sent-more">
-			<button type="button" class="key next-key" onclick={() => (showAll = true)}>
+			<a
+				class="key next-key"
+				href={allHref}
+				onclick={(e) => {
+					e.preventDefault();
+					showAll = true;
+				}}
+			>
 				Show All {filtered.length}
-			</button>
+			</a>
 		</div>
 	{/if}
 {/if}
@@ -291,6 +362,8 @@
 		border-bottom-color: var(--border);
 	}
 	.sent-sort {
+		display: inline-flex;
+		align-items: center;
 		min-height: var(--control-min);
 		padding: 0;
 		background: none;
@@ -298,6 +371,7 @@
 		color: var(--text);
 		font-size: var(--fs-label);
 		font-weight: 600;
+		text-decoration: none;
 		white-space: nowrap;
 		cursor: pointer;
 	}
