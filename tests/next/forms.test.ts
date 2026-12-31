@@ -528,7 +528,8 @@ describe('BookPanel and /next/people/[key]/book page', () => {
 			href: '/next/people/trial%3Anell',
 			wards: ['3', '6'],
 			wardsLine: 'Wards 3 and 6',
-			canWork: 'On Friday evenings'
+			canWork: 'On Friday evenings',
+			blanks: null
 		},
 		suggested: [
 			{

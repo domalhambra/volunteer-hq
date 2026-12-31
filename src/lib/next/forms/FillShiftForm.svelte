@@ -73,7 +73,7 @@
 		<div class="vol-act">
 			<SaveForm
 				save="book"
-				fields={{ person: v.key, shift: form.shift, hasSheets: '0' }}
+				fields={{ person: v.key, shift: form.shift }}
 				label={`Book ${v.name}`}
 				primary
 				finishes

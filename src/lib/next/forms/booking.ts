@@ -24,6 +24,8 @@ export type PersonShiftsData = {
 		wards: string[];
 		wardsLine: string | null;
 		canWork: string | null;
+		/** What the records say about blank sheets already with the volunteer; null when none. */
+		blanks: { count: number; words: string } | null;
 	};
 	suggested: OpenShiftOption[];
 	all: OpenShiftOption[];

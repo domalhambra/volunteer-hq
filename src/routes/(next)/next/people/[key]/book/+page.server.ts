@@ -12,6 +12,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!shifts) error(404, 'Nobody with that address is on record.');
 	const rawWard = event.url.searchParams.get('ward')?.trim() ?? '';
 	const ward = /^[1-8]$/.test(rawWard) ? rawWard : '';
-	const hasSheets = event.url.searchParams.get('hasSheets') === '1' ? ('1' as const) : ('0' as const);
+	const answered = event.url.searchParams.get('hasSheets');
+	const hasSheets: '0' | '1' | null = answered === '1' || answered === '0' ? answered : null;
 	return { shifts, ward, hasSheets };
 };
