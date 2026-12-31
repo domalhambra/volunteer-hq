@@ -6,6 +6,7 @@ import { HOLDS_SPOT } from '../../db/schema';
 import { forOrg } from '../../db/scope';
 import { COLLECT_AT_HEADER, COLLECTED_HEADER, COLLECTION_HEADER, HANDOFF_HEADER, RUNNER_HAS_HEADER, WHO_COLLECTS_HEADER } from '../../../workbook/shape';
 import { nothingToBring } from '../../../schedule/custody';
+import { sheetsOutFrom } from '../../../schedule/handoffs';
 import { answer, placePerson } from '../../app/book';
 import { inGroup, insertTracked, newBatch, updateTracked } from '../../app/history';
 import { appEdits, canChange, writesWorkbook } from '../../app/mode';
@@ -71,6 +72,8 @@ const book: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
 	const personKey = text(form.get('person'));
 	const shiftKey = text(form.get('shift'));
+	// '1' has, '0' needs. Left out, the records decide: sheets already given are sheets in hand.
+	const answered = text(form.get('hasSheets'));
 	const hasSheets = truthy(form.get('hasSheets'));
 	if (!personKey) return { ok: false, why: 'Choose a volunteer before booking a shift.' };
 	if (!shiftKey) return { ok: false, why: 'Choose a shift before booking.' };
@@ -86,9 +89,14 @@ const book: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 	const name = person.name?.trim() || 'Volunteer';
 	const placeName = await placeNameOf(db, org.id, shift);
 	const when = shiftWhenWords(shift.date, shift.start_time, shift.end_time);
+	// The Sheet log keeps one open stack for a volunteer, so sheets still out count for the next shift.
+	const sheetsOut = sheetsOutFrom(await scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey)));
+	const booked = `Booked ${name} for ${when} at ${placeName}`;
 	const words = hasSheets
-		? `Booked ${name} for ${when} at ${placeName} with blank sheets already in hand.`
-		: `Booked ${name} for ${when} at ${placeName}.`;
+		? `${booked} with blank sheets already in hand.`
+		: answered !== null && sheetsOut > 0
+			? `${booked}. The Sheet log already lists ${blankSheetsCountWords(sheetsOut)} with ${name}, so no delivery is planned.`
+			: `${booked}.`;
 
 	// Idempotency: pressing Book twice for the same person and shift leaves one booking and one write.
 	const active = existingBookings.find((b) => HOLDS_SPOT.includes(b.state));
