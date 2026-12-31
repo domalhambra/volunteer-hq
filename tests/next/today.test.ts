@@ -340,7 +340,7 @@ describe('Today’s Checklist (/next)', () => {
 				{ label: 'Verified', n: null, note: 'What the Signature Checker Verified' }
 			]
 		});
-		expect(stripTags(withNull)).toContain('Not in the workbook yet');
+		expect(stripTags(withNull)).toContain('Not in the spreadsheet yet');
 	});
 
 	test('renders a hand-off with both names, state in words, and description', () => {
