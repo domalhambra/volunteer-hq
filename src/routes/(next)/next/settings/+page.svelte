@@ -108,7 +108,7 @@
 		!s.canEdit
 			? 'Only organizers can change campaign settings.'
 			: s.readsWorkbook
-				? 'Change the signature goal and deadline in the workbook while the group is read-only.'
+				? 'Change the signature goal and deadline in the spreadsheet while the group is read-only.'
 				: null
 	);
 </script>
@@ -195,7 +195,7 @@
 						<p class="field-preview quiet">{goalPreview}</p>
 					{/if}
 					{#if s.readsWorkbook}
-						<p class="field-preview quiet">Saved in the app only. The workbook’s Home tab is not changed.</p>
+						<p class="field-preview quiet">Saved in the app only. The spreadsheet’s Home page is not changed.</p>
 					{/if}
 				</div>
 			</SettingRow>
@@ -233,7 +233,7 @@
 						<p class="field-preview quiet">{deadlinePreview}</p>
 					{/if}
 					{#if s.readsWorkbook}
-						<p class="field-preview quiet">Saved in the app only. The workbook’s Home tab is not changed.</p>
+						<p class="field-preview quiet">Saved in the app only. The spreadsheet’s Home page is not changed.</p>
 					{/if}
 				</div>
 			</SettingRow>

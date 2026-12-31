@@ -43,7 +43,7 @@
 		<div class="as-switch-bar">
 			<div class="wrap as-switch-inner">
 				<p class="as-switch-label quiet">
-					Sign-up links are turned off while the group only reads the workbook. Showing how the sign-up page looks once writing is on.
+					Sign-up links are turned off while the group only reads the spreadsheet. Showing how the sign-up page looks once writing is on.
 				</p>
 			</div>
 		</div>

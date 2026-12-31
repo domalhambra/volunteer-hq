@@ -2,7 +2,7 @@
  * Campaign-level saves for `/next`: currently `goal` (signature goal and
  * deadline).
  *
- * The workbook's `Home data` tab mirrors Home's Settings by formula, and `Home`
+ * The spreadsheet's `Home data` tab mirrors Home's Settings by formula, and `Home`
  * itself has no hidden row ID column, so the app never writes to `Home data` or
  * `Home`. Just like `/settings`, this save writes only to the app's `goal`
  * table (tracked in `change` so Undo works) and says so plainly in its words.
@@ -19,7 +19,7 @@ import type { SaveRun } from './index';
 const MAX_GOAL = 1_000_000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const READ_ONLY_WHY = 'Not saved. Change the signature goal and deadline in the workbook while the group is read-only.';
+const READ_ONLY_WHY = 'Not saved. Change the signature goal and deadline in the spreadsheet while the group is read-only.';
 
 function parseGoalNumber(raw: FormDataEntryValue | null): number | null {
 	const cleaned = String(raw ?? '').replace(/[,\s]/g, '').trim();
@@ -93,7 +93,7 @@ const goal: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 			? `${sentence} Saved in the app only.`
 			: sentence;
 		const responseWords = readsWb
-			? `Saved in the app only. ${sentence} The workbook’s Home tab was not changed.`
+			? `Saved in the app only. ${sentence} The spreadsheet’s Home page was not changed.`
 			: `Saved in the app. ${sentence}`;
 
 		const batch = newBatch();

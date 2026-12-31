@@ -295,8 +295,11 @@ describe('Emails page, detail loader, and Email History', () => {
 		expect(editorHtml).not.toMatch(/<button[^>]*>\s*Send\b/i);
 
 		const historyHtml = render(EmailHistory, { props: { data: history } }).body;
-		expect(historyHtml).toContain('The date, time, and words of a sent email are not on record.');
+		expect(historyHtml).toContain('The date, time, and words of a sent email are not saved.');
 		expect(historyHtml).toContain('Every Email');
 		expect(historyHtml).not.toMatch(/<button[^>]*>\s*Send\b/i);
+
+		expect(stepsHtml).toContain('Whether the email goes out is set on the Email templates tab.');
+		expect(stepsHtml).toContain('Within five minutes after a volunteer is booked');
 	});
 });

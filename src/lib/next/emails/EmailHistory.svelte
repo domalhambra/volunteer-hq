@@ -81,12 +81,12 @@
 <p class="role-help">
 	<span class="role-help-mark" aria-hidden="true">?</span>
 	<span>
-		Records come from Email Status on People and Emails sent on Shifts. The date, time, and words of a sent email are not on record.
+		Read from the People and Shifts lists in the spreadsheet. The date, time, and words of a sent email are not saved.
 	</span>
 </p>
 
 {#if data.total === 0}
-	<p class="muted-note">No sent emails are on record in People Email Status or Shifts Emails sent yet.</p>
+	<p class="muted-note">No sent emails are shown in the spreadsheet yet.</p>
 {:else}
 	<form class="sent-tools" method="GET" action="/next/emails/history">
 		<div class="tool-group" class:is-on={Boolean(emailFilter)}>
@@ -135,15 +135,15 @@
 	</form>
 
 	<table class="sent-table">
-		<caption class="sr">Recorded emails from People Email Status and Shifts Emails sent</caption>
+		<caption class="sr">Sent emails from the spreadsheet</caption>
 		<thead>
 			<tr>
 				{#each [
 					['name', 'Volunteer'],
 					['email', 'Email'],
 					['about', 'Shift'],
-					['record', 'Record'],
-					['source', 'Tab']
+					['record', 'Status'],
+					['source', 'List']
 				] as [col, label] (col)}
 					{@const active = sortBy === col}
 					<th
@@ -163,7 +163,7 @@
 		<tbody>
 			{#if shown.length === 0}
 				<tr class="sent-none">
-					<td colspan="5">No recorded email matches the current filters.</td>
+					<td colspan="5">No sent email matches the current filters.</td>
 				</tr>
 			{:else}
 				{#each shown as row (row.id)}

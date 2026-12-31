@@ -40,7 +40,7 @@ import {
 	truthy
 } from './sheetHelpers';
 
-const READ_ONLY_WHY = 'Not saved. Make changes directly in the workbook while the group is read-only.';
+const READ_ONLY_WHY = 'Not saved. Make changes directly in the spreadsheet while the group is read-only.';
 
 /** Rewords a `placePerson` refusal into plain `/next` words (full name, weekday, location, no banned words). */
 async function rewordBookRefusal(
@@ -171,7 +171,7 @@ const cancelBooking: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 				if (last === null || !same(knownStatus, last)) {
 					return {
 						ok: false,
-						why: `Not saved. The workbook already lists Status as ${knownStatus.trim()} for ${possessive(ctx.personName)} shift on ${when}.`
+						why: `Not saved. The spreadsheet already lists Status as ${knownStatus.trim()} for ${possessive(ctx.personName)} shift on ${when}.`
 					};
 				}
 			}
@@ -392,8 +392,8 @@ const blankReceived: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 					return {
 						ok: false,
 						why: existingDay
-							? `${ctx.personName}’s blank sheets were already marked delivered on ${shortDayWords(existingDay)} in the workbook.`
-							: `${ctx.personName}’s blank sheets were already marked delivered in the workbook.`
+							? `${ctx.personName}’s blank sheets were already marked delivered on ${shortDayWords(existingDay)} in the spreadsheet.`
+							: `${ctx.personName}’s blank sheets were already marked delivered in the spreadsheet.`
 					};
 				}
 				if (same(knownDelivered, day) && ctx.outHandoff) {
@@ -442,8 +442,8 @@ const blankReceived: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 				return {
 					ok: false,
 					why: existingDay
-						? `${ctx.personName}’s blank sheets were already marked delivered on ${shortDayWords(existingDay)} in the workbook.`
-						: `${ctx.personName}’s blank sheets were already marked delivered in the workbook.`
+						? `${ctx.personName}’s blank sheets were already marked delivered on ${shortDayWords(existingDay)} in the spreadsheet.`
+						: `${ctx.personName}’s blank sheets were already marked delivered in the spreadsheet.`
 				};
 			}
 			if (q.queued.length > 0) sent.queued = true;
@@ -955,7 +955,7 @@ const runnerHas: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		if (writesWorkbook(org.mode) && !(await sheetLogHas(t, org.id, RUNNER_HAS_HEADER))) {
 			return {
 				ok: false,
-				why: 'Not saved. The workbook Sheet log tab does not have the Runner has sheets on column yet.'
+				why: 'Not saved. The spreadsheet Sheet log tab does not have the Runner has sheets on column yet.'
 			};
 		}
 
@@ -997,8 +997,8 @@ const runnerHas: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 					return {
 						ok: false,
 						why: existingDay
-							? `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets on ${shortDayWords(existingDay)} in the workbook.`
-							: `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets in the workbook.`
+							? `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets on ${shortDayWords(existingDay)} in the spreadsheet.`
+							: `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets in the spreadsheet.`
 					};
 				}
 				if (same(knownHeld, day) && ctx.req?.runner_has_on === day) {
@@ -1049,7 +1049,7 @@ const runnerHas: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 			if (q.skipped.some((s) => s.header === RUNNER_HAS_HEADER && s.why === 'typed-by-hand')) {
 				return {
 					ok: false,
-					why: `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets in the workbook.`
+					why: `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets in the spreadsheet.`
 				};
 			}
 			if (q.queued.length > 0) sent.queued = true;
@@ -1125,8 +1125,8 @@ const completedReceived: SaveRun = async ({ db, org, by, now }, form): Promise<S
 					return {
 						ok: false,
 						why: existingDay
-							? `${possessive(ctx.personName)} completed sheets were already marked collected on ${shortDayWords(existingDay)} in the workbook.`
-							: `${possessive(ctx.personName)} completed sheets were already marked collected in the workbook.`
+							? `${possessive(ctx.personName)} completed sheets were already marked collected on ${shortDayWords(existingDay)} in the spreadsheet.`
+							: `${possessive(ctx.personName)} completed sheets were already marked collected in the spreadsheet.`
 					};
 				}
 				if (same(knownCollected, day) && ctx.backHandoff) {
@@ -1168,8 +1168,8 @@ const completedReceived: SaveRun = async ({ db, org, by, now }, form): Promise<S
 			return {
 				ok: false,
 				why: existingDay
-					? `${possessive(ctx.personName)} completed sheets were already marked collected on ${shortDayWords(existingDay)} in the workbook.`
-					: `${possessive(ctx.personName)} completed sheets were already marked collected in the workbook.`
+					? `${possessive(ctx.personName)} completed sheets were already marked collected on ${shortDayWords(existingDay)} in the spreadsheet.`
+					: `${possessive(ctx.personName)} completed sheets were already marked collected in the spreadsheet.`
 			};
 		}
 		if (q.queued.length > 0) sent.queued = true;
@@ -1281,8 +1281,8 @@ const count: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 					return {
 						ok: false,
 						why: Number.isFinite(num)
-							? `Not saved. The workbook already lists ${signaturesCountWords(num)} counted for ${possessive(ctx.personName)} stack.`
-							: `Not saved. The workbook already has a counted number typed by hand for ${possessive(ctx.personName)} stack.`
+							? `Not saved. The spreadsheet already lists ${signaturesCountWords(num)} counted for ${possessive(ctx.personName)} stack.`
+							: `Not saved. The spreadsheet already has a counted number typed by hand for ${possessive(ctx.personName)} stack.`
 					};
 				}
 				if (same(knownCount, String(signatures)) && ctx.backHandoff?.signatures === signatures) {
@@ -1334,8 +1334,8 @@ const count: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 				return {
 					ok: false,
 					why: Number.isFinite(num)
-						? `Not saved. The workbook already lists ${signaturesCountWords(num)} counted for ${possessive(ctx.personName)} stack.`
-						: `Not saved. The workbook already has a counted number typed by hand for ${possessive(ctx.personName)} stack.`
+						? `Not saved. The spreadsheet already lists ${signaturesCountWords(num)} counted for ${possessive(ctx.personName)} stack.`
+						: `Not saved. The spreadsheet already has a counted number typed by hand for ${possessive(ctx.personName)} stack.`
 				};
 			}
 			if (q.queued.length > 0) sent.queued = true;

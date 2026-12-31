@@ -79,21 +79,17 @@
 			/>
 
 			<div class="camp-pace">
-				<p>
-					{#if ov.pace.neededPerDay !== null && ov.goal.deadlineWords}
+				{#if ov.pace.neededPerDay !== null && ov.goal.deadlineWords}
+					<p>
 						<b><Figure value={ov.pace.neededPerDay} /></b>
 						<span>per day needed until {ov.goal.deadlineWords}</span>
-					{:else if ov.goal.signatures === null}
-						<b class="pace-missing">Not set</b>
-						<span>set a signature goal and deadline</span>
-					{:else if ov.goal.deadline === null}
-						<b class="pace-missing">Not set</b>
-						<span>set a deadline to see the daily pace</span>
-					{:else}
+					</p>
+				{:else if ov.goal.signatures !== null && ov.goal.deadline !== null}
+					<p>
 						<b class="pace-missing">Not set</b>
 						<span>waiting for a signature checker’s result</span>
-					{/if}
-				</p>
+					</p>
+				{/if}
 				<p>
 					{#if ov.pace.perDayLately !== null}
 						<b><Figure value={ov.pace.perDayLately} /></b>

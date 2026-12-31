@@ -364,9 +364,12 @@ describe('Signatures (/next/signatures) and Runners', () => {
 		const html = draw(sigs);
 		const text = stripTags(html);
 
-		// Difference sentences are present.
+		// Difference sentences are present and in plain comparative words.
 		expect(text).toContain(sigs.reportedToCountedWhy);
 		expect(text).toContain(sigs.countedToVerifiedWhy);
+		expect(sigs.reportedToCountedWhy).toContain('Counted is 593 less than Reported:');
+		expect(sigs.countedToVerifiedWhy).toContain('Verified is 310 less than Counted:');
+		expect(text).not.toContain('Recorded by Workbook');
 
 		// Open bar piece renders on SSR without JavaScript.
 		expect(html).toContain('id="sigs-behind"');

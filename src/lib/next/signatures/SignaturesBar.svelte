@@ -418,7 +418,7 @@
 			<CheckResultForm
 				form={{ kind: 'checkResult', waiting: unchecked }}
 				{choices}
-				onsaved={() => {
+				onsettled={() => {
 					enterOpen = false;
 				}}
 			/>
@@ -506,7 +506,7 @@
 	}
 	.sigs-totals {
 		position: relative;
-		min-height: calc(var(--fs-stat) + var(--space-6));
+		min-height: calc(var(--fs-stat) * 1.6 + var(--space-4));
 	}
 	.sigs-total {
 		position: absolute;
@@ -545,8 +545,8 @@
 		justify-content: flex-end;
 	}
 	.sigs-total.is-first b {
-		font-size: var(--fs-stat);
-		line-height: 0.95;
+		font-size: calc(var(--fs-stat) * 1.6);
+		line-height: 0.9;
 	}
 	.sigs-totals.has-enter:not(:global(.is-row)) .sigs-total.is-first {
 		padding-inline-end: 10.5em;

@@ -21,7 +21,8 @@
 		disabled = false,
 		quick = false,
 		children,
-		onsaved
+		onsaved,
+		onsettled
 	}: {
 		save: SaveName;
 		/** Sent as hidden fields. */
@@ -35,6 +36,8 @@
 		quick?: boolean;
 		children?: Snippet;
 		onsaved?: (done: Saved) => void;
+		/** Runs after the saved pause finishes and the page refreshes. */
+		onsettled?: () => void;
 	} = $props();
 
 	/** How long the saved words and Undo stay before the page catches up. */
@@ -125,6 +128,7 @@
 			await invalidateAll();
 			done = null;
 			await tick();
+			onsettled?.();
 			if (hadFocus) moveFocusAfterDone(targets);
 		}, REST_MS);
 	}

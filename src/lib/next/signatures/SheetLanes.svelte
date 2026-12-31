@@ -376,7 +376,7 @@
 		gap: var(--space-6);
 		align-items: start;
 	}
-	@media (min-width: 1120px) {
+	@media (min-width: 1240px) {
 		.sigs-cols {
 			grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
 		}
@@ -506,8 +506,15 @@
 		padding-inline-end: 0;
 		white-space: nowrap;
 	}
+	.sigs-table-next {
+		table-layout: auto;
+	}
+	.sigs-table-next thead th:nth-child(2) {
+		white-space: nowrap;
+	}
 	.sigs-table-next .r {
 		white-space: normal;
+		padding-inline-end: var(--space-1);
 	}
 	.who-link {
 		font-weight: 600;
@@ -564,7 +571,7 @@
 	}
 	@media (min-width: 700px) {
 		.sigs-table-next td:first-child {
-			white-space: nowrap;
+			white-space: normal;
 		}
 	}
 	.plan-box {

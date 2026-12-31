@@ -144,9 +144,9 @@ export async function settingsPage(
 					wbGoal !== null ? `${numText(wbGoal)} signatures` : null,
 					wbDeadline ? `by ${fullDayHeading(wbDeadline)}` : null
 				].filter(Boolean);
-				workbookNote = `Saved in the app only. The workbook’s Home tab still shows ${parts.join(' ')}.`;
+				workbookNote = `Saved in the app only. The spreadsheet’s Home page still shows ${parts.join(' ')}.`;
 			} else {
-				workbookNote = 'Saved in the app only. The workbook’s Home tab is not edited by the app.';
+				workbookNote = 'Saved in the app only. The spreadsheet’s Home page is not edited by the app.';
 			}
 		}
 	} else if (readsWorkbook && (fallback.goal !== null || fallback.deadline !== null)) {

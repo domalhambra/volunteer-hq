@@ -53,9 +53,8 @@ export const VHQ_STEP_EMAILS: readonly PipelineEmail[] = [
 		from: ['new'],
 		to: ['talked'],
 		at: ['talked'],
-		sentWhen:
-			'People Status is set to a Send Welcome choice (with an email address and scheduling link, and Ready for Individual Email ticked when present). Draft Personal Welcome makes a Gmail draft instead.',
-		notSentWhen: 'Email Status already reads Welcome Sent or Personal Welcome Sent.',
+		sentWhen: 'After you mark a volunteer ready for the Welcome email.',
+		notSentWhen: 'The volunteer already got a Welcome email, or has no email address.',
 		about: 'Sends the volunteer’s Volunteer Scheduling Page link to pick a shift.'
 	},
 	{
@@ -66,8 +65,8 @@ export const VHQ_STEP_EMAILS: readonly PipelineEmail[] = [
 		from: ['talked'],
 		to: ['needs_sheets', 'ready'],
 		sentWhen:
-			'Within five minutes of a booked shift (uses the “with sheets” or “sheets scheduled” template), or sent by hand from Messages.',
-		notSentWhen: 'The booking already has a Confirmation chip in Shifts Emails sent.',
+			'Within five minutes after a volunteer is booked (using the “with sheets” or “sheets scheduled” version), or sent by hand from Messages.',
+		notSentWhen: 'A confirmation email already went out for the shift.',
 		about: 'Confirms the shift time, the location, and the blank sheets plan.'
 	},
 	{
@@ -77,7 +76,7 @@ export const VHQ_STEP_EMAILS: readonly PipelineEmail[] = [
 		kindLabel: 'Spreadsheet Script or By Hand',
 		at: ['needs_sheets', 'ready'],
 		sentWhen:
-			'The evening before a booked shift, from the reminder time on Email templates (5 pm unless changed), or sent by hand from Messages.',
+			'The evening before a booked shift (5 pm unless changed in the spreadsheet), or sent by hand from Messages.',
 		notSentWhen: 'The volunteer booked less than 24 hours before the shift starts.',
 		about: 'Reminds the volunteer of the shift time, the location, and the Volunteer Scheduling Page link.'
 	},
@@ -99,8 +98,8 @@ export const VHQ_STEP_EMAILS: readonly PipelineEmail[] = [
 		from: ['ready'],
 		to: ['waiting_report'],
 		sentWhen:
-			'After a booked shift ends (and from 9 am on days 2 to 5), or offered in Messages for 5 days after the shift.',
-		notSentWhen: 'Shifts Status already reads Went or No-show.',
+			'After a booked shift ends (and from 9 am on days 2 through 5), or offered in Messages for 5 days after the shift.',
+		notSentWhen: 'The volunteer already sent a Signature Report, or was marked as not going.',
 		about: 'Links to the Volunteer Scheduling Page for the Signature Report and how the completed sheets get back.'
 	}
 ];

@@ -171,7 +171,7 @@
 						</div>
 						<p id="ov-goal-note" class="goal-note quiet">{previewNote}</p>
 						{#if readsWorkbook}
-							<p class="goal-note quiet">Saved in the app only. The workbook’s Home tab is not changed.</p>
+							<p class="goal-note quiet">Saved in the app only. The spreadsheet’s Home page is not changed.</p>
 						{/if}
 					</SaveForm>
 					{#if !justSaved}
@@ -182,7 +182,7 @@
 		</details>
 	</div>
 {:else if readsWorkbook}
-	<p class="goal-readonly quiet">Change the signature goal and deadline in the workbook while the group is read-only.</p>
+	<p class="goal-readonly quiet">Change the signature goal and deadline in the spreadsheet while the group is read-only.</p>
 {/if}
 
 <style>

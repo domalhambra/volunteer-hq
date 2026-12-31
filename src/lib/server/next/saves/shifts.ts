@@ -39,7 +39,7 @@ import {
 	todayFor
 } from './sheetHelpers';
 
-const READ_ONLY_WHY = 'Not saved. Make changes directly in the workbook while the group is read-only.';
+const READ_ONLY_WHY = 'Not saved. Make changes directly in the spreadsheet while the group is read-only.';
 const UNDONE = 'Undone. The change was taken back.';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -599,7 +599,7 @@ const shiftPriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 		if (synced && !(await hasShiftsColumn(t, org, SHIFT_PRIORITY_HEADER))) {
 			return {
 				ok: false,
-				why: 'Not saved. The Shifts tab in the workbook does not have a Pinned Priority column yet.'
+				why: 'Not saved. The Shifts tab in the spreadsheet does not have a Pinned Priority column yet.'
 			};
 		}
 
@@ -891,7 +891,7 @@ export async function undoShiftSave(db: Db, org: SaveContext['org'], by: string,
 						} else {
 							const known = await knownCells(t, org.id, 'Shifts', sheetId, ['Volunteer', 'Status']);
 							if (filled(known.Volunteer) || filled(known.Status)) {
-								return 'Not undone. One of the added Shifts rows changed in the workbook since, so the app cannot remove the shift.';
+								return 'Not undone. One of the added Shifts rows changed in the spreadsheet since, so the app cannot remove the shift.';
 							}
 							plannedUpdates.push({
 								sheetId,
@@ -932,7 +932,7 @@ export async function undoShiftSave(db: Db, org: SaveContext['org'], by: string,
 						} else {
 							const known = await knownCells(t, org.id, 'Shifts', sheetId, ['Volunteer', 'Status']);
 							if (filled(known.Volunteer) || filled(known.Status)) {
-								return 'Not undone. One of the added spot rows changed in the workbook since, so the app cannot put the spots back.';
+								return 'Not undone. One of the added spot rows changed in the spreadsheet since, so the app cannot put the spots back.';
 							}
 							plannedUpdates.push({
 								sheetId,
@@ -958,7 +958,7 @@ export async function undoShiftSave(db: Db, org: SaveContext['org'], by: string,
 							const known = await knownCells(t, org.id, 'Shifts', sheetId, ['Volunteer', 'Status']);
 							const lastStatus = await lastAppValue(t, org.id, 'Shifts', sheetId, 'Status');
 							if (filled(known.Volunteer) || !same(known.Status ?? '', 'Cancelled') || lastStatus === null || !same(lastStatus, 'Cancelled')) {
-								return 'Not undone. One of the cancelled spot rows changed in the workbook since, so the app cannot reopen the spot.';
+								return 'Not undone. One of the cancelled spot rows changed in the spreadsheet since, so the app cannot reopen the spot.';
 							}
 							plannedUpdates.push({
 								sheetId,
@@ -999,14 +999,14 @@ export async function undoShiftSave(db: Db, org: SaveContext['org'], by: string,
 							const known = await knownCells(t, org.id, 'Shifts', sheetId, hasEndCol ? ['Start', 'End'] : ['Start']);
 							const lastStart = await lastAppValue(t, org.id, 'Shifts', sheetId, 'Start');
 							if (lastStart === null || !same(known.Start ?? '', clockCell(curStart)) || !same(lastStart, clockCell(curStart))) {
-								return 'Not undone. The shift time changed in the workbook since, so the app cannot put the old time back.';
+								return 'Not undone. The shift time changed in the spreadsheet since, so the app cannot put the old time back.';
 							}
 							const cells: Cells = { Start: clockCell(prevStart) };
 							const expect: Cells = { Start: known.Start ?? clockCell(curStart) };
 							if (hasEndCol) {
 								const lastEnd = await lastAppValue(t, org.id, 'Shifts', sheetId, 'End');
 								if (lastEnd !== null && !same(known.End ?? '', clockCell(curEnd))) {
-									return 'Not undone. The shift end time changed in the workbook since, so the app cannot put the old time back.';
+									return 'Not undone. The shift end time changed in the spreadsheet since, so the app cannot put the old time back.';
 								}
 								cells.End = clockCell(prevEnd);
 								expect.End = known.End ?? clockCell(curEnd);
@@ -1051,7 +1051,7 @@ export async function undoShiftSave(db: Db, org: SaveContext['org'], by: string,
 										: 'FALSE'
 									: wantAfter;
 							if (lastPri === null || !same(knownNorm, wantAfter) || !same(lastPri, wantAfter)) {
-								return 'Not undone. Pinned Priority changed in the workbook since, so the app cannot put the old setting back.';
+								return 'Not undone. Pinned Priority changed in the spreadsheet since, so the app cannot put the old setting back.';
 							}
 							plannedUpdates.push({
 								sheetId,

@@ -352,7 +352,7 @@ export async function asVolunteerSubPreview(
 				group: group.name,
 				thanks: false,
 				noWorkbook: !canSuggestToWorkbook(group),
-				noWorkbookNotice: 'This group has no workbook connected, so suggestions cannot be saved right now.',
+				noWorkbookNotice: 'This group has no spreadsheet connected, so suggestions cannot be saved right now.',
 				datePrefill,
 				wards: WARDS,
 				days: USUAL_DAY_TOKENS,

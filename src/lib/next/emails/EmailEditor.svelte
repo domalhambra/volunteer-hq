@@ -762,172 +762,194 @@
 			</span>
 		</p>
 
-		<SaveForm
-			save="emailWords"
-			fields={jsReady ? { email: email.key, subject: subjectMarks, body: bodyMarks } : { email: email.key }}
-			label="Save the Email"
-			primary
-			disabled={!canSave}
-			onsaved={(res) => {
-				if (res.ok) {
-					savedSubject = subjectMarks;
-					savedBody = bodyMarks;
-					undoStack = [];
-					redoStack = [];
-				}
-			}}
-		>
-			{#if jsReady}
-				<div class="email-editor">
-					<div class="email-tools" role="toolbar" aria-label="Edit the Look of the Words">
-						<button
-							type="button"
-							class="key next-key email-tool is-b"
-							aria-pressed={boldOn}
-							onmousedown={(e) => e.preventDefault()}
-							onclick={() => runFormat('bold')}
-						>
-							Bold
-						</button>
-						<button
-							type="button"
-							class="key next-key email-tool is-i"
-							aria-pressed={italicOn}
-							onmousedown={(e) => e.preventDefault()}
-							onclick={() => runFormat('italic')}
-						>
-							Italic
-						</button>
-						<button
-							type="button"
-							class="key next-key email-tool"
-							aria-pressed={listOn}
-							onmousedown={(e) => e.preventDefault()}
-							onclick={() => runFormat('insertUnorderedList')}
-						>
-							List
-						</button>
-						<button
-							type="button"
-							class="key next-key email-tool"
-							aria-expanded={linkOpen}
-							onmousedown={(e) => e.preventDefault()}
-							onclick={openLinkBar}
-						>
-							Link
-						</button>
+		{#if jsReady}
+			<div class="email-editor">
+				<div class="email-tools" role="toolbar" aria-label="Edit the Look of the Words">
+					<button
+						type="button"
+						class="key next-key email-tool is-b"
+						aria-pressed={boldOn}
+						onmousedown={(e) => e.preventDefault()}
+						onclick={() => runFormat('bold')}
+					>
+						Bold
+					</button>
+					<button
+						type="button"
+						class="key next-key email-tool is-i"
+						aria-pressed={italicOn}
+						onmousedown={(e) => e.preventDefault()}
+						onclick={() => runFormat('italic')}
+					>
+						Italic
+					</button>
+					<button
+						type="button"
+						class="key next-key email-tool"
+						aria-pressed={listOn}
+						onmousedown={(e) => e.preventDefault()}
+						onclick={() => runFormat('insertUnorderedList')}
+					>
+						List
+					</button>
+					<button
+						type="button"
+						class="key next-key email-tool"
+						aria-expanded={linkOpen}
+						onmousedown={(e) => e.preventDefault()}
+						onclick={openLinkBar}
+					>
+						Link
+					</button>
 
-						<select
-							class="email-tool-add"
-							aria-label="Add a Detail the Spreadsheet Fills In"
-							bind:value={addSelectValue}
-							onchange={() => insertDetailChip(addSelectValue)}
-						>
-							<option value="">Add a Detail…</option>
-							{#each fillIns as choice (choice.key)}
-								<option value={choice.key} disabled={inSubject && choice.bodyOnly}>
-									{choice.label}{choice.required ? ' (required)' : ''}
-								</option>
-							{/each}
-						</select>
+					<select
+						class="email-tool-add"
+						aria-label="Add a Detail the Spreadsheet Fills In"
+						bind:value={addSelectValue}
+						onchange={() => insertDetailChip(addSelectValue)}
+					>
+						<option value="">Add a Detail…</option>
+						{#each fillIns as choice (choice.key)}
+							<option value={choice.key} disabled={inSubject && choice.bodyOnly}>
+								{choice.label}{choice.required ? ' (required)' : ''}
+							</option>
+						{/each}
+					</select>
 
-						<button
-							type="button"
-							class="key next-key email-tool"
-							disabled={undoStack.length === 0}
-							onmousedown={(e) => e.preventDefault()}
-							onclick={undoEdit}
-						>
-							Undo Edit
-						</button>
-					</div>
-
-					{#if linkOpen}
-						<div class="email-link-bar">
-							<label class="email-label" for="email-link-input">Web Address or Email Address for the Selected Words</label>
-							<div class="email-link-row">
-								<input
-									id="email-link-input"
-									type="text"
-									placeholder="https://example.org"
-									bind:this={linkInputEl}
-									bind:value={linkAddress}
-									onkeydown={(e) => {
-										if (e.key === 'Enter') {
-											e.preventDefault();
-											applyLink();
-										} else if (e.key === 'Escape') {
-											e.preventDefault();
-											linkOpen = false;
-										}
-									}}
-								/>
-								<button type="button" class="key next-key" onclick={applyLink}>Add the Link</button>
-								<button type="button" class="key next-key" onclick={() => (linkOpen = false)}>Close</button>
-							</div>
-							{#if linkFillChoices.length > 0}
-								<div class="email-link-chips">
-									<span class="role-count">Or use a volunteer link:</span>
-									{#each linkFillChoices as lf (lf.key)}
-										<button
-											type="button"
-											class="key next-key email-link-pick"
-											onclick={() => (linkAddress = `{${lf.key}}`)}
-										>
-											{lf.label}
-										</button>
-									{/each}
-								</div>
-							{/if}
-							{#if linkError}
-								<p class="email-link-err" role="alert">{linkError}</p>
-							{/if}
-						</div>
-					{/if}
-
-					<div class="email-paper is-editing">
-						<p class="email-paper-to">{fromLine}</p>
-						<p class="email-paper-to">To: {exampleVolunteer.name} ({exampleVolunteer.email})</p>
-
-						<p class="email-label" aria-hidden="true">Subject</p>
-						<div
-							bind:this={subjEl}
-							class="email-paper-subject"
-							contenteditable="true"
-							role="textbox"
-							tabindex="0"
-							aria-label="Subject"
-							spellcheck="true"
-							oninput={() => syncFromDom(true)}
-							onkeyup={keepSelection}
-							onmouseup={keepSelection}
-							onblur={keepSelection}
-							onkeydown={(e) => onEditorKeydown(e, 'subject')}
-							onpaste={(e) => onPaste(e, 'subject')}
-							ondrop={(e) => e.preventDefault()}
-						></div>
-
-						<p class="email-label" aria-hidden="true">Email Content</p>
-						<div
-							bind:this={bodyEl}
-							class="email-paper-body"
-							contenteditable="true"
-							role="textbox"
-							tabindex="0"
-							aria-label="Email Content"
-							aria-multiline="true"
-							spellcheck="true"
-							oninput={() => syncFromDom(true)}
-							onkeyup={keepSelection}
-							onmouseup={keepSelection}
-							onblur={keepSelection}
-							onkeydown={(e) => onEditorKeydown(e, 'body')}
-							onpaste={(e) => onPaste(e, 'body')}
-							ondrop={(e) => e.preventDefault()}
-						></div>
-					</div>
+					<button
+						type="button"
+						class="key next-key email-tool"
+						disabled={undoStack.length === 0}
+						onmousedown={(e) => e.preventDefault()}
+						onclick={undoEdit}
+					>
+						Undo Edit
+					</button>
 				</div>
-			{:else}
+
+				{#if linkOpen}
+					<div class="email-link-bar">
+						<label class="email-label" for="email-link-input">Web Address or Email Address for the Selected Words</label>
+						<div class="email-link-row">
+							<input
+								id="email-link-input"
+								type="text"
+								placeholder="https://example.org"
+								bind:this={linkInputEl}
+								bind:value={linkAddress}
+								onkeydown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										applyLink();
+									} else if (e.key === 'Escape') {
+										e.preventDefault();
+										linkOpen = false;
+									}
+								}}
+							/>
+							<button type="button" class="key next-key" onclick={applyLink}>Add the Link</button>
+							<button type="button" class="key next-key" onclick={() => (linkOpen = false)}>Close</button>
+						</div>
+						{#if linkFillChoices.length > 0}
+							<div class="email-link-chips">
+								<span class="role-count">Or use a volunteer link:</span>
+								{#each linkFillChoices as lf (lf.key)}
+									<button
+										type="button"
+										class="key next-key email-link-pick"
+										onclick={() => (linkAddress = `{${lf.key}}`)}
+									>
+										{lf.label}
+									</button>
+								{/each}
+							</div>
+						{/if}
+						{#if linkError}
+							<p class="email-link-err" role="alert">{linkError}</p>
+						{/if}
+					</div>
+				{/if}
+
+				<div class="email-paper is-editing">
+					<p class="email-paper-to">{fromLine}</p>
+					<p class="email-paper-to">To: {exampleVolunteer.name} ({exampleVolunteer.email})</p>
+
+					<p class="email-label" aria-hidden="true">Subject</p>
+					<div
+						bind:this={subjEl}
+						class="email-paper-subject"
+						contenteditable="true"
+						role="textbox"
+						tabindex="0"
+						aria-label="Subject"
+						spellcheck="true"
+						oninput={() => syncFromDom(true)}
+						onkeyup={keepSelection}
+						onmouseup={keepSelection}
+						onblur={keepSelection}
+						onkeydown={(e) => onEditorKeydown(e, 'subject')}
+						onpaste={(e) => onPaste(e, 'subject')}
+						ondrop={(e) => e.preventDefault()}
+					></div>
+
+					<p class="email-label" aria-hidden="true">Email Content</p>
+					<div
+						bind:this={bodyEl}
+						class="email-paper-body"
+						contenteditable="true"
+						role="textbox"
+						tabindex="0"
+						aria-label="Email Content"
+						aria-multiline="true"
+						spellcheck="true"
+						oninput={() => syncFromDom(true)}
+						onkeyup={keepSelection}
+						onmouseup={keepSelection}
+						onblur={keepSelection}
+						onkeydown={(e) => onEditorKeydown(e, 'body')}
+						onpaste={(e) => onPaste(e, 'body')}
+						ondrop={(e) => e.preventDefault()}
+					></div>
+				</div>
+			</div>
+
+			{#if checkProblemText}
+				<p class="email-warn" role="alert">{checkProblemText}</p>
+			{/if}
+
+			<p class="email-meaning">Every “{email.sentenceName}” email sent from now on uses these words.</p>
+
+			<div class="editor-save-slot">
+				<SaveForm
+					save="emailWords"
+					fields={{ email: email.key, subject: subjectMarks, body: bodyMarks }}
+					label="Save the Email"
+					primary
+					disabled={!canSave}
+					onsaved={(res) => {
+						if (res.ok) {
+							savedSubject = subjectMarks;
+							savedBody = bodyMarks;
+							undoStack = [];
+							redoStack = [];
+						}
+					}}
+				/>
+				{#if isDirty}
+					<div class="editor-secondary">
+						<button type="button" class="key next-key" onclick={discardChanges}>Discard Unsaved Changes</button>
+						<span class="role-count">Not saved yet.</span>
+					</div>
+				{/if}
+			</div>
+		{:else}
+			<SaveForm
+				save="emailWords"
+				fields={{ email: email.key }}
+				label="Save the Email"
+				primary
+				disabled={!canSave}
+			>
 				<div class="nojs-fields">
 					<div class="nojs-field">
 						<label class="email-label" for="nojs-subject">Subject</label>
@@ -943,21 +965,14 @@
 						</p>
 					{/if}
 				</div>
-			{/if}
 
-			{#if checkProblemText}
-				<p class="email-warn" role="alert">{checkProblemText}</p>
-			{/if}
+				{#if checkProblemText}
+					<p class="email-warn" role="alert">{checkProblemText}</p>
+				{/if}
 
-			<p class="email-meaning">Every “{email.sentenceName}” email sent from now on uses these words.</p>
-
-			{#if jsReady && isDirty}
-				<div class="editor-secondary">
-					<button type="button" class="key next-key" onclick={discardChanges}>Discard Unsaved Changes</button>
-					<span class="role-count">Not saved yet.</span>
-				</div>
-			{/if}
-		</SaveForm>
+				<p class="email-meaning">Every “{email.sentenceName}” email sent from now on uses these words.</p>
+			</SaveForm>
+		{/if}
 	</div>
 
 	<aside class="preview-col" aria-label="Volunteer Email Preview">

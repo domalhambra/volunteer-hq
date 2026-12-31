@@ -25,7 +25,7 @@
 				{#if item.n !== null}
 					<span class="stat-num"><Figure value={item.n} /></span>
 				{:else}
-					<span class="stat-missing">Not in the workbook yet</span>
+					<span class="stat-missing">Not in the spreadsheet yet</span>
 				{/if}
 				<span class="stat-desc">{item.note}</span>
 			</li>

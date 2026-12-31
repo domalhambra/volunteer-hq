@@ -6,11 +6,13 @@
 	let {
 		form,
 		choices,
-		onsaved
+		onsaved,
+		onsettled
 	}: {
 		form: Extract<TaskForm, { kind: 'checkResult' }>;
 		choices: Choices;
 		onsaved?: (done: Saved) => void;
+		onsettled?: () => void;
 	} = $props();
 
 	let checked = $state('');
@@ -32,7 +34,7 @@
 </script>
 
 <div class="check-form">
-	<SaveForm save="checkResult" label="Save Result" primary finishes disabled={overChecked} {onsaved}>
+	<SaveForm save="checkResult" label="Save Result" primary finishes disabled={overChecked} {onsaved} {onsettled}>
 		<div class="field-row">
 			<div class="field-col">
 				<label for="chk-checked">Counted Signatures Checked</label>

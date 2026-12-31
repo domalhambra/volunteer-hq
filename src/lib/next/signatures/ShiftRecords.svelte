@@ -104,6 +104,21 @@
 	);
 
 	const num = (n: number) => Math.round(n).toLocaleString('en-US');
+
+	function whoLabel(by: string | null): string | null {
+		if (!by) return null;
+		if (by === 'From the spreadsheet' || by === 'Workbook') return 'From the spreadsheet';
+		return `Recorded by ${by}`;
+	}
+
+	function countedMeta(r: ShiftRecordRow): string | null {
+		const parts: string[] = [];
+		if (r.fewer > 0) parts.push(`${num(r.fewer)} fewer`);
+		if (r.sharedStackNote) parts.push(r.sharedStackNote);
+		const who = whoLabel(r.countedBy);
+		if (who) parts.push(who);
+		return parts.length > 0 ? parts.join(' · ') : null;
+	}
 </script>
 
 <section id="sigs-records" class="sigs-records" aria-labelledby="sigs-records-head">
@@ -169,9 +184,10 @@
 							data-label="Reported"
 						>
 							{#if r.reported !== null}
+								{@const repWho = whoLabel(r.reportedBy)}
 								<span class="cell-num">{num(r.reported)}</span>
-								{#if r.reportedBy}
-									<span class="rec-meta">Recorded by {r.reportedBy}</span>
+								{#if repWho}
+									<span class="rec-meta">{repWho}</span>
 								{/if}
 							{:else}
 								Not reported
@@ -184,15 +200,10 @@
 							data-label="Counted"
 						>
 							{#if r.counted !== null}
+								{@const meta = countedMeta(r)}
 								<span class="cell-num">{num(r.counted)}</span>
-								{#if r.fewer > 0}
-									<span class="rec-meta">{num(r.fewer)} fewer</span>
-								{/if}
-								{#if r.sharedStackNote}
-									<span class="rec-meta">{r.sharedStackNote}</span>
-								{/if}
-								{#if r.countedBy}
-									<span class="rec-meta">Recorded by {r.countedBy}</span>
+								{#if meta}
+									<span class="rec-meta">{meta}</span>
 								{/if}
 							{:else if r.sharedStackNote}
 								<span class="rec-meta">{r.sharedStackNote}</span>
@@ -243,9 +254,10 @@
 									data-label="Reported"
 								>
 									{#if r.reported !== null}
+										{@const repWho = whoLabel(r.reportedBy)}
 										<span class="cell-num">{num(r.reported)}</span>
-										{#if r.reportedBy}
-											<span class="rec-meta">Recorded by {r.reportedBy}</span>
+										{#if repWho}
+											<span class="rec-meta">{repWho}</span>
 										{/if}
 									{:else}
 										Not reported
@@ -258,15 +270,10 @@
 									data-label="Counted"
 								>
 									{#if r.counted !== null}
+										{@const meta = countedMeta(r)}
 										<span class="cell-num">{num(r.counted)}</span>
-										{#if r.fewer > 0}
-											<span class="rec-meta">{num(r.fewer)} fewer</span>
-										{/if}
-										{#if r.sharedStackNote}
-											<span class="rec-meta">{r.sharedStackNote}</span>
-										{/if}
-										{#if r.countedBy}
-											<span class="rec-meta">Recorded by {r.countedBy}</span>
+										{#if meta}
+											<span class="rec-meta">{meta}</span>
 										{/if}
 									{:else if r.sharedStackNote}
 										<span class="rec-meta">{r.sharedStackNote}</span>
@@ -369,14 +376,15 @@
 		border-bottom: 0;
 	}
 	.cell-num {
-		display: block;
+		display: inline;
 	}
 	.rec-meta {
 		display: block;
 		font-size: var(--fs-label);
 		font-weight: 400;
+		line-height: 1.25;
 		color: var(--text-muted);
-		white-space: normal;
+		white-space: nowrap;
 	}
 	.who-link {
 		font-weight: 600;

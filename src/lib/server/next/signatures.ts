@@ -127,7 +127,7 @@ function buildReportedToCountedWhy(input: {
 }): string {
 	const { reported, counted, toPickUp, toCount, missing, extra } = input;
 	if (reported === 0 && counted === 0) {
-		return 'No Signature Reports or hand counts are on record yet.';
+		return 'No Signature Reports or hand counts yet.';
 	}
 	if (reported === counted && extra === 0 && missing === 0 && toPickUp === 0 && toCount === 0) {
 		return 'Reported and Counted match.';
@@ -140,16 +140,16 @@ function buildReportedToCountedWhy(input: {
 
 	if (reported > counted) {
 		const diff = reported - counted;
-		return `${numText(diff)} between Reported and Counted: ${joinNames(parts)}.`;
+		return `Counted is ${numText(diff)} less than Reported: ${parts.join(', ')}.`;
 	}
 	if (counted > reported) {
 		const diff = counted - reported;
 		return parts.length > 0
-			? `Counted is ${numText(diff)} higher than Reported: ${joinNames(parts)}.`
+			? `Counted is ${numText(diff)} higher than Reported: ${parts.join(', ')}.`
 			: `Counted is ${numText(diff)} higher than Reported.`;
 	}
 	return parts.length > 0
-		? `Reported and Counted are equal overall (${joinNames(parts)}).`
+		? `Reported and Counted are equal overall (${parts.join(', ')}).`
 		: 'Reported and Counted match.';
 }
 
@@ -161,7 +161,7 @@ function buildCountedToVerifiedWhy(input: {
 }): string {
 	const { counted, verified, notValid, toCheck } = input;
 	if (counted === 0 && (verified === null || verified === 0)) {
-		return 'No counted signatures are on record for the signature checker yet.';
+		return 'No counted signatures for the signature checker yet.';
 	}
 	if (verified === null) {
 		return `No signature checker results have been entered yet, so all ${numText(counted)} counted ${counted === 1 ? 'signature is' : 'signatures are'} waiting for a check.`;
@@ -173,10 +173,10 @@ function buildCountedToVerifiedWhy(input: {
 	if (notValid > 0) parts.push(`${numText(notValid)} checked, but not valid`);
 	if (toCheck > 0) parts.push(`${numText(toCheck)} counted, not checked yet`);
 	if (counted > verified && parts.length > 0) {
-		return `${numText(counted - verified)} between Counted and Verified: ${joinNames(parts)}.`;
+		return `Verified is ${numText(counted - verified)} less than Counted: ${parts.join(', ')}.`;
 	}
 	if (verified > counted) {
-		return `Verified is ${numText(verified - counted)} higher than Counted from earlier records.`;
+		return `Verified is ${numText(verified - counted)} higher than Counted from earlier sheets.`;
 	}
 	return 'Every counted signature has a signature checker result.';
 }
@@ -223,9 +223,9 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 	}
 
 	const resolveAnsweredBy = (answeredBy: string | null | undefined, volunteerName: string): string => {
-		if (!answeredBy) return 'Workbook';
+		if (!answeredBy) return 'From the spreadsheet';
 		const raw = answeredBy.trim();
-		if (!raw) return 'Workbook';
+		if (!raw) return 'From the spreadsheet';
 		if (raw.startsWith('volunteer:')) return volunteerName;
 		return memberNameByEmail.get(raw.toLowerCase()) ?? raw;
 	};
@@ -406,7 +406,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 	const checkerOther =
 		otherVerified > 0
 			? {
-					label: 'Other campaign records',
+					label: 'Other campaign counts',
 					checked: otherVerified,
 					verified: otherVerified,
 					notValid: 0
@@ -452,7 +452,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 					: `${numText(n)} from completed sheets volunteers handed to you`
 			);
 		if (missingFromSources > 0) {
-			carrierParts.push(`${numText(missingFromSources)} from other campaign records`);
+			carrierParts.push(`${numText(missingFromSources)} from other campaign counts`);
 		}
 		missingByCarrierNote = `${joinNames(carrierParts)}.`;
 	}
@@ -703,11 +703,11 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 			reportedVal !== null
 				? b.report
 					? resolveAnsweredBy(b.report.answered_by, pv.who.name)
-					: 'Workbook'
+					: 'From the spreadsheet'
 				: null;
 		const countedBy =
 			stackKey && b.backHandoff
-				? (recorderByKey.get(`handoff:${b.backHandoff.source_key}`) ?? 'Workbook')
+				? (recorderByKey.get(`handoff:${b.backHandoff.source_key}`) ?? 'From the spreadsheet')
 				: null;
 
 		let sharedStackNote: string | null = null;
@@ -746,7 +746,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 	const recordsOther =
 		sourceReported > 0 || sourceCounted > 0
 			? {
-					label: 'Other campaign records',
+					label: 'Other campaign counts',
 					reported: sourceReported,
 					counted: sourceCounted
 				}

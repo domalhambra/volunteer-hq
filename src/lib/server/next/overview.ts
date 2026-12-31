@@ -111,9 +111,9 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 					wbGoal !== null ? `${numText(wbGoal)} signatures` : null,
 					wbDeadline ? `by ${fullDayHeading(wbDeadline)}` : null
 				].filter(Boolean);
-				workbookNote = `Saved in the app only. The workbook’s Home tab still shows ${parts.join(' ')}.`;
+				workbookNote = `Saved in the app only. The spreadsheet’s Home page still shows ${parts.join(' ')}.`;
 			} else {
-				workbookNote = 'Saved in the app only. The workbook’s Home tab is not edited by the app.';
+				workbookNote = 'Saved in the app only. The spreadsheet’s Home page is not edited by the app.';
 			}
 		}
 	} else if (readsWorkbook && home && (home.goal != null || home.deadline != null)) {
@@ -331,7 +331,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		points,
 		undatedNote:
 			undatedVerified > 0
-				? `${numText(undatedVerified)} verified ${undatedVerified === 1 ? 'signature has' : 'signatures have'} no date on record, so only dated results appear on the daily graph.`
+				? `${numText(undatedVerified)} verified ${undatedVerified === 1 ? 'signature has' : 'signatures have'} no date yet, so only dated results appear on the daily graph.`
 				: null
 	};
 

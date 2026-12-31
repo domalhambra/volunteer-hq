@@ -89,7 +89,7 @@ export const DB_TO_PEOPLE_HEADER: Record<string, string> = {
 	interaction_notes: INTERACTION_NOTES_HEADER
 };
 
-/** Optional People columns whose presence depends on the workbook version. */
+/** Optional People columns whose presence depends on the spreadsheet version. */
 export const OPTIONAL_PEOPLE_HEADERS = new Set<string>([
 	PRIORITY_HEADER,
 	CAN_DELIVER_HEADER,
@@ -98,7 +98,7 @@ export const OPTIONAL_PEOPLE_HEADERS = new Set<string>([
 	'Away until'
 ]);
 
-/** Formats one person row's DB field into the People cell value the workbook holds. */
+/** Formats one person row's DB field into the People cell value the spreadsheet holds. */
 export function personCellFromRow(row: Record<string, unknown>, header: string): string {
 	switch (header) {
 		case 'Name':
@@ -166,7 +166,7 @@ export async function loadEditablePerson(
 	if (!p || p.archived) return { ok: false, why: 'Not saved. The volunteer could not be found.' };
 	const name = (p.name ?? '').trim() || p.email || 'The volunteer';
 	if (writesWorkbook(org.mode) && !p.sheet_id) {
-		return { ok: false, why: `Not saved. ${name} has no row ID on People yet, so the app cannot write to the workbook.` };
+		return { ok: false, why: `Not saved. ${name} has no row ID on People yet, so the app cannot write to the spreadsheet.` };
 	}
 	return { ok: true, person: p, name };
 }

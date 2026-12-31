@@ -388,10 +388,8 @@
 
 		<p class="sr" role="status" aria-live="polite">{srAnnouncement}</p>
 
-		{#if history.startWords}
-			<p class="history-note quiet">
-				History starts on {history.startWords}.{#if history.undatedNote}{' '}{history.undatedNote}{/if}
-			</p>
+		{#if history.undatedNote}
+			<p class="history-note quiet">{history.undatedNote}</p>
 		{/if}
 
 		<details class="camp-details" use:settle>
@@ -430,7 +428,7 @@
 				{#if totals.verified === null}
 					Nobody has entered a signature checker’s result yet.
 				{:else}
-					Verified signatures have no dates on record yet, so no daily graph can be drawn.
+					Verified signatures have no dates yet, so no daily graph can be drawn.
 				{/if}
 			</p>
 			{#if history.undatedNote}

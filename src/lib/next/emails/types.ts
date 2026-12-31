@@ -25,10 +25,12 @@ export type EmailSummary = {
 	to: readonly Exclude<StepId, 'resting'>[] | null;
 	/** Which step(s) this email goes out at when `from` is null (or additionally). */
 	at: readonly Exclude<StepId, 'resting'>[] | null;
-	/** What starts this email in the spreadsheet's scripts. */
+	/** What starts this email in plain organizer words. */
 	sentWhen: string;
 	/** When the script holds this email back, or null. */
 	notSentWhen: string | null;
+	/** Optional spreadsheet column/status details shown only inside the opened card. */
+	spreadsheetDetail: string | null;
 	/** Who receives this email. */
 	whoGetsIt: string;
 	/** Short plain-language summary of what the email does. */

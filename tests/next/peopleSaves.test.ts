@@ -686,7 +686,7 @@ describe('synced Undo for People saves and Sheet log delegation', () => {
 
 		const undone = await runSave(at, 'undo', { change: saved.change });
 		expect(undone.ok).toBe(false);
-		if (!undone.ok) expect(undone.why).toContain('changed in the workbook since');
+		if (!undone.ok) expect(undone.why).toContain('changed in the spreadsheet since');
 	});
 
 	it('cancels untried addPerson append on Undo and refuses Undo once the append landed', async () => {

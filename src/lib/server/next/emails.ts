@@ -54,6 +54,7 @@ type EmailMeta = {
 	at: readonly Exclude<StepId, 'resting'>[] | null;
 	sentWhen: string;
 	notSentWhen: string | null;
+	spreadsheetDetail: string | null;
 	whoGetsIt: string;
 	about: string;
 	modeKey: string | null;
@@ -68,11 +69,11 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		from: ['new'],
 		to: ['talked'],
 		at: ['talked'],
-		sentWhen:
-			'People Status is set to Onboard Call Done, Send Welcome or Not Called, Send Welcome (with Ready for Individual Email ticked when present). Draft Personal Welcome saves a Gmail draft instead.',
-		notSentWhen:
-			'Email Status already reads Welcome Sent, Personal Email in Draft, or Personal Welcome Sent, or Email or Web app link is blank.',
-		whoGetsIt: 'Volunteers with an email address and a Web app link whose People Status asks for the Welcome email.',
+		sentWhen: 'After you mark a volunteer ready for the Welcome email.',
+		notSentWhen: 'The volunteer already got a Welcome email, or has no email address.',
+		spreadsheetDetail:
+			'Sent when People Status is set to Onboard Call Done, Send Welcome or Not Called, Send Welcome (with Ready for Individual Email ticked when present). Draft Personal Welcome saves a Gmail draft instead. Skipped if Email Status already reads Welcome Sent, Personal Email in Draft, or Personal Welcome Sent.',
+		whoGetsIt: 'Volunteers with an email address and a scheduling link who are marked ready for the Welcome email.',
 		about: 'Sends the Volunteer Scheduling Page link so the volunteer can pick shifts.',
 		modeKey: 'welcome mode',
 		inStepRail: true
@@ -84,9 +85,11 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		to: ['needs_sheets'],
 		at: null,
 		sentWhen:
-			'Within five minutes of a booking whose Shifts Status is Tentative or Confirmed, sheets scheduled, before the shift starts.',
-		notSentWhen: 'Shifts Emails sent already has Confirmation, or the shift has already started.',
-		whoGetsIt: 'Volunteers who booked a shift and still need blank sheets or have a blank sheets handoff scheduled.',
+			'Within five minutes after a volunteer is booked, if a runner is bringing the blank sheets or the volunteer still needs them.',
+		notSentWhen: 'A confirmation email already went out for the shift, or the shift has already started.',
+		spreadsheetDetail:
+			'Runs for bookings whose Shifts Status is Tentative or Confirmed, sheets scheduled, until Shifts Emails sent marks Confirmation.',
+		whoGetsIt: 'Volunteers who booked a shift and still need blank sheets or have a blank sheets hand-off scheduled.',
 		about: 'Confirms the shift time, the location, and the blank sheets plan.',
 		modeKey: 'booked mode',
 		inStepRail: true
@@ -97,8 +100,10 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		from: ['talked'],
 		to: ['ready'],
 		at: null,
-		sentWhen: 'Within five minutes of a booking whose Shifts Status is Confirmed with sheets, before the shift starts.',
-		notSentWhen: 'Shifts Emails sent already has Confirmation, or the shift has already started.',
+		sentWhen: 'Within five minutes after a volunteer is booked, if the volunteer already has blank sheets.',
+		notSentWhen: 'A confirmation email already went out for the shift, or the shift has already started.',
+		spreadsheetDetail:
+			'Runs for bookings whose Shifts Status is Confirmed with sheets, until Shifts Emails sent marks Confirmation.',
 		whoGetsIt: 'Volunteers who booked a shift and already have blank sheets in hand.',
 		about: 'Confirms the shift time, the location, before-shift checklist, and Volunteer Scheduling Page link.',
 		modeKey: 'booked mode',
@@ -110,12 +115,11 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		from: null,
 		to: null,
 		at: ['needs_sheets', 'ready'],
-		sentWhen:
-			'The evening before a booked shift, starting at the reminder time on Email templates (5 pm unless changed).',
-		notSentWhen:
-			'The volunteer booked less than 24 hours before the shift starts, or Shifts Emails sent already has Day-before.',
-		whoGetsIt:
-			'Every volunteer holding a shift the next day (Tentative, Confirmed, sheets scheduled, or Confirmed with sheets).',
+		sentWhen: 'The evening before a booked shift, starting at 5 pm unless changed in the spreadsheet.',
+		notSentWhen: 'The volunteer booked less than 24 hours before the shift starts, or already got a reminder.',
+		spreadsheetDetail:
+			'Uses the reminder time on Email templates and stops once Shifts Emails sent marks Day-before.',
+		whoGetsIt: 'Every volunteer holding a shift the next day.',
 		about: 'Reminds the volunteer of the shift time, the location, blank sheets details, and Volunteer Scheduling Page link.',
 		modeKey: 'reminder mode',
 		inStepRail: true
@@ -127,9 +131,10 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		to: ['waiting_report'],
 		at: null,
 		sentWhen:
-			'Once a booked shift ends on the shift’s own day (start plus 3 hours if End is blank), and from the report time (9 am) on days 2 through 5.',
-		notSentWhen:
-			'Shifts Status already reads Went or No-show, Shifts Emails sent already has After-shift, or the shift predates December 11, 2026.',
+			'Once a booked shift ends, and each morning from 9 am on days 2 through 5 until the Signature Report arrives.',
+		notSentWhen: 'The volunteer already sent a Signature Report, or was marked as not going.',
+		spreadsheetDetail:
+			'Uses start plus 3 hours if End is blank; stops once Shifts Status reads Went or No-show, or Shifts Emails sent marks After-shift.',
 		whoGetsIt: 'Every volunteer whose shift ended without a Signature Report on file.',
 		about: 'Links to the Volunteer Scheduling Page for the Signature Report and returning completed sheets.',
 		modeKey: 'report mode',
@@ -141,10 +146,11 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		from: null,
 		to: null,
 		at: null,
-		sentWhen:
-			'Sending starts from the spreadsheet: tick Ready for Email Blast on People, then tick Send Email Blast on Email templates.',
-		notSentWhen: 'People Status reads Currently Uninterested, or Email is blank.',
-		whoGetsIt: 'Volunteers ticked in Ready for Email Blast on People who are not Currently Uninterested.',
+		sentWhen: 'When you send a group email from the spreadsheet.',
+		notSentWhen: 'The volunteer is currently uninterested or has no email address.',
+		spreadsheetDetail:
+			'Tick Ready for Email Blast on People, then tick Send Email Blast on Email templates.',
+		whoGetsIt: 'Volunteers ticked for an Email Blast who are not currently uninterested.',
 		about: 'One group email sent from the campaign’s Gmail in the spreadsheet.',
 		modeKey: null,
 		isBlast: true
@@ -157,6 +163,7 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		at: null,
 		sentWhen: 'Offered in Messages for 7 days after a volunteer first appears with no Onboarding form on file.',
 		notSentWhen: 'An Onboarding form is already on file.',
+		spreadsheetDetail: null,
 		whoGetsIt: 'New volunteers without an Onboarding form on file.',
 		about: 'Sends the Onboarding form link.',
 		modeKey: null
@@ -169,6 +176,7 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		at: null,
 		sentWhen: 'Offered in Messages during the last 3 days before a shift when blank sheets are still unknown.',
 		notSentWhen: 'The volunteer already answered the sheets question or has blank sheets.',
+		spreadsheetDetail: null,
 		whoGetsIt: 'Volunteers with a coming shift and no sheets answer yet.',
 		about: 'Asks whether the volunteer has blank sheets.',
 		modeKey: null
@@ -181,6 +189,7 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		at: null,
 		sentWhen: 'Offered in Messages when an organizer moves a booking to another shift.',
 		notSentWhen: null,
+		spreadsheetDetail: null,
 		whoGetsIt: 'A volunteer whose booked shift was moved.',
 		about: 'Tells the volunteer the new shift time and location.',
 		modeKey: null
@@ -193,6 +202,7 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		at: null,
 		sentWhen: 'Offered in Messages when sending one volunteer a scheduling link by hand.',
 		notSentWhen: null,
+		spreadsheetDetail: null,
 		whoGetsIt: 'One volunteer chosen by the organizer.',
 		about: 'Sends the volunteer’s Volunteer Scheduling Page link.',
 		modeKey: null
@@ -205,6 +215,7 @@ const EMAIL_META: Record<TemplateKey, EmailMeta> = {
 		at: null,
 		sentWhen: 'Written on demand from the Schedule page for staff recipients.',
 		notSentWhen: null,
+		spreadsheetDetail: null,
 		whoGetsIt: 'Staff members listed on the weekly email.',
 		about: 'Lists the coming week’s shifts and volunteers.',
 		modeKey: null
@@ -321,7 +332,7 @@ function modeDetails(meta: EmailMeta, modes: Map<string, EmailMode>): { mode: Em
 	return {
 		mode: 'unknown',
 		modeLabel: 'Spreadsheet Script',
-		modeNote: 'Switched on, set to Draft, or switched off on the Email templates tab in the spreadsheet (not changed from the app).'
+		modeNote: 'Whether the email goes out is set on the Email templates tab.'
 	};
 }
 
@@ -507,6 +518,7 @@ function buildEmailSummary(
 		at: meta.at,
 		sentWhen: meta.sentWhen,
 		notSentWhen: meta.notSentWhen,
+		spreadsheetDetail: meta.spreadsheetDetail,
 		whoGetsIt: meta.whoGetsIt,
 		about: meta.about,
 		mode: modeInfo.mode,

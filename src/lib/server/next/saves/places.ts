@@ -36,7 +36,7 @@ import type { SaveContext, SaveRun } from './index';
 import { isLocalPreview, flushIfReady, text, todayFor } from './sheetHelpers';
 import { undoShiftSave } from './shifts';
 
-const READ_ONLY_WHY = 'Not saved. Make changes directly in the workbook while the group is read-only.';
+const READ_ONLY_WHY = 'Not saved. Make changes directly in the spreadsheet while the group is read-only.';
 const UNDONE = 'Undone. The change was taken back.';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const QUADRANTS = ['NW', 'NE', 'SE', 'SW'] as const;
@@ -583,7 +583,7 @@ const placePriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 			return { ok: false, why: editInSpreadsheetWhy(name) };
 		}
 		if (synced && !snap.hasPriorityColumn) {
-			return { ok: false, why: 'Not saved. The Places tab in the workbook does not have a Priority column yet.' };
+			return { ok: false, why: 'Not saved. The Places tab in the spreadsheet does not have a Priority column yet.' };
 		}
 
 		const rowsNeedWrite = snap.rows.some((r) => r.priority !== on);
@@ -667,7 +667,7 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 			return { ok: false, why: editInSpreadsheetWhy(name) };
 		}
 		if (synced && !snap.hasSendColumn) {
-			return { ok: false, why: 'Not saved. The Places tab in the workbook does not have an Info is in Order column yet.' };
+			return { ok: false, why: 'Not saved. The Places tab in the spreadsheet does not have an Info is in Order column yet.' };
 		}
 
 		const currentlyShown = loaded.kind === 'place' ? loaded.row.send_volunteers : loaded.row.bookable;
@@ -861,7 +861,7 @@ export async function undoPlaceSave(
 					const appends = batchWrites.filter((w) => w.kind === 'append');
 					const sentOrTried = appends.some((w) => !isUntried(w));
 					if (sentOrTried) {
-						return `Not undone. ${placeName} has already been sent to Places in the workbook, so remove the row in the workbook instead.`;
+						return `Not undone. ${placeName} has already been sent to Places in the spreadsheet, so remove the row in the spreadsheet instead.`;
 					}
 					for (const w of appends) deleteWriteIds.push(w.id);
 					continue;
@@ -888,7 +888,7 @@ export async function undoPlaceSave(
 						const writtenVal = (w.cells as Cells)[h];
 						const currentKnown = h in known ? known[h] : writtenVal;
 						if (!same(currentKnown, writtenVal)) {
-							return `Not undone. ${h} for ${placeName} changed in the workbook since, so the app cannot put the old value back.`;
+							return `Not undone. ${h} for ${placeName} changed in the spreadsheet since, so the app cannot put the old value back.`;
 						}
 						const prevVal = w.expect && h in w.expect ? w.expect[h] : '';
 						restoreCells[h] = prevVal;

@@ -226,7 +226,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(text).toContain('374 of 2,500 verified');
 		expect(text).toContain('550 behind an even pace.');
 		expect(text).toContain('684 counted, 1,277 reported.');
-		expect(text).toContain('History starts on Thursday, January 7.');
+		expect(text).not.toContain('History starts on Thursday, January 7.');
 		expect(text).toContain('Show the Numbers');
 		expect(text).toContain('Last 7 days');
 		expect(text).toContain('96 Volunteers');
@@ -301,7 +301,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		const ov = await overviewPage(db, org);
 		expect(ov.totals.verified).toBe(150);
 		expect(ov.history.points).toEqual([]);
-		expect(ov.history.undatedNote).toContain('150 verified signatures have no date on record');
+		expect(ov.history.undatedNote).toContain('150 verified signatures have no date yet');
 	});
 
 	it('saves goal and deadline in the app only (never queuing workbook writes), says so, and supports Undo', async () => {
@@ -349,7 +349,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		if (!saved.ok) return;
 		expect(saved.words).toContain('Saved in the app only.');
 		expect(saved.words).toContain('2,500 signatures by Friday, February 12');
-		expect(saved.words).toContain('Home tab was not changed');
+		expect(saved.words).toContain('Home page was not changed');
 		expect(saved.change).toBeTruthy();
 
 		// Never writes to workbook (Home data holds formulas)

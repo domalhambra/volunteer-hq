@@ -137,7 +137,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 			untriedAppendIds.length = 0;
 			if (!writesWorkbook(org.mode)) return null;
 			if (lines.some((l) => l.table_name === 'booking')) {
-				return 'Not undone. Change bookings in the workbook instead.';
+				return 'Not undone. Change bookings in the spreadsheet instead.';
 			}
 
 			const sw = schema.sheet_write;
@@ -157,7 +157,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 						(w) => w.written_at !== null || w.tries > 0 || w.next_try_at !== null || w.held_at !== null || w.given_up_at !== null
 					);
 					if (sentOrTried) {
-						return `Not undone. ${personName} has already been sent to People in the workbook, so remove the row in the workbook instead.`;
+						return `Not undone. ${personName} has already been sent to People in the spreadsheet, so remove the row in the spreadsheet instead.`;
 					}
 					for (const w of writes) untriedAppendIds.push(w.id);
 					continue;
@@ -206,7 +206,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 							: personCellFromRow(l.after, header);
 					const currentKnown = header in known ? known[header] : personCellFromRow(l.after, header);
 					if (!same(currentKnown, expectedAfter)) {
-						return `Not undone. ${header} for ${personName} changed in the workbook since, so the app cannot put the old value back.`;
+						return `Not undone. ${header} for ${personName} changed in the spreadsheet since, so the app cannot put the old value back.`;
 					}
 
 					const priorExpect = matchingWrite?.expect?.[header];
@@ -216,7 +216,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 							: personCellFromRow(l.before, header);
 
 					if (header === 'Status' && isSendingStatus(restoreVal)) {
-						return `Not undone. Putting ${possessive(personName)} old Status back would send a Welcome email, so change Status in the workbook instead.`;
+						return `Not undone. Putting ${possessive(personName)} old Status back would send a Welcome email, so change Status in the spreadsheet instead.`;
 					}
 					restoreCells[header] = restoreVal;
 					expectNow[header] = currentKnown;

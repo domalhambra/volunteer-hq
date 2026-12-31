@@ -209,7 +209,7 @@
 
 						{#if matches.length > 0}
 							<div class="match-box" role="status">
-								<p class="match-title">Already on Record</p>
+								<p class="match-title">Already in People</p>
 								<ul class="match-list">
 									{#each matches as m (m.key)}
 										<li class="match-item">

@@ -141,7 +141,7 @@ const star: SaveRun = (at, form) =>
 
 		const synced = writesWorkbook(at.org.mode);
 		if (synced && (await peopleColumnStatus(t, at.org.id, PRIORITY_HEADER)) === 'missing') {
-			return { ok: false, why: 'Not saved. The People tab in the workbook does not have a Priority column yet.' };
+			return { ok: false, why: 'Not saved. The People tab in the spreadsheet does not have a Priority column yet.' };
 		}
 
 		const knownPriority =
@@ -168,7 +168,7 @@ const star: SaveRun = (at, form) =>
 		if (isMediumPriority(person.priority) || isMediumPriority(effectivePriority)) {
 			return {
 				ok: false,
-				why: `Not saved. ${name} has 2 Medium priority in the workbook, so removing the star leaves 2 Medium in place.`
+				why: `Not saved. ${name} has 2 Medium priority in the spreadsheet, so removing the star leaves 2 Medium in place.`
 			};
 		}
 		if (!(person.priority ?? '').trim()) {
@@ -190,7 +190,7 @@ const runner: SaveRun = (at, form) =>
 		if (on === null) return { ok: false, why: 'Not saved. Choose whether the runner mark is on or off.' };
 
 		if (writesWorkbook(at.org.mode) && (await peopleColumnStatus(t, at.org.id, CAN_DELIVER_HEADER)) === 'missing') {
-			return { ok: false, why: 'Not saved. The People tab in the workbook does not have a Can deliver column yet.' };
+			return { ok: false, why: 'Not saved. The People tab in the spreadsheet does not have a Can deliver column yet.' };
 		}
 		if (person.can_run_sheets === on) {
 			return { ok: true, words: on ? `${name} is already a runner.` : `${name} is already not a runner.` };
@@ -513,7 +513,7 @@ const away: SaveRun = (at, form) =>
 			return { ok: false, why: 'Not saved. Pick a valid return date, or leave the date blank.' };
 		}
 		if (writesWorkbook(at.org.mode) && (await peopleColumnStatus(t, at.org.id, 'Away until')) === 'missing') {
-			return { ok: false, why: 'Not saved. The People tab in the workbook does not have an Away until column yet.' };
+			return { ok: false, why: 'Not saved. The People tab in the spreadsheet does not have an Away until column yet.' };
 		}
 		const words = until
 			? `${name} is away until ${shortDayWords(until)}.`

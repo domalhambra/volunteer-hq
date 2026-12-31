@@ -95,6 +95,12 @@
 						<p class="role-label">Spreadsheet Switch</p>
 						<p>{email.modeNote}</p>
 					</div>
+					{#if email.spreadsheetDetail}
+						<div class="role-fact">
+							<p class="role-label">In the Spreadsheet</p>
+							<p>{email.spreadsheetDetail}</p>
+						</div>
+					{/if}
 				</div>
 
 				{#if email.checkNote}
@@ -107,10 +113,10 @@
 					<a class="key next-key" href="/next/emails/{encodeURIComponent(email.key)}">Edit the Email</a>
 					{#if email.sentCount > 0}
 						<a class="next-link" href={historyHrefFor(email)}>
-							See {email.sentCount} Recorded {email.sentCount === 1 ? 'Send' : 'Sends'}
+							See {email.sentCount} Sent {email.sentCount === 1 ? 'Email' : 'Emails'}
 						</a>
 					{:else}
-						<span class="role-count">No sends recorded yet</span>
+						<span class="role-count">No emails sent yet</span>
 					{/if}
 				</div>
 			</div>
