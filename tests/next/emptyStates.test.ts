@@ -55,13 +55,16 @@ async function emptyGroup() {
 			slug: 'empty-test'
 		})
 		.returning();
-	await db.insert(schema.member).values({
-		org_id: org.id,
-		email: 'maya@example.org',
-		role: 'organizer',
-		name: 'Maya Ellison'
-	});
-	return { db, org };
+	const [m] = await db
+		.insert(schema.member)
+		.values({
+			org_id: org.id,
+			email: 'maya@example.org',
+			role: 'organizer',
+			name: 'Maya Ellison'
+		})
+		.returning();
+	return { db, org, member: m };
 }
 
 describe('every /next page renders a plain-word empty state for a group with no records', () => {
@@ -169,8 +172,8 @@ describe('every /next page renders a plain-word empty state for a group with no 
 	});
 
 	it('Settings', async () => {
-		const { db, org } = await emptyGroup();
-		const settings = await settingsPage(db, org, { colors: 'computer', movement: 'computer' });
+		const { db, org, member } = await emptyGroup();
+		const settings = await settingsPage(db, org, member);
 		const text = flat(render(SettingsPage as never, { props: { data: { settings } } as never }).body);
 		expect(text).toContain('Not set');
 		expect(text).not.toContain('—');
@@ -178,7 +181,7 @@ describe('every /next page renders a plain-word empty state for a group with no 
 
 	it('See As a Volunteer picker', async () => {
 		const { db, org } = await emptyGroup();
-		const picker = await asPickerData(db, org, { q: '', back: '/next' });
+		const picker = await asPickerData(db, org, { query: '', from: '/next' });
 		const text = flat(render(AsPickerPage as never, { props: { data: { picker } } as never }).body);
 		expect(text).toContain('Someone New');
 		expect(text).not.toContain('—');
