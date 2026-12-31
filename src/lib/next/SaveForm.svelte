@@ -35,7 +35,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Saved, SaveName } from './saves';
+	import type { SaveName } from './saves';
 
 	let {
 		save,
