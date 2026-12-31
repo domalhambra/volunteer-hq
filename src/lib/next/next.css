@@ -27,8 +27,6 @@
 /* Fields */
 .next :is(input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea) { min-height: var(--control-h); padding: var(--space-1) var(--space-3); color: var(--text); background-color: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-key); box-shadow: none; }
 :root .next select { appearance: none; background-image: var(--caret); background-repeat: no-repeat; background-position: right var(--space-3) center; padding-inline-end: calc(var(--space-6) + var(--space-1)); text-overflow: ellipsis; }
-/* A page may color a field of its own, and the arrow stays */
-:root .next select:where(*) { background-color: var(--surface-raised); }
 .next textarea { line-height: var(--lh-body); resize: vertical; }
 
 /* Everything underlined that can be pressed has the same line, clear of the letters that hang down */
