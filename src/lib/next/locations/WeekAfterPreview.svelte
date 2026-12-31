@@ -241,8 +241,8 @@
 		left: 1px;
 		right: 1px;
 		z-index: 2;
-		background: var(--next-action);
-		color: var(--next-on-action);
+		background: var(--next-fill);
+		color: var(--next-on-fill);
 		border: 1px solid var(--text);
 		border-radius: var(--radius-key);
 		padding: var(--space-1);

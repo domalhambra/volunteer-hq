@@ -318,9 +318,9 @@
 	}
 	.day-pill.is-on,
 	.day-pill:has(input:checked) {
-		background: var(--next-action);
-		color: var(--next-on-action);
-		border-color: var(--next-action);
+		background: var(--next-fill);
+		color: var(--next-on-fill);
+		border-color: var(--next-fill-edge);
 	}
 	.time-date-select {
 		width: auto;

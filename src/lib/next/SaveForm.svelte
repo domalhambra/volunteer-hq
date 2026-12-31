@@ -49,6 +49,8 @@
 	let busy = $state(false);
 	let done = $state<Extract<Saved, { ok: true }> | null>(null);
 	let why = $state('');
+	// What Undo put back, and what it could not: said once, until the next press.
+	let undone = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let savedEl = $state<HTMLElement | null>(null);
 	let formEl = $state<HTMLFormElement | null>(null);
@@ -152,6 +154,7 @@
 		inFlight = true;
 		busy = true;
 		why = '';
+		undone = '';
 		hold();
 		return async ({ result }: { result: { type: string; data?: unknown } }) => {
 			inFlight = false;
@@ -165,6 +168,7 @@
 			if (undoing) {
 				const targets = findNextFocus(savedEl);
 				done = null;
+				undone = said.words;
 				await invalidateAll();
 				await tick();
 				const backTarget = firstFocusable(formEl) ?? targets.summary ?? targets.sibling;
@@ -217,6 +221,7 @@
 		</button>
 	</form>
 {/if}
+{#if undone}<p class="undone" role="status">{undone}</p>{/if}
 {#if why}<p class="why" role="alert">{why}</p>{/if}
 
 <style>
@@ -225,6 +230,7 @@
 	.saved:focus { outline: none; }
 	.saved:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 	.said { font-weight: 600; color: var(--text-strong); }
+	.undone { color: var(--text-muted); font-size: var(--fs-label); max-width: 34rem; }
 	.why { font-weight: 600; color: var(--danger); }
 	.box { width: 1em; height: 1em; border: 2px solid currentColor; border-radius: 3px; flex: none; }
 </style>
