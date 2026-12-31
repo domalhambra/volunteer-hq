@@ -6,6 +6,21 @@
  */
 import type { Db } from './db/client';
 import * as schema from './db/schema';
+import {
+	COLLECT_AT_HEADER,
+	COLLECTED_HEADER,
+	COLLECTION_HEADER,
+	DELIVERY_INSTRUCTIONS_HEADER,
+	EMAILS_SENT_HEADER,
+	FOR_SHIFT_HEADER,
+	HANDOFF_HEADER,
+	ID_HEADER,
+	RUNNER_HAS_HEADER,
+	SCHEDULED_HEADER,
+	STACK_ID_HEADER,
+	TABS,
+	WHO_COLLECTS_HEADER
+} from '../workbook/shape';
 import { addDays, zonedInstant } from '../schedule/dates';
 import { usualDaysCell, usualTimesCell } from '../schedule/usualDays';
 import { TRIAL_NOW } from './next/clock';
@@ -123,6 +138,37 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 		.returning();
 
 	const orgId = group.id;
+
+	// Seed a baseline good read's column map so optional-column checks (Runner has sheets on, Stack ID) work in preview.
+	const colMap = (headers: readonly string[]) => Object.fromEntries(headers.map((h, i) => [h, i]));
+	await db.insert(schema.import_run).values({
+		org_id: orgId,
+		started_at: TRIAL_NOW,
+		finished_at: TRIAL_NOW,
+		ok: true,
+		columns: {
+			[TABS.shifts.name]: colMap([...TABS.shifts.headers, 'Start', 'End', ID_HEADER, STACK_ID_HEADER, EMAILS_SENT_HEADER]),
+			[TABS.sheetLog.name]: colMap([
+				'ID',
+				'Circulator',
+				'Sheets',
+				SCHEDULED_HEADER,
+				'Delivered on',
+				'Who delivers',
+				HANDOFF_HEADER,
+				DELIVERY_INSTRUCTIONS_HEADER,
+				COLLECTION_HEADER,
+				COLLECTED_HEADER,
+				WHO_COLLECTS_HEADER,
+				COLLECT_AT_HEADER,
+				RUNNER_HAS_HEADER,
+				'Signatures counted',
+				'Signatures verified',
+				'Notes',
+				FOR_SHIFT_HEADER
+			])
+		}
+	});
 
 	await db.insert(schema.member).values([
 		{ org_id: orgId, email: ORGANIZER_EMAIL, role: 'organizer', name: ORGANIZER_NAME },

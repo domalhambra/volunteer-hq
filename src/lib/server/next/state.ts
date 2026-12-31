@@ -298,7 +298,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		notes,
 		contacts,
 		batches,
-		countSources
+		countSources,
+		members
 	] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.archived, false)),
 		scoped.select(schema.booking),
@@ -315,7 +316,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		scoped.select(schema.note),
 		scoped.select(schema.contact),
 		scoped.select(schema.signature_batch),
-		scoped.select(schema.count_source)
+		scoped.select(schema.count_source),
+		scoped.select(schema.member)
 	]);
 
 	const pre = { requests, handoffs, stacks, plans, bookings };
@@ -350,6 +352,7 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 	const notesByPerson = groupBy(notes);
 	const contactedSet = new Set(contacts.map((c) => c.person_key));
 	const personNameByKey = new Map(peopleRows.map((p) => [p.source_key, p.name ?? 'Someone']));
+	const memberNameByEmail = new Map(members.map((m) => [m.email.toLowerCase(), m.name?.trim() || m.email.split('@')[0]]));
 
 	const resolvePlace = (sh: typeof schema.shift.$inferSelect) => {
 		if (sh.place_key) {
@@ -367,11 +370,14 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		if (filled(req?.who_delivers)) return req.who_delivers.trim();
 		const fromWb = wbGivers.get(bookingKey);
 		if (filled(fromWb)) return fromWb.trim();
+		if (plan?.has === 'pickup') return 'Volunteer picks up';
 		if (plan?.giver_kind === 'runner' && filled(plan.giver)) {
 			return personNameByKey.get(plan.giver) ?? plan.giver.trim();
 		}
 		if (plan?.giver_kind === 'spot' && filled(plan.giver)) return plan.giver.trim();
-		if (plan?.giver_kind === 'member' && filled(plan.giver)) return plan.giver.trim();
+		if (plan?.giver_kind === 'member' && filled(plan.giver)) {
+			return memberNameByEmail.get(plan.giver.trim().toLowerCase()) ?? plan.giver.trim();
+		}
 		return null;
 	};
 
@@ -382,8 +388,11 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		personKey: string
 	): string | null => {
 		if (filled(req?.who_picks_up)) return req.who_picks_up.trim();
-		if (report?.return_how === 'dropoff') return 'Volunteer drops off';
-		if (filled(plan?.collector)) return plan.collector.trim();
+		if (report?.return_how === 'dropoff' || plan?.return_how === 'dropoff') return 'Volunteer drops off';
+		if (filled(plan?.collector)) {
+			const c = plan.collector.trim();
+			return personNameByKey.get(c) ?? memberNameByEmail.get(c.toLowerCase()) ?? c;
+		}
 		const fromWb = wbCollectors.get(personKey);
 		if (filled(fromWb)) return fromWb.trim();
 		return null;
