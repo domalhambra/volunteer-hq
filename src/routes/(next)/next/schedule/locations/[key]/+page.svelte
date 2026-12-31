@@ -95,7 +95,7 @@
 
 	<section class="lp-sec lp-sigs" aria-label={`Signatures from ${loc.name}`}>
 		<div class="lp-sec-head">
-			<h2>Signatures from {loc.name}</h2>
+			<h2>Signatures From {loc.name}</h2>
 			<a class="lp-compare-link" href="/next/schedule/locations?tab=results">
 				Compare All Locations
 			</a>
@@ -118,7 +118,7 @@
 						<li>{loc.rankWords}</li>
 					{/if}
 					{#if loc.perShift !== null}
-						<li>{loc.perShift.toLocaleString('en-US')} signatures per shift</li>
+						<li>{loc.perShift.toLocaleString('en-US')} signatures per report</li>
 					{/if}
 					<li>{loc.reportsCount} {loc.reportsCount === 1 ? 'after-shift report' : 'after-shift reports'}</li>
 				</ul>

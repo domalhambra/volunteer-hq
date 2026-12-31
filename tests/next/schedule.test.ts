@@ -205,7 +205,8 @@ describe('schedulePage data loader', () => {
 		const calHtml = render(CalendarView, { props: { data: calData, choices: formChoices } }).body;
 		expect(calHtml).toContain('Previous Week');
 		expect(calHtml).toContain('Next Week');
-		expect(calHtml).toContain('Show Only Priority Shifts');
+		expect(calHtml).toContain('Filter shifts');
+		expect(calHtml).toContain('Priority');
 		expect(calHtml).toContain('/next/schedule/locations/');
 		expect(calHtml).not.toContain('—');
 
@@ -215,6 +216,7 @@ describe('schedulePage data loader', () => {
 		expect(dayHtml).toContain('8 am');
 
 		const listHtml = render(ListView, { props: { data: listData, choices: formChoices } }).body;
+		expect(listHtml).toContain('Show Only Priority Shifts');
 		expect(listHtml).toContain('Who’s Going');
 		expect(listHtml).toContain('By Time');
 		expect(listHtml).toContain('By Location');

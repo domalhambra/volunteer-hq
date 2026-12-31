@@ -88,6 +88,7 @@
 			}
 		);
 	}
+	const keepTime = (s: string) => s.replace(/(\d+)\s+(am|pm)\b/gi, '$1\u00a0$2');
 </script>
 
 <div class="sigs-cols">
@@ -296,7 +297,7 @@
 						<tbody>
 							{#each nextFirst as row (row.bookingKey)}
 								<tr>
-									<td>{row.when}</td>
+									<td>{keepTime(row.when)}</td>
 									<td>
 										<a class="who-link" href={row.who.href}>{row.who.name}</a>
 										<span class="place-sub">{row.placeName}</span>
@@ -331,7 +332,7 @@
 								<tbody>
 									{#each nextMore as row (row.bookingKey)}
 										<tr>
-											<td>{row.when}</td>
+											<td>{keepTime(row.when)}</td>
 											<td>
 												<a class="who-link" href={row.who.href}>{row.who.name}</a>
 												<span class="place-sub">{row.placeName}</span>

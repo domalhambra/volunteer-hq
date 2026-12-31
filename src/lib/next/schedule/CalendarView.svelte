@@ -39,9 +39,6 @@
 
 	const singleDay = $derived(data.activeDay !== null);
 	const rangeText = $derived(singleDay ? data.activeDayFullWords : data.weekRangeWords);
-	const priorityToggleHref = $derived(
-		scheduleUrl(data.params, { priorityOnly: !data.params.priorityOnly, open: null })
-	);
 
 	function toggleShift(e: MouseEvent, key: string) {
 		e.preventDefault();
@@ -183,15 +180,6 @@
 					<button type="submit" class="key next-key sc-apply-btn">Search</button>
 				</div>
 			</div>
-
-			<a
-				class="key star-toggle"
-				class:is-on={data.params.priorityOnly}
-				href={priorityToggleHref}
-				aria-current={data.params.priorityOnly ? 'true' : undefined}
-			>
-				<span aria-hidden="true">★</span> Show Only Priority Shifts
-			</a>
 		</form>
 	</div>
 
@@ -585,23 +573,6 @@
 	:global(.next.has-js) .sc-apply-btn {
 		display: none;
 	}
-	.star-toggle {
-		min-height: var(--control-h);
-		padding: var(--space-1) var(--space-3);
-		background: var(--surface-raised);
-		color: var(--text);
-		border: 1px solid var(--border);
-		text-decoration: none;
-		white-space: nowrap;
-	}
-	.star-toggle:hover {
-		border-color: var(--text);
-	}
-	.star-toggle.is-on {
-		background: var(--next-gold);
-		color: var(--next-on-gold);
-		border: 2px solid var(--text-strong);
-	}
 	.sc-apply-btn {
 		flex: none;
 		white-space: nowrap;
@@ -680,6 +651,7 @@
 		}
 		.sc-filters-group {
 			width: 100%;
+			justify-content: flex-start;
 		}
 		.sc-field,
 		.sc-find-field {
@@ -829,9 +801,13 @@
 		color: var(--text);
 	}
 	.sc-loc-star-wrap.is-star :global(.key) {
-		background: var(--next-gold);
+		background: transparent;
 		color: var(--text);
-		border-color: var(--border-strong);
+		border-color: transparent;
+	}
+	.sc-loc-star-wrap.is-star :global(.key:hover) {
+		border-color: var(--border);
+		background: var(--surface-raised);
 	}
 	.sc-loc-link {
 		font-weight: 600;

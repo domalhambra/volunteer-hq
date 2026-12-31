@@ -250,11 +250,6 @@
 		align-items: flex-start;
 		max-width: 100%;
 	}
-	@media (min-width: 700px) {
-		.add-wrap {
-			margin-inline-start: auto;
-		}
-	}
 	.active-line {
 		display: flex;
 		flex-wrap: wrap;
