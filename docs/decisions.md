@@ -2248,4 +2248,9 @@ Structure lock: a fix. No column or heading changes.
 | It starts as a trial under `/next`: Today's Checklist, People and a person's profile, with made-up people. It saves nothing, and a build answers 404 (`src/routes/(next)/+layout.server.ts`). The pages in use stay as they are. | Dom, 2026-12-30: "as a trial on this Mac, with made-up people and nothing that saves." | None for the campaign: nothing of it reaches Live. |
 | Changes that save are tried on the Sandbox first, and each one is checked for the email it could send. | Some workbook cells email real people when they change. | None known. |
 | A hand-off waiting to be confirmed is worked out from the Sheet log, with no new column: a name in Who delivers or Who collects, a day that has come, and no Delivered on or Collected on. | Dom, 2026-12-30: "a state shown on the app where it's represented by the progress in the sheet log." | A runner who has the completed sheets and has not reached the office reads the same as a volunteer who still has them. |
-| The app's emails and Undo stay out of the workbook. | Emails get their own system later, and Undo is not a fact about a volunteer (Dom, 2026-12-30). | None known. |
+| Undo stays out of the workbook. | It is not a fact about a volunteer (Dom, 2026-12-30). | None known. |
+
+Raised by Dom on 2026-12-30, not built and not settled:
+
+- One hidden Sheet log column that only the app writes, for the day a runner has the completed sheets. The runner's name is already in Who collects. The Sandbox first.
+- An editor in the app for the words on the Email templates tab, saved in the marks the tab already uses (`**bold**`, `_italic_`, `- ` bullets, `[words](address)`), so the workbook's scripts go on sending. The app reads that tab today and never writes it.
