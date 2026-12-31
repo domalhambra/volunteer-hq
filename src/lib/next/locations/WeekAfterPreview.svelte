@@ -4,6 +4,7 @@
 		addTimeOnCalendar,
 		buildPreviewWeek,
 		formatMinutesRange,
+		minutesToHhmm,
 		moveTimeOnCalendar,
 		SPLIT_STEP_MINUTES,
 		type TimeLineDraft
@@ -14,15 +15,17 @@
 		lines,
 		today,
 		onlines,
-		idPrefix
+		active = null,
+		onpick
 	}: {
 		mode: 'weekly' | 'once';
 		lines: readonly TimeLineDraft[];
 		today: string;
 		/** Given, the calendar can be pressed and dragged. The fields beside the calendar do the same without a mouse. */
 		onlines?: (next: TimeLineDraft[]) => void;
-		/** The form's fields, so pressing a time puts the cursor on that line. */
-		idPrefix?: string;
+		/** The line of the form being edited, and what to do when a time is pressed or changed. */
+		active?: number | null;
+		onpick?: (idx: number) => void;
 	} = $props();
 
 	const MAX_OFFSET = 6;
@@ -38,14 +41,6 @@
 	);
 
 	const preview = $derived(buildPreviewWeek(mode, lines, today, weekOffset));
-	const totalWords = $derived(
-		preview.totalShiftsPerWeek === 0
-			? 'No shifts in the week shown.'
-			: preview.totalShiftsPerWeek === 1
-				? '1 shift in the week shown.'
-				: `${preview.totalShiftsPerWeek} shifts in the week shown.`
-	);
-
 	type Drag = {
 		kind: 'add' | 'move' | 'stretch';
 		pid: number;
@@ -72,6 +67,16 @@
 	const dayOf = (col: number) => ({ iso: preview.columns[col].key, weekday: col + 1 });
 	const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 	const minutesAt = (y: number, box: DOMRect) => top + ((y - box.top) / box.height) * (bottom - top);
+
+	/** Hands on the changed times, and opens the line that now holds the pressed day and hours. */
+	function change(next: TimeLineDraft[], col: number, start: number, end: number) {
+		const day = dayOf(col);
+		onlines?.(next);
+		const idx = next.findIndex(
+			(l) => (mode === 'weekly' ? l.weekdays.includes(day.weekday) : l.date === day.iso) && l.start === minutesToHhmm(start) && l.end === minutesToHhmm(end)
+		);
+		if (idx >= 0) onpick?.(idx);
+	}
 
 	function press(e: PointerEvent, col: number) {
 		if (!onlines || !colsEl || drag || (e.pointerType === 'mouse' && e.button !== 0) || preview.columns[col].isPast) return;
@@ -117,15 +122,15 @@
 		const d = drag;
 		drag = null;
 		if (d.kind === 'add') {
-			onlines?.(addTimeOnCalendar(mode, lines, dayOf(d.col), d.start, d.end));
+			change(addTimeOnCalendar(mode, lines, dayOf(d.col), d.start, d.end), d.col, d.start, d.end);
 			said = `Added ${formatMinutesRange(d.start, d.end)} on ${preview.columns[d.col].fullLabel}.`;
 			return;
 		}
 		if (d.col === d.fromCol && d.start === d.wasStart && d.end === d.wasEnd) {
-			if (!d.moved && idPrefix) document.getElementById(`${idPrefix}-st-${d.idx}`)?.focus();
+			if (!d.moved) onpick?.(d.idx);
 			return;
 		}
-		onlines?.(moveTimeOnCalendar(mode, lines, d.idx, dayOf(d.fromCol), dayOf(d.col), d.start, d.end));
+		change(moveTimeOnCalendar(mode, lines, d.idx, dayOf(d.fromCol), dayOf(d.col), d.start, d.end), d.col, d.start, d.end);
 		said = `Moved to ${preview.columns[d.col].fullLabel}, ${formatMinutesRange(d.start, d.end)}.`;
 	}
 
@@ -142,11 +147,6 @@
 />
 
 <aside class="week-preview" aria-label="Week After Saving">
-	<div class="preview-head">
-		<h4 class="preview-heading">Week After Saving</h4>
-		<span class="preview-count">{totalWords}</span>
-	</div>
-
 	<div class="preview-nav">
 		<span class="preview-range">{preview.rangeLabel}</span>
 		<div class="preview-nav-btns">
@@ -213,6 +213,7 @@
 						{#each col.blocks as blk (blk.key)}
 							<div
 								class="cal-block"
+								class:is-active={active === blk.idx}
 								class:is-lifted={drag !== null && drag.idx === blk.idx && drag.fromCol === c && drag.moved}
 								data-key={blk.key}
 								style="top: {blk.topPct.toFixed(2)}%; height: {blk.heightPct.toFixed(2)}%;"
@@ -242,34 +243,11 @@
 
 <style>
 	.week-preview {
-		background: var(--section-100);
-		border: 1px solid var(--next-row);
-		border-radius: var(--radius);
-		padding: var(--space-3);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		min-width: 0;
 		font-variant-numeric: tabular-nums;
-	}
-	.preview-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--space-1) var(--space-3);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--next-row);
-	}
-	.preview-heading {
-		margin: 0;
-		font-size: var(--fs-body);
-		font-weight: 600;
-		color: var(--text);
-	}
-	.preview-count {
-		font-size: var(--fs-label);
-		color: var(--text-muted);
 	}
 	.preview-nav {
 		display: flex;
@@ -279,7 +257,7 @@
 		gap: var(--space-2);
 	}
 	.preview-range {
-		font-size: var(--fs-label);
+		font-size: var(--fs-body);
 		font-weight: 600;
 		color: var(--text);
 	}
@@ -401,6 +379,12 @@
 		cursor: grab;
 		touch-action: none;
 		user-select: none;
+	}
+	/* The line being edited stands out; the other times step back. */
+	.can-press .cal-block:not(.is-active, .is-ghost) {
+		background: color-mix(in srgb, var(--next-fill) 26%, var(--surface-raised));
+		color: var(--text);
+		border-color: var(--next-fill-edge);
 	}
 	.cal-block.is-lifted {
 		opacity: 0.35;

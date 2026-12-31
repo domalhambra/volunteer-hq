@@ -44,7 +44,7 @@
 
 {#if shown}
 	<details class="vis-fold" use:settle>
-		<summary class="key next-key vis-trigger">Take {name} Off the Schedule</summary>
+		<summary class="key next-key vis-trigger">Take Off the Schedule</summary>
 		<div class="vis-confirm">
 			<p class="vis-question">
 				{openShiftsPhrase} {bookedPhrase}
@@ -74,7 +74,7 @@
 		<SaveForm
 			save="showPlace"
 			fields={{ place: locationKey, on: '1' }}
-			label={`Put ${name} Back on the Schedule`}
+			label="Put Back on the Schedule"
 			primary
 			disabled={!canSyncUpdate}
 		/>
@@ -94,7 +94,7 @@
 		background-image: none;
 		box-shadow: none;
 		width: fit-content;
-		min-height: var(--control-min);
+		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-3);
 		text-decoration: none;
 	}

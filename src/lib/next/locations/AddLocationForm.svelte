@@ -35,6 +35,7 @@
 	let notesValue = $state('');
 	let confirmDifferent = $state(false);
 	let timeLines = $state<TimeLineDraft[]>(initialLines());
+	let activeTime = $state<number | null>(0);
 
 	const trimmedName = $derived(nameValue.trim());
 	const matches = $derived(findSimilarPlaces(nameValue, existingLocations));
@@ -181,6 +182,7 @@
 							locationName={trimmedName || 'the location'}
 							idPrefix="add-place-times"
 							bind:lines={timeLines}
+							bind:active={activeTime}
 							{upcomingDays}
 							optional={kind !== 'event'}
 						/>
@@ -198,7 +200,8 @@
 					{mode}
 					lines={timeLines}
 					{today}
-					idPrefix="add-place-times"
+					active={activeTime}
+					onpick={(idx) => (activeTime = idx)}
 					onlines={(next) => (timeLines = next)}
 				/>
 			{/if}

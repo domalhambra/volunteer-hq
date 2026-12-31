@@ -4,8 +4,10 @@
 	import {
 		describeSplit,
 		findDraftOverlap,
+		formatMinutesRange,
 		hhmmToMinutes,
 		moveStartKeepingLength,
+		splitShiftWindow,
 		WEEKDAY_FULL,
 		WEEKDAY_SHORT,
 		type TimeLineDraft
@@ -18,7 +20,8 @@
 		lines = $bindable<TimeLineDraft[]>(),
 		upcomingDays = [],
 		disabled = false,
-		optional = false
+		optional = false,
+		active = $bindable<number | null>(null)
 	}: {
 		mode: 'weekly' | 'once';
 		locationName: string;
@@ -27,7 +30,34 @@
 		upcomingDays?: readonly DayChoice[];
 		disabled?: boolean;
 		optional?: boolean;
+		/** The one line whose fields show. The others say their days and times in words. */
+		active?: number | null;
 	} = $props();
+
+	function lineWords(row: TimeLineDraft): { days: string; times: string; spots: string } {
+		const names = row.weekdays.map((d) => WEEKDAY_SHORT[d - 1]);
+		const days =
+			mode === 'once'
+				? (dateOptionsFor(row.date).find((d) => d.iso === row.date)?.shortLabel ?? 'No date yet')
+				: names.length === 7
+					? 'Every day'
+					: names.length > 0
+						? names.join(', ')
+						: 'No days yet';
+		const from = hhmmToMinutes(row.start);
+		const to = hhmmToMinutes(row.end);
+		const n = Number(row.spots);
+		return {
+			days,
+			times: from !== null && to !== null && to > from ? formatMinutesRange(from, to) : 'No times yet',
+			spots: n > 0 ? `${n} ${n === 1 ? 'spot' : 'spots'}` : ''
+		};
+	}
+	const splits = (row: TimeLineDraft) => {
+		const from = hhmmToMinutes(row.start);
+		const to = hhmmToMinutes(row.end);
+		return from !== null && to !== null && splitShiftWindow(from, to).length > 1;
+	};
 
 	const overlapMessage = $derived(findDraftOverlap(mode, lines, locationName));
 
@@ -61,6 +91,7 @@
 
 	function removeLine(idx: number) {
 		lines = lines.filter((_, i) => i !== idx);
+		active = null;
 	}
 
 	function addLine() {
@@ -84,6 +115,7 @@
 				spots: defaultSpots
 			}
 		];
+		active = lines.length - 1;
 	}
 
 	function dateOptionsFor(currentDate: string): DayChoice[] {
@@ -111,7 +143,20 @@
 				{@const splitText = describeSplit(row.start, row.end, mode)}
 				{@const spotsNum = Number(row.spots)}
 				{@const rowDateOpts = mode === 'once' ? dateOptionsFor(row.date) : []}
-				<div class="time-line-wrap">
+				{@const words = lineWords(row)}
+				<div class="time-line-wrap" class:is-open={active === i}>
+					<button
+						type="button"
+						class="line-words js-only"
+						aria-expanded={active === i}
+						onclick={() => (active = active === i ? null : i)}
+					>
+						<span class="line-days">{words.days}</span>
+						<span>{words.times}</span>
+						<span class="line-spots">{words.spots}</span>
+						<span class="line-caret" aria-hidden="true"></span>
+					</button>
+					<div class="line-fields">
 					<input type="hidden" name={`rowId_${i}`} value={row.sheetId ?? ''} />
 
 					<div class="time-line">
@@ -220,11 +265,12 @@
 						</div>
 					</div>
 
-					{#if splitText}
+					{#if splitText && splits(row)}
 						<p class="split-words">{splitText}</p>
 					{:else if row.start && row.end && (hhmmToMinutes(row.end) ?? 0) <= (hhmmToMinutes(row.start) ?? 0)}
 						<p class="line-err" role="alert">End time must be after start time.</p>
 					{/if}
+					</div>
 				</div>
 			{/each}
 		</div>
@@ -258,21 +304,54 @@
 		font-size: var(--fs-label);
 	}
 	.times-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
 		width: 100%;
+		border-top: 1px solid var(--next-row);
 	}
 	.time-line-wrap {
+		border-bottom: 1px solid var(--next-row);
+	}
+	.line-words {
+		display: grid;
+		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		width: 100%;
+		min-height: calc(var(--control-h) + var(--space-3));
+		padding: var(--space-1) 0;
+		background: none;
+		border: 0;
+		color: var(--text);
+		font-weight: 400;
+		text-align: start;
+		cursor: pointer;
+	}
+	.line-days {
+		font-weight: 600;
+	}
+	.line-words:hover .line-days {
+		text-decoration: underline 1px;
+		text-underline-offset: 0.22em;
+	}
+	.line-spots {
+		font-size: var(--fs-label);
+		color: var(--text-muted);
+	}
+	.line-caret {
+		width: 0.7rem;
+		height: 0.7rem;
+		background: var(--caret) center / contain no-repeat;
+	}
+	.is-open .line-caret {
+		rotate: 180deg;
+	}
+	.line-fields {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding-bottom: var(--space-3);
-		border-bottom: 1px solid var(--next-row);
+		padding: var(--space-1) 0 var(--space-3);
 	}
-	.time-line-wrap:last-child {
-		padding-bottom: 0;
-		border-bottom: none;
+	:global(.next.has-js) .time-line-wrap:not(.is-open) .line-fields {
+		display: none;
 	}
 	.time-line {
 		display: flex;

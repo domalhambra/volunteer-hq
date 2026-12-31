@@ -262,7 +262,7 @@ describe('SSR rendering of location components', () => {
 				canSyncUpdate: true
 			}
 		}).body;
-		expect(editHtml).toContain('To rename a location, use the Places tab of the spreadsheet.');
+		expect(editHtml).toContain('use the Places tab of the spreadsheet.');
 		expect(editHtml).toContain('hold different Notes values');
 
 		const eventEditHtml = render(EditLocationForm, {
@@ -342,7 +342,7 @@ describe('SSR rendering of location components', () => {
 		expect(timesEditHtml).toContain('Edit the Weekly Times for Elm Street Library');
 		expect(timesEditHtml).toContain('Week After Saving');
 		expect(timesEditHtml).toContain('Add Another Time');
-		expect(timesEditHtml).toContain('Makes 1 shift a day: 4 to 6 pm');
+		expect(timesEditHtml).toContain('4 to 6 pm');
 		expect(timesEditHtml).not.toContain('—');
 
 		const oneOffDetail = (await locationDetailPage(db, org, 'event:winter_fair_union_square'))!;

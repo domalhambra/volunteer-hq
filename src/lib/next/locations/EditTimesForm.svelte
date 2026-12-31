@@ -37,7 +37,7 @@
 		kind === 'event' ? `Edit the Date and Times for ${name}` : `Edit the Weekly Times for ${name}`
 	);
 	const saveLabel = $derived(
-		kind === 'event' ? `Save Date and Times for ${name}` : `Save Weekly Times for ${name}`
+		kind === 'event' ? 'Save the Date and Times' : 'Save the Weekly Times'
 	);
 
 	function toDrafts(source: readonly LocationTimeLine[]): TimeLineDraft[] {
@@ -64,6 +64,8 @@
 		edited = { key: baselineKey, lines: next };
 	}
 
+	let active = $state<number | null>(null);
+
 	const overlap = $derived(findDraftOverlap(mode, lines, name));
 	const displaced = $derived(displacedBookedShifts(mode, lines, upcomingBookedShifts));
 	const submitDisabled = $derived(!timesStatus.canEditTimes || Boolean(overlap));
@@ -77,13 +79,21 @@
 </script>
 
 <div class="times-editor-box">
-	<h3 class="times-heading">{heading}</h3>
+	<h3 class="sr">{heading}</h3>
 
 	{#if !timesStatus.canEditTimes && timesStatus.cannotEditWhy}
 		<p class="times-note" role="status">{timesStatus.cannotEditWhy}</p>
 	{/if}
 
 	<div class="times-grid">
+		<WeekAfterPreview
+			{mode}
+			{lines}
+			{today}
+			{active}
+			onpick={(idx) => (active = idx)}
+			onlines={timesStatus.canEditTimes ? updateLines : undefined}
+		/>
 		<div class="times-form-col">
 			<SaveForm
 				save="placeTimes"
@@ -93,6 +103,7 @@
 				disabled={submitDisabled}
 				onsaved={() => {
 					edited = null;
+					active = null;
 				}}
 			>
 				<TimesRowsEditor
@@ -100,6 +111,7 @@
 					locationName={name}
 					idPrefix={`times-${safeId}`}
 					bind:lines={() => lines, updateLines}
+					bind:active
 					{upcomingDays}
 					disabled={!timesStatus.canEditTimes}
 				/>
@@ -133,38 +145,17 @@
 						</ul>
 					</div>
 				{/if}
-
-				<p class="quiet times-foot">
-					Longer times are split into shifts of at most two and a half hours.
-				</p>
 			</SaveForm>
 		</div>
-
-		<WeekAfterPreview
-			{mode}
-			{lines}
-			{today}
-			idPrefix={`times-${safeId}`}
-			onlines={timesStatus.canEditTimes ? updateLines : undefined}
-		/>
 	</div>
 </div>
 
 <style>
 	.times-editor-box {
-		padding: var(--space-4);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
 		width: 100%;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-	.times-heading {
-		margin: 0;
-		font-size: var(--fs-h2);
-		color: var(--text);
 	}
 	.times-note {
 		margin: 0;
@@ -183,7 +174,7 @@
 	}
 	@media (min-width: 960px) {
 		.times-grid {
-			grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
 			gap: var(--space-6);
 		}
 	}
@@ -216,12 +207,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
-	}
-	.times-foot {
-		margin: 0;
-		font-size: var(--fs-label);
-	}
-	.quiet {
-		color: var(--text-muted);
 	}
 </style>

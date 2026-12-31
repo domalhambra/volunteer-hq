@@ -35,7 +35,7 @@
 </script>
 
 <div class="edit-loc-box">
-	<h3 class="edit-heading">Edit {name}</h3>
+	<h3 class="sr">Edit {name}</h3>
 
 	{#if !canSyncUpdate}
 		<p class="edit-note" role="status">
@@ -46,16 +46,10 @@
 	<SaveForm
 		save="editPlace"
 		fields={{ place: locationKey }}
-		label={`Save Changes to ${name}`}
+		label="Save Changes"
 		primary
 		disabled={allBlocked}
 	>
-		<div class="field">
-			<span class="field-lbl">Location Name</span>
-			<p class="readonly-val">{name}</p>
-			<p class="quiet field-hint">To rename a location, use the Places tab of the spreadsheet.</p>
-		</div>
-
 		<div class="field">
 			{#if conflicts.address}
 				<span class="field-lbl">Address or Where to Meet</span>
@@ -139,23 +133,16 @@
 				></textarea>
 			{/if}
 		</div>
+		<p class="quiet field-hint">To rename {name}, use the Places tab of the spreadsheet.</p>
 	</SaveForm>
 </div>
 
 <style>
 	.edit-loc-box {
-		padding: var(--space-4);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		width: min(100%, 40rem);
+		width: min(100%, 34rem);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-	.edit-heading {
-		margin: 0;
-		font-size: var(--fs-h2);
 	}
 	.edit-note {
 		margin: 0;
@@ -182,11 +169,6 @@
 	.field select,
 	.field textarea {
 		width: 100%;
-	}
-	.readonly-val {
-		margin: 0;
-		font-weight: 600;
-		color: var(--text);
 	}
 	.field-hint {
 		margin: 0;

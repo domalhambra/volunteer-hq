@@ -1,12 +1,8 @@
 <script lang="ts">
 	import SaveForm from '../SaveForm.svelte';
-	import { settle } from '../settle';
 	import AddLocationForm from './AddLocationForm.svelte';
-	import EditLocationForm from './EditLocationForm.svelte';
-	import EditTimesForm from './EditTimesForm.svelte';
 	import LocationFind from './LocationFind.svelte';
 	import ScheduleTabs from './ScheduleTabs.svelte';
-	import VisibilityToggle from './VisibilityToggle.svelte';
 	import { matchesLocation, withFind } from './find';
 	import type { LocationsListData } from './types';
 
@@ -94,7 +90,7 @@
 				<span class="col-head">Signatures</span>
 				<span class="col-head">Status</span>
 				{#if data.canEdit}
-					<span class="col-head">Actions</span>
+					<span class="col-head"><span class="sr">Edit</span></span>
 				{/if}
 			</div>
 
@@ -158,47 +154,7 @@
 
 							{#if data.canEdit}
 								<div class="loc-actions">
-									<details class="row-fold" use:settle>
-										<summary class="key next-key row-action-btn">Edit</summary>
-										<div class="row-fold-body row-edit-stack">
-											<EditTimesForm
-												locationKey={item.key}
-												kind={item.kind}
-												name={item.name}
-												today={data.today}
-												timeLines={item.timeLines}
-												upcomingBookedShifts={item.upcomingBookedShifts}
-												timesStatus={item.timesStatus}
-												upcomingDays={data.upcomingDays}
-											/>
-											<EditLocationForm
-												locationKey={item.key}
-												kind={item.kind}
-												name={item.name}
-												address={item.address}
-												ward={item.ward}
-												quadrant={item.quadrant}
-												notes={item.notes}
-												conflicts={item.conflicts}
-												canSyncUpdate={item.canSyncUpdate}
-											/>
-										</div>
-									</details>
-
-									<details class="row-fold" use:settle>
-										<summary class="key next-key row-action-btn">More</summary>
-										<div class="row-fold-body more-panel">
-											<VisibilityToggle
-												locationKey={item.key}
-												name={item.name}
-												shown={item.shown}
-												upcomingOpenShiftsCount={item.upcomingOpenShiftsCount}
-												upcomingBookedNames={item.upcomingBookedNames}
-												canSyncUpdate={item.canSyncUpdate}
-											/>
-											<a class="more-link" href={item.href}>Open {item.name}</a>
-										</div>
-									</details>
+									<a class="key next-key" href={`${item.href}?open=times`} aria-label={`Edit ${item.name}`}>Edit</a>
 								</div>
 							{/if}
 						</div>
@@ -388,60 +344,6 @@
 		gap: var(--space-2);
 		padding-top: var(--space-1);
 	}
-	details.row-fold {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		max-width: 100%;
-	}
-	details.row-fold[open] {
-		flex: 1 1 100%;
-		width: 100%;
-	}
-	details.row-fold > summary.row-action-btn {
-		list-style: none;
-		background-image: none;
-		box-shadow: none;
-		min-height: var(--control-min);
-		padding: var(--space-1) var(--space-3);
-		font-size: var(--fs-label);
-		text-decoration: none;
-	}
-	details.row-fold[open] > summary.row-action-btn {
-		background: var(--surface-raised);
-		color: var(--text);
-		border-color: var(--text);
-	}
-	details.row-fold > summary::-webkit-details-marker {
-		display: none;
-	}
-	details.row-fold > summary::after {
-		content: none;
-		display: none;
-	}
-	.row-fold-body {
-		margin-top: var(--space-2);
-		width: 100%;
-	}
-	.row-edit-stack {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-	.more-panel {
-		padding: var(--space-3);
-		background: var(--surface);
-		border: 1px solid var(--next-row);
-		border-radius: var(--radius);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-4);
-	}
-	.more-link {
-		font-size: var(--fs-label);
-		font-weight: 600;
-	}
 	.quiet {
 		color: var(--text-muted);
 	}
@@ -449,7 +351,7 @@
 	@media (min-width: 1000px) {
 		.loc-head {
 			display: grid;
-			grid-template-columns: minmax(0, 1.3fr) 6.5rem minmax(0, 1.45fr) 9.5rem 7.5rem 5.5rem 9.5rem;
+			grid-template-columns: minmax(0, 1.3fr) 6.5rem minmax(0, 1.45fr) 9.5rem 7.5rem 5.5rem 4.5rem;
 			gap: 0 var(--space-3);
 			padding: var(--space-2) 0;
 			font-size: var(--fs-label);
@@ -460,7 +362,7 @@
 			padding-inline-start: var(--space-6);
 		}
 		.loc-line {
-			grid-template-columns: minmax(0, 1.3fr) 6.5rem minmax(0, 1.45fr) 9.5rem 7.5rem 5.5rem 9.5rem;
+			grid-template-columns: minmax(0, 1.3fr) 6.5rem minmax(0, 1.45fr) 9.5rem 7.5rem 5.5rem 4.5rem;
 			gap: var(--space-2) var(--space-3);
 			align-items: center;
 			min-height: var(--control-h);
@@ -482,11 +384,6 @@
 		.loc-actions {
 			padding-top: 0;
 			justify-self: start;
-		}
-		.loc-actions:has(> details[open]) {
-			grid-column: 1 / -1;
-			width: 100%;
-			padding-top: var(--space-2);
 		}
 	}
 </style>

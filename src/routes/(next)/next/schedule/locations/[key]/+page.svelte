@@ -11,6 +11,8 @@
 	let { data }: PageProps = $props();
 	const loc = $derived(data.location);
 	const openTimesOnLoad = $derived(data.initialOpen === 'times');
+	const timesLabel = $derived(loc.kind === 'event' ? 'Date and Times' : 'Weekly Times');
+	const notesLine = $derived(loc.notes ? `Notes: ${loc.notes}` : null);
 	let timesFoldOpen = $state(false);
 	let syncedInitial = false;
 	$effect.pre(() => {
@@ -27,16 +29,15 @@
 
 <main class="wrap lp-page">
 	<section class="lp-intro" aria-label={loc.name}>
-		<h1 class="lp-title">{loc.name}</h1>
-
-		<div class="lp-top-bar">
-			<a class="key next-key" href={loc.allLocationsHref}>All Locations</a>
+		<p class="lp-back"><a href={loc.allLocationsHref}>All Locations</a></p>
+		<div class="lp-title-row">
+			<h1 class="lp-title">{loc.name}</h1>
 			{#if loc.canEdit}
 				<div class="lp-star-wrap" class:is-star={loc.priority}>
 					<SaveForm
 						save="placePriority"
 						fields={{ place: loc.key, on: loc.priority ? '0' : '1' }}
-						label={loc.priority ? '★ Priority Location' : `☆ Make ${loc.name} a Priority`}
+						label={loc.priority ? '★ Priority Location' : '☆ Make a Priority'}
 						disabled={!loc.canSyncUpdate}
 					/>
 				</div>
@@ -44,72 +45,55 @@
 				<span class="lp-star-badge">★ Priority Location</span>
 			{/if}
 		</div>
-
-		<div class="lp-meta">
-			<p class="lp-type-line">{loc.kindSummary}</p>
-
-			{#if loc.address}
-				<p class="lp-where-line">
-					Where to meet: {loc.address}
-					{#if loc.mapHref}
-						<a
-							class="lp-map-link"
-							href={loc.mapHref}
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							Open in Maps
-						</a>
-					{/if}
-				</p>
+		<p class="lp-type-line">
+			{loc.kindSummary}
+			{#if loc.mapHref}
+				<a class="lp-map-link" href={loc.mapHref} target="_blank" rel="noopener noreferrer">Open in Maps</a>
 			{/if}
+		</p>
 
-			{#if loc.notes}
-				<p class="lp-notes-line">Notes: {loc.notes}</p>
-			{/if}
+		{#snippet setting(label: string, value: string, more: string | null)}
+			<span class="lp-set-label">{label}</span>
+			<span class="lp-set-value">
+				{value}
+				{#if more}<span class="lp-set-more">{more}</span>{/if}
+			</span>
+		{/snippet}
 
-			<p class="lp-vis-line quiet">{loc.visibilityLine}</p>
-		</div>
-
-		<section class="lp-times" aria-label={loc.kind === 'event' ? 'Date and Times' : 'Weekly Times'}>
-			<div class="lp-times-row">
-				<p class="lp-times-line">
-					<strong>{loc.kind === 'event' ? 'Date and times:' : 'Weekly times:'}</strong> {loc.timesSummary}
-				</p>
-				{#if loc.canEdit}
-					<div class="lp-times-actions">
-						<details class="lp-edit-fold" open={timesFoldOpen || openTimesOnLoad} ontoggle={(e) => (timesFoldOpen = e.currentTarget.open)} use:settle>
-							<summary class="key next-key lp-fold-btn">
-								{loc.kind === 'event' ? 'Edit the Date and Times' : 'Edit the Weekly Times'}
-							</summary>
-							<div class="lp-fold-body">
-								<EditTimesForm
-									locationKey={loc.key}
-									kind={loc.kind}
-									name={loc.name}
-									today={loc.today}
-									timeLines={loc.timeLines}
-									upcomingBookedShifts={loc.upcomingBookedShifts}
-									timesStatus={loc.timesStatus}
-									upcomingDays={loc.upcomingDays}
-								/>
-							</div>
-						</details>
-
-						<AddShiftsForm
-							places={[loc.placeChoice]}
+		<div class="lp-settings">
+			{#if loc.canEdit}
+				<details
+					class="lp-set"
+					open={timesFoldOpen || openTimesOnLoad}
+					ontoggle={(e) => (timesFoldOpen = e.currentTarget.open)}
+					use:settle
+				>
+					<summary class="lp-set-line">
+						{@render setting(timesLabel, loc.timesSummary, null)}
+						<span class="key next-key lp-set-btn"><span class="when-closed">Edit<span class="sr"> the {timesLabel}</span></span><span class="when-open">Close</span></span>
+					</summary>
+					<div class="lp-set-body">
+						<EditTimesForm
+							locationKey={loc.key}
+							kind={loc.kind}
+							name={loc.name}
+							today={loc.today}
+							timeLines={loc.timeLines}
+							upcomingBookedShifts={loc.upcomingBookedShifts}
+							timesStatus={loc.timesStatus}
 							upcomingDays={loc.upcomingDays}
 						/>
 					</div>
-				{/if}
-			</div>
+				</details>
+			{:else}
+				<div class="lp-set lp-set-line">{@render setting(timesLabel, loc.timesSummary, null)}</div>
+			{/if}
 
 			{#if loc.timesStatus.tickPending}
 				<p class="lp-times-pending" role="status">
 					Shifts for {loc.name} are on the way. The spreadsheet adds or updates open shifts within about five minutes.
 				</p>
 			{/if}
-
 			{#if loc.timesStatus.scriptIssues.length > 0}
 				<div class="lp-times-issues" role="status">
 					<p class="lp-times-issues-head">Note from the spreadsheet about {loc.name}’s shifts:</p>
@@ -122,13 +106,14 @@
 					</ul>
 				</div>
 			{/if}
-		</section>
 
-		{#if loc.canEdit}
-			<div class="lp-intro-actions">
-				<details class="lp-edit-fold" use:settle>
-					<summary class="key next-key lp-fold-btn">Edit {loc.name}</summary>
-					<div class="lp-fold-body">
+			{#if loc.canEdit}
+				<details class="lp-set" use:settle>
+					<summary class="lp-set-line">
+						{@render setting('Where to Meet', loc.address ?? 'Not set yet', notesLine)}
+						<span class="key next-key lp-set-btn"><span class="when-closed">Edit<span class="sr"> Where to Meet, Ward and Notes</span></span><span class="when-open">Close</span></span>
+					</summary>
+					<div class="lp-set-body">
 						<EditLocationForm
 							locationKey={loc.key}
 							kind={loc.kind}
@@ -142,17 +127,26 @@
 						/>
 					</div>
 				</details>
+			{:else}
+				<div class="lp-set lp-set-line">{@render setting('Where to Meet', loc.address ?? 'Not set yet', notesLine)}</div>
+			{/if}
 
-				<VisibilityToggle
-					locationKey={loc.key}
-					name={loc.name}
-					shown={loc.shown}
-					upcomingOpenShiftsCount={loc.upcomingOpenShiftsCount}
-					upcomingBookedNames={loc.upcomingBookedNames}
-					canSyncUpdate={loc.canSyncUpdate}
-				/>
+			<div class="lp-set lp-set-line">
+				{@render setting('On the Schedule', loc.visibilityLine, null)}
+				{#if loc.canEdit}
+					<div class="lp-set-act">
+						<VisibilityToggle
+							locationKey={loc.key}
+							name={loc.name}
+							shown={loc.shown}
+							upcomingOpenShiftsCount={loc.upcomingOpenShiftsCount}
+							upcomingBookedNames={loc.upcomingBookedNames}
+							canSyncUpdate={loc.canSyncUpdate}
+						/>
+					</div>
+				{/if}
 			</div>
-		{/if}
+		</div>
 	</section>
 
 	<section class="lp-sec lp-sigs" aria-label={`Signatures from ${loc.name}`}>
@@ -220,6 +214,9 @@
 			<a class="lp-compare-link" href={`/next/schedule?${new URLSearchParams({ q: loc.name })}`}>See {loc.name} on the Schedule</a>
 		</div>
 		<p class="lp-going-summary">{loc.openSummary} {loc.volSummary}</p>
+		{#if loc.canEdit}
+			<AddShiftsForm places={[loc.placeChoice]} upcomingDays={loc.upcomingDays} />
+		{/if}
 		<LocationCalendar
 			locationKey={loc.key}
 			locationName={loc.name}
@@ -247,12 +244,6 @@
 		flex-direction: column;
 		gap: var(--space-3);
 	}
-	.lp-top-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-2) var(--space-3);
-	}
 	.lp-star-wrap.is-star :global(.key) {
 		background: var(--next-gold);
 		color: var(--next-on-gold);
@@ -269,72 +260,104 @@
 		border-radius: var(--radius-key);
 		font-weight: 600;
 	}
+	.lp-back {
+		margin: 0;
+		font-size: var(--fs-label);
+	}
+	.lp-title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+	}
+	/* Each setting is one row: what it is, what it says now, and its one button. */
+	.lp-settings {
+		margin-top: var(--space-2);
+		border-top: 1px solid var(--next-row);
+	}
+	.lp-set {
+		border-bottom: 1px solid var(--next-row);
+	}
+	.lp-set-line {
+		display: grid;
+		grid-template-columns: 8.5rem minmax(0, 28rem) minmax(0, 1fr);
+		align-items: center;
+		gap: var(--space-1) var(--space-4);
+		padding: var(--space-2) 0;
+		width: 100%;
+		min-height: calc(var(--control-h) + var(--space-2) * 2);
+		list-style: none;
+	}
+	.lp-settings summary.lp-set-line {
+		background: none;
+		border: 0;
+		box-shadow: none;
+		color: var(--text);
+		font-weight: 400;
+	}
+	.lp-settings summary.lp-set-line:hover {
+		text-decoration: none;
+	}
+	.lp-settings summary.lp-set-line:hover .lp-set-btn {
+		border-color: var(--text);
+	}
+	.lp-settings summary.lp-set-line::-webkit-details-marker {
+		display: none;
+	}
+	.lp-settings summary.lp-set-line::after {
+		content: none;
+		display: none;
+	}
+	.lp-set-label {
+		font-size: var(--fs-label);
+		font-weight: 600;
+		color: var(--text-muted);
+	}
+	.lp-set-more {
+		display: block;
+		font-size: var(--fs-label);
+		color: var(--text-muted);
+	}
+	.lp-set-btn {
+		justify-self: start;
+	}
+	.lp-set-body {
+		padding: var(--space-2) 0 var(--space-4);
+	}
+	details.lp-set:not([open]) .when-open,
+	details.lp-set:global([data-shutting='yes']) .when-open {
+		display: none;
+	}
+	details.lp-set[open]:not([data-shutting='yes']) .when-closed {
+		display: none;
+	}
+	@media (max-width: 700px) {
+		.lp-set-line {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.lp-set-label {
+			grid-column: 1 / -1;
+		}
+		.lp-set-act {
+			grid-column: 1 / -1;
+		}
+	}
 	.lp-title {
 		margin: 0;
 		font-size: var(--fs-title);
 		line-height: var(--lh-tight);
 		color: var(--text);
 	}
-	.lp-meta {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
 	.lp-type-line {
 		margin: 0;
 		font-weight: 600;
-	}
-	.lp-where-line,
-	.lp-notes-line,
-	.lp-vis-line {
-		margin: 0;
-	}
-	.lp-map-link {
-		margin-inline-start: var(--space-2);
-		font-weight: 600;
-	}
-	.lp-vis-line {
-		font-size: var(--fs-label);
-	}
-	.lp-intro-actions {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-2) var(--space-3);
+		gap: 0 var(--space-3);
 	}
-	details.lp-edit-fold {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		max-width: 100%;
-	}
-	details.lp-edit-fold[open] {
-		flex: 1 1 100%;
-		width: 100%;
-	}
-	details.lp-edit-fold > summary.lp-fold-btn {
-		list-style: none;
-		background-image: none;
-		box-shadow: none;
-		min-height: var(--control-h);
-		padding: var(--space-1) var(--space-3);
-		text-decoration: none;
-	}
-	details.lp-edit-fold[open] > summary.lp-fold-btn {
-		background: var(--surface-raised);
-		color: var(--text);
-		border-color: var(--text);
-	}
-	details.lp-edit-fold > summary::-webkit-details-marker {
-		display: none;
-	}
-	details.lp-edit-fold > summary::after {
-		content: none;
-		display: none;
-	}
-	.lp-fold-body {
-		margin-top: var(--space-2);
-		width: 100%;
+	.lp-map-link {
+		white-space: nowrap;
+		font-weight: 600;
 	}
 
 	.lp-sec {
@@ -491,31 +514,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
-	}
-	.lp-times {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-	.lp-times-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-4);
-	}
-	.lp-times-line {
-		margin: 0;
-	}
-	.lp-times-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-2) var(--space-3);
-		max-width: 100%;
-	}
-	/* An open form takes the row to itself, under the line. */
-	.lp-times-actions:has(:global(details[open])) {
-		flex: 1 1 100%;
 	}
 	.quiet {
 		margin: 0;
