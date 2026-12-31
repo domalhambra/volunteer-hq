@@ -23,6 +23,7 @@ import { findSimilarPlaces } from '../../src/lib/next/locations/match';
 import { locationsListUrl } from '../../src/lib/next/locations/urls';
 import AddLocationForm from '../../src/lib/next/locations/AddLocationForm.svelte';
 import EditLocationForm from '../../src/lib/next/locations/EditLocationForm.svelte';
+import EditTimesForm from '../../src/lib/next/locations/EditTimesForm.svelte';
 import LocationCalendar from '../../src/lib/next/locations/LocationCalendar.svelte';
 import LocationList from '../../src/lib/next/locations/LocationList.svelte';
 import LocationResults from '../../src/lib/next/locations/LocationResults.svelte';
@@ -335,5 +336,41 @@ describe('SSR rendering of location components', () => {
 		}).body;
 		expect(gridHtml).toContain('4 to 6 pm');
 		expect(gridHtml).toContain('3 spots');
+
+		const timesEditHtml = render(EditTimesForm, {
+			props: {
+				locationKey: detail.key,
+				kind: 'place',
+				name: detail.name,
+				today: detail.today,
+				timeLines: detail.timeLines,
+				upcomingBookedShifts: detail.upcomingBookedShifts,
+				timesStatus: detail.timesStatus,
+				upcomingDays: detail.upcomingDays
+			}
+		}).body;
+		expect(timesEditHtml).toContain('action="/next/save?/placeTimes"');
+		expect(timesEditHtml).toContain('Edit the Weekly Times for Elm Street Library');
+		expect(timesEditHtml).toContain('Week After Saving');
+		expect(timesEditHtml).toContain('Add Another Time');
+		expect(timesEditHtml).toContain('Makes 1 shift a day: 4 to 6 pm');
+		expect(timesEditHtml).not.toContain('—');
+
+		const oneOffDetail = (await locationDetailPage(db, org, 'event:winter_fair_union_square'))!;
+		const oneOffTimesHtml = render(EditTimesForm, {
+			props: {
+				locationKey: oneOffDetail.key,
+				kind: 'event',
+				name: oneOffDetail.name,
+				today: oneOffDetail.today,
+				timeLines: oneOffDetail.timeLines,
+				upcomingBookedShifts: oneOffDetail.upcomingBookedShifts,
+				timesStatus: oneOffDetail.timesStatus,
+				upcomingDays: oneOffDetail.upcomingDays
+			}
+		}).body;
+		expect(oneOffTimesHtml).toContain('Edit the Date and Times for Winter Fair at Union Square');
+		expect(oneOffTimesHtml).toContain('Choose a Date');
+		expect(oneOffTimesHtml).not.toContain('—');
 	});
 });

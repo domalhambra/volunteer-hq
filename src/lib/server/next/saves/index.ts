@@ -5,12 +5,16 @@ import { campaignSaves } from './campaign';
 import { emailSaves } from './emails';
 import { peopleSaves } from './people';
 import { placeSaves } from './places';
+import { placeTimesSaves } from './placeTimes';
 import { sheetSaves } from './sheets';
 import { shiftSaves } from './shifts';
 
 /** What every save is given. `now` is the group's clock (`../clock`). */
 export type SaveContext = { db: Db; org: typeof schema.org.$inferSelect; by: string; now: Date };
 export type SaveRun = (at: SaveContext, form: FormData) => Promise<Saved>;
+
+const baseUndo = placeSaves.undo ?? shiftSaves.undo ?? peopleSaves.undo;
+const timesSaves = baseUndo ? placeTimesSaves(baseUndo) : {};
 
 /** A save with no function here yet is refused in words, never quietly dropped. */
 export const RUNS: Partial<Record<SaveName, SaveRun>> = {
@@ -19,5 +23,6 @@ export const RUNS: Partial<Record<SaveName, SaveRun>> = {
 	...shiftSaves,
 	...campaignSaves,
 	...placeSaves,
-	...emailSaves(placeSaves.undo ?? shiftSaves.undo ?? peopleSaves.undo)
+	...timesSaves,
+	...emailSaves(timesSaves.undo ?? baseUndo)
 };

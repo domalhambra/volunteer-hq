@@ -4,6 +4,23 @@
  */
 import type { DayChoice, PlaceChoice, ScheduleShift } from '../schedule/types';
 import type { PlaceNameEntry } from './match';
+import type { BookedShiftCheck } from './times';
+
+export type LocationTimeLine = {
+	sheetId: string | null;
+	weekdays: number[];
+	date: string | null;
+	start: string;
+	end: string;
+	spots: number;
+};
+
+export type PlaceTimesStatus = {
+	canEditTimes: boolean;
+	cannotEditWhy: string | null;
+	tickPending: boolean;
+	scriptIssues: { label: string; reason: string }[];
+};
 
 export type LocationTab = 'recurring' | 'oneoff' | 'results';
 export type LocationSortField = 'name' | 'ward' | 'open' | 'signatures';
@@ -49,6 +66,9 @@ export type LocationListItem = {
 	rank: number | null;
 	conflicts: LocationFieldConflicts;
 	canSyncUpdate: boolean;
+	timeLines: LocationTimeLine[];
+	upcomingBookedShifts: BookedShiftCheck[];
+	timesStatus: PlaceTimesStatus;
 };
 
 export type LocationSortLink = {
@@ -74,6 +94,7 @@ export type LocationsListData = {
 	items: LocationListItem[];
 	sortLinks: LocationSortLink[];
 	existingLocations: PlaceNameEntry[];
+	upcomingDays: DayChoice[];
 };
 
 export type TimeGridBlock = {
@@ -170,6 +191,9 @@ export type LocationDetailData = {
 	phoneDays: LocationCalendarDay[];
 	// Time settings
 	timeGrid: LocationTimeGrid;
+	timeLines: LocationTimeLine[];
+	upcomingBookedShifts: BookedShiftCheck[];
+	timesStatus: PlaceTimesStatus;
 	// For Add Shifts at this location
 	placeChoice: PlaceChoice;
 	upcomingDays: DayChoice[];

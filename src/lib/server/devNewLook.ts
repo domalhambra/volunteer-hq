@@ -182,6 +182,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 	const placeKeys = new Map<string, { kind: 'place' | 'event'; key: string }>();
 	const placeRows: (typeof schema.place.$inferInsert)[] = [];
 	const eventRows: (typeof schema.event.$inferInsert)[] = [];
+	const ruleRows: (typeof schema.shift_rule.$inferInsert)[] = [];
 	let placeRowNum = 2;
 
 	for (const pl of madeUp.places) {
@@ -219,10 +220,26 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				priority: Boolean('priority' in pl && pl.priority),
 				send_volunteers: true
 			});
+			for (const sch of pl.schedules) {
+				if (sch.kind !== 'weekly') continue;
+				const weekdays = 'weekdays' in sch && Array.isArray(sch.weekdays) ? sch.weekdays : [];
+				for (const jsWd of weekdays) {
+					const isoWd = jsWd === 0 ? 7 : jsWd;
+					ruleRows.push({
+						org_id: orgId,
+						place_key: key,
+						weekday: isoWd,
+						start_time: hhmm(sch.startHour),
+						end_time: hhmm(sch.endHour),
+						spots: sch.spots
+					});
+				}
+			}
 		}
 	}
 	if (placeRows.length) await db.insert(schema.place).values(placeRows);
 	if (eventRows.length) await db.insert(schema.event).values(eventRows);
+	if (ruleRows.length) await db.insert(schema.shift_rule).values(ruleRows);
 
 	// Shifts.
 	const shiftById = new Map(madeUp.shifts.map((s) => [s.id, s]));

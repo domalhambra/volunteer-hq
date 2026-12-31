@@ -77,12 +77,12 @@
 	.sched-views {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-end;
+		align-items: stretch;
 		gap: 0 var(--space-4);
 	}
 	.sched-view-tab {
 		display: inline-flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-2);
 		min-height: var(--control-h);
 		padding: var(--space-2) 0;
@@ -110,6 +110,7 @@
 	.tab-count {
 		font-size: var(--fs-label);
 		font-weight: 400;
+		line-height: var(--lh-tight);
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 	}

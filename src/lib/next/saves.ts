@@ -60,8 +60,18 @@ export const SAVES = {
 	shiftPriority: { fields: ['shift', 'on'], emails: 'never', writes: 'Shifts: Pinned Priority' },
 	/** The organizer decides nobody goes. */
 	leaveEmpty: { fields: ['shift', 'on'], emails: 'never', writes: 'the app only' },
-	addPlace: { fields: ['name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: a new row' },
+	addPlace: {
+		fields: ['name', 'address', 'ward', 'quadrant', 'notes', 'kind', 'days', 'date', 'start', 'end', 'spots'],
+		emails: 'never',
+		writes: 'Places: a new row (and optional times with Display Shifts)'
+	},
 	editPlace: { fields: ['place', 'name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: Name, Address, Area, Quadrant, Notes' },
+	/** Weekly or one-off times on Places. Open shifts have no volunteer, so nothing is emailed. */
+	placeTimes: {
+		fields: ['place', 'rowId', 'days', 'date', 'start', 'end', 'spots'],
+		emails: 'never',
+		writes: 'Places: Days (locations), Date (events), Start time, End time, Spots per shift, Info is in Order, Display Shifts (in Shifts tab)'
+	},
 	placePriority: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Priority' },
 	/** Off: volunteers no longer see the location; the spot script removes unbooked automatic shifts within about five minutes. Everyone booked stays booked. */
 	showPlace: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Info is in Order' },

@@ -24,11 +24,24 @@ import {
 } from '../../schedule/dates';
 import { readUsualDays, type UsualDay } from '../../schedule/usualDays';
 import { wardOf, wardsIn } from '../../schedule/wards';
-import { parseYes, shiftEnd } from '../../workbook/cells';
+import { parseDate, parseFullYearTextDate, parseYes, shiftEnd } from '../../workbook/cells';
 import { norm } from '../../workbook/keys';
-import { ID_HEADER, PRIORITY_HEADER, SEND_HEADER, TABS } from '../../workbook/shape';
+import {
+	DISPLAY_SHIFTS_HEADER,
+	DISPLAYED_THROUGH_HEADER,
+	END_TIME_HEADER,
+	ID_HEADER,
+	PRIORITY_HEADER,
+	SEND_HEADER,
+	SPOTS_PER_SHIFT_HEADER,
+	START_TIME_HEADER,
+	TABS,
+	type Cell
+} from '../../workbook/shape';
+import { clockOf } from '../../workbook/tabs/places';
 import { stepWords } from '../../next/steps';
 import type { DayChoice, ScheduleBooking, ScheduleShift } from '../../next/schedule/types';
+import type { BookedShiftCheck } from '../../next/locations/times';
 import type {
 	LocationCalendarDay,
 	LocationCalendarWeek,
@@ -41,6 +54,8 @@ import type {
 	LocationSortLink,
 	LocationTab,
 	LocationTimeGrid,
+	LocationTimeLine,
+	PlaceTimesStatus,
 	ResultsSortField,
 	SortDir,
 	TimeGridBlock,
@@ -109,15 +124,35 @@ function distinctValues(values: readonly string[], normalize = (s: string) => s.
 	return values.some((v) => normalize(v) !== first);
 }
 
+const PLAIN_THROUGH_DATE_RE = /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/;
+const DAY_INDEX_BY_TOKEN: Record<UsualDay, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
 type PlacesRowMeta = {
 	notes: string | null;
 	conflicts: LocationFieldConflicts;
 	canSyncUpdate: boolean;
+	sheetTimeLines: LocationTimeLine[] | null;
+	timesStatus: PlaceTimesStatus;
 };
 
+function parseIsoCell(cell: unknown): string | null {
+	if (cell === null || cell === undefined || cell === '') return null;
+	if (typeof cell === 'number') {
+		const d = parseDate(cell);
+		return d.ok ? d.iso : null;
+	}
+	return parseFullYearTextDate(String(cell));
+}
+
+function parseSpotsNum(raw: unknown): number | null {
+	const s = cellStr(raw);
+	return /^\d+$/.test(s) ? Number(s) : null;
+}
+
 /**
- * Loads workbook `Places` row metadata (Notes, multi-row conflicts, and whether
- * every row of each location has a hidden ID) in one batch for all locations.
+ * Loads workbook `Places` row metadata (Notes, multi-row conflicts, hidden IDs,
+ * weekly/one-off time rows, pending Display Shifts ticks, and script reasons)
+ * in one batch for all locations.
  */
 async function loadPlacesSheetMeta(
 	db: Db,
@@ -129,10 +164,21 @@ async function loadPlacesSheetMeta(
 	const scoped = forOrg(db, group.id);
 	const local = isLocalPreview(group);
 	const synced = writesWorkbook(group.mode);
+	const editable = canChange(group.mode);
 
 	const latest = await latestGoodRun(db, group.id);
 	const cols = latest?.columns?.[PLACES_TAB];
 	const hasIdCol = local || Boolean(cols && columnOf(cols, ID_HEADER, PLACES_TAB) !== undefined);
+	const hasStartEndCols =
+		local ||
+		Boolean(
+			cols &&
+				columnOf(cols, START_TIME_HEADER, PLACES_TAB) !== undefined &&
+				columnOf(cols, END_TIME_HEADER, PLACES_TAB) !== undefined
+		);
+	const hasSpotsCol = local || Boolean(cols && columnOf(cols, SPOTS_PER_SHIFT_HEADER, PLACES_TAB) !== undefined);
+	const hasDisplayShiftsCol =
+		local || Boolean(cols && columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB) !== undefined);
 
 	const sw = schema.sheet_write;
 	const since = latest?.started_at;
@@ -151,13 +197,50 @@ async function loadPlacesSheetMeta(
 		: [];
 
 	type RawRow = {
+		rowNumber: number;
 		sheetId: string | null;
 		address: string;
 		area: string;
 		quadrant: string;
 		notes: string;
+		shown: boolean;
+		days: string;
+		weekdays: number[];
+		eventDate: string | null;
+		start: string | null;
+		end: string | null;
+		spots: number | null;
+		displayShifts: boolean;
+		hasPendingTick: boolean;
+		displayedThrough: string;
 	};
 	const byNormName = new Map<string, RawRow[]>();
+	const seenIds = new Set<string>();
+
+	const applyWriteToRaw = (row: RawRow, w: typeof schema.sheet_write.$inferSelect) => {
+		const c = w.cells as Cells;
+		if ('Address' in c) row.address = cellStr(c.Address);
+		if ('Area' in c) row.area = cellStr(c.Area);
+		if ('Quadrant' in c) row.quadrant = cellStr(c.Quadrant);
+		if ('Notes' in c) row.notes = cellStr(c.Notes);
+		for (const alias of [SEND_HEADER, 'Ready for Shifts', 'Send volunteers']) {
+			if (alias in c) row.shown = parseYes(c[alias]) === true;
+		}
+		if ('Days (locations)' in c) {
+			row.days = cellStr(c['Days (locations)']);
+			row.weekdays = readUsualDays(row.days).map((d) => DAY_INDEX_BY_TOKEN[d]);
+		}
+		if ('Date (events)' in c) row.eventDate = parseIsoCell(c['Date (events)']);
+		if (START_TIME_HEADER in c) row.start = clockOf(cellStr(c[START_TIME_HEADER]));
+		if (END_TIME_HEADER in c) row.end = clockOf(cellStr(c[END_TIME_HEADER]));
+		if (SPOTS_PER_SHIFT_HEADER in c) row.spots = parseSpotsNum(c[SPOTS_PER_SHIFT_HEADER]);
+		for (const alias of [DISPLAY_SHIFTS_HEADER, 'Create Shifts']) {
+			if (alias in c) {
+				row.displayShifts = parseYes(c[alias]) === true;
+				if (row.displayShifts) row.hasPendingTick = true;
+			}
+		}
+	};
 
 	if (latest && cols) {
 		const nameCol = columnOf(cols, 'Name', PLACES_TAB);
@@ -167,6 +250,15 @@ async function loadPlacesSheetMeta(
 			const areaCol = columnOf(cols, 'Area', PLACES_TAB);
 			const quadCol = columnOf(cols, 'Quadrant', PLACES_TAB);
 			const notesCol = columnOf(cols, 'Notes', PLACES_TAB);
+			const sendCol = columnOf(cols, SEND_HEADER, PLACES_TAB);
+			const daysCol = columnOf(cols, 'Days (locations)', PLACES_TAB);
+			const dateCol = columnOf(cols, 'Date (events)', PLACES_TAB);
+			const startCol = columnOf(cols, START_TIME_HEADER, PLACES_TAB);
+			const endCol = columnOf(cols, END_TIME_HEADER, PLACES_TAB);
+			const spotsCol = columnOf(cols, SPOTS_PER_SHIFT_HEADER, PLACES_TAB);
+			const fillCol = columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB);
+			const throughCol = columnOf(cols, DISPLAYED_THROUGH_HEADER, PLACES_TAB);
+
 			const importRows = await scoped.select(
 				schema.import_row,
 				and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, PLACES_TAB))
@@ -175,21 +267,29 @@ async function loadPlacesSheetMeta(
 				const rawName = cellStr(r.cells[nameCol]);
 				if (!rawName) continue;
 				const sheetId = idCol !== undefined ? cellStr(r.cells[idCol]) || null : null;
+				if (sheetId) seenIds.add(sheetId);
+				const days = daysCol !== undefined ? cellStr(r.cells[daysCol]) : '';
 				const row: RawRow = {
+					rowNumber: r.row_number,
 					sheetId,
 					address: addrCol !== undefined ? cellStr(r.cells[addrCol]) : '',
 					area: areaCol !== undefined ? cellStr(r.cells[areaCol]) : '',
 					quadrant: quadCol !== undefined ? cellStr(r.cells[quadCol]) : '',
-					notes: notesCol !== undefined ? cellStr(r.cells[notesCol]) : ''
+					notes: notesCol !== undefined ? cellStr(r.cells[notesCol]) : '',
+					shown: sendCol !== undefined ? parseYes(r.cells[sendCol]) === true : true,
+					days,
+					weekdays: readUsualDays(days).map((d) => DAY_INDEX_BY_TOKEN[d]),
+					eventDate: dateCol !== undefined ? parseIsoCell(r.cells[dateCol]) : null,
+					start: startCol !== undefined ? clockOf(r.cells[startCol] as Cell | undefined) : null,
+					end: endCol !== undefined ? clockOf(r.cells[endCol] as Cell | undefined) : null,
+					spots: spotsCol !== undefined ? parseSpotsNum(r.cells[spotsCol]) : null,
+					displayShifts: fillCol !== undefined ? parseYes(r.cells[fillCol]) === true : false,
+					hasPendingTick: false,
+					displayedThrough: throughCol !== undefined ? cellStr(r.cells[throughCol]) : ''
 				};
 				if (sheetId) {
 					for (const w of activeWrites) {
-						if (w.sheet_id !== sheetId) continue;
-						const c = w.cells as Cells;
-						if ('Address' in c) row.address = cellStr(c.Address);
-						if ('Area' in c) row.area = cellStr(c.Area);
-						if ('Quadrant' in c) row.quadrant = cellStr(c.Quadrant);
-						if ('Notes' in c) row.notes = cellStr(c.Notes);
+						if (w.sheet_id === sheetId) applyWriteToRaw(row, w);
 					}
 				}
 				const key = norm(rawName);
@@ -200,8 +300,90 @@ async function loadPlacesSheetMeta(
 		}
 	}
 
-	const resolveMeta = (recordKey: string, name: string, fallbackNotes: string | null, recordSheetId: string | null) => {
-		const matched = byNormName.get(norm(name)) ?? [];
+	// Overlay pending appends that have not appeared in a workbook read yet.
+	for (const w of activeWrites) {
+		if (w.kind !== 'append' || seenIds.has(w.sheet_id)) continue;
+		const c = w.cells as Cells;
+		const rawName = cellStr(c.Name);
+		if (!rawName) continue;
+		seenIds.add(w.sheet_id);
+		const row: RawRow = {
+			rowNumber: 999999,
+			sheetId: hasIdCol ? w.sheet_id : null,
+			address: '',
+			area: '',
+			quadrant: '',
+			notes: '',
+			shown: true,
+			days: '',
+			weekdays: [],
+			eventDate: null,
+			start: null,
+			end: null,
+			spots: null,
+			displayShifts: false,
+			hasPendingTick: false,
+			displayedThrough: ''
+		};
+		for (const each of activeWrites) {
+			if (each.sheet_id === w.sheet_id) applyWriteToRaw(row, each);
+		}
+		const key = norm(rawName);
+		const list = byNormName.get(key) ?? [];
+		list.push(row);
+		byNormName.set(key, list);
+	}
+
+	const resolveMeta = (
+		kind: 'place' | 'event',
+		recordKey: string,
+		name: string,
+		fallbackNotes: string | null,
+		recordSheetId: string | null
+	) => {
+		const matched = (byNormName.get(norm(name)) ?? []).slice().sort((a, b) => a.rowNumber - b.rowNumber);
+		const buildTimesStatus = (allHaveIds: boolean, rowsForStatus: readonly RawRow[]): PlaceTimesStatus => {
+			if (!editable) {
+				return {
+					canEditTimes: false,
+					cannotEditWhy: `Edit ${name}’s times directly on the Places tab of the spreadsheet while the group is read-only.`,
+					tickPending: false,
+					scriptIssues: []
+				};
+			}
+			let canEditTimes = true;
+			let cannotEditWhy: string | null = null;
+			if (synced && !local) {
+				if (!hasIdCol || !allHaveIds) {
+					canEditTimes = false;
+					cannotEditWhy = `Add an ID column on the Places tab of the spreadsheet, or edit ${name}’s times directly on the Places tab.`;
+				} else {
+					const missingCols: string[] = [];
+					if (!hasStartEndCols) missingCols.push('Start time and End time');
+					if (!hasSpotsCol) missingCols.push('Spots per shift');
+					if (!hasDisplayShiftsCol) missingCols.push('Display Shifts (in Shifts tab)');
+					if (missingCols.length > 0) {
+						canEditTimes = false;
+						cannotEditWhy = `The Places tab of the spreadsheet is missing ${joinNames(missingCols)}, so edit ${name}’s times in the spreadsheet.`;
+					}
+				}
+			}
+			const tickPending = synced && !local && rowsForStatus.some((r) => r.displayShifts || r.hasPendingTick);
+			const scriptIssues: { label: string; reason: string }[] = [];
+			if (!local) {
+				for (const r of rowsForStatus) {
+					const isRemoved = r.spots === 0 && !r.shown;
+					if (isRemoved || r.hasPendingTick) continue;
+					const through = r.displayedThrough.trim();
+					if (!through || PLAIN_THROUGH_DATE_RE.test(through)) continue;
+					const when = kind === 'event' ? (r.eventDate ? shortDayWords(r.eventDate) : name) : r.days || name;
+					const label = r.start && r.end ? `${when} (${shiftRangeWords(r.start, r.end)})` : when;
+					scriptIssues.push({ label, reason: through });
+				}
+			}
+			return { canEditTimes, cannotEditWhy, tickPending, scriptIssues };
+		};
+
 		if (matched.length > 0) {
 			const conflicts: LocationFieldConflicts = {
 				address: distinctValues(matched.map((r) => r.address)),
@@ -212,9 +394,35 @@ async function loadPlacesSheetMeta(
 			const notes = conflicts.notes ? null : (matched[0].notes.trim() || fallbackNotes);
 			const allHaveIds = matched.every((r) => Boolean(r.sheetId));
 			const canSyncUpdate = !synced || local || (hasIdCol && allHaveIds);
-			out.set(recordKey, { notes, conflicts, canSyncUpdate });
+
+			const sheetTimeLines: LocationTimeLine[] = [];
+			if (hasStartEndCols) {
+				for (const r of matched) {
+					if (r.spots === 0 && !r.shown) continue;
+					if (!r.start || !r.end || r.end <= r.start) continue;
+					if (kind === 'place' && r.weekdays.length === 0) continue;
+					if (kind === 'event' && !r.eventDate) continue;
+					sheetTimeLines.push({
+						sheetId: r.sheetId,
+						weekdays: kind === 'place' ? r.weekdays : [weekday(r.eventDate!)],
+						date: kind === 'event' ? r.eventDate : null,
+						start: r.start,
+						end: r.end,
+						spots: r.spots && r.spots > 0 ? r.spots : 2
+					});
+				}
+			}
+
+			out.set(recordKey, {
+				notes,
+				conflicts,
+				canSyncUpdate,
+				sheetTimeLines: hasStartEndCols ? sheetTimeLines : null,
+				timesStatus: buildTimesStatus(allHaveIds, matched)
+			});
 			return;
 		}
+
 		// Local preview or brand-new pending append before next read.
 		const rowWrites = activeWrites.filter(
 			(w) => w.record_key === recordKey || (recordSheetId && w.sheet_id === recordSheetId)
@@ -229,12 +437,14 @@ async function loadPlacesSheetMeta(
 		out.set(recordKey, {
 			notes,
 			conflicts: { address: false, ward: false, quadrant: false, notes: false },
-			canSyncUpdate
+			canSyncUpdate,
+			sheetTimeLines: null,
+			timesStatus: buildTimesStatus(hasPendingAppendWithId, [])
 		});
 	};
 
-	for (const p of places) resolveMeta(p.source_key, p.name, null, p.sheet_id);
-	for (const e of events) resolveMeta(e.source_key, e.event?.trim() || '', e.notes?.trim() || null, e.sheet_id);
+	for (const p of places) resolveMeta('place', p.source_key, p.name, null, p.sheet_id);
+	for (const e of events) resolveMeta('event', e.source_key, e.event?.trim() || '', e.notes?.trim() || null, e.sheet_id);
 
 	return out;
 }
@@ -709,11 +919,29 @@ export async function locationsListPage(
 
 		let upcomingOpenShiftsCount = 0;
 		const upcomingBookedNamesSet = new Set<string>();
+		const upcomingBookedShifts: BookedShiftCheck[] = [];
 		for (const sh of upcomingShifts) {
 			const bks = (bookingsByShift.get(sh.source_key) ?? []).filter((x) => HOLDS.has(x.bv.booking.state));
 			if (sh.spots - bks.length > 0) upcomingOpenShiftsCount += 1;
+			const activeVols: string[] = [];
 			for (const b of bks) {
-				if (b.bv.booking.attendance !== 'no-show') upcomingBookedNamesSet.add(b.pv.who.name);
+				if (b.bv.booking.attendance !== 'no-show') {
+					upcomingBookedNamesSet.add(b.pv.who.name);
+					if (!activeVols.includes(b.pv.who.name)) activeVols.push(b.pv.who.name);
+				}
+			}
+			if (activeVols.length > 0) {
+				const end = shiftEnd(sh.start_time, sh.end_time);
+				upcomingBookedShifts.push({
+					shiftKey: sh.source_key,
+					date: sh.date,
+					dateWords: shortDayWords(sh.date),
+					weekday: weekday(sh.date),
+					start: sh.start_time,
+					end,
+					timeWords: shiftRangeWords(sh.start_time, end),
+					volunteers: activeVols.sort()
+				});
 			}
 		}
 
@@ -728,26 +956,52 @@ export async function locationsListPage(
 				: 'Visible';
 		const visibilityOff = visibilityLabel !== 'Visible';
 
-		const patterns = derivePatterns(
+		const meta = sheetMeta.get(key) ?? {
+			notes: kind === 'event' ? (row as typeof schema.event.$inferSelect).notes : null,
+			conflicts: { address: false, ward: false, quadrant: false, notes: false },
+			canSyncUpdate: !writesWorkbook(group.mode) || isLocalPreview(group),
+			sheetTimeLines: null,
+			timesStatus: {
+				canEditTimes: canChange(group.mode),
+				cannotEditWhy: null,
+				tickPending: false,
+				scriptIssues: []
+			}
+		};
+
+		const fallbackPatterns = derivePatterns(
 			kind,
 			kind === 'place' ? (rulesByPlace.get(key) ?? []) : [],
 			locShifts,
 			today,
 			kind === 'event' ? (row as typeof schema.event.$inferSelect) : null
 		);
+		const timeLines: LocationTimeLine[] =
+			meta.sheetTimeLines !== null
+				? meta.sheetTimeLines
+				: fallbackPatterns.map((p) => ({
+						sheetId: null,
+						weekdays: p.weekdays,
+						date: p.date,
+						start: p.start,
+						end: p.end,
+						spots: p.spots
+					}));
+		const patternsForSummary: PatternRule[] = timeLines.map((tl) => ({
+			weekdays: tl.weekdays,
+			date: tl.date,
+			start: tl.start,
+			end: tl.end,
+			spots: tl.spots
+		}));
 		const timesSummary = formatTimesSummary(
 			kind,
-			patterns,
+			patternsForSummary,
 			kind === 'place' ? (row as typeof schema.place.$inferSelect).days : null,
 			kind === 'event' ? (row as typeof schema.event.$inferSelect) : null
 		);
-		const spotsSummary = formatSpotsSummary(patterns);
+		const spotsSummary = formatSpotsSummary(patternsForSummary);
 		const stats = computeLocationStats(bookingsByLoc.get(key) ?? []);
-		const meta = sheetMeta.get(key) ?? {
-			notes: kind === 'event' ? (row as typeof schema.event.$inferSelect).notes : null,
-			conflicts: { address: false, ward: false, quadrant: false, notes: false },
-			canSyncUpdate: !writesWorkbook(group.mode) || isLocalPreview(group)
-		};
 
 		const volunteersNext7 = volunteersNext7Set.size;
 		const openNext7Words =
@@ -785,7 +1039,10 @@ export async function locationsListPage(
 			perShift: stats.perShift,
 			rank: null,
 			conflicts: meta.conflicts,
-			canSyncUpdate: meta.canSyncUpdate
+			canSyncUpdate: meta.canSyncUpdate,
+			timeLines,
+			upcomingBookedShifts,
+			timesStatus: meta.timesStatus
 		};
 	};
 
@@ -868,6 +1125,15 @@ export async function locationsListPage(
 		.map((item) => ({ key: item.key, name: item.name, href: item.href, areaLabel: item.areaLabel }))
 		.sort((a, b) => a.name.localeCompare(b.name));
 
+	const upcomingDays: DayChoice[] = Array.from({ length: 28 }, (_, i) => {
+		const iso = addDays(today, i);
+		return {
+			iso,
+			label: shortDayWords(iso),
+			shortLabel: `${shortWeekdayWords(iso)}, ${shortDateWords(iso)}`
+		};
+	});
+
 	return {
 		today,
 		canEdit: canChange(group.mode),
@@ -881,7 +1147,8 @@ export async function locationsListPage(
 		oneOffCount: oneOffItems.length,
 		items,
 		sortLinks,
-		existingLocations
+		existingLocations,
+		upcomingDays
 	};
 }
 
@@ -924,7 +1191,14 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 	const meta = sheetMetaMap.get(key) ?? {
 		notes: foundEvent?.notes?.trim() || null,
 		conflicts: { address: false, ward: false, quadrant: false, notes: false },
-		canSyncUpdate: !writesWorkbook(group.mode) || isLocalPreview(group)
+		canSyncUpdate: !writesWorkbook(group.mode) || isLocalPreview(group),
+		sheetTimeLines: null,
+		timesStatus: {
+			canEditTimes: canChange(group.mode),
+			cannotEditWhy: null,
+			tickPending: false,
+			scriptIssues: []
+		}
 	};
 
 	const leftEmptyKeys = new Set(
@@ -1069,8 +1343,27 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 
 	const upcomingOpenShiftsCount = upcomingShifts.filter((s) => s.openSpots > 0).length;
 	const upcomingBookedSet = new Set<string>();
+	const upcomingBookedShifts: BookedShiftCheck[] = [];
 	for (const sh of upcomingShifts) {
-		for (const b of sh.bookings) if (!b.noShow) upcomingBookedSet.add(b.name);
+		const activeVols: string[] = [];
+		for (const b of sh.bookings) {
+			if (!b.noShow) {
+				upcomingBookedSet.add(b.name);
+				if (!activeVols.includes(b.name)) activeVols.push(b.name);
+			}
+		}
+		if (activeVols.length > 0) {
+			upcomingBookedShifts.push({
+				shiftKey: sh.key,
+				date: sh.date,
+				dateWords: sh.dateWords,
+				weekday: weekday(sh.date),
+				start: sh.start,
+				end: sh.end,
+				timeWords: sh.timeWords,
+				volunteers: activeVols.sort()
+			});
+		}
 	}
 	const upcomingBookedNames = [...upcomingBookedSet].sort();
 
@@ -1147,8 +1440,28 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 			pct: (p.count / barTotal) * 100
 		}));
 
-	const patterns = derivePatterns(kind, locRules, locShifts, today, foundEvent);
-	const timeGrid = buildTimeGrid(kind, patterns);
+	const fallbackPatterns = derivePatterns(kind, locRules, locShifts, today, foundEvent);
+	const timeLines: LocationTimeLine[] =
+		meta.sheetTimeLines !== null
+			? meta.sheetTimeLines
+			: fallbackPatterns.map((p) => ({
+					sheetId: null,
+					weekdays: p.weekdays,
+					date: p.date,
+					start: p.start,
+					end: p.end,
+					spots: p.spots
+				}));
+	const timeGrid = buildTimeGrid(
+		kind,
+		timeLines.map((tl) => ({
+			weekdays: tl.weekdays,
+			date: tl.date,
+			start: tl.start,
+			end: tl.end,
+			spots: tl.spots
+		}))
+	);
 
 	const upcomingDays: DayChoice[] = Array.from({ length: 21 }, (_, i) => {
 		const iso = addDays(today, i);
@@ -1202,6 +1515,9 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 		weeks,
 		phoneDays,
 		timeGrid,
+		timeLines,
+		upcomingBookedShifts,
+		timesStatus: meta.timesStatus,
 		placeChoice: {
 			key,
 			name,
