@@ -220,6 +220,7 @@
 		font-size: inherit;
 		line-height: inherit;
 	}
+	.page-names a.page-word,
 	.page-word {
 		display: inline-block;
 		min-height: var(--control-h);
@@ -230,9 +231,11 @@
 		transform-origin: 0 50%;
 		transition: color .16s;
 	}
+	.page-names a.page-word:hover,
 	.page-word:hover {
 		color: var(--text);
 	}
+	.page-names .page-name.is-on a.page-word,
 	.page-name.is-on .page-word {
 		color: var(--text);
 		text-decoration: underline 3px var(--next-action);
@@ -277,6 +280,7 @@
 	.page-list-btn {
 		display: inline-flex;
 		align-items: center;
+		justify-content: flex-start;
 		min-height: var(--control-h);
 		padding: var(--space-2) var(--space-3);
 		font-weight: 600;

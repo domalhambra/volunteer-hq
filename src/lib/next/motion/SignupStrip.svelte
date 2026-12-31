@@ -80,21 +80,23 @@
 				{#if items.length === 1}
 					<b>New VHQ signup: </b>
 					<a
+						class="signup-link"
 						href={items[0].who.href}
 						aria-expanded={openKey === items[0].who.key ? 'true' : 'false'}
 						onclick={(e) => togglePerson(e, items[0])}
-					>{items[0].who.name}</a>.
+					>{items[0].who.name}<span class="signup-arrow" aria-hidden="true"></span></a>.
 				{:else}
 					<b>{items.length} new VHQ signups: </b>
 					{#each items as item, i (item.who.key)}
 						{#if i > 0}{#if i === items.length - 1}{' and '}{:else}{', '}{/if}{/if}<a
+							class="signup-link"
 							href={item.who.href}
 							aria-expanded={openKey === item.who.key ? 'true' : 'false'}
 							onclick={(e) => togglePerson(e, item)}
-						>{item.who.name}</a>{/each}.
+						>{item.who.name}<span class="signup-arrow" aria-hidden="true"></span></a>{/each}.
 				{/if}
 			</p>
-			<form method="GET" action={path} onsubmit={closeStrip}>
+			<form class="signup-form" method="GET" action={path} onsubmit={closeStrip}>
 				<input type="hidden" name="closeSignups" value="1" />
 				<button type="submit" class="key next-key signup-close" aria-label="Close the Notice About New VHQ Signups">
 					Close
@@ -154,7 +156,7 @@
 	}
 	.signup-inner {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2) var(--space-4);
@@ -163,14 +165,32 @@
 	.signup-text {
 		font-size: var(--fs-label);
 		color: var(--text);
+		min-width: 0;
 	}
-	.signup-text a {
+	.signup-text a.signup-link {
 		color: inherit;
 		font-weight: 600;
+	}
+	.signup-arrow {
+		display: inline-block;
+		vertical-align: middle;
+		margin-inline-start: var(--space-1);
+		width: 0;
+		height: 0;
+		border: 4px solid transparent;
+		border-top: 5px solid currentColor;
+		border-bottom: 0;
+	}
+	.signup-link[aria-expanded='true'] .signup-arrow {
+		transform: rotate(180deg);
+	}
+	.signup-form {
+		flex: none;
 	}
 	.signup-close {
 		min-height: var(--control-min);
 		flex: none;
+		white-space: nowrap;
 	}
 	.signup-slot {
 		padding-bottom: var(--space-3);
