@@ -19,7 +19,7 @@
 			{#each week.days as d (d.date)}
 				{@const pct = d.shifts > 0 ? (d.withSomeone / d.shifts) * 100 : 0}
 				<li class="camp-day">
-					<b class="camp-day-label">{d.label}</b>
+					<b class="camp-day-label">{d.label.replace(/ ([A-Z][a-z]{2}) (\d+)$/, ' $1\u00a0$2')}</b>
 					<span class="camp-day-count">{d.withSomeone} of {d.shifts}</span>
 					<div class="camp-day-bar" aria-hidden="true">
 						<span class="camp-day-fill" style="width: {pct.toFixed(2)}%"></span>

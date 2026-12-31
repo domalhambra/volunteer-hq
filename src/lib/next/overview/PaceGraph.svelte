@@ -91,7 +91,10 @@
 		const x2 = todayX;
 		const width = Math.max(0, x2 - x1);
 		if (width < 2) return null;
-		return { x: x1, width, showLabel: width >= 64 };
+		const recentPoints = points.filter((p) => p.recent);
+		const minBandY = recentPoints.length ? Math.min(...recentPoints.map((p) => yAt(p.verified))) : B;
+		const labelY = minBandY < T + 34 ? B - 8 : T + 14;
+		return { x: x1, width, showLabel: width >= 64, labelY };
 	});
 
 	const xAxisTicks = $derived.by(() => {
@@ -285,7 +288,7 @@
 						height={B - T}
 					/>
 					{#if recentBand.showLabel}
-						<text class="recent-label" x={recentBand.x + recentBand.width / 2} y={T + 14} text-anchor="middle">
+						<text class="recent-label" x={recentBand.x + recentBand.width / 2} y={recentBand.labelY} text-anchor="middle">
 							Last 7 days
 						</text>
 					{/if}
@@ -551,12 +554,29 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--control-min);
+		padding: 0;
 		font-weight: 600;
 		list-style: none;
+		background: transparent;
+		background-image: none;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
 		color: var(--text);
 	}
 	.camp-details summary::-webkit-details-marker {
 		display: none;
+	}
+	.camp-details summary::after {
+		content: none;
+		display: none;
+	}
+	.camp-details summary:hover,
+	.camp-details summary:active,
+	.camp-details[open] > summary {
+		background: transparent;
+		background-image: none;
+		box-shadow: none;
 	}
 	.table-wrap {
 		overflow-x: auto;
@@ -588,8 +608,16 @@
 		padding-inline-end: var(--space-3);
 	}
 	.row-recent {
+		display: inline-block;
+		white-space: nowrap;
 		margin-inline-start: var(--space-2);
 		font-size: var(--fs-label);
+	}
+	@media (max-width: 520px) {
+		.row-recent {
+			display: block;
+			margin-inline-start: 0;
+		}
 	}
 	.chart-empty {
 		display: flex;

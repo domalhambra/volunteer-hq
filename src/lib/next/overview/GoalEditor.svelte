@@ -196,20 +196,37 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--control-min);
+		padding: 0;
 		font-weight: 600;
 		list-style: none;
+		background: transparent;
+		background-image: none;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
 		color: var(--text);
 	}
 	.goal-open::-webkit-details-marker {
 		display: none;
+	}
+	.goal-open::after {
+		content: none;
+		display: none;
+	}
+	.goal-open:hover,
+	.goal-open:active,
+	.goal-details[open] > .goal-open {
+		background: transparent;
+		background-image: none;
+		box-shadow: none;
 	}
 	.goal-panel {
 		padding-top: var(--space-2);
 	}
 	.goal-form {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-3);
 		width: min(34rem, 100%);
 		padding: var(--space-4);
@@ -217,11 +234,19 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 	}
+	.goal-form :global(.save) {
+		display: contents;
+	}
+	.goal-form :global(.saved),
+	.goal-form :global(.why) {
+		flex: 1 0 100%;
+	}
 	.goal-fields {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-3) var(--space-4);
 		align-items: flex-start;
+		flex: 1 0 100%;
 		width: 100%;
 	}
 	.goal-field {
@@ -249,6 +274,9 @@
 	.goal-note,
 	.goal-readonly {
 		font-size: var(--fs-label);
+	}
+	.goal-note {
+		flex: 1 0 100%;
 	}
 	.goal-readonly {
 		margin-top: var(--space-2);
