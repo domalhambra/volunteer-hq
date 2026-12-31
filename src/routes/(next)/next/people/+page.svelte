@@ -14,10 +14,30 @@
 	}
 
 	const searching = $derived(query.trim().length > 0);
+	const orderedGroups = $derived.by(() => {
+		const raw = data.people.groups;
+		const existingStars = raw.find((g) => g.id === 'stars');
+		if (existingStars) {
+			return [existingStars, ...raw.filter((g) => g.id !== 'stars')];
+		}
+		const starredRows = raw.flatMap((g) => g.people.filter((r) => r.star));
+		if (starredRows.length === 0) return raw;
+		const rest = raw
+			.map((g) => {
+				const people = g.people.filter((r) => !r.star);
+				return { ...g, count: people.length, people };
+			})
+			.filter((g) => g.people.length > 0);
+		return [
+			{ id: 'stars' as const, heading: '★ Priority Volunteers', count: starredRows.length, people: starredRows },
+			...rest
+		];
+	});
+
 	const visibleGroups = $derived.by(() => {
 		const trimmed = query.trim();
-		if (!trimmed) return data.people.groups;
-		return data.people.groups
+		if (!trimmed) return orderedGroups;
+		return orderedGroups
 			.map((group) => {
 				const matched = group.people.filter((row) => matchesQuery(row, trimmed));
 				return { ...group, count: matched.length, people: matched };
@@ -43,7 +63,7 @@
 		<section class="empty-state">
 			<p class="empty-words">
 				{data.people.filters.stars
-					? 'The trial can’t show priority volunteers yet. VHQ 1.0 doesn’t read the Priority column in the spreadsheet.'
+					? 'No priority volunteers yet. Press the star beside a volunteer’s name.'
 					: 'Nobody matches.'}
 			</p>
 			<a class="key next-key" href="/next/people" onclick={() => setQuery('')}>
