@@ -1,6 +1,7 @@
 import type * as schema from '../db/schema';
 import type { Db } from '../db/client';
 import { RESTING, STEPS, type Fact, type Part, type People, type PeopleFilters, type PersonRow, type Profile, type StepId } from '../../next/types';
+import type { TaskForm } from '../../next/saves';
 import { stepOf, stepWords } from '../../next/steps';
 import { blankSheetsFact, completedSheetsFact, emailChips, loadNextState, profileWaitingLine, type PersonView } from './state';
 import { followUpNoteLabel, followUpVerb, plural, possessive, shiftWhenWords, shortDayWords, signaturesCountWords } from './words';
@@ -169,6 +170,12 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 	else if (needsBlank.length > 1) blankSummary = `${needsBlank.length} shifts still need blank sheets`;
 	else if (upcoming.length > 0) blankSummary = `${who.name} already has blank sheets`;
 	else blankSummary = `Opens when ${who.name} has ${past.length > 0 ? 'another' : 'a'} shift`;
+	const blankFirst = needsBlank[0] ?? null;
+	const blankForm: TaskForm | null = blankFirst
+		? blankFirst.blankHandOff.state === 'nobody'
+			? { kind: 'planBlank', booking: blankFirst.booking.source_key, dueDay: blankFirst.shift.date, sheets: blankFirst.blankCount }
+			: { kind: 'blankReceived', booking: blankFirst.booking.source_key }
+		: null;
 	parts.push({
 		id: 'blank',
 		title: 'Blank Sheets',
@@ -176,7 +183,8 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		lines: needsBlank.map((b) => {
 			const f = blankSheetsFact(who.name, b);
 			return { label: `For ${when(b)} at ${b.placeName}`, value: f.value, ...(f.open ? { open: true } : {}) };
-		})
+		}),
+		...(blankForm ? { form: blankForm } : {})
 	});
 
 	// 4. After-Shift Report
@@ -186,15 +194,19 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 	const earlier = asking ? past.find((b) => b.hasReport && b.countedCount === null && `call_report_${b.booking.source_key}` !== asking.id) : null;
 	let reportSummary: string;
 	let reportLines: Fact[] = [];
+	let reportForm: TaskForm | null = null;
 	if (earlier) {
 		reportSummary = `Received for ${when(earlier)}: ${signaturesCountWords(earlier.reportedCount ?? 0)}`;
 		reportLines = [
 			{ label: 'Shift', value: `${when(earlier)}, ${earlier.placeName}` },
 			{ label: 'Reported', value: signaturesCountWords(earlier.reportedCount ?? 0) }
 		];
+		reportForm = { kind: 'report', booking: earlier.booking.source_key };
 	} else if (asking) {
 		reportSummary = asking.title;
 		reportLines = asking.facts;
+		const askedBooking = past.find((b) => `call_report_${b.booking.source_key}` === asking.id) ?? toReport;
+		if (askedBooking) reportForm = { kind: 'report', booking: askedBooking.booking.source_key };
 	} else if (toReport) {
 		reportSummary = toReport.hasReport
 			? `Received: ${signaturesCountWords(toReport.reportedCount ?? 0)}`
@@ -208,6 +220,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 					{ label: 'Shift', value: `${when(toReport)}, ${toReport.placeName}` },
 					{ label: 'After-shift report', value: 'Not received yet', open: true }
 				];
+		reportForm = { kind: 'report', booking: toReport.booking.source_key };
 	} else if (upcoming.length > 0) {
 		reportSummary = `Opens when the shift on ${when(upcoming[0])} ends`;
 	} else if (lastPast) {
@@ -219,15 +232,18 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		id: 'report',
 		title: 'After-Shift Report',
 		summary: reportSummary,
-		lines: reportLines
+		lines: reportLines,
+		...(reportForm ? { form: reportForm } : {})
 	});
 
 	// 5. Completed Sheets
 	const sheetTask = findTask('receive_', 'wayback_', 'count_');
 	const onWay = past.find((b) => b.hasReport && b.countedCount === null && !b.collected);
+	const toCount = past.find((b) => b.hasReport && b.countedCount === null && b.collected);
 	const allCounted = past.length > 0 && past.every((b) => b.countedCount !== null);
 	let completedSummary: string;
 	let completedLines: Fact[] = [];
+	let completedForm: TaskForm | null = null;
 	if (onWay) {
 		const f = completedSheetsFact(who.name, onWay, today);
 		completedSummary = f.value;
@@ -235,9 +251,23 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 			{ label: 'Shift', value: `${when(onWay)}, ${onWay.placeName}` },
 			f
 		];
+		completedForm =
+			onWay.completedHandOff.state === 'nobody'
+				? { kind: 'planCompleted', booking: onWay.booking.source_key }
+				: { kind: 'completedReceived', booking: onWay.booking.source_key };
 	} else if (sheetTask) {
 		completedSummary = sheetTask.title;
 		completedLines = sheetTask.facts;
+		if (toCount) {
+			completedForm = { kind: 'count', booking: toCount.booking.source_key, reported: toCount.reportedCount };
+		}
+	} else if (toCount) {
+		completedSummary = 'Waiting to be counted';
+		completedLines = [
+			{ label: 'Shift', value: `${when(toCount)}, ${toCount.placeName}` },
+			{ label: 'Counted', value: 'Not yet', open: true }
+		];
+		completedForm = { kind: 'count', booking: toCount.booking.source_key, reported: toCount.reportedCount };
 	} else if (allCounted) {
 		completedSummary = 'Every sheet is counted';
 	} else {
@@ -247,7 +277,8 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		id: 'completed',
 		title: 'Completed Sheets',
 		summary: completedSummary,
-		lines: completedLines
+		lines: completedLines,
+		...(completedForm ? { form: completedForm } : {})
 	});
 
 	// 6. Signatures

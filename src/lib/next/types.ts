@@ -122,6 +122,7 @@ export type Part = {
 	title: string;
 	summary: string;
 	lines: Fact[];
+	form?: TaskForm | null;
 };
 export type Profile = {
 	who: Who;

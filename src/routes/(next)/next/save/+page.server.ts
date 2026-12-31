@@ -30,7 +30,13 @@ async function run(name: SaveName, event: Parameters<Actions[string]>[0]) {
 	// A form sent with JavaScript stays where it is and says the words itself.
 	if (event.request.headers.get('x-sveltekit-action') === 'true') return done;
 	flash(event.cookies, done.ok ? done.words : done.why, done.ok ? done.change : undefined);
-	redirect(303, done.ok && done.person ? `/next/people/${encodeURIComponent(done.person)}` : back);
+	const bookAfter = name === 'addPerson' && form.get('then') === 'book';
+	redirect(
+		303,
+		done.ok && done.person
+			? `/next/people/${encodeURIComponent(done.person)}${bookAfter ? '/book' : ''}`
+			: back
+	);
 }
 
 export const actions: Actions = Object.fromEntries(

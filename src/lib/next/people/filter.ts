@@ -61,17 +61,49 @@ export function parseWards(wards: string | null): Set<number> {
 	return found;
 }
 
+const QUAD_RE = /\b(NW|NE|SW|SE)\b/gi;
+
+function collapseDuplicateQuadrants(text: string): string {
+	return text.replace(/\b(NW|NE|SW|SE)(?:\s+\1)+\b/gi, '$1').replace(/\s{2,}/g, ' ').trim();
+}
+
 export function formatHome(address: string | null, quadrant: string | null): string | null {
-	const cleanAddress = (address ?? '').trim().replace(/,\s*$/, '');
-	const cleanQuadrant = (quadrant ?? '').trim();
+	const cleanAddress = collapseDuplicateQuadrants((address ?? '').trim().replace(/,\s*$/, ''));
+	const cleanQuadrant = (quadrant ?? '').trim().toUpperCase();
 	if (cleanAddress && cleanQuadrant) {
-		// The address may end in the quadrant, or in the quadrant and a ZIP code.
-		const saysQuadrant = new RegExp(`\\b${cleanQuadrant}(,?\\s*\\d{5})?$`, 'i').test(cleanAddress);
+		const saysQuadrant = new RegExp(`\\b${cleanQuadrant}\\b`, 'i').test(cleanAddress);
 		return saysQuadrant ? cleanAddress : `${cleanAddress} ${cleanQuadrant}`;
 	}
 	if (cleanAddress) return cleanAddress;
 	if (cleanQuadrant) return `Lives in ${cleanQuadrant}`;
 	return null;
+}
+
+/** Formats street, unit, quadrant, and ZIP so the quadrant is never said twice. */
+export function formatHomeParts(home: { street: string; unit: string; quadrant: string; zip: string }): string | null {
+	const street = collapseDuplicateQuadrants(home.street.trim().replace(/,\s*$/, ''));
+	const unit = home.unit.trim().replace(/^,\s*/, '').replace(/,\s*$/, '');
+	const quadrant = home.quadrant.trim().toUpperCase();
+	const zip = home.zip.trim();
+	const hasQuadInStreet = Boolean(quadrant && street && new RegExp(`\\b${quadrant}\\b`, 'i').test(street));
+	const hasAnyQuadInStreet = Boolean(street && QUAD_RE.test(street));
+	QUAD_RE.lastIndex = 0;
+
+	if (!street && !unit && !zip) {
+		return quadrant ? `Lives in ${quadrant}` : null;
+	}
+	const streetLine = street
+		? quadrant && !hasQuadInStreet && !hasAnyQuadInStreet
+			? `${street} ${quadrant}`
+			: street
+		: quadrant;
+	const parts = [streetLine, unit, zip].filter(Boolean);
+	return collapseDuplicateQuadrants(parts.join(', ')) || null;
+}
+
+/** True only when People's Email Status shows a Welcome email waiting for an email address. */
+export function emailWaitingInStatus(status: string | null | undefined): boolean {
+	return /email error:\s*no email address|not sent:\s*no email/i.test(status ?? '');
 }
 
 export function telHref(phone: string): string {
