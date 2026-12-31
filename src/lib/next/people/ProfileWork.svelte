@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Saved } from '../saves';
 	import type { Part, Profile } from '../types';
 	import { answers, closeSettle, settle } from '../settle';
 	import { addDays } from '../../schedule/dates';
@@ -7,6 +8,8 @@
 	import SaveForm from '../SaveForm.svelte';
 	import PartForm from './PartForm.svelte';
 	import type { ProfileEdit } from './edit';
+	import TaskFormView from '../forms/TaskFormView.svelte';
+	import { collapseLine } from '../forms/motion';
 	import { sortFacts } from './filter';
 
 	let {
@@ -53,6 +56,12 @@
 		const el = (e.currentTarget as HTMLElement | null)?.closest('details');
 		closeSettle(el);
 	}
+
+	let finishedIds = $state<Record<string, boolean>>({});
+
+	function markSaved(taskId: string, done: Saved) {
+		if (done.ok) finishedIds = { ...finishedIds, [taskId]: true };
+	}
 </script>
 
 <div class="work-col">
@@ -62,7 +71,7 @@
 		{#if profile.next.length > 0}
 			<ul class="next-tasks">
 				{#each profile.next as task (task.id)}
-					<li class="task-panel">
+					<li class="task-panel" out:collapseLine|global={{ active: Boolean(finishedIds[task.id]) }}>
 						<div class="task-head">
 							<h3 class="task-title">{task.title}</h3>
 							{#if task.sub}
@@ -91,7 +100,11 @@
 						{/if}
 
 						<div class="task-action">
-							<Later label={task.action} finishes={task.finishes} primary={task.finishes} />
+							{#if task.form}
+								<TaskFormView {task} onsaved={(done) => markSaved(task.id, done)} />
+							{:else}
+								<Later label={task.action} finishes={task.finishes} primary={task.finishes} />
+							{/if}
 						</div>
 					</li>
 				{/each}
@@ -398,6 +411,10 @@
 	.task-action {
 		display: flex;
 		align-items: flex-start;
+		width: 100%;
+	}
+	.task-panel:has(:global(.saved)) > :not(.task-action) {
+		display: none;
 	}
 
 	/* The eight parts */

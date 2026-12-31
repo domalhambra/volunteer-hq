@@ -1,15 +1,22 @@
 <script lang="ts">
+	import type { Saved } from '../saves';
 	import type { Task } from '../types';
 	import { settle } from '../settle';
+	import { collapseLine } from '../forms/motion';
 	import { taskTitleAddsInfo } from './title';
 	import TaskDetail from './TaskDetail.svelte';
 
 	let { task, jobTitle }: { task: Task; jobTitle: string } = $props();
 
+	let finished = $state(false);
 	const showTitle = $derived(taskTitleAddsInfo(jobTitle, task));
+
+	function handleSaved(done: Saved) {
+		if (done.ok) finished = true;
+	}
 </script>
 
-<details class="task-row" use:settle>
+<details class="task-row" use:settle out:collapseLine|global={{ active: finished }}>
 	<summary class="task-summary">
 		<span class="line-text">
 			{#if task.who}
@@ -33,7 +40,7 @@
 		</span>
 	</summary>
 	<div class="task-body">
-		<TaskDetail {task} />
+		<TaskDetail {task} onsaved={handleSaved} />
 	</div>
 </details>
 
@@ -135,5 +142,8 @@
 	}
 	details.task-row[open]:not([data-shutting='yes']) > summary.task-summary .chev {
 		transform: rotate(180deg);
+	}
+	details.task-row:has(:global(.saved)) > summary.task-summary {
+		display: none;
 	}
 </style>

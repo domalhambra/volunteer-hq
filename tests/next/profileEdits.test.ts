@@ -14,7 +14,7 @@ import PeoplePage from '../../src/routes/(next)/next/people/+page.svelte';
 import AddPersonPage from '../../src/routes/(next)/next/people/add/+page.svelte';
 import TodayPage from '../../src/routes/(next)/next/+page.svelte';
 import { todayPage } from '../../src/lib/server/next/today';
-import { GET as matchGet } from '../../src/routes/(next)/next/people/match/+server';
+import { POST as matchPost } from '../../src/routes/(next)/next/people/match/+server';
 import { actions as saveActions } from '../../src/routes/(next)/next/save/+page.server';
 import { MILO_PROFILE, NELL_PROFILE } from './profiles';
 
@@ -353,32 +353,33 @@ describe('profile editing and Add a Person', () => {
 		expect(addText).toContain('Add Person and Book a Shift');
 
 		// /next/people/match matches Nell Avery by phone or email and enforces gate & group scope
-		const makeEvent = (search: string, orgOverride = org) =>
+		const makeEvent = (typed: { phone?: string; email?: string }, orgOverride = org) =>
 			({
-				url: new URL(`http://localhost/next/people/match${search}`),
+				url: new URL('http://localhost/next/people/match'),
+				request: new Request('http://localhost/next/people/match', { method: 'POST', body: JSON.stringify(typed) }),
 				locals: {
 					member: { id: 'm1', org_id: orgOverride.id, email: 'maya@example.org', role: 'organizer', name: 'Maya Ellison' },
 					org: orgOverride
 				}
 			}) as never;
 
-		const byPhone = await (await matchGet(makeEvent('?phone=(303)+555-0142'))).json();
+		const byPhone = await (await matchPost(makeEvent({ phone: '(303) 555-0142' }))).json();
 		expect(byPhone.matches).toEqual([
 			{ key: 'trial:nell', name: 'Nell Avery', href: '/next/people/trial%3Anell', by: 'phone' }
 		]);
 
-		const byEmail = await (await matchGet(makeEvent('?email=NELL@example.com'))).json();
+		const byEmail = await (await matchPost(makeEvent({ email: 'NELL@example.com' }))).json();
 		expect(byEmail.matches).toEqual([
 			{ key: 'trial:nell', name: 'Nell Avery', href: '/next/people/trial%3Anell', by: 'email' }
 		]);
 
-		const none = await (await matchGet(makeEvent('?phone=3035559999&email=nobody@example.com'))).json();
+		const none = await (await matchPost(makeEvent({ phone: '3035559999', email: 'nobody@example.com' }))).json();
 		expect(none.matches).toEqual([]);
 
 		// Gate closed -> 404
 		process.env.VHQ_DEV = '';
 		process.env.VHQ_NEXT = '';
-		await expect(matchGet(makeEvent('?email=nell@example.com'))).rejects.toMatchObject({ status: 404 });
+		await expect(matchPost(makeEvent({ email: 'nell@example.com' }))).rejects.toMatchObject({ status: 404 });
 		process.env.VHQ_DEV = 'newlook';
 		process.env.VHQ_NEXT = 'on';
 

@@ -18,13 +18,16 @@ export type PersonMatch = {
 /**
  * Checks whether a typed phone number or email address already belongs to a
  * volunteer in this group. Same gate and group checks as the `/next` pages.
+ * The number and the address come in the body, never in the web address, which
+ * servers and browsers keep.
  */
-export const GET: RequestHandler = async (event) => {
+export const POST: RequestHandler = async (event) => {
 	if (!nextOpen()) error(404, 'Not found');
 	const { org } = member(event);
 
-	const rawPhone = (event.url.searchParams.get('phone') ?? '').trim();
-	const rawEmail = (event.url.searchParams.get('email') ?? '').trim().toLowerCase();
+	const asked = (await event.request.json().catch(() => null)) as { phone?: unknown; email?: unknown } | null;
+	const rawPhone = typeof asked?.phone === 'string' ? asked.phone.trim() : '';
+	const rawEmail = typeof asked?.email === 'string' ? asked.email.trim().toLowerCase() : '';
 
 	const parsedPhone = rawPhone ? parsePhone(rawPhone) : { digits: null, short: false };
 	const wantPhone = parsedPhone.digits && !parsedPhone.short ? parsedPhone.digits : null;
