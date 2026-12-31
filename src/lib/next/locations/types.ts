@@ -66,6 +66,8 @@ export type LocationsListData = {
 	sort: LocationSortField;
 	dir: SortDir;
 	resultsSort: ResultsSortField;
+	/** What the search field holds. The list itself is whole: the page narrows it. */
+	q: string;
 	upcomingShiftsCount: number;
 	recurringCount: number;
 	oneOffCount: number;

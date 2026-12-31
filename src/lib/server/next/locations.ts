@@ -624,6 +624,7 @@ export type LocationsListQuery = {
 	tab?: string | null;
 	sort?: string | null;
 	dir?: string | null;
+	q?: string | null;
 };
 
 /** Loads `/next/schedule/locations` (Recurring Locations and One-Off Locations lists). */
@@ -874,6 +875,7 @@ export async function locationsListPage(
 		sort,
 		dir,
 		resultsSort,
+		q: (query.q ?? '').trim(),
 		upcomingShiftsCount,
 		recurringCount: recurringItems.length,
 		oneOffCount: oneOffItems.length,

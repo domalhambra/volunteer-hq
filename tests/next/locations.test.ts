@@ -18,6 +18,7 @@ import {
 	mapLinkFor,
 	scheduleLocationCounts
 } from '../../src/lib/server/next/locations';
+import { matchesLocation, withFind } from '../../src/lib/next/locations/find';
 import { findSimilarPlaces } from '../../src/lib/next/locations/match';
 import { locationsListUrl } from '../../src/lib/next/locations/urls';
 import AddLocationForm from '../../src/lib/next/locations/AddLocationForm.svelte';
@@ -90,6 +91,36 @@ describe('pure location helpers', () => {
 		expect(locationsListUrl({ tab: 'recurring', sort: 'signatures', dir: 'asc' })).toBe(
 			'/next/schedule/locations?sort=signatures&dir=asc'
 		);
+	});
+});
+
+describe('finding a location', () => {
+	const cedar = { name: 'Cedar Park', address: '100 Main Street', areaLabel: 'Ward 4 NW' };
+
+	test('matches name, address, ward and quadrant, with or without a comma', () => {
+		for (const q of ['', ' cedar ', 'MAIN', 'ward 4', 'ward 4, nw', 'nw']) expect(matchesLocation(cedar, q)).toBe(true);
+		for (const q of ['ward 1', 'pier', 'se']) expect(matchesLocation(cedar, q)).toBe(false);
+		expect(matchesLocation({ name: 'Pier Nine', address: null, areaLabel: null }, 'ward')).toBe(false);
+	});
+
+	test('a sort link keeps the search', () => {
+		expect(withFind('/next/schedule/locations', ' ')).toBe('/next/schedule/locations');
+		expect(withFind('/next/schedule/locations', 'a&b')).toBe('/next/schedule/locations?q=a%26b');
+		expect(withFind('/next/schedule/locations?tab=oneoff', 'fair')).toBe('/next/schedule/locations?tab=oneoff&q=fair');
+	});
+
+	test('all three lists narrow on the server, so the search works without JavaScript', async () => {
+		const db = await testDb();
+		const { org } = await seedNewLook(db);
+		const rec = await locationsListPage(db, org, { tab: 'recurring', q: 'cedar' });
+		expect(rec.items.length).toBeGreaterThan(1);
+		const recHtml = render(LocationList, { props: { data: rec } }).body;
+		expect(recHtml.match(/class="loc-name /g) ?? recHtml.match(/class="loc-name"/g)).toHaveLength(1);
+		const res = render(LocationResults, { props: { data: await locationsListPage(db, org, { tab: 'results', q: 'cedar' }) } }).body;
+		expect(res).toContain('Cedar Park');
+		expect(res).not.toContain('Market Hall');
+		const none = render(LocationList, { props: { data: await locationsListPage(db, org, { tab: 'oneoff', q: 'zzz' }) } }).body;
+		expect(none).toContain('No one-off location matches “zzz”.');
 	});
 });
 

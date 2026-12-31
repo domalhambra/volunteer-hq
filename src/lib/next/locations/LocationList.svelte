@@ -3,11 +3,22 @@
 	import { settle } from '../settle';
 	import AddLocationForm from './AddLocationForm.svelte';
 	import EditLocationForm from './EditLocationForm.svelte';
+	import LocationFind from './LocationFind.svelte';
 	import ScheduleTabs from './ScheduleTabs.svelte';
 	import VisibilityToggle from './VisibilityToggle.svelte';
+	import { matchesLocation, withFind } from './find';
 	import type { LocationsListData } from './types';
 
 	let { data }: { data: LocationsListData } = $props();
+
+	// What is typed stays until the page itself brings another search or another list.
+	let draft = $state<{ base: string; value: string } | null>(null);
+	const base = $derived(`${data.tab}|${data.q}`);
+	const query = $derived(draft && draft.base === base ? draft.value : data.q);
+	const setQuery = (value: string) => {
+		draft = { base, value };
+	};
+	const shownItems = $derived(data.items.filter((item) => matchesLocation(item, query)));
 
 	const isRecurring = $derived(data.tab === 'recurring');
 	const descWords = $derived(
@@ -35,6 +46,15 @@
 		{/if}
 	</div>
 
+	<div class="loc-tools">
+	{#if data.items.length > 0}
+		<form method="GET" action="/next/schedule/locations" class="loc-find-form" role="search">
+			{#if data.tab !== 'recurring'}<input type="hidden" name="tab" value={data.tab} />{/if}
+			<input type="hidden" name="sort" value={data.sort} />
+			<input type="hidden" name="dir" value={data.dir} />
+			<LocationFind {query} onQueryChange={setQuery} />
+		</form>
+	{/if}
 	<div class="loc-sort-bar" role="navigation" aria-label="Sort Locations">
 		<span class="sort-lbl">Sort by</span>
 		<div class="sort-links">
@@ -42,7 +62,7 @@
 				<a
 					class="key sort-link"
 					class:is-on={link.active}
-					href={link.href}
+					href={withFind(link.href, query)}
 					aria-current={link.active ? 'true' : undefined}
 				>
 					{link.label}{#if link.active} <span aria-hidden="true">{link.dir === 'asc' ? '↑' : '↓'}</span>{/if}
@@ -50,9 +70,14 @@
 			{/each}
 		</div>
 	</div>
+	</div>
 
 	{#if data.items.length === 0}
 		<p class="quiet empty-words">{emptyWords}</p>
+	{:else if shownItems.length === 0}
+		<p class="quiet empty-words" role="status">
+			No {isRecurring ? 'recurring' : 'one-off'} location matches “{query.trim()}”.
+		</p>
 	{:else}
 		<div class="loc-table-wrap">
 			<div class="loc-head" aria-hidden="true">
@@ -68,7 +93,7 @@
 			</div>
 
 			<ul class="loc-list">
-				{#each data.items as item (item.key)}
+				{#each shownItems as item (item.key)}
 					<li class="loc-row">
 						<div class="loc-line" class:no-actions={!data.canEdit}>
 							<div class="loc-name-cell">
@@ -185,6 +210,15 @@
 		margin: 0;
 		color: var(--text-muted);
 		line-height: var(--control-h);
+	}
+	.loc-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+	}
+	.loc-find-form {
+		display: contents;
 	}
 	.loc-sort-bar {
 		display: flex;

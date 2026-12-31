@@ -1,8 +1,19 @@
 <script lang="ts">
+	import LocationFind from './LocationFind.svelte';
 	import ScheduleTabs from './ScheduleTabs.svelte';
+	import { matchesLocation } from './find';
 	import type { LocationListItem, LocationsListData } from './types';
 
 	let { data }: { data: LocationsListData } = $props();
+
+	// What is typed stays until the page itself brings another search or another list.
+	let draft = $state<{ base: string; value: string } | null>(null);
+	const base = $derived(`${data.tab}|${data.q}`);
+	const query = $derived(draft && draft.base === base ? draft.value : data.q);
+	const setQuery = (value: string) => {
+		draft = { base, value };
+	};
+	const shownItems = $derived(data.items.filter((item) => matchesLocation(item, query)));
 
 	const byReport = $derived(data.resultsSort === 'perShift');
 	const shownValue = (item: LocationListItem) => (byReport ? (item.perShift ?? 0) : item.reported);
@@ -24,6 +35,7 @@
 
 	<form method="GET" action="/next/schedule/locations" class="lp-res-bar">
 		<input type="hidden" name="tab" value="results" />
+		{#if data.items.length > 0}<LocationFind {query} onQueryChange={setQuery} />{/if}
 		<div class="lp-sort-field">
 			<label class="lp-sort-lbl" for="lp-results-sort">Sort by</label>
 			<select id="lp-results-sort" class="lp-sort-select" name="sort" onchange={submitOnChange}>
@@ -36,6 +48,8 @@
 
 	{#if data.items.length === 0}
 		<p class="quiet empty-words">No locations yet.</p>
+	{:else if shownItems.length === 0}
+		<p class="quiet empty-words" role="status">No location matches “{query.trim()}”.</p>
 	{:else}
 		<table class="lp-res-table">
 			<thead>
@@ -49,7 +63,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.items as item (item.key)}
+				{#each shownItems as item (item.key)}
 					{@const val = shownValue(item)}
 					<tr class="lp-res-row" class:is-none={item.reported === 0}>
 						<td class="lp-col-rank">
@@ -107,7 +121,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-2) var(--space-4);
 	}
 	.lp-sort-field {

@@ -11,7 +11,8 @@ export const load: PageServerLoad = async (event) => {
 	const locations = await locationsListPage(db, org, {
 		tab: sp.get('tab'),
 		sort: sp.get('sort'),
-		dir: sp.get('dir')
+		dir: sp.get('dir'),
+		q: sp.get('q')
 	});
 
 	return {
