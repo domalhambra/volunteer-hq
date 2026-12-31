@@ -16,6 +16,7 @@
 	let {
 		mode,
 		locationName,
+		daysOnly = null,
 		idPrefix,
 		lines = $bindable<TimeLineDraft[]>(),
 		upcomingDays = [],
@@ -25,6 +26,8 @@
 	}: {
 		mode: 'weekly' | 'once';
 		locationName: string;
+		/** Days on Places with no hours yet: said until saved, because saving replaces those days. */
+		daysOnly?: string | null;
 		idPrefix: string;
 		lines: TimeLineDraft[];
 		upcomingDays?: readonly DayChoice[];
@@ -129,7 +132,12 @@
 <div class="times-editor">
 	<input type="hidden" name="lineCount" value={lines.length} />
 
-	{#if lines.length === 0}
+	{#if daysOnly}
+		<p class="empty-times">
+			The Places tab says {daysOnly} for {locationName}, with no hours yet. Saving replaces {daysOnly} with the days you pick.
+		</p>
+	{/if}
+	{#if lines.length === 0 && !daysOnly}
 		<p class="quiet empty-times">
 			{optional
 				? 'No times set yet. Add weekly times now, or add times later on the location page.'
@@ -137,7 +145,7 @@
 					? `No date or times left for ${locationName}. Saving takes open shifts off the schedule.`
 					: `No weekly times left for ${locationName}. Saving takes open shifts off the schedule.`}
 		</p>
-	{:else}
+	{:else if lines.length > 0}
 		<div class="times-list">
 			{#each lines as row, i (`${row.sheetId ?? 'new'}-${i}`)}
 				{@const splitText = describeSplit(row.start, row.end, mode)}

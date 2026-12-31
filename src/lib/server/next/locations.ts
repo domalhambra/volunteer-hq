@@ -575,6 +575,13 @@ function formatWeekdaysLabel(days: readonly number[]): string {
 	return sorted.map((d) => WEEKDAY_SHORT[d - 1]).join(', ');
 }
 
+/** "Mon, Wed, Sat" when Places holds days for a location but no hours yet, else null. */
+function daysWithoutHours(kind: 'place' | 'event', days: string | null, lines: readonly unknown[]): string | null {
+	if (kind !== 'place' || lines.length > 0 || !days?.trim()) return null;
+	const parsed = readUsualDays(days).map((d) => DAY_INDEX_BY_TOKEN[d]);
+	return parsed.length > 0 ? formatWeekdaysLabel(parsed) : null;
+}
+
 function formatTimesSummary(
 	kind: 'place' | 'event',
 	patterns: readonly PatternRule[],
@@ -1357,6 +1364,8 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 					spots: p.spots
 				}));
 
+	const daysOnly = daysWithoutHours(kind, foundPlace?.days ?? null, timeLines);
+
 	const upcomingDays: DayChoice[] = Array.from({ length: 21 }, (_, i) => {
 		const iso = addDays(today, i);
 		return {
@@ -1409,12 +1418,15 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 		calendarRangeEndWords: shortDayWords(endSunday),
 		weeks,
 		phoneDays,
-		timesSummary: formatTimesSummary(
-			kind,
-			timeLines.map((l) => ({ weekdays: l.weekdays, date: l.date, start: l.start, end: l.end, spots: l.spots })),
-			null,
-			foundEvent ?? null
-		),
+		timesSummary: daysOnly
+			? `${daysOnly}, no hours yet.`
+			: formatTimesSummary(
+					kind,
+					timeLines.map((l) => ({ weekdays: l.weekdays, date: l.date, start: l.start, end: l.end, spots: l.spots })),
+					null,
+					foundEvent ?? null
+				),
+		daysOnly,
 		timeLines,
 		upcomingBookedShifts,
 		timesStatus: meta.timesStatus,

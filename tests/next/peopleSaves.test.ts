@@ -668,6 +668,24 @@ describe('addPerson: duplicate checks, People append, and surviving workbook rea
 });
 
 describe('synced Undo for People saves and Sheet log delegation', () => {
+	it('undoes one save after an unrelated later save, and leaves the later save alone', async () => {
+		const { db, org, at } = await setupSynced();
+		const scoped = forOrg(db, org.id);
+		const [avery] = await scoped.select(schema.person, eq(schema.person.name, 'Avery Example'));
+		const star = await runSave(at, 'star', { person: avery.source_key, on: '1' });
+		const note = await runSave(at, 'note', { person: avery.source_key, text: 'Likes mornings.' });
+		expect(star.ok && note.ok).toBe(true);
+		if (!star.ok || !star.change) return;
+		expect(await runSave(at, 'undo', { change: star.change })).toMatchObject({ ok: true });
+		const [now] = await scoped.select(schema.person, eq(schema.person.source_key, avery.source_key));
+		expect(now.priority ?? null).toBe(avery.priority ?? null);
+		expect(now.interaction_notes).toContain('Likes mornings.');
+		// The same field changed since: still refused.
+		const first = await runSave(at, 'phone', { person: avery.source_key, phone: '202-555-0151' });
+		await runSave(at, 'phone', { person: avery.source_key, phone: '202-555-0152' });
+		if (first.ok && first.change) expect(await runSave(at, 'undo', { change: first.change })).toMatchObject({ ok: false });
+	});
+
 	it('queues old People values back on Undo and reverses multi-table batches (note, followUp)', async () => {
 		const { db, org, at } = await setupSynced();
 		const scoped = forOrg(db, org.id);

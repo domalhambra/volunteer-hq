@@ -231,7 +231,8 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 				});
 			}
 			return null;
-		}
+		},
+		{ onlyChanged: true }
 	);
 
 	if (!res.ok) return { ok: false, why: cleanHistoryWhy(res.why) };

@@ -17,6 +17,7 @@
 		name,
 		today,
 		timeLines,
+		daysOnly = null,
 		upcomingBookedShifts,
 		timesStatus,
 		upcomingDays = []
@@ -26,6 +27,7 @@
 		name: string;
 		today: string;
 		timeLines: readonly LocationTimeLine[];
+		daysOnly?: string | null;
 		upcomingBookedShifts: readonly BookedShiftCheck[];
 		timesStatus: PlaceTimesStatus;
 		upcomingDays?: readonly DayChoice[];
@@ -109,6 +111,7 @@
 				<TimesRowsEditor
 					{mode}
 					locationName={name}
+					{daysOnly}
 					idPrefix={`times-${safeId}`}
 					bind:lines={() => lines, updateLines}
 					bind:active

@@ -166,6 +166,8 @@ export type LocationDetailData = {
 	// Time settings
 	/** "Tue, Wed, Fri: 5 to 7 pm", as in the lists. */
 	timesSummary: string;
+	/** The days Places holds for a location with no hours yet, in words. */
+	daysOnly: string | null;
 	timeLines: LocationTimeLine[];
 	upcomingBookedShifts: BookedShiftCheck[];
 	timesStatus: PlaceTimesStatus;

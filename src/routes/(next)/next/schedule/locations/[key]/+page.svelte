@@ -79,6 +79,7 @@
 							name={loc.name}
 							today={loc.today}
 							timeLines={loc.timeLines}
+							daysOnly={loc.daysOnly}
 							upcomingBookedShifts={loc.upcomingBookedShifts}
 							timesStatus={loc.timesStatus}
 							upcomingDays={loc.upcomingDays}
