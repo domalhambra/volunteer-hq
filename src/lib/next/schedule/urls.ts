@@ -9,6 +9,7 @@ export type ScheduleUrlPatch = {
 	filter?: ScheduleFilter;
 	q?: string;
 	sort?: ScheduleSort;
+	open?: string | null;
 };
 
 /** Builds a clean `/next/schedule` URL keeping active filters and omitting defaults. */
@@ -21,6 +22,7 @@ export function scheduleUrl(base: ScheduleParams, patch: ScheduleUrlPatch = {}):
 	const filter = patch.filter !== undefined ? patch.filter : base.filter;
 	const q = (patch.q !== undefined ? patch.q : base.q).trim();
 	const sort = patch.sort !== undefined ? patch.sort : base.sort;
+	const open = patch.open ?? null;
 
 	const sp = new URLSearchParams();
 	if (view !== 'calendar') sp.set('view', view);
@@ -31,6 +33,7 @@ export function scheduleUrl(base: ScheduleParams, patch: ScheduleUrlPatch = {}):
 	if (filter !== 'all') sp.set('filter', filter);
 	if (q) sp.set('q', q);
 	if (view === 'list' && sort !== 'time') sp.set('sort', sort);
+	if (open) sp.set('open', open);
 
 	const qs = sp.toString();
 	return qs ? `/next/schedule?${qs}` : '/next/schedule';

@@ -1,13 +1,27 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
+
+vi.mock('$app/state', () => ({
+	page: {
+		url: new URL('http://localhost/next/schedule'),
+		data: {},
+		state: {}
+	}
+}));
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { seedNewLook } from '../../src/lib/server/devNewLook';
+import { choices } from '../../src/lib/server/next/choices';
 import { packDayLanes, schedulePage } from '../../src/lib/server/next/schedule';
 import { RUNS } from '../../src/lib/server/next/saves';
 import { TRIAL_NOW } from '../../src/lib/server/next/clock';
 import { scheduleUrl } from '../../src/lib/next/schedule/urls';
 import type { ScheduleShift } from '../../src/lib/next/schedule/types';
+import CalendarView from '../../src/lib/next/schedule/CalendarView.svelte';
+import ListView from '../../src/lib/next/schedule/ListView.svelte';
+import AddShiftsForm from '../../src/lib/next/schedule/AddShiftsForm.svelte';
+import ShiftDetail from '../../src/lib/next/schedule/ShiftDetail.svelte';
 import { testDb } from '../helpers/db';
 
 afterEach(() => {
@@ -171,5 +185,55 @@ describe('schedulePage data loader', () => {
 		await forOrg(db, org.id).update(schema.place, { archived: true }, eq(schema.place.source_key, first.key));
 		const after = await schedulePage(db, org);
 		expect(after.places.some((p) => p.key === first.key)).toBe(false);
+	});
+
+	test('SSR renders CalendarView, one-day hour grid, ListView, AddShiftsForm, and ShiftDetail without JavaScript', async () => {
+		const { db, org } = await seeded();
+		const [calData, dayData, listData, formChoices] = await Promise.all([
+			schedulePage(db, org, { view: 'calendar' }),
+			schedulePage(db, org, { view: 'calendar', day: '2027-01-14' }),
+			schedulePage(db, org, { view: 'list', day: '2027-01-14' }),
+			choices(db, org)
+		]);
+
+		const calHtml = render(CalendarView, { props: { data: calData, choices: formChoices } }).body;
+		expect(calHtml).toContain('Previous Week');
+		expect(calHtml).toContain('Next Week');
+		expect(calHtml).toContain('Show Only Priority Shifts');
+		expect(calHtml).toContain('/next/schedule/locations/');
+		expect(calHtml).not.toContain('—');
+
+		const dayHtml = render(CalendarView, { props: { data: dayData, choices: formChoices } }).body;
+		expect(dayHtml).toContain('Back to the Week');
+		expect(dayHtml).toContain('Thursday, January 14');
+		expect(dayHtml).toContain('8 am');
+
+		const listHtml = render(ListView, { props: { data: listData, choices: formChoices } }).body;
+		expect(listHtml).toContain('Who’s Going');
+		expect(listHtml).toContain('By Time');
+		expect(listHtml).toContain('By Location');
+		expect(listHtml).toContain('Open Shift');
+		expect(listHtml).not.toContain('—');
+
+		const addHtml = render(AddShiftsForm, {
+			props: { places: calData.places, upcomingDays: calData.upcomingDays, defaultDay: calData.today }
+		}).body;
+		expect(addHtml).toContain('Add Shifts');
+		expect(addHtml).toContain('name="place"');
+		expect(addHtml).toContain('name="day"');
+		expect(addHtml).toContain('name="start"');
+		expect(addHtml).toContain('name="end"');
+		expect(addHtml).toContain('name="spots"');
+
+		const bookedShift = listData.dayGroups.flatMap((g) => g.shifts).find((sh) => sh.bookings.length > 0 && !sh.isPast)!;
+		const detailHtml = render(ShiftDetail, {
+			props: { shift: bookedShift, canEdit: true, choices: formChoices }
+		}).body;
+		expect(detailHtml).toContain('Cancel the Shift');
+		expect(detailHtml).toContain('No email goes out');
+		expect(detailHtml).toContain('Edit Time');
+		expect(detailHtml).toContain('− Spot');
+		expect(detailHtml).toContain('+ Spot');
+		expect(detailHtml).not.toContain('—');
 	});
 });
