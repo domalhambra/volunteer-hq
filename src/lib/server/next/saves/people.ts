@@ -600,6 +600,8 @@ const addPerson: SaveRun = async (at, form) => {
 	}
 	const emailVal = rawEmail || null;
 
+	if (!phoneDigits && !emailVal) return { ok: false, why: `Not saved. Enter a phone number or an email address for ${name}.` };
+
 	let queued = false;
 	const result = await inGroup(at.db, at.org.id, async (t): Promise<Saved> => {
 		const existing = await forOrg(t, at.org.id).select(schema.person);

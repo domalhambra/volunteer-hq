@@ -79,10 +79,11 @@
 		const controller = new AbortController();
 		const timer = setTimeout(async () => {
 			try {
-				const params = new URLSearchParams();
-				if (checkPhone) params.set('phone', p);
-				if (checkEmail) params.set('email', em);
-				const res = await fetch(`/next/people/match?${params.toString()}`, {
+				// In the body: a phone number or an email address never goes in a web address.
+				const res = await fetch('/next/people/match', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ phone: checkPhone ? p : '', email: checkEmail ? em : '' }),
 					signal: controller.signal
 				});
 				if (!res.ok) return;
