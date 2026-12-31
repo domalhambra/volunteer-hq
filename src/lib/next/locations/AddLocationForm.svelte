@@ -36,6 +36,7 @@
 	let confirmDifferent = $state(false);
 	let timeLines = $state<TimeLineDraft[]>(initialLines());
 	let activeTime = $state<number | null>(0);
+	let resetSignal = $state(0);
 
 	const trimmedName = $derived(nameValue.trim());
 	const matches = $derived(findSimilarPlaces(nameValue, existingLocations));
@@ -68,10 +69,17 @@
 		notesValue = '';
 		confirmDifferent = false;
 		timeLines = initialLines();
+		resetSignal += 1;
 	}
 </script>
 
-<details class="add-loc" use:settle>
+<details
+	class="add-loc"
+	ontoggle={(e) => {
+		if (!e.currentTarget.open) resetSignal += 1;
+	}}
+	use:settle
+>
 	<summary class="key next-key add-trigger">
 		<span class="when-closed">Add a Location</span>
 		<span class="when-open">Close Form</span>
@@ -184,6 +192,7 @@
 							bind:lines={timeLines}
 							bind:active={activeTime}
 							{upcomingDays}
+							{resetSignal}
 							optional={kind !== 'event'}
 						/>
 						{#if hasAnyTimeDraft}

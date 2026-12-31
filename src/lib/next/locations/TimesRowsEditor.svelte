@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { END_OPTIONS, START_OPTIONS } from '../schedule/times';
 	import type { DayChoice } from '../schedule/types';
 	import {
@@ -7,9 +8,12 @@
 		formatMinutesRange,
 		hhmmToMinutes,
 		moveStartKeepingLength,
+		removeTimeLineAt,
+		restoreRemovedTimeLine,
 		splitShiftWindow,
 		WEEKDAY_FULL,
 		WEEKDAY_SHORT,
+		type RemovedTimeLine,
 		type TimeLineDraft
 	} from './times';
 
@@ -22,7 +26,8 @@
 		upcomingDays = [],
 		disabled = false,
 		optional = false,
-		active = $bindable<number | null>(null)
+		active = $bindable<number | null>(null),
+		resetSignal = 0
 	}: {
 		mode: 'weekly' | 'once';
 		locationName: string;
@@ -35,7 +40,18 @@
 		optional?: boolean;
 		/** The one line whose fields show. The others say their days and times in words. */
 		active?: number | null;
+		/** Incrementing this clears any pending removed-row Undo notice (on save or close). */
+		resetSignal?: number;
 	} = $props();
+
+	let removed = $state<RemovedTimeLine | null>(null);
+	let undoBtn = $state<HTMLButtonElement | null>(null);
+	let lineBtns: Record<number, HTMLButtonElement | null> = {};
+
+	$effect(() => {
+		void resetSignal;
+		removed = null;
+	});
 
 	function lineWords(row: TimeLineDraft): { days: string; times: string; spots: string } {
 		const names = row.weekdays.map((d) => WEEKDAY_SHORT[d - 1]);
@@ -92,9 +108,23 @@
 		lines = lines.map((r, i) => (i === idx ? { ...r, spots: value } : r));
 	}
 
-	function removeLine(idx: number) {
-		lines = lines.filter((_, i) => i !== idx);
+	async function removeLine(idx: number) {
+		const next = removeTimeLineAt(lines, idx, mode, upcomingDays);
+		lines = next.lines;
+		removed = next.removed;
 		active = null;
+		await tick();
+		undoBtn?.focus({ preventScroll: true });
+	}
+
+	async function undoRemove() {
+		if (!removed) return;
+		const restored = restoreRemovedTimeLine(lines, removed);
+		lines = restored.lines;
+		removed = null;
+		active = restored.restoredIndex;
+		await tick();
+		lineBtns[restored.restoredIndex]?.focus({ preventScroll: true });
 	}
 
 	function addLine() {
@@ -137,7 +167,7 @@
 			The Places tab says {daysOnly} for {locationName}, with no hours yet. Saving replaces {daysOnly} with the days you pick.
 		</p>
 	{/if}
-	{#if lines.length === 0 && !daysOnly}
+	{#if lines.length === 0 && !daysOnly && !removed}
 		<p class="quiet empty-times">
 			{optional
 				? 'No times set yet. Add weekly times now, or add times later on the location page.'
@@ -145,9 +175,23 @@
 					? `No date or times left for ${locationName}. Saving takes open shifts off the schedule.`
 					: `No weekly times left for ${locationName}. Saving takes open shifts off the schedule.`}
 		</p>
-	{:else if lines.length > 0}
+	{/if}
+	{#if lines.length > 0 || removed}
 		<div class="times-list">
 			{#each lines as row, i (`${row.sheetId ?? 'new'}-${i}`)}
+				{#if removed && removed.index === i}
+					<div class="removed-line" role="status">
+						<span class="removed-words">{removed.words}</span>
+						<button
+							type="button"
+							class="key next-key removed-undo"
+							bind:this={undoBtn}
+							onclick={undoRemove}
+						>
+							Undo
+						</button>
+					</div>
+				{/if}
 				{@const splitText = describeSplit(row.start, row.end, mode)}
 				{@const spotsNum = Number(row.spots)}
 				{@const rowDateOpts = mode === 'once' ? dateOptionsFor(row.date) : []}
@@ -157,6 +201,7 @@
 						type="button"
 						class="line-words js-only"
 						aria-expanded={active === i}
+						bind:this={lineBtns[i]}
 						onclick={() => (active = active === i ? null : i)}
 					>
 						<span class="line-days">{words.days}</span>
@@ -281,7 +326,29 @@
 					</div>
 				</div>
 			{/each}
+			{#if removed && removed.index >= lines.length}
+				<div class="removed-line" role="status">
+					<span class="removed-words">{removed.words}</span>
+					<button
+						type="button"
+						class="key next-key removed-undo"
+						bind:this={undoBtn}
+						onclick={undoRemove}
+					>
+						Undo
+					</button>
+				</div>
+			{/if}
 		</div>
+		{#if lines.length === 0 && !daysOnly}
+			<p class="quiet empty-times">
+				{optional
+					? 'No times set yet. Add weekly times now, or add times later on the location page.'
+					: mode === 'once'
+						? `No date or times left for ${locationName}. Saving takes open shifts off the schedule.`
+						: `No weekly times left for ${locationName}. Saving takes open shifts off the schedule.`}
+			</p>
+		{/if}
 	{/if}
 
 	{#if overlapMessage}
@@ -317,6 +384,26 @@
 	}
 	.time-line-wrap {
 		border-bottom: 1px solid var(--next-row);
+	}
+	.removed-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		min-height: calc(var(--control-h) + var(--space-3));
+		padding: var(--space-1) 0;
+		border-bottom: 1px solid var(--next-row);
+		font-size: var(--fs-label);
+		color: var(--text-muted);
+	}
+	.removed-words {
+		margin: 0;
+	}
+	.removed-undo {
+		min-height: var(--control-h);
+		padding: var(--space-1) var(--space-3);
+		font-size: var(--fs-label);
 	}
 	.line-words {
 		display: grid;

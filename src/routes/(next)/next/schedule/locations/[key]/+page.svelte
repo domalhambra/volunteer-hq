@@ -83,6 +83,7 @@
 							upcomingBookedShifts={loc.upcomingBookedShifts}
 							timesStatus={loc.timesStatus}
 							upcomingDays={loc.upcomingDays}
+							open={timesFoldOpen || openTimesOnLoad}
 						/>
 					</div>
 				</details>

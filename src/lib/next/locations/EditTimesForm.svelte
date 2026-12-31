@@ -20,7 +20,8 @@
 		daysOnly = null,
 		upcomingBookedShifts,
 		timesStatus,
-		upcomingDays = []
+		upcomingDays = [],
+		open = true
 	}: {
 		locationKey: string;
 		kind: 'place' | 'event';
@@ -31,6 +32,7 @@
 		upcomingBookedShifts: readonly BookedShiftCheck[];
 		timesStatus: PlaceTimesStatus;
 		upcomingDays?: readonly DayChoice[];
+		open?: boolean;
 	} = $props();
 
 	const mode = $derived<'weekly' | 'once'>(kind === 'event' ? 'once' : 'weekly');
@@ -67,6 +69,11 @@
 	}
 
 	let active = $state<number | null>(null);
+	let resetSignal = $state(0);
+
+	$effect(() => {
+		if (!open) resetSignal += 1;
+	});
 
 	const overlap = $derived(findDraftOverlap(mode, lines, name));
 	const displaced = $derived(displacedBookedShifts(mode, lines, upcomingBookedShifts));
@@ -106,6 +113,7 @@
 				onsaved={() => {
 					edited = null;
 					active = null;
+					resetSignal += 1;
 				}}
 			>
 				<TimesRowsEditor
@@ -116,6 +124,7 @@
 					bind:lines={() => lines, updateLines}
 					bind:active
 					{upcomingDays}
+					{resetSignal}
 					disabled={!timesStatus.canEditTimes}
 				/>
 
