@@ -1,6 +1,20 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/state', () => ({
+	page: {
+		url: new URL('http://localhost/next/emails/booked'),
+		data: {},
+		state: {}
+	}
+}));
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { seedNewLook } from '../../src/lib/server/devNewLook';
+import { emailDetailPage, emailHistoryPage, emailsPage } from '../../src/lib/server/next/emails';
+import { EMAIL_TEMPLATES_TAB } from '../../src/lib/server/sync/outbox';
 import {
 	docToMarks,
 	formatEmailBody,
@@ -12,8 +26,12 @@ import {
 	subjectMarksToRuns,
 	type EmailDoc
 } from '../../src/lib/next/emails/model';
+import EmailSteps from '../../src/lib/next/emails/EmailSteps.svelte';
+import EmailEditor from '../../src/lib/next/emails/EmailEditor.svelte';
+import EmailHistory from '../../src/lib/next/emails/EmailHistory.svelte';
 import { defaultTemplates, EMAILS, type TemplateKey } from '../../src/lib/schedule/templates';
 import { bodyOf, KEYS, subjectOf } from '../fixtures/emailTemplates';
+import { testDb } from '../helpers/db';
 
 const WELCOME_CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
 
@@ -176,5 +194,109 @@ describe('email document model and marks round-trip', () => {
 		for (const s of subjects) {
 			expect(stripEmailMarks(s)).toBe(core.emailStripMarks(s));
 		}
+	});
+});
+
+describe('Emails page, detail loader, and Email History', () => {
+	it('loads the 5 spreadsheet step emails on the 8-step rail plus Email Blast', async () => {
+		const db = await testDb();
+		const { org } = await seedNewLook(db);
+		const data = await emailsPage(db, org);
+
+		expect(data.blast.key).toBe('generic-link');
+		expect(data.blast.isBlast).toBe(true);
+		const stepKeys = data.boxes.flatMap((b) => [...b.inside, ...b.after].map((e) => e.key));
+		expect(stepKeys).toEqual(['welcome', 'booked-scheduled', 'booked', 'reminder', 'report']);
+		expect(data.historyCount).toBeGreaterThan(0);
+	});
+
+	it('reads spreadsheet mode rows when stored in import_row and renders them in plain words', async () => {
+		const db = await testDb();
+		const { org, orgId } = await seedNewLook(db);
+		const [run] = await forOrg(db, orgId).select(schema.import_run);
+		const modeRows = [
+			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 2, cells: ['welcome mode', '', 'Send'] },
+			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 3, cells: ['booked mode', '', 'Off'] },
+			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 4, cells: ['reminder mode', '', 'Draft'] },
+			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 5, cells: ['report mode', '', 'Off'] }
+		];
+		for (const row of modeRows) await forOrg(db, orgId).insert(schema.import_row, row);
+
+		const data = await emailsPage(db, org);
+		const byKey = new Map(data.boxes.flatMap((b) => [...b.inside, ...b.after]).map((e) => [e.key, e]));
+		expect(byKey.get('welcome')?.mode).toBe('send');
+		expect(byKey.get('welcome')?.modeLabel).toBe('Switched On in Spreadsheet');
+		expect(byKey.get('booked')?.mode).toBe('off');
+		expect(byKey.get('booked')?.modeNote).toMatch(/Switched off in the spreadsheet/i);
+		expect(byKey.get('booked-scheduled')?.mode).toBe('off');
+		expect(byKey.get('reminder')?.mode).toBe('draft');
+		expect(byKey.get('report')?.mode).toBe('off');
+	});
+
+	it('emailDetailPage offers only allowed fill-ins for each email key and returns null for unknown keys', async () => {
+		const db = await testDb();
+		const { org } = await seedNewLook(db);
+		expect(await emailDetailPage(db, org, 'not-a-real-email')).toBeNull();
+
+		for (const key of Object.keys(EMAILS) as TemplateKey[]) {
+			const detail = await emailDetailPage(db, org, key);
+			expect(detail, key).not.toBeNull();
+			expect(detail!.fillIns.map((f) => f.key)).toEqual(EMAILS[key].may);
+			expect(detail!.fillIns.filter((f) => f.required).map((f) => f.key)).toEqual(EMAILS[key].must);
+		}
+	});
+
+	it('emailHistoryPage reads People Email Status and Shifts Emails sent and skips non-email No report chips', async () => {
+		const db = await testDb();
+		const { org, orgId } = await seedNewLook(db);
+		// Add a `No report` chip to one booking to verify it is excluded from Email History
+		const [firstBooking] = await forOrg(db, orgId).select(schema.booking);
+		await forOrg(db, orgId).update(
+			schema.booking,
+			{ emails_sent: 'Confirmation, No report' },
+			// match exact booking row
+			(await import('drizzle-orm')).eq(schema.booking.id, firstBooking.id)
+		);
+
+		const history = await emailHistoryPage(db, org);
+		expect(history.total).toBeGreaterThan(20);
+		expect(history.rows.some((r) => r.source === 'People' && r.emailKey === 'welcome')).toBe(true);
+		expect(history.rows.some((r) => r.source === 'Shifts' && r.emailKey === 'booked')).toBe(true);
+		expect(history.rows.some((r) => r.record.toLowerCase() === 'no report')).toBe(false);
+	});
+
+	it('SSR renders EmailSteps, EmailEditor (no-JS fallback), and EmailHistory cleanly with no Send button', async () => {
+		const db = await testDb();
+		const { org } = await seedNewLook(db);
+		const pageData = await emailsPage(db, org);
+		const detail = (await emailDetailPage(db, org, 'booked'))!;
+		const history = await emailHistoryPage(db, org);
+
+		const stepsHtml = render(EmailSteps, { props: { boxes: pageData.boxes } }).body;
+		expect(stepsHtml).toContain('Edit the Email');
+		expect(stepsHtml).toContain('Welcome Email');
+		expect(stepsHtml).toContain('You’re Booked (With Sheets)');
+		expect(stepsHtml).not.toMatch(/<button[^>]*>\s*Send\b/i);
+
+		const editorHtml = render(EmailEditor, {
+			props: {
+				email: detail.email,
+				fillIns: detail.fillIns,
+				exampleValues: detail.exampleValues,
+				exampleVolunteer: detail.exampleVolunteer,
+				fromLine: detail.fromLine
+			}
+		}).body;
+		// Without JS: renders plain subject input and body textarea with mark instructions
+		expect(editorHtml).toContain('name="subject"');
+		expect(editorHtml).toContain('name="body"');
+		expect(editorHtml).toContain('**bold**');
+		expect(editorHtml).toContain('Every “You’re booked (with sheets)” email sent from now on uses these words.');
+		expect(editorHtml).not.toMatch(/<button[^>]*>\s*Send\b/i);
+
+		const historyHtml = render(EmailHistory, { props: { data: history } }).body;
+		expect(historyHtml).toContain('The date, time, and words of a sent email are not on record.');
+		expect(historyHtml).toContain('Every Email');
+		expect(historyHtml).not.toMatch(/<button[^>]*>\s*Send\b/i);
 	});
 });
