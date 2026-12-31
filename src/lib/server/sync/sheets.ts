@@ -39,6 +39,7 @@ export type WriteResult =
 export const IDENTITY: Record<string, readonly string[]> = {
 	Shifts: ['Date', 'Location', 'Start', 'Volunteer'],
 	People: ['Name'],
+	Places: ['Name'],
 	'Sheet log': ['Circulator']
 };
 
@@ -455,8 +456,8 @@ export async function appendRow(
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
 		const headers = await readHeaders(g, sheet, tab);
-		const usesId = tab !== TABS.places.name;
-		const idCol = usesId ? columnOf(headers, ID_HEADER, tab) : -1;
+		const idCol = columnOf(headers, ID_HEADER, tab);
+		const usesId = tab !== TABS.places.name || idCol >= 0;
 		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name, tab), value }));
 		if ((usesId && idCol < 0) || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
 		if (usesId) idColumnCache.set(`${sheet}\0${tab}`, idCol);

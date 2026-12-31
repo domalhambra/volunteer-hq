@@ -4,6 +4,7 @@ import type { SaveName, Saved } from '../../../next/saves';
 import { campaignSaves } from './campaign';
 import { emailSaves } from './emails';
 import { peopleSaves } from './people';
+import { placeSaves } from './places';
 import { sheetSaves } from './sheets';
 import { shiftSaves } from './shifts';
 
@@ -17,5 +18,6 @@ export const RUNS: Partial<Record<SaveName, SaveRun>> = {
 	...sheetSaves,
 	...shiftSaves,
 	...campaignSaves,
-	...emailSaves(shiftSaves.undo ?? peopleSaves.undo)
+	...placeSaves,
+	...emailSaves(placeSaves.undo ?? shiftSaves.undo ?? peopleSaves.undo)
 };

@@ -5,7 +5,7 @@
 	 * volunteer gets the email. Without JavaScript, falls back to plain Subject
 	 * and Body fields with a clear explanation of the workbook marks.
 	 */
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import SaveForm from '../SaveForm.svelte';
 	import { checkTemplate, usable } from '../../schedule/templates';
 	import {
@@ -88,6 +88,12 @@
 		}
 	});
 
+	// The save form takes the boxes away to say "Saved" and puts new, empty ones back
+	// (after Undo, say). Fill them each time they appear, or the words look lost.
+	$effect(() => {
+		if (subjEl && bodyEl) untrack(() => hydrateEditors(subjectMarks, bodyMarks));
+	});
+
 	const fillLabelByKey = $derived(new Map(fillIns.map((f) => [f.key as string, f.label])));
 	const linkFillChoices = $derived(fillIns.filter((f) => f.key.endsWith('link')));
 
@@ -113,7 +119,6 @@
 
 	onMount(() => {
 		jsReady = true;
-		void tick().then(() => hydrateEditors(subjectMarks, bodyMarks));
 
 		const onSelChange = () => updateToolbarState();
 		document.addEventListener('selectionchange', onSelChange);
@@ -1166,6 +1171,8 @@
 		margin-bottom: 0;
 	}
 	.email-paper-body :global(ul) {
+		/* The site takes list dots away; an email has them. */
+		list-style: disc;
 		margin: 0 0 var(--space-3);
 		padding-inline-start: var(--space-6);
 	}

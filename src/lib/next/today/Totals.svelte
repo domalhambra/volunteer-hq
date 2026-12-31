@@ -3,6 +3,14 @@
 	import Figure from '../motion/Figure.svelte';
 
 	let { totals }: { totals: Today['totals'] } = $props();
+
+	function listHref(label: string): string {
+		const lower = label.trim().toLowerCase();
+		if (lower === 'reported') return '/next/signatures?list=reported#sigs-records';
+		if (lower === 'counted') return '/next/signatures?list=counted#sigs-records';
+		if (lower === 'verified') return '/next/signatures?list=verified#sigs-checks';
+		return '/next/signatures';
+	}
 </script>
 
 <aside class="counts-section" aria-labelledby="signatures-head">
@@ -12,7 +20,7 @@
 			<li class="stat-box">
 				<span class="stat-top">
 					<span class="stat-label">{item.label}</span>
-					<a class="stat-more" href="/next/signatures">See the List</a>
+					<a class="stat-more" href={listHref(item.label)}>See the List</a>
 				</span>
 				{#if item.n !== null}
 					<span class="stat-num"><Figure value={item.n} /></span>

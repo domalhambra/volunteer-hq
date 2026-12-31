@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SaveForm from '../SaveForm.svelte';
 	import type { Choices } from '../saves';
 	import { settle } from '../settle';
 	import MoreRows from '../today/MoreRows.svelte';
@@ -287,7 +288,25 @@
 					{@const split = splitGroup(group)}
 					<section class="shift-group">
 						<h3>
-							{#if group.placeHref}
+							{#if group.placeHref && group.placeKey}
+								{#if data.canEdit}
+									<span
+										class="place-star-wrap"
+										class:is-star={group.placePriority}
+										title={group.placePriority ? `Remove priority from ${group.heading}` : `Make ${group.heading} a priority`}
+									>
+										<SaveForm
+											save="placePriority"
+											quick
+											fields={{ place: group.placeKey, on: group.placePriority ? '0' : '1' }}
+											label={group.placePriority ? '★' : '☆'}
+										/>
+									</span>
+								{:else if group.placePriority}
+									<span aria-hidden="true">★</span>
+								{/if}
+								<a href={group.placeHref}>{group.heading}</a>
+							{:else if group.placeHref}
 								{#if group.placePriority}
 									<span aria-hidden="true">★</span>
 								{/if}
@@ -615,8 +634,30 @@
 		font-size: var(--fs-body);
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-1) var(--space-3);
+		align-items: center;
+		gap: var(--space-1) var(--space-2);
+	}
+	.place-star-wrap {
+		display: inline-flex;
+		flex: none;
+	}
+	.place-star-wrap :global(.save) {
+		gap: 0;
+	}
+	.place-star-wrap :global(.key) {
+		min-width: var(--control-min);
+		min-height: var(--control-min);
+		padding: 0;
+		display: inline-grid;
+		place-items: center;
+		font-size: var(--fs-body);
+		border-color: var(--next-row);
+		color: var(--text-muted);
+	}
+	.place-star-wrap.is-star :global(.key) {
+		background: var(--next-gold);
+		color: var(--text);
+		border-color: var(--border-strong);
 	}
 	.sec-count {
 		font-size: var(--fs-label);
