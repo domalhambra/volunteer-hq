@@ -93,7 +93,7 @@ const goal: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 			? `${sentence} Saved in the app only.`
 			: sentence;
 		const responseWords = readsWb
-			? `Saved in the app only. ${sentence} The spreadsheet’s Home page was not changed.`
+			? `Saved in the app only. ${sentence} The spreadsheet’s Home tab was not changed.`
 			: `Saved in the app. ${sentence}`;
 
 		const batch = newBatch();
