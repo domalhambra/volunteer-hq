@@ -213,3 +213,31 @@ describe('Item 4: Locations pages main heading', () => {
 		expect(body).toMatch(new RegExp(`<h1[^>]*class="[^"]*sr[^"]*"[^>]*>${expected}<\\/h1>`));
 	});
 });
+
+describe('Item 5: Add a Person button on every page that has it in the mockup', () => {
+	const pagesWithAdder = [
+		'src/lib/next/today/StepFilter.svelte',
+		'src/lib/next/people/PeopleToolbar.svelte',
+		'src/routes/(next)/next/pipeline/+page.svelte',
+		'src/routes/(next)/next/people/[key]/+page.svelte',
+		'src/routes/(next)/next/schedule/+page.svelte',
+		'src/lib/next/locations/LocationList.svelte',
+		'src/lib/next/locations/LocationResults.svelte',
+		'src/routes/(next)/next/schedule/locations/[key]/+page.svelte',
+		'src/routes/(next)/next/signatures/+page.svelte',
+		'src/routes/(next)/next/emails/+page.svelte',
+		'src/routes/(next)/next/emails/[key]/+page.svelte',
+		'src/routes/(next)/next/emails/history/+page.svelte',
+		'src/routes/(next)/next/settings/+page.svelte'
+	];
+
+	test.each(pagesWithAdder)('%s includes AddPerson', (file) => {
+		const src = readFileSync(file, 'utf8');
+		expect(src).toMatch(/AddPerson/);
+	});
+
+	test('Overview page does not include AddPerson (matches mockup exclusion of campaign screen)', () => {
+		const src = readFileSync('src/routes/(next)/next/overview/+page.svelte', 'utf8');
+		expect(src).not.toMatch(/AddPerson/);
+	});
+});

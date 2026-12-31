@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import AddPerson from '../../../../../lib/next/AddPerson.svelte';
 	import SaveForm from '../../../../../lib/next/SaveForm.svelte';
 	import ProfileAbout from '../../../../../lib/next/people/ProfileAbout.svelte';
 	import ProfileWork from '../../../../../lib/next/people/ProfileWork.svelte';
@@ -14,6 +15,7 @@
 <main class="wrap profile-main">
 	<div class="back-row">
 		<a class="key next-key" href="/next/people">Back to People</a>
+		<AddPerson />
 	</div>
 
 	<header class="name-row">
@@ -62,7 +64,10 @@
 	}
 	.back-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
 	}
 	.name-row {
 		display: flex;

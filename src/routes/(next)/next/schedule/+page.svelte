@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import AddPerson from '../../../../lib/next/AddPerson.svelte';
 	import ScheduleTabs from '../../../../lib/next/locations/ScheduleTabs.svelte';
 	import AddShiftsForm from '../../../../lib/next/schedule/AddShiftsForm.svelte';
 	import CalendarView from '../../../../lib/next/schedule/CalendarView.svelte';
@@ -23,12 +24,15 @@
 			oneOffCount={data.oneOffCount}
 		>
 			{#snippet action()}
-				{#if schedule.canEdit}
-					<AddShiftsForm
-						places={schedule.places}
-						upcomingDays={schedule.upcomingDays}
-					/>
-				{/if}
+				<div class="sched-actions">
+					{#if schedule.canEdit}
+						<AddShiftsForm
+							places={schedule.places}
+							upcomingDays={schedule.upcomingDays}
+						/>
+					{/if}
+					<AddPerson />
+				</div>
 			{/snippet}
 		</ScheduleTabs>
 
@@ -74,6 +78,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+	}
+	.sched-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	.view-switch {
 		display: flex;

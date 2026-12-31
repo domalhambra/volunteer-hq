@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 	import type { BarPieceKey } from '../../../../lib/next/signatures/types';
+	import AddPerson from '../../../../lib/next/AddPerson.svelte';
 	import { moves } from '../../../../lib/next/motion';
 	import SignaturesBar from '../../../../lib/next/signatures/SignaturesBar.svelte';
 	import PieceBehind from '../../../../lib/next/signatures/PieceBehind.svelte';
@@ -79,6 +80,10 @@
 </svelte:head>
 
 <main class="wrap sigs-page">
+	<div class="sigs-top-actions">
+		<AddPerson />
+	</div>
+
 	<SignaturesBar
 		pieces={sigs.pieces}
 		totals={sigs.totals}
@@ -133,5 +138,11 @@
 <style>
 	.sigs-page {
 		font-variant-numeric: tabular-nums;
+	}
+	.sigs-top-actions {
+		display: flex;
+		justify-content: flex-end;
+		padding-top: var(--space-2);
+		padding-bottom: var(--space-2);
 	}
 </style>

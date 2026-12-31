@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AddPerson from '../../../../../lib/next/AddPerson.svelte';
 	import EmailHistory from '../../../../../lib/next/emails/EmailHistory.svelte';
 	import type { PageProps } from './$types';
 
@@ -11,6 +12,9 @@
 	<div class="sub-head">
 		<a class="key next-key back-btn" href="/next/emails">Back to Emails</a>
 		<h1 class="history-title">Email History</h1>
+		<div class="sub-head-adder">
+			<AddPerson />
+		</div>
 	</div>
 
 	<EmailHistory data={data.history} />
@@ -27,6 +31,9 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
+	}
+	.sub-head-adder {
+		margin-inline-start: auto;
 	}
 	.back-btn {
 		display: inline-flex;

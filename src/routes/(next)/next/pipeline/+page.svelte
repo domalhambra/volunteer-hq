@@ -2,6 +2,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 	import { STEPS, type StepId } from '../../../../lib/next/types';
+	import AddPerson from '../../../../lib/next/AddPerson.svelte';
 	import PipelineStep from '../../../../lib/next/pipeline/PipelineStep.svelte';
 	import PipelineEmails from '../../../../lib/next/pipeline/PipelineEmails.svelte';
 	import { moves } from '../../../../lib/next/motion';
@@ -183,6 +184,10 @@
 <main class="wrap pipe-main">
 	<p class="sr" role="status" aria-live="polite">{statusWords}</p>
 
+	<div class="pipe-top-actions">
+		<AddPerson />
+	</div>
+
 	{#if pipeline.total === 0}
 		<p class="pipe-empty quiet">No volunteers yet. Each volunteer appears at their step once they sign up or are added.</p>
 	{/if}
@@ -233,6 +238,12 @@
 <style>
 	.pipe-main {
 		padding-bottom: var(--space-6);
+	}
+	.pipe-top-actions {
+		display: flex;
+		justify-content: flex-end;
+		padding-top: var(--space-2);
+		padding-bottom: var(--space-2);
 	}
 	.pipe-empty {
 		margin-top: var(--space-2);

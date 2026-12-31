@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AddPerson from '../AddPerson.svelte';
 	import SaveForm from '../SaveForm.svelte';
 	import AddLocationForm from './AddLocationForm.svelte';
 	import LocationFind from './LocationFind.svelte';
@@ -34,7 +35,11 @@
 		upcomingShiftsCount={data.upcomingShiftsCount}
 		recurringCount={data.recurringCount}
 		oneOffCount={data.oneOffCount}
-	/>
+	>
+		{#snippet action()}
+			<AddPerson />
+		{/snippet}
+	</ScheduleTabs>
 
 	<div class="loc-view-bar">
 		<p class="loc-view-desc">{descWords}</p>
