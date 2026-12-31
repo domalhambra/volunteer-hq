@@ -116,7 +116,7 @@
 
 /* 4. The new look's colors, type, sizes and controls ---------------------------
    Dom, 2026-12-30: about 20% smaller than the rest of the app, with wider side
-   margins, and as polished as the mockup. The type is the mockup's: Encode Sans
+   margins, and as polished as the mockup. The type is Atkinson Hyperlegible Next
    in two weights, 400 and 600. The steps between sizes are the mockup's too
    (page 1.87, heading 1.25, small .88 of the body), so a heading reads as one.
    Only pages inside .next. Phones keep 16px text, because Safari zooms in on a
@@ -202,7 +202,7 @@ body:has(.next) {
   --next-band-action: #64B9C3;
   --next-band-on-action: #101319;
 
-  --font: "Encode Sans", system-ui, sans-serif;
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --lh-body: 1.45;
   --page-max: 1400px;
   --gutter: 18px;

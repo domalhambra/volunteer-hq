@@ -1,6 +1,6 @@
 <script lang="ts">
-	import '@fontsource/encode-sans/400.css';
-	import '@fontsource/encode-sans/600.css';
+	import '@fontsource/atkinson-hyperlegible-next/400.css';
+	import '@fontsource/atkinson-hyperlegible-next/600.css';
 	import '../../lib/next/next.css';
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
