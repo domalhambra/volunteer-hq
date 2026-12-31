@@ -21,7 +21,7 @@
 	.track { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 	.track.short { flex-flow: row wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 	.marks { display: inline-flex; gap: var(--space-1); flex: none; }
-	.marks i { width: 14px; height: 6px; border-radius: 3px; background: var(--section-300); }
+	.marks i { width: var(--mark-w); height: var(--mark-h); border-radius: 3px; background: var(--section-300); }
 	.marks i.past { background: var(--section-600); }
 	.marks i.here { background: var(--next-action); }
 	.words { font-size: var(--fs-label); color: var(--text-muted); }

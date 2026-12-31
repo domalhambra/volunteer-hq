@@ -76,7 +76,7 @@
 	}
 	@container tasks (min-width: 560px) {
 		.step-others li {
-			grid-template-columns: 12rem minmax(0, 1fr);
+			grid-template-columns: 10rem minmax(0, 1fr);
 		}
 	}
 </style>

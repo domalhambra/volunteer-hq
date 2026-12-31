@@ -58,7 +58,7 @@
 	select {
 		flex: 1 1 14rem;
 		min-width: 10rem;
-		max-width: 24rem;
+		max-width: 21rem;
 		min-height: var(--control-h);
 		background: var(--surface-raised);
 		border: 1px solid var(--border);

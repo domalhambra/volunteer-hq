@@ -96,7 +96,7 @@
 	/* Tablet: 4 columns, facts fold cleanly to the second line */
 	@media (min-width: 700px) {
 		.person-row {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 150px;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 8rem;
 			align-items: baseline;
 		}
 		.col-name {
@@ -118,7 +118,7 @@
 	/* Medium desktop: facts join the same row */
 	@media (min-width: 1000px) {
 		.person-row {
-			grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) 150px minmax(0, 1.6fr);
+			grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) 8rem minmax(0, 1.6fr);
 			align-items: center;
 		}
 		.col-facts {
@@ -129,7 +129,7 @@
 	/* Wide desktop: every person is one single line with separate columns */
 	@media (min-width: 1280px) {
 		.person-row {
-			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.05fr) minmax(0, 9.75rem) 2.25rem 150px minmax(0, 2.55fr);
+			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.05fr) minmax(0, 8rem) 2rem 8rem minmax(0, 2.55fr);
 			align-items: center;
 		}
 		.col-contact {

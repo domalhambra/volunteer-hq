@@ -1,6 +1,6 @@
 /* The new look's shared parts. Colors come from tokens.css. */
-.next { background: var(--section-100); min-height: 100dvh; }
-.next .wrap { max-width: 1480px; }
+.next { background: var(--section-100); min-height: 100dvh; font-size: var(--fs-body); }
+.next :is(input, select, textarea, button, summary) { font-size: var(--fs-body); }
 .next summary { cursor: pointer; }
 .next-key, .next-primary { transition: transform .22s cubic-bezier(.2, .8, .2, 1), background-color .16s, border-color .16s; }
 .next-key { background: var(--surface); color: var(--text); border: 1px solid var(--border); }

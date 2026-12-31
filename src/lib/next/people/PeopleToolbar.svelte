@@ -188,7 +188,7 @@
 			left: 0;
 			right: 0;
 			z-index: 5;
-			max-width: 60rem;
+			max-width: 50rem;
 			border: 2px solid var(--text);
 		}
 	}

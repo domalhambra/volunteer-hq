@@ -95,3 +95,36 @@
   --next-gold: #E8BC4A;
   --next-row: #C5CBC4;
 }
+
+/* 4. The new look's sizes ------------------------------------------------------
+   Dom, 2026-12-30: about 20% smaller than the rest of the app, with wider side
+   margins. Only pages inside .next. Phones keep 16px text, because Safari zooms
+   in on a smaller field, and 40px controls, because a finger needs them. */
+.next {
+  --page-max: 1360px;
+  --gutter: 16px;
+  --fs-title: 26px;
+  --fs-h2: 18px;
+  --fs-body: 16px;
+  --fs-label: 14px;
+  --mark-w: 14px;
+  --mark-h: 6px;
+}
+@media (min-width: 700px) {
+  .next {
+    --gutter: clamp(28px, 6vw, 112px);
+    --space-1: 3px;
+    --space-2: 6px;
+    --space-3: 10px;
+    --space-4: 13px;
+    --space-6: 26px;
+    --fs-title: 24px;
+    --fs-h2: 16px;
+    --fs-body: 14.5px;
+    --fs-label: 12.5px;
+    --control-h: 32px;
+    --control-min: 29px;
+    --mark-w: 11px;
+    --mark-h: 5px;
+  }
+}

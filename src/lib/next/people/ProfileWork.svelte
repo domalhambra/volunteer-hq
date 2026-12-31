@@ -285,7 +285,7 @@
 	@media (min-width: 600px) {
 		details.part > summary.part-head,
 		.part-plain {
-			grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+			grid-template-columns: minmax(8.5rem, 10.5rem) minmax(0, 1fr);
 		}
 	}
 </style>

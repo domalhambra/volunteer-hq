@@ -110,7 +110,7 @@
 	}
 	.job-btn {
 		justify-self: start;
-		min-width: 9.5rem;
+		min-width: 8rem;
 		max-width: 100%;
 		white-space: nowrap;
 	}
@@ -154,7 +154,7 @@
 	}
 	@container tasks (min-width: 760px) {
 		details.job-row > summary.job-summary {
-			grid-template-columns: 44% minmax(9.5rem, max-content) minmax(0, 1fr);
+			grid-template-columns: 44% minmax(8rem, max-content) minmax(0, 1fr);
 		}
 		.line-text {
 			grid-column: 1;

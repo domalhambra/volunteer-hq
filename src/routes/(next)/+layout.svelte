@@ -25,6 +25,6 @@
 	.trial { background: var(--next-sand); font-size: var(--fs-label); padding: var(--space-1) 0; }
 	.trial .wrap { display: block; }
 	.names { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); padding-top: var(--space-4); }
-	.names a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-muted); font-weight: 700; }
+	.names a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--text-muted); font-weight: 700; }
 	.names h1 a, .names a[aria-current] { color: var(--text-strong); text-decoration: underline 3px var(--next-action); text-underline-offset: .22em; }
 </style>
