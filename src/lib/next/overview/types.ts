@@ -13,8 +13,6 @@ export type GoalInfo = {
 	daysLeft: number | null;
 	/** Where the active goal came from. */
 	source: 'workbook' | 'app' | 'none';
-	/** Shown when the app holds a goal while the connected workbook's Home tab holds another. */
-	workbookNote: string | null;
 };
 
 export type SignatureTotals = {
@@ -126,6 +124,7 @@ export type Overview = {
 	/** "Thursday, January 14". */
 	todayWords: string;
 	canEditGoal: boolean;
+	goalFromSpreadsheet: boolean;
 	readsWorkbook: boolean;
 	goal: GoalInfo;
 	totals: SignatureTotals;

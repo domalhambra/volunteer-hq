@@ -1,8 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { latestGoodRun } from '../mirror/latestRun';
 import { canChange } from '../app/mode';
 import {
 	checkTemplate,
@@ -26,7 +25,6 @@ import type {
 	EmailsPageData,
 	FillInChoice
 } from '../../next/emails/types';
-import { EMAIL_TEMPLATES_TAB } from '../sync/outbox';
 import { refusal } from './gate';
 import { emailSentenceName, isTemplateKey, latestHeldTemplateNotice } from './saves/emails';
 import { loadNextState, type Group } from './state';
@@ -261,6 +259,8 @@ const FILL_IN_LABELS: Record<FillIn, { label: string; example: string }> = {
 
 const EXAMPLE_VOLUNTEER = { name: 'Jordan Rivera', email: 'jordan@example.org' };
 
+const SPREADSHEET_MODE_NOTE = 'Changed on the Email templates tab of the spreadsheet.';
+
 function parseModeValue(raw: unknown): EmailMode | null {
 	const v = String(raw ?? '').trim().toLowerCase();
 	if (v === 'send') return 'send';
@@ -269,28 +269,10 @@ function parseModeValue(raw: unknown): EmailMode | null {
 	return null;
 }
 
-/**
- * Reads `Email templates` mode rows if present in the latest good `import_row`
- * snapshot. Never writes or alters any mode row.
- */
-async function readStoredModes(db: Db, orgId: string): Promise<Map<string, EmailMode>> {
-	const out = new Map<string, EmailMode>();
-	const latest = await latestGoodRun(db, orgId);
-	if (!latest) return out;
-	const rows = await forOrg(db, orgId).select(
-		schema.import_row,
-		and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, EMAIL_TEMPLATES_TAB))
-	);
-	for (const r of rows) {
-		const k = String(r.cells?.[0] ?? '').trim().toLowerCase();
-		if (!k.endsWith(' mode')) continue;
-		const parsed = parseModeValue(r.cells?.[2]);
-		if (parsed) out.set(k, parsed);
-	}
-	return out;
-}
-
-function modeDetails(meta: EmailMeta, modes: Map<string, EmailMode>): { mode: EmailMode; modeLabel: string; modeNote: string } {
+function modeDetails(
+	meta: EmailMeta,
+	storedMode: string | null | undefined
+): { mode: EmailMode; modeLabel: string; modeNote: string } {
 	if (meta.isBlast) {
 		return {
 			mode: 'unknown',
@@ -305,34 +287,32 @@ function modeDetails(meta: EmailMeta, modes: Map<string, EmailMode>): { mode: Em
 			modeNote: 'Not sent by a spreadsheet script. Offered in Messages or Schedule.'
 		};
 	}
-	const specific = modes.get(`${meta.key} mode`);
-	const shared = modes.get(meta.modeKey);
-	const mode: EmailMode = specific ?? shared ?? 'unknown';
+	const mode: EmailMode = parseModeValue(storedMode) ?? 'unknown';
 	if (mode === 'send') {
 		return {
 			mode: 'send',
-			modeLabel: 'Switched On in Spreadsheet',
-			modeNote: 'Switched on (Send) in the spreadsheet. Mode switches are changed only in the spreadsheet.'
+			modeLabel: 'Sends on Its Own',
+			modeNote: SPREADSHEET_MODE_NOTE
 		};
 	}
 	if (mode === 'draft') {
 		return {
 			mode: 'draft',
-			modeLabel: 'Drafts Only in Spreadsheet',
-			modeNote: 'Set to Draft in the spreadsheet: the script saves Gmail drafts instead of sending.'
+			modeLabel: 'Saves a Draft in Gmail',
+			modeNote: SPREADSHEET_MODE_NOTE
 		};
 	}
 	if (mode === 'off') {
 		return {
 			mode: 'off',
-			modeLabel: 'Switched Off in Spreadsheet',
-			modeNote: 'Switched off in the spreadsheet. No automatic email goes out until switched on in the spreadsheet.'
+			modeLabel: 'Switched Off',
+			modeNote: SPREADSHEET_MODE_NOTE
 		};
 	}
 	return {
 		mode: 'unknown',
-		modeLabel: 'Spreadsheet Script',
-		modeNote: 'Whether the email goes out is set on the Email templates tab.'
+		modeLabel: 'Set in the spreadsheet',
+		modeNote: SPREADSHEET_MODE_NOTE
 	};
 }
 
@@ -493,7 +473,6 @@ function buildEmailSummary(
 	key: TemplateKey,
 	dbMap: Map<string, typeof schema.email_template.$inferSelect>,
 	defaults: Record<TemplateKey, { subject: string; body: string }>,
-	modes: Map<string, EmailMode>,
 	history: readonly EmailHistoryRow[]
 ): EmailSummary {
 	const meta = EMAIL_META[key];
@@ -501,7 +480,7 @@ function buildEmailSummary(
 	const subject = row ? row.subject : defaults[key].subject;
 	const body = row ? row.body : defaults[key].body;
 	const check = checkTemplate(key, { subject, body });
-	const modeInfo = modeDetails(meta, modes);
+	const modeInfo = modeDetails(meta, row?.mode);
 
 	const sentCount = history.filter((h) => {
 		if (h.tone !== 'ok') return false;
@@ -585,10 +564,9 @@ function buildPieceBoxes(email: EmailSummary, stepCounts: Record<StepId, number>
 }
 
 export async function emailsPage(db: Db, org: Group): Promise<EmailsPageData> {
-	const [state, templateRows, modes, history] = await Promise.all([
+	const [state, templateRows, history] = await Promise.all([
 		loadNextState(db, org),
 		forOrg(db, org.id).select(schema.email_template),
-		readStoredModes(db, org.id),
 		loadEmailHistoryRows(db, org)
 	]);
 
@@ -598,10 +576,10 @@ export async function emailsPage(db: Db, org: Group): Promise<EmailsPageData> {
 	const dbMap = new Map(templateRows.map((r) => [r.source_key, r]));
 	const defaults = defaultTemplates(org.name);
 
-	const stepEmails = STEP_EMAIL_ORDER.map((k) => buildEmailSummary(k, dbMap, defaults, modes, history));
-	const blast = buildEmailSummary('generic-link', dbMap, defaults, modes, history);
+	const stepEmails = STEP_EMAIL_ORDER.map((k) => buildEmailSummary(k, dbMap, defaults, history));
+	const blast = buildEmailSummary('generic-link', dbMap, defaults, history);
 	const otherTemplates = OTHER_EMAIL_ORDER.filter((k) => dbMap.has(k)).map((k) =>
-		buildEmailSummary(k, dbMap, defaults, modes, history)
+		buildEmailSummary(k, dbMap, defaults, history)
 	);
 
 	return {
@@ -617,10 +595,9 @@ export async function emailsPage(db: Db, org: Group): Promise<EmailsPageData> {
 export async function emailDetailPage(db: Db, org: Group, rawKey: string): Promise<EmailDetailData | null> {
 	if (!isTemplateKey(rawKey)) return null;
 	const key: TemplateKey = rawKey;
-	const [state, templateRows, modes, history, heldNotice] = await Promise.all([
+	const [state, templateRows, history, heldNotice] = await Promise.all([
 		loadNextState(db, org),
 		forOrg(db, org.id).select(schema.email_template),
-		readStoredModes(db, org.id),
 		loadEmailHistoryRows(db, org),
 		latestHeldTemplateNotice(db, org.id, key)
 	]);
@@ -630,7 +607,7 @@ export async function emailDetailPage(db: Db, org: Group, rawKey: string): Promi
 
 	const dbMap = new Map(templateRows.map((r) => [r.source_key, r]));
 	const defaults = defaultTemplates(org.name);
-	const email = buildEmailSummary(key, dbMap, defaults, modes, history);
+	const email = buildEmailSummary(key, dbMap, defaults, history);
 
 	const spec = EMAILS[key];
 	const fillIns: FillInChoice[] = spec.may.map((f) => ({

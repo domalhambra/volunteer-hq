@@ -4,8 +4,10 @@
  *
  * The spreadsheet's `Home data` tab mirrors Home's Settings by formula, and `Home`
  * itself has no hidden row ID column, so the app never writes to `Home data` or
- * `Home`. Just like `/settings`, this save writes only to the app's `goal`
- * table (tracked in `change` so Undo works) and says so plainly in its words.
+ * `Home`. While a group reads its spreadsheet (`keepsReading`) and Home gives a
+ * goal, Home is the single source of truth and `goal` refuses in plain words. A
+ * group with no Home settings, or one that no longer reads a spreadsheet, edits
+ * the app's `goal` table (tracked in `change` so Undo works).
  */
 import type { SaveName, Saved } from '../../../next/saves';
 import { dateWords, todayIn } from '../../../schedule/dates';
@@ -20,6 +22,7 @@ const MAX_GOAL = 1_000_000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const READ_ONLY_WHY = 'Not saved. Change the signature goal and deadline in the spreadsheet while the group is read-only.';
+const SPREADSHEET_GOAL_WHY = 'Not saved. The goal and deadline come from the Home tab of the spreadsheet.';
 
 function parseGoalNumber(raw: FormDataEntryValue | null): number | null {
 	const cleaned = String(raw ?? '').replace(/[,\s]/g, '').trim();
@@ -44,6 +47,13 @@ function goalSentence(signatures: number, deadline: string | null): string {
 }
 
 const goal: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
+	const readsWb = keepsReading(org.mode);
+	if (readsWb) {
+		const [home] = await forOrg(db, org.id).select(schema.home_setting);
+		if (home && home.goal !== null && home.goal > 0) {
+			return { ok: false, why: SPREADSHEET_GOAL_WHY };
+		}
+	}
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
 
 	const signatures = parseGoalNumber(form.get('goal'));
@@ -68,14 +78,16 @@ const goal: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 		};
 	}
 
-	const readsWb = keepsReading(org.mode);
-
 	return inGroup(db, org.id, async (t): Promise<Saved> => {
 		const scoped = forOrg(t, org.id);
 		const [[existing], [home]] = await Promise.all([
 			scoped.select(schema.goal),
 			scoped.select(schema.home_setting)
 		]);
+
+		if (readsWb && home && home.goal !== null && home.goal > 0) {
+			return { ok: false, why: SPREADSHEET_GOAL_WHY };
+		}
 
 		const nextDeadline = hasDeadlineField
 			? parsedDeadline.value
@@ -89,23 +101,18 @@ const goal: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 		}
 
 		const sentence = goalSentence(signatures, nextDeadline);
-		const historyWords = readsWb
-			? `${sentence} Saved in the app only.`
-			: sentence;
-		const responseWords = readsWb
-			? `Saved in the app only. ${sentence} The spreadsheet’s Home tab was not changed.`
-			: `Saved in the app. ${sentence}`;
+		const responseWords = `Saved in the app. ${sentence}`;
 
 		const batch = newBatch();
 		if (existing) {
-			const done = await updateTracked(t, org.id, { by, batch, words: historyWords }, 'goal', existing.id, {
+			const done = await updateTracked(t, org.id, { by, batch, words: sentence }, 'goal', existing.id, {
 				signatures,
 				by_date: nextDeadline
 			});
 			return { ok: true, words: responseWords, change: done?.change };
 		}
 
-		const created = await insertTracked(t, org.id, { by, batch, words: historyWords }, 'goal', {
+		const created = await insertTracked(t, org.id, { by, batch, words: sentence }, 'goal', {
 			signatures,
 			by_date: nextDeadline,
 			weekly_signatures: readsWb && home?.weekly_goal != null ? Math.round(home.weekly_goal) : null,

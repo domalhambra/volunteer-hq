@@ -850,7 +850,16 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 		schema.email_template,
 		(r.emailTemplates ?? []).map((e) => {
 			const c = checkTemplate(e.key, { subject: e.subject, body: e.body });
-			return { source_key: e.key, source_row: e.row, sheet_id: null, subject: e.subject, body: e.body, tone: c.tone, check: c.kind };
+			return {
+				source_key: e.key,
+				source_row: e.row,
+				sheet_id: null,
+				subject: e.subject,
+				body: e.body,
+				tone: c.tone,
+				check: c.kind,
+				mode: e.mode
+			};
 		})
 	);
 	return [

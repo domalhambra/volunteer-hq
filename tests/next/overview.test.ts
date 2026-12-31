@@ -145,6 +145,8 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(ov.goal.deadlineWords).toBe('Friday, February 12');
 		expect(ov.goal.daysLeft).toBe(29);
 		expect(ov.goal.source).toBe('workbook');
+		expect(ov.goalFromSpreadsheet).toBe(true);
+		expect(ov.canEditGoal).toBe(false);
 
 		// Real totals (no fabricated BASE_TOTALS)
 		expect(ov.totals.verified).toBe(374);
@@ -208,7 +210,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(ov.week.withSomeone + ov.week.open).toBe(ov.week.shifts);
 		expect(ov.week.shifts).toBeGreaterThan(0);
 
-		// Server-rendered SVG, readout, history start day, last 7 days, accessible table, and no-JS form
+		// Server-rendered SVG, readout, history start day, last 7 days, accessible table, and quiet spreadsheet goal note
 		const html = draw(ov);
 		const text = stripTags(html);
 
@@ -218,10 +220,8 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(html).toMatch(/class="recent-band\b/);
 		expect(html).toMatch(/<table class="camp-table\b/);
 		expect(html).toMatch(/<details class="camp-details\b/);
-		expect(html).toMatch(/<details class="goal-details\b/);
-		expect(html).toContain('action="/next/save?/goal"');
-		// Without JavaScript, the submit button must stay enabled so the form works natively.
-		expect(html).toMatch(/<button class="key next-primary" aria-busy="false">[\s\S]*?Save the Goal<\/button>/);
+		expect(html).not.toMatch(/<details class="goal-details\b/);
+		expect(html).not.toContain('action="/next/save?/goal"');
 
 		expect(text).toContain('374 of 2,500 verified');
 		expect(text).toContain('550 behind an even pace.');
@@ -233,7 +233,8 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(text).toContain('837 Signatures Not Verified Yet');
 		expect(text).toContain('Next Seven Days:');
 		expect(text).toContain('Thursday, Jan 14');
-		expect(text).toContain('Edit the Goal');
+		expect(text).not.toContain('Edit the Goal');
+		expect(text).toContain('The goal and deadline come from the Home tab of the spreadsheet.');
 		expect(text).not.toContain('—');
 	});
 
@@ -304,7 +305,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(ov.history.undatedNote).toContain('150 verified signatures have no date yet');
 	});
 
-	it('saves goal and deadline in the app only (never queuing workbook writes), says so, and supports Undo', async () => {
+	it('lets Home settings win over an existing app goal and refuses goal edits while reading Home', async () => {
 		expect(SAVES.goal.writes).toBe('the app only');
 		expect(SAVES.goal.emails).toBe('never');
 
@@ -312,7 +313,13 @@ describe('Overview (/next/overview) and goal save', () => {
 		const { org } = await seedNewLook(db);
 		const scoped = forOrg(db, org.id);
 
-		// Workbook Home data holds an older goal; saving in the app must never queue a sheet_write.
+		// Even if an older app goal row exists, Home settings win while the group reads its spreadsheet.
+		await scoped.insert(schema.goal, {
+			signatures: 9999,
+			by_date: '2027-03-01',
+			weekly_signatures: null,
+			overdue_days: null
+		});
 		await scoped.insert(schema.home_setting, {
 			source_key: 'home:settings',
 			source_row: 2,
@@ -323,6 +330,65 @@ describe('Overview (/next/overview) and goal save', () => {
 			campaign_end: '2027-02-10',
 			overdue_days: 7
 		});
+
+		const ov = await overviewPage(db, org);
+		expect(ov.goal.signatures).toBe(2000);
+		expect(ov.goal.deadline).toBe('2027-02-10');
+		expect(ov.goal.source).toBe('workbook');
+		expect(ov.goalFromSpreadsheet).toBe(true);
+		expect(ov.canEditGoal).toBe(false);
+
+		const html = draw(ov);
+		expect(html).not.toContain('Edit the Goal');
+		expect(html).not.toContain('Saved in the app only');
+		expect(stripTags(html)).toContain('The goal and deadline come from the Home tab of the spreadsheet.');
+
+		const saveGoal = RUNS.goal!;
+		const refused = await saveGoal(
+			{ db, org, by: 'maya@example.org', now: TRIAL_NOW },
+			formDataOf({ goal: '2500', deadline: '2027-02-12' })
+		);
+		expect(refused).toEqual({
+			ok: false,
+			why: 'Not saved. The goal and deadline come from the Home tab of the spreadsheet.'
+		});
+		expect(await scoped.select(schema.sheet_write)).toHaveLength(0);
+
+		// Once the group moves off the spreadsheet, editing the goal works again and the app goal wins.
+		const [movedOrg] = await db
+			.update(schema.org)
+			.set({ mode: 'moved' })
+			.where(eq(schema.org.id, org.id))
+			.returning();
+		const movedOv = await overviewPage(db, movedOrg);
+		expect(movedOv.goalFromSpreadsheet).toBe(false);
+		expect(movedOv.canEditGoal).toBe(true);
+		expect(movedOv.goal.signatures).toBe(9999);
+		expect(movedOv.goal.source).toBe('app');
+		const movedSaved = await saveGoal(
+			{ db, org: movedOrg, by: 'maya@example.org', now: TRIAL_NOW },
+			formDataOf({ goal: '3200', deadline: '2027-02-19' })
+		);
+		expect(movedSaved.ok).toBe(true);
+		const afterMovedSave = await overviewPage(db, movedOrg);
+		expect(afterMovedSave.goal.signatures).toBe(3200);
+		expect(afterMovedSave.goal.deadline).toBe('2027-02-19');
+	});
+
+	it('allows goal and deadline edits with Undo for a group with no Home settings', async () => {
+		const db = await testDb();
+		const { org } = await seedNewLook(db);
+		const scoped = forOrg(db, org.id);
+
+		const beforeSave = await overviewPage(db, org);
+		expect(beforeSave.goalFromSpreadsheet).toBe(false);
+		expect(beforeSave.canEditGoal).toBe(true);
+		const beforeHtml = draw(beforeSave);
+		expect(beforeHtml).toMatch(/<details class="goal-details\b/);
+		expect(beforeHtml).toContain('action="/next/save?/goal"');
+		// Without JavaScript, the submit button must stay enabled so the form works natively.
+		expect(beforeHtml).toMatch(/<button class="key next-primary" aria-busy="false">[\s\S]*?Save the Goal<\/button>/);
+		expect(beforeHtml).not.toContain('Saved in the app only');
 
 		const saveGoal = RUNS.goal!;
 		expect(saveGoal).toBeDefined();
@@ -347,22 +413,17 @@ describe('Overview (/next/overview) and goal save', () => {
 		);
 		expect(saved.ok).toBe(true);
 		if (!saved.ok) return;
-		expect(saved.words).toContain('Saved in the app only.');
-		expect(saved.words).toContain('2,500 signatures by Friday, February 12');
-		expect(saved.words).toContain('Home tab was not changed');
+		expect(saved.words).toBe('Saved in the app. The goal is 2,500 signatures by Friday, February 12.');
 		expect(saved.change).toBeTruthy();
 
 		// Never writes to workbook (Home data holds formulas)
 		const queued = await scoped.select(schema.sheet_write);
 		expect(queued).toHaveLength(0);
 
-		// Overview now shows the app goal and notes the workbook difference
 		const afterSave = await overviewPage(db, org);
 		expect(afterSave.goal.signatures).toBe(2500);
 		expect(afterSave.goal.deadline).toBe('2027-02-12');
 		expect(afterSave.goal.source).toBe('app');
-		expect(afterSave.goal.workbookNote).toContain('Saved in the app only');
-		expect(afterSave.goal.workbookNote).toContain('2,000');
 
 		// Idempotency: saving identical values again does not create a second change line
 		const again = await saveGoal(
@@ -372,7 +433,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(again.ok).toBe(true);
 		if (again.ok) expect(again.change).toBeUndefined();
 
-		// Update to a second goal, then undo back to 2,500, then undo back to workbook's 2,000
+		// Update to a second goal, then undo back to 2,500, then undo back to no goal
 		const updated = await saveGoal(
 			{ db, org, by: 'maya@example.org', now: TRIAL_NOW },
 			formDataOf({ goal: '3000', deadline: '2027-02-19' })
@@ -391,9 +452,9 @@ describe('Overview (/next/overview) and goal save', () => {
 		const goalsAfterSecondUndo = await scoped.select(schema.goal);
 		expect(goalsAfterSecondUndo).toHaveLength(0);
 
-		const backToWorkbook = await overviewPage(db, org);
-		expect(backToWorkbook.goal.signatures).toBe(2000);
-		expect(backToWorkbook.goal.source).toBe('workbook');
+		const backToEmpty = await overviewPage(db, org);
+		expect(backToEmpty.goal.signatures).toBeNull();
+		expect(backToEmpty.goal.source).toBe('none');
 
 		// Mirror (read-only) refuses goal edits
 		const [mirrorOrg] = await db

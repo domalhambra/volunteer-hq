@@ -121,4 +121,24 @@ describe('the Email templates tab, mirrored', () => {
 		const all = JSON.stringify([log, error, info, warn].map((s) => s.mock.calls));
 		expect(all).not.toContain('Made-up');
 	});
+
+	test('stores mode from Email templates on email_template, including booked-scheduled using booked mode', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const grid = [
+			...templatesGrid(),
+			['welcome mode', '', 'Send'],
+			['booked mode', '', 'Draft'],
+			['reminder mode', '', 'Off'],
+			['report mode', '', 'invalid']
+		];
+		expect(await runRead(db, orgId, NOW, fakeGoogle(withTemplates(grid)), options)).toEqual({ ok: true });
+		const byKey = new Map((await forOrg(db, orgId).select(schema.email_template)).map((r) => [r.source_key, r.mode]));
+		expect(byKey.get('welcome')).toBe('send');
+		expect(byKey.get('booked')).toBe('draft');
+		expect(byKey.get('booked-scheduled')).toBe('draft');
+		expect(byKey.get('reminder')).toBe('off');
+		expect(byKey.get('report')).toBeNull();
+		expect(byKey.get('generic-link')).toBeNull();
+	});
 });

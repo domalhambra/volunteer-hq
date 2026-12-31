@@ -66,15 +66,12 @@
 				{/if}
 			</p>
 
-			{#if ov.goal.workbookNote}
-				<p class="camp-wb-note quiet">{ov.goal.workbookNote}</p>
-			{/if}
-
 			<GoalEditor
 				goal={ov.goal}
 				verified={ov.totals.verified}
 				today={ov.today}
 				canEdit={ov.canEditGoal}
+				goalFromSpreadsheet={ov.goalFromSpreadsheet}
 				readsWorkbook={ov.readsWorkbook}
 			/>
 
@@ -171,8 +168,7 @@
 		font-weight: 600;
 		color: var(--text);
 	}
-	.camp-counts,
-	.camp-wb-note {
+	.camp-counts {
 		margin-top: var(--space-1);
 		font-size: var(--fs-label);
 	}

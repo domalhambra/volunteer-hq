@@ -10,11 +10,14 @@ vi.mock('$app/state', () => ({
 		state: {}
 	}
 }));
+import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { seedNewLook } from '../../src/lib/server/devNewLook';
 import { emailDetailPage, emailHistoryPage, emailsPage } from '../../src/lib/server/next/emails';
+import { applyRead } from '../../src/lib/server/mirror/store';
 import { EMAIL_TEMPLATES_TAB } from '../../src/lib/server/sync/outbox';
+import { readWorkbook } from '../../src/lib/workbook/read';
 import {
 	docToMarks,
 	formatEmailBody,
@@ -30,7 +33,8 @@ import EmailSteps from '../../src/lib/next/emails/EmailSteps.svelte';
 import EmailEditor from '../../src/lib/next/emails/EmailEditor.svelte';
 import EmailHistory from '../../src/lib/next/emails/EmailHistory.svelte';
 import { defaultTemplates, EMAILS, type TemplateKey } from '../../src/lib/schedule/templates';
-import { bodyOf, KEYS, subjectOf } from '../fixtures/emailTemplates';
+import { bodyOf, KEYS, subjectOf, templatesGrid } from '../fixtures/emailTemplates';
+import { makeWorkbook } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 
 const WELCOME_CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
@@ -210,27 +214,54 @@ describe('Emails page, detail loader, and Email History', () => {
 		expect(data.historyCount).toBeGreaterThan(0);
 	});
 
-	it('reads spreadsheet mode rows when stored in import_row and renders them in plain words', async () => {
+	it('reads modes from email_template (not import_row) and renders plain mode tags and note', async () => {
 		const db = await testDb();
 		const { org, orgId } = await seedNewLook(db);
-		const [run] = await forOrg(db, orgId).select(schema.import_run);
-		const modeRows = [
-			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 2, cells: ['welcome mode', '', 'Send'] },
-			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 3, cells: ['booked mode', '', 'Off'] },
-			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 4, cells: ['reminder mode', '', 'Draft'] },
-			{ run_id: run.id, tab: EMAIL_TEMPLATES_TAB, row_number: 5, cells: ['report mode', '', 'Off'] }
-		];
-		for (const row of modeRows) await forOrg(db, orgId).insert(schema.import_row, row);
 
-		const data = await emailsPage(db, org);
-		const byKey = new Map(data.boxes.flatMap((b) => [...b.inside, ...b.after]).map((e) => [e.key, e]));
-		expect(byKey.get('welcome')?.mode).toBe('send');
-		expect(byKey.get('welcome')?.modeLabel).toBe('Switched On in Spreadsheet');
-		expect(byKey.get('booked')?.mode).toBe('off');
-		expect(byKey.get('booked')?.modeNote).toMatch(/Switched off in the spreadsheet/i);
-		expect(byKey.get('booked-scheduled')?.mode).toBe('off');
-		expect(byKey.get('reminder')?.mode).toBe('draft');
-		expect(byKey.get('report')?.mode).toBe('off');
+		// Seeded preview modes: welcome Send, booked (+ booked-scheduled) Send, reminder Draft, report Off.
+		const seeded = await emailsPage(db, org);
+		const seededByKey = new Map(seeded.boxes.flatMap((b) => [...b.inside, ...b.after]).map((e) => [e.key, e]));
+		expect(seededByKey.get('welcome')?.mode).toBe('send');
+		expect(seededByKey.get('welcome')?.modeLabel).toBe('Sends on Its Own');
+		expect(seededByKey.get('welcome')?.modeNote).toBe('Changed on the Email templates tab of the spreadsheet.');
+		expect(seededByKey.get('booked')?.mode).toBe('send');
+		expect(seededByKey.get('booked')?.modeLabel).toBe('Sends on Its Own');
+		expect(seededByKey.get('booked-scheduled')?.mode).toBe('send');
+		expect(seededByKey.get('booked-scheduled')?.modeLabel).toBe('Sends on Its Own');
+		expect(seededByKey.get('reminder')?.mode).toBe('draft');
+		expect(seededByKey.get('reminder')?.modeLabel).toBe('Saves a Draft in Gmail');
+		expect(seededByKey.get('report')?.mode).toBe('off');
+		expect(seededByKey.get('report')?.modeLabel).toBe('Switched Off');
+		expect(seededByKey.get('report')?.modeNote).toBe('Changed on the Email templates tab of the spreadsheet.');
+
+		// Mirroring a workbook populates email_template.mode directly; missing/unknown mode says "Set in the spreadsheet".
+		const grid = [
+			...templatesGrid(),
+			['welcome mode', '', 'Off'],
+			['booked mode', '', 'Draft'],
+			['reminder mode', '', 'Send']
+		];
+		const parsed = readWorkbook(makeWorkbook({ [EMAIL_TEMPLATES_TAB]: grid as never }));
+		if (!parsed.ok) throw new Error('expected workbook parse');
+		await applyRead(db, orgId, parsed, new Date('2027-01-14T09:00:00-05:00'));
+
+		const fromWb = await emailsPage(db, org);
+		const byKey = new Map(fromWb.boxes.flatMap((b) => [...b.inside, ...b.after]).map((e) => [e.key, e]));
+		expect(byKey.get('welcome')?.mode).toBe('off');
+		expect(byKey.get('welcome')?.modeLabel).toBe('Switched Off');
+		expect(byKey.get('booked')?.mode).toBe('draft');
+		expect(byKey.get('booked')?.modeLabel).toBe('Saves a Draft in Gmail');
+		expect(byKey.get('booked-scheduled')?.mode).toBe('draft');
+		expect(byKey.get('reminder')?.mode).toBe('send');
+		expect(byKey.get('reminder')?.modeLabel).toBe('Sends on Its Own');
+		expect(byKey.get('report')?.mode).toBe('unknown');
+		expect(byKey.get('report')?.modeLabel).toBe('Set in the spreadsheet');
+		expect(byKey.get('report')?.modeNote).toBe('Changed on the Email templates tab of the spreadsheet.');
+
+		const detail = await emailDetailPage(db, org, 'report');
+		expect(detail?.email.mode).toBe('unknown');
+		expect(detail?.email.modeLabel).toBe('Set in the spreadsheet');
+		expect(detail?.email.modeNote).toBe('Changed on the Email templates tab of the spreadsheet.');
 	});
 
 	it('emailDetailPage offers only allowed fill-ins for each email key and returns null for unknown keys', async () => {
@@ -254,8 +285,7 @@ describe('Emails page, detail loader, and Email History', () => {
 		await forOrg(db, orgId).update(
 			schema.booking,
 			{ emails_sent: 'Confirmation, No report' },
-			// match exact booking row
-			(await import('drizzle-orm')).eq(schema.booking.id, firstBooking.id)
+			eq(schema.booking.id, firstBooking.id)
 		);
 
 		const history = await emailHistoryPage(db, org);
@@ -299,7 +329,10 @@ describe('Emails page, detail loader, and Email History', () => {
 		expect(historyHtml).toContain('Every Email');
 		expect(historyHtml).not.toMatch(/<button[^>]*>\s*Send\b/i);
 
-		expect(stepsHtml).toContain('Whether the email goes out is set on the Email templates tab.');
+		expect(stepsHtml).toContain('Sends on Its Own');
+		expect(stepsHtml).toContain('Saves a Draft in Gmail');
+		expect(stepsHtml).toContain('Switched Off');
+		expect(stepsHtml).toContain('Changed on the Email templates tab of the spreadsheet.');
 		expect(stepsHtml).toContain('Within five minutes after a volunteer is booked');
 	});
 });

@@ -625,9 +625,16 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 		);
 	}
 
-	// Email templates: seed every known key from `defaultTemplates`.
+	// Email templates: seed every known key from `defaultTemplates`, with made-up modes.
 	const defaults = defaultTemplates(group.name);
 	const keys = Object.keys(EMAILS) as TemplateKey[];
+	const seededModes: Partial<Record<TemplateKey, 'off' | 'draft' | 'send'>> = {
+		welcome: 'send',
+		booked: 'send',
+		'booked-scheduled': 'send',
+		reminder: 'draft',
+		report: 'off'
+	};
 	await db.insert(schema.email_template).values(
 		keys.map((key, idx) => {
 			const t = defaults[key];
@@ -640,7 +647,8 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				subject: t.subject,
 				body: t.body,
 				tone: c.tone,
-				check: c.kind
+				check: c.kind,
+				mode: seededModes[key] ?? null
 			};
 		})
 	);
