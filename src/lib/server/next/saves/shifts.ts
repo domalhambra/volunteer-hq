@@ -417,12 +417,6 @@ const shiftTime: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		});
 
 		if (synced) {
-			const bookedRowSet = new Set(rows.booked);
-			const bookingByRow = new Map<string, BookingRow>();
-			for (const b of heldBookings) {
-				const rid = rowIdOf(b);
-				if (rid) bookingByRow.set(rid, b);
-			}
 			for (const sheetId of rows.all) {
 				const known = await knownCells(t, org.id, 'Shifts', sheetId, hasEndCol ? ['Start', 'End'] : ['Start']);
 				const cells: Cells = { Start: startCellVal };
@@ -431,13 +425,12 @@ const shiftTime: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 					cells.End = endCellVal;
 					expect.End = known.End ?? oldEndCell;
 				}
-				const recordKey = bookedRowSet.has(sheetId) ? (bookingByRow.get(sheetId)?.source_key ?? shift.source_key) : shift.source_key;
 				if (!(await replaceUntried(t, org.id, { tab: 'Shifts', sheetId, cells, expect }))) {
 					await queueWrite(t, org.id, {
 						tab: 'Shifts',
 						sheetId,
 						kind: 'update',
-						recordKey,
+						recordKey: shift.source_key,
 						cells,
 						expect,
 						about: `Time change: ${locName}, ${dayLabel}, ${oldRange} to ${newRange}`

@@ -4,7 +4,7 @@ import type { SaveRun } from './index';
 import * as schema from '../../db/schema';
 import { HOLDS_SPOT } from '../../db/schema';
 import { forOrg } from '../../db/scope';
-import { COLLECT_AT_HEADER, COLLECTED_HEADER, COLLECTION_HEADER, HANDOFF_HEADER, WHO_COLLECTS_HEADER } from '../../../workbook/shape';
+import { COLLECT_AT_HEADER, COLLECTED_HEADER, COLLECTION_HEADER, HANDOFF_HEADER, ID_HEADER, WHO_COLLECTS_HEADER } from '../../../workbook/shape';
 import { norm } from '../../../workbook/keys';
 import { isLiveRun, isSignedPickup, nothingToBring } from '../../../schedule/custody';
 import { sheetsOutFrom } from '../../../schedule/handoffs';
@@ -185,6 +185,27 @@ const cancelBooking: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 			return { ok: false, why: `The shift on ${when} at ${ctx.placeName} has already started.` };
 		}
 		return { ok: false, why: res.why.replace(/\bthis\b/gi, 'that').replace(/\bhere\b/gi, 'in the app').replace(/\bthey\b/gi, ctx.personName) };
+	}
+
+	if (writesWorkbook(org.mode)) {
+		const rowId = rowIdOf(ctx.booking);
+		if (rowId) {
+			const shiftWrites = await forOrg(db, org.id).select(schema.sheet_write, eq(schema.sheet_write.tab, 'Shifts'));
+			const matching = shiftWrites.filter(
+				(w) =>
+					(w.kind === 'update' && w.sheet_id === rowId && w.cells.Status === 'Cancelled') ||
+					(w.kind === 'append' && w.expect?.[ID_HEADER] === rowId && w.expect?.Status === 'Cancelled')
+			);
+			const tried = matching.some(
+				(w) => w.written_at !== null || w.tries > 0 || w.next_try_at !== null || w.held_at !== null || w.given_up_at !== null
+			);
+			if (tried) {
+				return {
+					ok: true,
+					words: `${words} To put ${ctx.personName} back on the shift, book ${ctx.personName} again.`
+				};
+			}
+		}
 	}
 
 	return { ok: true, words, change: res.change };
@@ -658,11 +679,11 @@ const report: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 			}) &&
 			ctx.plan?.stack_id
 		) {
-			await scoped.update(
-				schema.sheet_stack,
-				{ closed_at: now },
-				and(eq(schema.sheet_stack.id, ctx.plan.stack_id), isNull(schema.sheet_stack.closed_at))
-			);
+			const [st] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ctx.plan.stack_id));
+			if (st && st.closed_at === null) {
+				const closed = await updateTracked(t, org.id, { by, batch, words }, 'sheet_stack', st.id, { closed_at: now });
+				note(closed?.change);
+			}
 		}
 
 		const finalWords = keptTyped ? `${words} A cell typed by hand in the spreadsheet stays as typed.` : words;
@@ -748,11 +769,11 @@ const noShow: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 		}
 
 		if (ctx.plan?.stack_id) {
-			await scoped.update(
-				schema.sheet_stack,
-				{ closed_at: now },
-				and(eq(schema.sheet_stack.id, ctx.plan.stack_id), isNull(schema.sheet_stack.closed_at))
-			);
+			const [st] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ctx.plan.stack_id));
+			if (st && st.closed_at === null) {
+				const closed = await updateTracked(t, org.id, { by, batch, words }, 'sheet_stack', st.id, { closed_at: now });
+				note(closed?.change);
+			}
 		}
 
 		const finalWords = keptTyped ? `${words} The Status typed by hand in the spreadsheet stays as typed.` : words;

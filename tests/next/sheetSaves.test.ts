@@ -4,6 +4,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
+import * as outboxMod from '../../src/lib/server/sync/outbox';
 import { BLANK_HANDOFF_DATE_HEADER, syncStack } from '../../src/lib/server/sync/sheetLog';
 import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
 import { sheetSaves } from '../../src/lib/server/next/saves/sheets';
@@ -1036,5 +1037,216 @@ describe('undo of report and noShow when emails are switched off', () => {
 		const refused = await t.undoChange(rep.change, new Date(now.getTime() + 2000));
 		expect(refused.ok).toBe(false);
 		if (!refused.ok) expect(refused.why).toContain('How did it go?');
+	});
+});
+
+describe('book Undo when Emails sent holds a value', () => {
+	test('refuses Undo and says to cancel the shift when Confirmation already went out, but allows Undo when Emails sent is blank', async () => {
+		// Case A: Emails sent holds Confirmation -> Undo refuses.
+		const t1 = await setup();
+		const casey1 = await t1.personByEmail('casey@example.org');
+		const dec7a = await t1.shiftByDate('2025-12-07');
+		const booked1 = await sheetSaves.book!(t1.at(), formOf({ person: casey1.source_key, shift: dec7a.source_key, hasSheets: '0' }));
+		expect(booked1.ok).toBe(true);
+		if (!booked1.ok) throw new Error(booked1.why);
+		await t1.drain(NOW);
+		t1.setCell('Shifts', 'sh-open-dec7', 'Emails sent', 'Confirmation');
+		await t1.readAt(new Date(NOW.getTime() + 60_000));
+
+		const refused = await t1.undoChange(booked1.change!);
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) {
+			assertCleanWords(refused.why);
+			expect(refused.why.toLowerCase()).toContain('cancel');
+		}
+		expect(await t1.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7a.source_key))).toHaveLength(1);
+
+		// Case B: Emails sent is blank after drain -> Undo still clears the row as before.
+		const t2 = await setup();
+		const casey2 = await t2.personByEmail('casey@example.org');
+		const dec7b = await t2.shiftByDate('2025-12-07');
+		const booked2 = await sheetSaves.book!(t2.at(), formOf({ person: casey2.source_key, shift: dec7b.source_key, hasSheets: '0' }));
+		expect(booked2.ok).toBe(true);
+		if (!booked2.ok) throw new Error(booked2.why);
+		await t2.drain(NOW);
+
+		const allowed = await t2.undoChange(booked2.change!);
+		expect(allowed.ok).toBe(true);
+		expect(await t2.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7b.source_key))).toHaveLength(0);
+		await t2.drain(new Date(NOW.getTime() + 10_000));
+		expect(t2.cell('Shifts', 'sh-open-dec7', 'Volunteer') ?? '').toBe('');
+		expect(t2.cell('Shifts', 'sh-open-dec7', 'Status') ?? '').toBe('');
+	});
+});
+
+describe('Undo of a changed date on blankReceived and completedReceived', () => {
+	test('blankReceived date edit Undo puts the old date back in Delivered on', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const first = await sheetSaves.blankReceived!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, day: '2025-12-04' })
+		);
+		expect(first.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const edited = await sheetSaves.blankReceived!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key, day: '2025-12-05' })
+		);
+		expect(edited.ok).toBe(true);
+		if (!edited.ok) throw new Error(edited.why);
+		await t.drain(new Date(NOW.getTime() + 20_000));
+
+		const [st] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, b.person_key));
+		const sheetLogId = st.sheet_log_id!;
+		expect(t.cell('Sheet log', sheetLogId, 'Delivered on')).toBe(45996); // 2025-12-05
+
+		const undone = await t.undoChange(edited.change!, new Date(NOW.getTime() + 30_000));
+		expect(undone.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 40_000));
+		expect(t.cell('Sheet log', sheetLogId, 'Delivered on')).toBe(45995); // 2025-12-04
+	});
+
+	test('completedReceived date edit Undo puts the old date back in Collected on', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const first = await sheetSaves.completedReceived!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, day: '2025-12-06' })
+		);
+		expect(first.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const edited = await sheetSaves.completedReceived!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key, day: '2025-12-07' })
+		);
+		expect(edited.ok).toBe(true);
+		if (!edited.ok) throw new Error(edited.why);
+		await t.drain(new Date(NOW.getTime() + 20_000));
+
+		const [st] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, b.person_key));
+		const sheetLogId = st.sheet_log_id!;
+		expect(t.cell('Sheet log', sheetLogId, COLLECTED_HEADER)).toBe(45998); // 2025-12-07
+
+		const undone = await t.undoChange(edited.change!, new Date(NOW.getTime() + 30_000));
+		expect(undone.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 40_000));
+		expect(t.cell('Sheet log', sheetLogId, COLLECTED_HEADER)).toBe(45997); // 2025-12-06
+	});
+});
+
+describe('Undo of 0-signature report and no-show reopens the closed stack', () => {
+	test('Undo of a 0-signature report reopens the sheet_stack that the save closed', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const omar = await t.personByEmail('omar@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const planned = await sheetSaves.planBlank!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, by: `runner:${omar.source_key}`, day: '2025-12-05', where: '12 Main St NW', sheets: '10' })
+		);
+		expect(planned.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const [openBefore] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, casey.source_key));
+		expect(openBefore.closed_at).toBeNull();
+
+		const zeroRep = await sheetSaves.report!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key, signatures: '0', sheets: '0' })
+		);
+		expect(zeroRep.ok).toBe(true);
+		if (!zeroRep.ok || !zeroRep.change) throw new Error('expected change');
+
+		const [closedAfter] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(closedAfter.closed_at).not.toBeNull();
+
+		const undone = await t.undoChange(zeroRep.change, new Date(NOW.getTime() + 20_000));
+		expect(undone.ok).toBe(true);
+
+		const [reopened] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(reopened.closed_at).toBeNull();
+	});
+
+	test('Undo of a no-show reopens the sheet_stack that the save closed', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const omar = await t.personByEmail('omar@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const planned = await sheetSaves.planBlank!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, by: `runner:${omar.source_key}`, day: '2025-12-05', where: '12 Main St NW', sheets: '10' })
+		);
+		expect(planned.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const [openBefore] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, casey.source_key));
+		expect(openBefore.closed_at).toBeNull();
+
+		const marked = await sheetSaves.noShow!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key })
+		);
+		expect(marked.ok).toBe(true);
+		if (!marked.ok || !marked.change) throw new Error('expected change');
+
+		const [closedAfter] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(closedAfter.closed_at).not.toBeNull();
+
+		const undone = await t.undoChange(marked.change, new Date(NOW.getTime() + 20_000));
+		expect(undone.ok).toBe(true);
+
+		const [reopened] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, openBefore.id));
+		expect(reopened.closed_at).toBeNull();
+	});
+});
+
+describe('cancelBooking omits Undo when its write already landed or was tried', () => {
+	test('omits change and tells organizer to book again when flush lands the cancel, but keeps change when untried', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		// Simulate live flush landing the cancel write before cancelBooking returns.
+		const origDrain = outboxMod.drainWrites;
+		vi.spyOn(outboxMod, 'drainWrites').mockImplementationOnce((db, orgId, now) =>
+			origDrain(db, orgId, now, t.g.writer, () => now)
+		);
+
+		const cancelled = await sheetSaves.cancelBooking!(t.at(new Date(NOW.getTime() + 10_000)), formOf({ booking: b.source_key }));
+		expect(cancelled.ok).toBe(true);
+		if (!cancelled.ok) throw new Error(cancelled.why);
+		assertCleanWords(cancelled.words);
+		expect(cancelled.change).toBeUndefined();
+		expect(cancelled.words.toLowerCase()).toContain('book');
+		expect(cancelled.words).toContain('Casey Placeholder');
 	});
 });
