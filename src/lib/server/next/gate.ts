@@ -8,7 +8,9 @@ import type { EmailRisk } from '../../next/saves';
  *   VHQ_NEXT_EMAILS=on  saves that can make a workbook script email someone are let through.
  * The local preview has made-up people and never drains its writes, so both are open there.
  */
-const local = () => import.meta.env.DEV && env.VHQ_DEV === 'newlook';
+// VHQ_DEV is asked first: the scheduled functions reach this file too, and `import.meta.env` does not
+// exist there (Vite fills it in for the site only), so reading it would stop every read of the workbook.
+const local = () => env.VHQ_DEV === 'newlook' && import.meta.env.DEV;
 
 export const nextOpen = () => local() || env.VHQ_NEXT === 'on';
 

@@ -107,6 +107,10 @@
 		<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
 	{/if}
 
+	{#if data.notReading && !isSeeAs}
+		<p class="not-reading" role="alert"><span class="wrap"><strong>The app cannot read the spreadsheet right now.</strong> {data.notReading.why} {data.notReading.since} <a href="/home/connect">Check the Spreadsheet</a></span></p>
+	{/if}
+
 	{#if showSignups && data.signups && data.signups.length > 0}
 		<SignupStrip items={data.signups} today={data.today} path={data.path} />
 	{/if}
@@ -186,6 +190,13 @@
 		border-bottom: 1px solid var(--next-row);
 	}
 	.trial .wrap { display: block; }
+	.not-reading {
+		background: var(--surface-raised);
+		color: var(--text);
+		border-bottom: 2px solid var(--danger);
+		padding: var(--space-2) 0;
+	}
+	.not-reading .wrap { display: block; }
 	.flash {
 		display: flex;
 		flex-wrap: wrap;
