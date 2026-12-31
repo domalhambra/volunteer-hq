@@ -1038,3 +1038,42 @@ describe('undo of report and noShow when emails are switched off', () => {
 		if (!refused.ok) expect(refused.why).toContain('How did it go?');
 	});
 });
+
+describe('book Undo when Emails sent holds a value', () => {
+	test('refuses Undo and says to cancel the shift when Confirmation already went out, but allows Undo when Emails sent is blank', async () => {
+		// Case A: Emails sent holds Confirmation -> Undo refuses.
+		const t1 = await setup();
+		const casey1 = await t1.personByEmail('casey@example.org');
+		const dec7a = await t1.shiftByDate('2025-12-07');
+		const booked1 = await sheetSaves.book!(t1.at(), formOf({ person: casey1.source_key, shift: dec7a.source_key, hasSheets: '0' }));
+		expect(booked1.ok).toBe(true);
+		if (!booked1.ok) throw new Error(booked1.why);
+		await t1.drain(NOW);
+		t1.setCell('Shifts', 'sh-open-dec7', 'Emails sent', 'Confirmation');
+		await t1.readAt(new Date(NOW.getTime() + 60_000));
+
+		const refused = await t1.undoChange(booked1.change!);
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) {
+			assertCleanWords(refused.why);
+			expect(refused.why.toLowerCase()).toContain('cancel');
+		}
+		expect(await t1.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7a.source_key))).toHaveLength(1);
+
+		// Case B: Emails sent is blank after drain -> Undo still clears the row as before.
+		const t2 = await setup();
+		const casey2 = await t2.personByEmail('casey@example.org');
+		const dec7b = await t2.shiftByDate('2025-12-07');
+		const booked2 = await sheetSaves.book!(t2.at(), formOf({ person: casey2.source_key, shift: dec7b.source_key, hasSheets: '0' }));
+		expect(booked2.ok).toBe(true);
+		if (!booked2.ok) throw new Error(booked2.why);
+		await t2.drain(NOW);
+
+		const allowed = await t2.undoChange(booked2.change!);
+		expect(allowed.ok).toBe(true);
+		expect(await t2.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7b.source_key))).toHaveLength(0);
+		await t2.drain(new Date(NOW.getTime() + 10_000));
+		expect(t2.cell('Shifts', 'sh-open-dec7', 'Volunteer') ?? '').toBe('');
+		expect(t2.cell('Shifts', 'sh-open-dec7', 'Status') ?? '').toBe('');
+	});
+});

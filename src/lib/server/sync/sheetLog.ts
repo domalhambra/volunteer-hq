@@ -1941,17 +1941,24 @@ export async function undoNextWithSheetLog(
 					if (mine.length > 0 && mine.every((w) => !w.written_at && w.tries === 0 && !w.next_try_at)) {
 						for (const w of mine) deleteWriteIds.push(w.id);
 					} else {
-						const known = await knownCells(t, orgId, 'Shifts', sheetId, ['Volunteer', 'Status']);
+						const known = await knownCells(t, orgId, 'Shifts', sheetId, ['Volunteer', 'Status', EMAILS_SENT_HEADER]);
 						const lastVol = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Volunteer');
 						const lastStat = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Status');
 						if (lastVol === null || !same(known.Volunteer ?? '', lastVol) || lastStat === null || !same(known.Status ?? '', lastStat)) {
 							return 'Not undone. The Shifts row changed in the workbook since, so the app cannot clear the booking.';
 						}
+						if (filled(known[EMAILS_SENT_HEADER]) || filled(current?.emails_sent)) {
+							return 'Not undone. An email already went out for the booking, so cancel the shift instead.';
+						}
 						plannedShifts.push({
 							sheetId,
 							bookingKey: l.record_key,
 							cells: { Volunteer: '', Status: '' },
-							expect: { Volunteer: known.Volunteer ?? '', Status: known.Status ?? '' }
+							expect: {
+								Volunteer: known.Volunteer ?? '',
+								Status: known.Status ?? '',
+								...(EMAILS_SENT_HEADER in known ? { [EMAILS_SENT_HEADER]: '' } : {})
+							}
 						});
 					}
 				} else if (l.before && l.after && l.before.state !== 'cancelled' && l.after.state === 'cancelled') {
