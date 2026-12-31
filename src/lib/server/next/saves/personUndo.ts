@@ -22,6 +22,9 @@ import {
 	type Org
 } from './personSync';
 
+/** The history's own words repeat what was saved ("Nell A. is at Fern Hill Market"), which reads as if the save still stands. */
+const UNDONE = 'Undone. The change was taken back.';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -98,7 +101,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 		const res = await undoNextWithSheetLog(db, org.id, id, by);
 		if (!res.ok) return { ok: false, why: cleanHistoryWhy(res.why) };
 		await flushIfSynced(db, org, now);
-		return { ok: true, words: res.words };
+		return { ok: true, words: UNDONE };
 	}
 
 	const plannedRestores: PlannedPeopleRestore[] = [];
@@ -233,5 +236,5 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 
 	if (!res.ok) return { ok: false, why: cleanHistoryWhy(res.why) };
 	await flushIfSynced(db, org, now);
-	return { ok: true, words: res.words };
+	return { ok: true, words: UNDONE };
 }

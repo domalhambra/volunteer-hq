@@ -350,7 +350,7 @@ const planBlank: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 			if ((await queuePlanCells(t, org.id, bookingKey)).length > 0) sent.queued = true;
 		}
 
-		const finalWords = keptTyped ? `${words} The workbook kept a hand-typed cell.` : words;
+		const finalWords = keptTyped ? `${words} A cell typed by hand in the spreadsheet stays as typed.` : words;
 		return { ok: true, words: finalWords, ...(change ? { change } : {}) };
 	});
 	if (sent.queued) await flushIfReady(db, org, now);
@@ -624,7 +624,9 @@ const report: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 				await scoped.update(schema.booking, { with_circulator: ctx.booking.with_circulator }, eq(schema.booking.source_key, bookingKey));
 				await scoped.update(schema.shift_report, { w2_skipped: true }, eq(schema.shift_report.id, reportId));
 			}
-			if (own.skipped.some((s) => s.why === 'typed-by-hand')) keptTyped = true;
+			// A cell nobody has read yet is not a typed one (the local preview has no copy of a workbook).
+			for (const k of own.skipped)
+				if (k.why === 'typed-by-hand' && filled(await knownCell(t, org.id, 'Shifts', rowIdOf(ctx.booking) ?? '', k.header))) keptTyped = true;
 
 			let stackId = ctx.plan?.stack_id ?? null;
 			if (!stackId && signatures > 0) {
@@ -654,7 +656,7 @@ const report: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 			);
 		}
 
-		const finalWords = keptTyped ? `${words} The workbook kept a hand-typed Shifts cell.` : words;
+		const finalWords = keptTyped ? `${words} A cell typed by hand in the spreadsheet stays as typed.` : words;
 		return { ok: true, words: finalWords, ...(change ? { change } : {}) };
 	});
 	if (sent.queued) await flushIfReady(db, org, now);
@@ -731,7 +733,9 @@ const noShow: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 		if (writesWorkbook(org.mode)) {
 			const own = await queueOwnRow(t, org.id, bookingKey, { Status: 'No-show' });
 			if (own.queued.length > 0) sent.queued = true;
-			if (own.skipped.some((s) => s.why === 'typed-by-hand')) keptTyped = true;
+			// A cell nobody has read yet is not a typed one (the local preview has no copy of a workbook).
+			for (const k of own.skipped)
+				if (k.why === 'typed-by-hand' && filled(await knownCell(t, org.id, 'Shifts', rowIdOf(ctx.booking) ?? '', k.header))) keptTyped = true;
 		}
 
 		if (ctx.plan?.stack_id) {
@@ -742,7 +746,7 @@ const noShow: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 			);
 		}
 
-		const finalWords = keptTyped ? `${words} The workbook kept a hand-typed Status cell.` : words;
+		const finalWords = keptTyped ? `${words} The Status typed by hand in the spreadsheet stays as typed.` : words;
 		return { ok: true, words: finalWords, ...(change ? { change } : {}) };
 	});
 	if (sent.queued) await flushIfReady(db, org, now);
@@ -899,7 +903,7 @@ const planCompleted: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 			if ((await queuePlanCells(t, org.id, bookingKey)).length > 0) sent.queued = true;
 		}
 
-		const finalWords = keptTyped ? `${words} The workbook kept a hand-typed cell.` : words;
+		const finalWords = keptTyped ? `${words} A cell typed by hand in the spreadsheet stays as typed.` : words;
 		return { ok: true, words: finalWords, ...(change ? { change } : {}) };
 	});
 

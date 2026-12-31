@@ -172,6 +172,8 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 
 	await db.insert(schema.member).values([
 		{ org_id: orgId, email: ORGANIZER_EMAIL, role: 'organizer', name: ORGANIZER_NAME },
+		// The mockup's runner is on the campaign's team, not a volunteer.
+		{ org_id: orgId, email: 'omar@example.org', role: 'organizer', name: DEFAULT_RUNNER },
 		{ org_id: orgId, email: 'viewer@example.org', role: 'viewer', name: 'Viewer Example' }
 	]);
 
