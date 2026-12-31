@@ -6,7 +6,6 @@
 	import EditLocationForm from '../../../../../../lib/next/locations/EditLocationForm.svelte';
 	import EditTimesForm from '../../../../../../lib/next/locations/EditTimesForm.svelte';
 	import LocationCalendar from '../../../../../../lib/next/locations/LocationCalendar.svelte';
-	import LocationTimeGrid from '../../../../../../lib/next/locations/LocationTimeGrid.svelte';
 	import VisibilityToggle from '../../../../../../lib/next/locations/VisibilityToggle.svelte';
 
 	let { data }: PageProps = $props();
@@ -71,6 +70,59 @@
 
 			<p class="lp-vis-line quiet">{loc.visibilityLine}</p>
 		</div>
+
+		<section class="lp-times" aria-label={loc.kind === 'event' ? 'Date and Times' : 'Weekly Times'}>
+			<div class="lp-times-row">
+				<p class="lp-times-line">
+					<strong>{loc.kind === 'event' ? 'Date and times:' : 'Weekly times:'}</strong> {loc.timesSummary}
+				</p>
+				{#if loc.canEdit}
+					<div class="lp-times-actions">
+						<details class="lp-edit-fold" open={timesFoldOpen || openTimesOnLoad} ontoggle={(e) => (timesFoldOpen = e.currentTarget.open)} use:settle>
+							<summary class="key next-key lp-fold-btn">
+								{loc.kind === 'event' ? 'Edit the Date and Times' : 'Edit the Weekly Times'}
+							</summary>
+							<div class="lp-fold-body">
+								<EditTimesForm
+									locationKey={loc.key}
+									kind={loc.kind}
+									name={loc.name}
+									today={loc.today}
+									timeLines={loc.timeLines}
+									upcomingBookedShifts={loc.upcomingBookedShifts}
+									timesStatus={loc.timesStatus}
+									upcomingDays={loc.upcomingDays}
+								/>
+							</div>
+						</details>
+
+						<AddShiftsForm
+							places={[loc.placeChoice]}
+							upcomingDays={loc.upcomingDays}
+						/>
+					</div>
+				{/if}
+			</div>
+
+			{#if loc.timesStatus.tickPending}
+				<p class="lp-times-pending" role="status">
+					Shifts for {loc.name} are on the way. The spreadsheet adds or updates open shifts within about five minutes.
+				</p>
+			{/if}
+
+			{#if loc.timesStatus.scriptIssues.length > 0}
+				<div class="lp-times-issues" role="status">
+					<p class="lp-times-issues-head">Note from the spreadsheet about {loc.name}’s shifts:</p>
+					<ul class="lp-times-issues-list">
+						{#each loc.timesStatus.scriptIssues as issue (`${issue.label}-${issue.reason}`)}
+							<li>
+								<strong>{issue.label}:</strong> {issue.reason}
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+		</section>
 
 		{#if loc.canEdit}
 			<div class="lp-intro-actions">
@@ -163,7 +215,10 @@
 	</section>
 
 	<section class="lp-sec lp-going" aria-label={`Who is going to ${loc.name}`}>
-		<h2 id="loc-going" tabindex="-1">Who’s Going</h2>
+		<div class="lp-sec-head">
+			<h2 id="loc-going" tabindex="-1">Who’s Going</h2>
+			<a class="lp-compare-link" href={`/next/schedule?${new URLSearchParams({ q: loc.name })}`}>See {loc.name} on the Schedule</a>
+		</div>
 		<p class="lp-going-summary">{loc.openSummary} {loc.volSummary}</p>
 		<LocationCalendar
 			locationKey={loc.key}
@@ -175,60 +230,6 @@
 			calendarRangeEndWords={loc.calendarRangeEndWords}
 			initialOpen={data.initialOpen}
 		/>
-	</section>
-
-	<section class="lp-sec lp-times" aria-label={loc.timeGrid.heading}>
-		<div class="lp-sec-head">
-			<h2>{loc.timeGrid.heading}</h2>
-		</div>
-
-		{#if loc.timesStatus.tickPending}
-			<p class="lp-times-pending" role="status">
-				Shifts for {loc.name} are on the way. The spreadsheet adds or updates open shifts within about five minutes.
-			</p>
-		{/if}
-
-		{#if loc.timesStatus.scriptIssues.length > 0}
-			<div class="lp-times-issues" role="status">
-				<p class="lp-times-issues-head">Note from the spreadsheet about {loc.name}’s shifts:</p>
-				<ul class="lp-times-issues-list">
-					{#each loc.timesStatus.scriptIssues as issue (`${issue.label}-${issue.reason}`)}
-						<li>
-							<strong>{issue.label}:</strong> {issue.reason}
-						</li>
-					{/each}
-				</ul>
-			</div>
-		{/if}
-
-		<LocationTimeGrid grid={loc.timeGrid} locationName={loc.name} />
-
-		{#if loc.canEdit}
-			<div class="lp-times-actions">
-				<details class="lp-edit-fold" open={timesFoldOpen || openTimesOnLoad} ontoggle={(e) => (timesFoldOpen = e.currentTarget.open)} use:settle>
-					<summary class="key next-key lp-fold-btn">
-						{loc.kind === 'event' ? 'Edit the Date and Times' : 'Edit the Weekly Times'}
-					</summary>
-					<div class="lp-fold-body">
-						<EditTimesForm
-							locationKey={loc.key}
-							kind={loc.kind}
-							name={loc.name}
-							today={loc.today}
-							timeLines={loc.timeLines}
-							upcomingBookedShifts={loc.upcomingBookedShifts}
-							timesStatus={loc.timesStatus}
-							upcomingDays={loc.upcomingDays}
-						/>
-					</div>
-				</details>
-
-				<AddShiftsForm
-					places={[loc.placeChoice]}
-					upcomingDays={loc.upcomingDays}
-				/>
-			</div>
-		{/if}
 	</section>
 </main>
 
@@ -315,7 +316,7 @@
 		list-style: none;
 		background-image: none;
 		box-shadow: none;
-		min-height: var(--control-min);
+		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-3);
 		text-decoration: none;
 	}
@@ -491,11 +492,30 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
+	.lp-times {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.lp-times-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+	}
+	.lp-times-line {
+		margin: 0;
+	}
 	.lp-times-actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: var(--space-2) var(--space-3);
+		max-width: 100%;
+	}
+	/* An open form takes the row to itself, under the line. */
+	.lp-times-actions:has(:global(details[open])) {
+		flex: 1 1 100%;
 	}
 	.quiet {
 		margin: 0;

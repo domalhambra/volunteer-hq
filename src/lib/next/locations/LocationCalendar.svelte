@@ -38,6 +38,14 @@
 		}
 	});
 
+	// This week and the next show. Checking who is going happens on Schedule; the other weeks are a press away.
+	let showAll = $state(false);
+	const now = $derived(weeks.findIndex((w) => w.days.some((d) => d.isToday)));
+	const near = $derived(new Set(weeks.slice(Math.max(0, now), Math.max(0, now) + 2).flatMap((w) => w.days.map((d) => d.iso))));
+	const farDay = (d: LocationCalendarDay) => !near.has(d.iso) || d.isPast;
+	const hasOpen = (days: readonly LocationCalendarDay[]) => days.some((d) => d.shifts.some((s) => s.key === openShiftKey));
+	const farWeek = (w: LocationCalendarWeek) => !w.days.some((d) => near.has(d.iso)) && !hasOpen(w.days);
+
 	function toggleShift(e: MouseEvent, key: string) {
 		e.preventDefault();
 		openShiftKey = openShiftKey === key ? null : key;
@@ -127,7 +135,7 @@
 
 	{#each weeks as week (week.weekStart)}
 		{@const openInWeek = week.days.flatMap((d) => d.shifts).find((s) => s.key === openShiftKey) ?? null}
-		<div class="lp-week">
+		<div class="lp-week" class:is-far={!showAll && farWeek(week)}>
 			<div class="lp-week-row">
 				{#each week.days as day (day.iso)}
 					<div class="lp-day-cell" class:is-past={day.isPast} class:is-current={day.isToday}>
@@ -167,7 +175,7 @@
 		<p class="quiet">No shifts at {locationName} through {calendarRangeEndWords}.</p>
 	{:else}
 		{#each phoneDays as day (day.iso)}
-			<section class="lp-phone-day" class:is-past={day.isPast} class:is-current={day.isToday}>
+			<section class="lp-phone-day" class:is-far={!showAll && farDay(day) && !hasOpen([day])} class:is-past={day.isPast} class:is-current={day.isToday}>
 				<h3 class="lp-phone-day-head">{day.fullDate}</h3>
 				{#each day.shifts as sh (sh.key)}
 					{@render shiftCard(sh)}
@@ -194,7 +202,22 @@
 	{/if}
 </div>
 
+{#if weeks.length > 2}
+	<button type="button" class="key next-key lp-more-weeks" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+		{showAll ? 'Show Only Two Weeks' : 'Show Earlier and Later Weeks'}
+	</button>
+{/if}
+
 <style>
+	:global(.next.has-js) .is-far {
+		display: none;
+	}
+	:global(.next:not(.has-js)) .lp-more-weeks {
+		display: none;
+	}
+	.lp-more-weeks {
+		align-self: flex-start;
+	}
 	.quiet {
 		margin: 0;
 		color: var(--text-muted);

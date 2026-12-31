@@ -140,7 +140,13 @@
 			</SaveForm>
 		</div>
 
-		<WeekAfterPreview {mode} {lines} {today} />
+		<WeekAfterPreview
+			{mode}
+			{lines}
+			{today}
+			idPrefix={`times-${safeId}`}
+			onlines={timesStatus.canEditTimes ? updateLines : undefined}
+		/>
 	</div>
 </div>
 
@@ -177,7 +183,7 @@
 	}
 	@media (min-width: 960px) {
 		.times-grid {
-			grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+			grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
 			gap: var(--space-6);
 		}
 	}

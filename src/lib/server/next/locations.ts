@@ -53,13 +53,10 @@ import type {
 	LocationSortField,
 	LocationSortLink,
 	LocationTab,
-	LocationTimeGrid,
 	LocationTimeLine,
 	PlaceTimesStatus,
 	ResultsSortField,
 	SortDir,
-	TimeGridBlock,
-	TimeGridColumn
 } from '../../next/locations/types';
 import { DEFAULT_SORT_DIR, locationsListUrl } from '../../next/locations/urls';
 import { SNOOZE_PREFIX } from './saves/shifts';
@@ -608,114 +605,6 @@ function formatSpotsSummary(patterns: readonly PatternRule[]): string {
 	const lo = Math.min(...vals);
 	const hi = Math.max(...vals);
 	return lo === hi ? plural(lo, 'spot', 'spots') : `${lo} to ${hi} spots`;
-}
-
-function buildTimeGrid(kind: 'place' | 'event', patterns: readonly PatternRule[]): LocationTimeGrid {
-	const isRecurring = kind === 'place';
-	const heading = isRecurring ? 'Recurring Time Settings' : 'One-Off Time Settings';
-	const allBlocks: { startHour: number; endHour: number }[] = [];
-
-	type RawBlock = { key: string; startHour: number; endHour: number; timeText: string; spotsText: string };
-	const rawCols: { key: string; kind: 'weekly' | 'once'; label: string; shortLabel: string; blocks: RawBlock[] }[] = [];
-
-	if (isRecurring) {
-		const byWd = new Map<number, RawBlock[]>([1, 2, 3, 4, 5, 6, 7].map((wd) => [wd, []]));
-		patterns.forEach((p, idx) => {
-			const startHour = toHourNumber(p.start);
-			const endHour = toHourNumber(p.end);
-			const blk: RawBlock = {
-				key: `w-${idx}-${p.start}-${p.end}`,
-				startHour,
-				endHour,
-				timeText: shiftRangeWords(p.start, p.end),
-				spotsText: plural(p.spots, 'spot', 'spots')
-			};
-			for (const wd of p.weekdays) {
-				byWd.get(wd)?.push(blk);
-				allBlocks.push({ startHour, endHour });
-			}
-		});
-		for (let wd = 1; wd <= 7; wd++) {
-			const blocks = (byWd.get(wd) ?? []).slice().sort((a, b) => a.startHour - b.startHour);
-			rawCols.push({
-				key: `wd-${wd}`,
-				kind: 'weekly',
-				label: WEEKDAY_NAMES[wd - 1],
-				shortLabel: WEEKDAY_SHORT[wd - 1],
-				blocks
-			});
-		}
-	} else {
-		const byDate = new Map<string, RawBlock[]>();
-		patterns.forEach((p, idx) => {
-			if (!p.date) return;
-			const startHour = toHourNumber(p.start);
-			const endHour = toHourNumber(p.end);
-			const blk: RawBlock = {
-				key: `o-${idx}-${p.date}-${p.start}`,
-				startHour,
-				endHour,
-				timeText: shiftRangeWords(p.start, p.end),
-				spotsText: plural(p.spots, 'spot', 'spots')
-			};
-			const list = byDate.get(p.date) ?? [];
-			list.push(blk);
-			byDate.set(p.date, list);
-			allBlocks.push({ startHour, endHour });
-		});
-		for (const date of [...byDate.keys()].sort()) {
-			const label = shortDayWords(date);
-			rawCols.push({
-				key: `d-${date}`,
-				kind: 'once',
-				label,
-				shortLabel: label,
-				blocks: (byDate.get(date) ?? []).slice().sort((a, b) => a.startHour - b.startHour)
-			});
-		}
-	}
-
-	if (allBlocks.length === 0) {
-		return {
-			isRecurring,
-			heading,
-			hasTimes: false,
-			startHour: 9,
-			endHour: 17,
-			hours: [],
-			columns: rawCols.map((c) => ({ ...c, blocks: [] }))
-		};
-	}
-
-	const minStart = Math.floor(Math.min(...allBlocks.map((b) => b.startHour)));
-	const maxEnd = Math.ceil(Math.max(...allBlocks.map((b) => b.endHour)));
-	const startHour = Math.max(6, minStart - 1);
-	const endHour = Math.min(22, maxEnd + 1);
-	const span = Math.max(2, endHour - startHour);
-
-	const hours: { hour: number; label: string; topPct: number }[] = [];
-	for (let h = startHour; h < endHour; h++) {
-		hours.push({
-			hour: h,
-			label: formatHourAxis(h),
-			topPct: ((h - startHour) / span) * 100
-		});
-	}
-
-	const columns: TimeGridColumn[] = rawCols.map((col) => ({
-		...col,
-		blocks: col.blocks.map((b): TimeGridBlock => ({
-			key: b.key,
-			startHour: b.startHour,
-			endHour: b.endHour,
-			topPct: ((b.startHour - startHour) / span) * 100,
-			heightPct: (Math.max(0.5, b.endHour - b.startHour) / span) * 100,
-			timeText: b.timeText,
-			spotsText: b.spotsText
-		}))
-	}));
-
-	return { isRecurring, heading, hasTimes: true, startHour, endHour, hours, columns };
 }
 
 type LocationStatsSummary = {
@@ -1452,16 +1341,6 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 					end: p.end,
 					spots: p.spots
 				}));
-	const timeGrid = buildTimeGrid(
-		kind,
-		timeLines.map((tl) => ({
-			weekdays: tl.weekdays,
-			date: tl.date,
-			start: tl.start,
-			end: tl.end,
-			spots: tl.spots
-		}))
-	);
 
 	const upcomingDays: DayChoice[] = Array.from({ length: 21 }, (_, i) => {
 		const iso = addDays(today, i);
@@ -1514,7 +1393,12 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 		calendarRangeEndWords: shortDayWords(endSunday),
 		weeks,
 		phoneDays,
-		timeGrid,
+		timesSummary: formatTimesSummary(
+			kind,
+			timeLines.map((l) => ({ weekdays: l.weekdays, date: l.date, start: l.start, end: l.end, spots: l.spots })),
+			null,
+			foundEvent ?? null
+		),
 		timeLines,
 		upcomingBookedShifts,
 		timesStatus: meta.timesStatus,

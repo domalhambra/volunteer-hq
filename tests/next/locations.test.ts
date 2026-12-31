@@ -27,7 +27,6 @@ import EditTimesForm from '../../src/lib/next/locations/EditTimesForm.svelte';
 import LocationCalendar from '../../src/lib/next/locations/LocationCalendar.svelte';
 import LocationList from '../../src/lib/next/locations/LocationList.svelte';
 import LocationResults from '../../src/lib/next/locations/LocationResults.svelte';
-import LocationTimeGrid from '../../src/lib/next/locations/LocationTimeGrid.svelte';
 import ScheduleTabs from '../../src/lib/next/locations/ScheduleTabs.svelte';
 import VisibilityToggle from '../../src/lib/next/locations/VisibilityToggle.svelte';
 import { testDb } from '../helpers/db';
@@ -186,9 +185,7 @@ describe('locationDetailPage data loader', () => {
 		expect(detail.reported).toBeGreaterThan(0);
 		expect(detail.perShift).not.toBeNull();
 		expect(detail.weeks.length).toBeGreaterThanOrEqual(4);
-		expect(detail.timeGrid.hasTimes).toBe(true);
-		expect(detail.timeGrid.heading).toBe('Recurring Time Settings');
-		expect(detail.timeGrid.columns).toHaveLength(7);
+		expect(detail.timesSummary).toMatch(/\d (am|pm)|noon/);
 
 		const allShifts = detail.weeks.flatMap((w) => w.days.flatMap((d) => d.shifts));
 		expect(allShifts.length).toBeGreaterThan(0);
@@ -206,14 +203,12 @@ describe('locationDetailPage data loader', () => {
 		if (!detail) return;
 
 		expect(detail.kind).toBe('event');
-		expect(detail.timeGrid.heading).toBe('One-Off Time Settings');
-		expect(detail.timeGrid.isRecurring).toBe(false);
 		expect(detail.allLocationsHref).toBe('/next/schedule/locations?tab=oneoff');
 	});
 });
 
 describe('SSR rendering of location components', () => {
-	test('renders ScheduleTabs, LocationList, AddLocationForm, EditLocationForm, VisibilityToggle, LocationCalendar, and LocationTimeGrid cleanly', async () => {
+	test('renders ScheduleTabs, LocationList, AddLocationForm, EditLocationForm, VisibilityToggle, LocationCalendar cleanly', async () => {
 		const { db, org } = await seeded();
 		const listData = await locationsListPage(db, org, { tab: 'recurring' });
 		const detail = (await locationDetailPage(db, org, 'place:elm_street_library'))!;
@@ -330,12 +325,6 @@ describe('SSR rendering of location components', () => {
 		}).body;
 		expect(calHtml).toContain('/next/people/');
 		expect(calHtml).not.toContain('—');
-
-		const gridHtml = render(LocationTimeGrid, {
-			props: { grid: detail.timeGrid, locationName: detail.name }
-		}).body;
-		expect(gridHtml).toContain('4 to 6 pm');
-		expect(gridHtml).toContain('3 spots');
 
 		const timesEditHtml = render(EditTimesForm, {
 			props: {

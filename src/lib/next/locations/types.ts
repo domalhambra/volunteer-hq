@@ -97,34 +97,6 @@ export type LocationsListData = {
 	upcomingDays: DayChoice[];
 };
 
-export type TimeGridBlock = {
-	key: string;
-	startHour: number;
-	endHour: number;
-	topPct: number;
-	heightPct: number;
-	timeText: string;
-	spotsText: string;
-};
-
-export type TimeGridColumn = {
-	key: string;
-	kind: 'weekly' | 'once';
-	label: string;
-	shortLabel: string;
-	blocks: TimeGridBlock[];
-};
-
-export type LocationTimeGrid = {
-	isRecurring: boolean;
-	heading: string;
-	hasTimes: boolean;
-	startHour: number;
-	endHour: number;
-	hours: { hour: number; label: string; topPct: number }[];
-	columns: TimeGridColumn[];
-};
-
 export type LocationCalendarDay = {
 	iso: string;
 	monthShort: string;
@@ -190,7 +162,8 @@ export type LocationDetailData = {
 	weeks: LocationCalendarWeek[];
 	phoneDays: LocationCalendarDay[];
 	// Time settings
-	timeGrid: LocationTimeGrid;
+	/** "Tue, Wed, Fri: 5 to 7 pm", as in the lists. */
+	timesSummary: string;
 	timeLines: LocationTimeLine[];
 	upcomingBookedShifts: BookedShiftCheck[];
 	timesStatus: PlaceTimesStatus;

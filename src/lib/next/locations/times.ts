@@ -397,6 +397,10 @@ export function moveStartKeepingLength(
 
 export type PreviewBlock = {
 	key: string;
+	/** Which line of the form the block shows, and its times: the calendar can move the block. */
+	idx: number;
+	startMin: number;
+	endMin: number;
 	topPct: number;
 	heightPct: number;
 	timeText: string;
@@ -468,7 +472,7 @@ export function buildPreviewWeek(
 		const minSt = Math.floor(Math.min(...parsed.map((p) => p.startMin / 60)));
 		const maxEn = Math.ceil(Math.max(...parsed.map((p) => p.endMin / 60)));
 		startHour = Math.max(6, Math.min(8, minSt - 1));
-		endHour = Math.min(22, Math.max(20, maxEn + 1));
+		endHour = Math.min(22, Math.max(21, maxEn + 1));
 	}
 	const spanMin = Math.max(120, (endHour - startHour) * 60);
 	const originMin = startHour * 60;
@@ -503,6 +507,9 @@ export function buildPreviewWeek(
 			}));
 			dayBlocks.push({
 				key: `${p.idx}-${iso}-${p.startMin}-${p.endMin}`,
+				idx: p.idx,
+				startMin: p.startMin,
+				endMin: p.endMin,
 				topPct: ((visStart - originMin) / spanMin) * 100,
 				heightPct: (blockSpan / spanMin) * 100,
 				timeText: formatMinutesRange(p.startMin, p.endMin),
@@ -532,4 +539,59 @@ export function buildPreviewWeek(
 		columns,
 		totalShiftsPerWeek
 	};
+}
+
+/** One day on the calendar: its date, and 1 for Monday to 7 for Sunday. */
+export type CalendarDay = { iso: string; weekday: number };
+
+/** A time pressed or drawn on the calendar. The same times on another day join that line; a line with no day yet is filled. */
+export function addTimeOnCalendar(
+	mode: 'weekly' | 'once',
+	lines: readonly TimeLineDraft[],
+	day: CalendarDay,
+	startMin: number,
+	endMin: number
+): TimeLineDraft[] {
+	const start = minutesToHhmm(startMin);
+	const end = minutesToHhmm(endMin);
+	const on = (l: TimeLineDraft): TimeLineDraft =>
+		mode === 'weekly' ? { ...l, weekdays: [...new Set([...l.weekdays, day.weekday])].sort((a, b) => a - b) } : { ...l, date: day.iso };
+	if (mode === 'weekly') {
+		const same = lines.findIndex((l) => l.weekdays.length > 0 && l.start === start && l.end === end);
+		if (same >= 0) return lines.map((l, i) => (i === same ? on(l) : l));
+	}
+	const blank = lines.findIndex((l) => (mode === 'weekly' ? l.weekdays.length === 0 : !l.date));
+	if (blank >= 0) return lines.map((l, i) => (i === blank ? on({ ...l, start, end }) : l));
+	const spots = String(lines[lines.length - 1]?.spots ?? '').trim() || '2';
+	return [...lines, on({ sheetId: null, weekdays: [], date: '', start, end, spots })];
+}
+
+/**
+ * A block moved or stretched on the calendar. A line on one day follows the block. When the
+ * line has other days, only the moved day changes: it leaves the line and gets its own.
+ */
+export function moveTimeOnCalendar(
+	mode: 'weekly' | 'once',
+	lines: readonly TimeLineDraft[],
+	idx: number,
+	from: CalendarDay,
+	to: CalendarDay,
+	startMin: number,
+	endMin: number
+): TimeLineDraft[] {
+	const line = lines[idx];
+	if (!line) return [...lines];
+	const start = minutesToHhmm(startMin);
+	const end = minutesToHhmm(endMin);
+	if (mode === 'once') return lines.map((l, i) => (i === idx ? { ...l, date: to.iso, start, end } : l));
+	if (line.weekdays.length <= 1) return lines.map((l, i) => (i === idx ? { ...l, weekdays: [to.weekday], start, end } : l));
+	const days = line.weekdays.filter((d) => d !== from.weekday);
+	if (line.start === start && line.end === end) {
+		const next = [...new Set([...days, to.weekday])].sort((a, b) => a - b);
+		return lines.map((l, i) => (i === idx ? { ...l, weekdays: next } : l));
+	}
+	const rest = lines.map((l, i) => (i === idx ? { ...l, weekdays: days } : l));
+	const same = rest.findIndex((l, i) => i !== idx && l.weekdays.length > 0 && l.start === start && l.end === end && l.spots === line.spots);
+	if (same >= 0) return rest.map((l, i) => (i === same ? { ...l, weekdays: [...new Set([...l.weekdays, to.weekday])].sort((a, b) => a - b) } : l));
+	return [...rest, { sheetId: null, weekdays: [to.weekday], date: '', start, end, spots: line.spots }];
 }

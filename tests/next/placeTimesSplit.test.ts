@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import {
+	addTimeOnCalendar,
 	buildPreviewWeek,
+	moveTimeOnCalendar,
 	describeSplit,
 	displacedBookedShifts,
 	findDraftOverlap,
@@ -198,5 +200,30 @@ describe('validateTimeLines and helper rules', () => {
 		expect(mon.blocks).toHaveLength(1);
 		expect(mon.blocks[0].cuts.map((c) => c.label)).toEqual(['11 am', '1 pm']);
 		expect(week.totalShiftsPerWeek).toBe(6);
+	});
+});
+
+describe('times set on the calendar', () => {
+	const line = (weekdays: number[], start: string, end: string, sheetId: string | null = null, spots = '2') => ({ sheetId, weekdays, date: '', start, end, spots });
+	const day = (weekday: number) => ({ iso: `2027-01-${17 + weekday}`, weekday });
+
+	test('a pressed time joins the line with the same times, fills an empty line, or starts one', () => {
+		const tue = line([2], '17:00', '19:00', 'a', '3');
+		expect(addTimeOnCalendar('weekly', [tue], day(4), 1020, 1140)).toEqual([{ ...tue, weekdays: [2, 4] }]);
+		expect(addTimeOnCalendar('weekly', [tue, line([], '10:00', '12:00')], day(6), 540, 660)[1]).toMatchObject({ weekdays: [6], start: '09:00', end: '11:00' });
+		expect(addTimeOnCalendar('weekly', [tue], day(6), 540, 660)[1]).toMatchObject({ sheetId: null, weekdays: [6], start: '09:00', spots: '3' });
+		expect(addTimeOnCalendar('once', [], day(6), 540, 660)).toMatchObject([{ date: '2027-01-23', weekdays: [] }]);
+	});
+
+	test('moving one day of several leaves the other days, and their row, alone', () => {
+		const three = line([2, 3, 5], '17:00', '19:00', 'a');
+		expect(moveTimeOnCalendar('weekly', [three], 0, day(5), day(6), 1020, 1140)).toEqual([{ ...three, weekdays: [2, 3, 6] }]);
+		const cut = moveTimeOnCalendar('weekly', [three], 0, day(5), day(5), 1020, 1200);
+		expect(cut).toEqual([{ ...three, weekdays: [2, 3] }, line([5], '17:00', '20:00')]);
+		expect(moveTimeOnCalendar('weekly', cut, 0, day(3), day(3), 1020, 1200)[1].weekdays).toEqual([3, 5]);
+	});
+
+	test('a line on one day follows the block and keeps its row', () => {
+		expect(moveTimeOnCalendar('weekly', [line([2], '17:00', '19:00', 'a')], 0, day(2), day(1), 600, 720)).toEqual([line([1], '10:00', '12:00', 'a')]);
 	});
 });

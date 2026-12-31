@@ -194,7 +194,13 @@
 			</div>
 
 			{#if today}
-				<WeekAfterPreview {mode} lines={timeLines} {today} />
+				<WeekAfterPreview
+					{mode}
+					lines={timeLines}
+					{today}
+					idPrefix="add-place-times"
+					onlines={(next) => (timeLines = next)}
+				/>
 			{/if}
 		</div>
 	</div>
