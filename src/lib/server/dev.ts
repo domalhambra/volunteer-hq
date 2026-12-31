@@ -25,6 +25,7 @@ import { eq } from 'drizzle-orm';
 import { makeWorkbook } from '../../../tests/fixtures/workbook';
 import { withCrowd } from '../../../tests/fixtures/crowd';
 import { seedCrowdRecords } from './devCrowd';
+import { seedNewLook } from './devNewLook';
 import { readWorkbook } from '../workbook/read';
 import { setDb, type Db } from './db/client';
 import * as schema from './db/schema';
@@ -37,6 +38,11 @@ let ready: Promise<{ db: Db; orgId: string }> | undefined;
 async function seed() {
 	const db = drizzle(new PGlite(), { schema }) as unknown as Db;
 	await migrate(db as never, { migrationsFolder: 'drizzle' });
+	if (process.env.VHQ_DEV === 'newlook') {
+		const { orgId } = await seedNewLook(db);
+		setDb(db);
+		return { db, orgId };
+	}
 	const [group] = await db
 		.insert(schema.org)
 		.values({ name: 'Made-up Group', time_zone: 'America/New_York', workbook_id: 'made-up', petition_on: true, slug: 'made-up' })
