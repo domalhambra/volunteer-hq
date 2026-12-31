@@ -101,6 +101,13 @@ export function formatHomeParts(home: { street: string; unit: string; quadrant: 
 	return collapseDuplicateQuadrants(parts.join(', ')) || null;
 }
 
+/** Prefixes a formatted home address with "Lives at" unless it already starts with "Lives in". */
+export function formatLivesText(homeLine: string | null): string | null {
+	if (!homeLine) return null;
+	if (/^Lives (in|at)\b/i.test(homeLine)) return homeLine;
+	return `Lives at ${homeLine}`;
+}
+
 /** True only when People's Email Status shows a Welcome email waiting for an email address. */
 export function emailWaitingInStatus(status: string | null | undefined): boolean {
 	return /email error:\s*no email address|not sent:\s*no email/i.test(status ?? '');

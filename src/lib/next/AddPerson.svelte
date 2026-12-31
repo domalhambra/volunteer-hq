@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
+	import { settlePanel } from './motion';
 	import SaveForm from './SaveForm.svelte';
 	import type { Saved } from './saves';
 
@@ -15,12 +16,17 @@
 	let { standalone = false }: { standalone?: boolean } = $props();
 
 	let open = $state(false);
+	let alignLeft = $state(false);
 	let name = $state('');
 	let phone = $state('');
 	let email = $state('');
 	let wantBook = $state(false);
 	let matches = $state<PersonMatch[]>([]);
+	let adderEl = $state<HTMLDivElement | null>(null);
+	let triggerEl = $state<HTMLAnchorElement | null>(null);
+	let panelEl = $state<HTMLDivElement | null>(null);
 	let nameInput = $state<HTMLInputElement | null>(null);
+	let stopSettle: (() => void) | null = null;
 
 	const possessive = (n: string) => (/s$/i.test(n) ? `${n}’` : `${n}’s`);
 	const trimmedName = $derived(name.trim());
@@ -33,13 +39,42 @@
 
 	async function openCard(e: MouseEvent) {
 		e.preventDefault();
+		e.stopPropagation();
+		const fromBtn = triggerEl;
+		const triggerRect = fromBtn?.getBoundingClientRect();
+		const panelW = Math.min(544, window.innerWidth - 32);
+		alignLeft = Boolean(triggerRect && triggerRect.right - panelW < 16);
 		open = true;
 		await tick();
-		nameInput?.focus();
+		stopSettle?.();
+		stopSettle = panelEl ? settlePanel(panelEl, fromBtn) : null;
+		nameInput?.focus({ preventScroll: true });
 	}
 
-	function closeCard() {
+	async function closeCard(restoreFocus = true) {
+		stopSettle?.();
+		stopSettle = null;
 		open = false;
+		if (restoreFocus) {
+			await tick();
+			triggerEl?.focus({ preventScroll: true });
+		}
+	}
+
+	function handleKeyDown(e: KeyboardEvent) {
+		if (!standalone && open && e.key === 'Escape') {
+			e.preventDefault();
+			closeCard(true);
+		}
+	}
+
+	function handleWindowClick(e: MouseEvent) {
+		if (standalone || !open) return;
+		const target = e.target as Node | null;
+		if (!target || !target.isConnected) return;
+		if (adderEl && !adderEl.contains(target)) {
+			closeCard(false);
+		}
 	}
 
 	function handleSubmitCapture(e: SubmitEvent) {
@@ -100,22 +135,28 @@
 	});
 </script>
 
-<div class="adder" class:is-standalone={standalone} class:is-open={standalone || open}>
+<svelte:window onkeydown={handleKeyDown} onclick={handleWindowClick} />
+
+<div class="adder" class:is-standalone={standalone} class:is-open={standalone || open} bind:this={adderEl}>
 	{#if !standalone && !open}
 		<a
 			class="key next-primary add-trigger"
 			href="/next/people/add"
 			aria-expanded="false"
+			bind:this={triggerEl}
 			onclick={openCard}
 		>
 			Add a Person
 		</a>
 	{:else}
-		<div class="adder-panel">
+		{#if !standalone}
+			<span class="key next-primary add-trigger adder-hold" aria-hidden="true">Add a Person</span>
+		{/if}
+		<div class="adder-panel" class:align-left={alignLeft} bind:this={panelEl}>
 			<div class="adder-head">
 				{#if !standalone}
 					<h2>Add a Person</h2>
-					<button type="button" class="key next-key" onclick={closeCard}>Close</button>
+					<button type="button" class="key next-key" onclick={() => closeCard(true)}>Close</button>
 				{/if}
 			</div>
 
@@ -205,7 +246,15 @@
 	.add-trigger {
 		white-space: nowrap;
 	}
+	.adder-hold {
+		visibility: hidden;
+		pointer-events: none;
+	}
 	.adder-panel {
+		position: absolute;
+		top: 0;
+		right: 0;
+		z-index: 40;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
@@ -213,18 +262,25 @@
 		background: var(--surface);
 		border: 2px solid var(--text-strong);
 		border-radius: var(--radius);
-		width: min(34rem, 100%);
-		max-width: 100%;
+		width: min(34rem, calc(100vw - var(--gutter) * 2));
+		max-width: calc(100vw - var(--gutter) * 2);
+	}
+	.adder-panel.align-left {
+		left: 0;
+		right: auto;
 	}
 	.adder.is-standalone .adder-panel {
+		position: static;
 		border-width: 1px;
 		border-color: var(--border);
 		width: min(36rem, 100%);
+		max-width: 100%;
 	}
 	.adder-head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-2) var(--space-4);
 	}
 	.adder-head:empty {
@@ -255,6 +311,17 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-3);
 	}
+	@media (max-width: 699px) {
+		.adder:not(.is-standalone) {
+			position: static;
+		}
+		.adder:not(.is-standalone) .adder-panel {
+			left: 0;
+			right: 0;
+			width: auto;
+			max-width: 100%;
+		}
+	}
 	@media (max-width: 559px) {
 		.add-row {
 			grid-template-columns: minmax(0, 1fr);
@@ -268,7 +335,7 @@
 	}
 	.add-field label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.add-field input {
@@ -290,7 +357,7 @@
 	}
 	.match-title {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.match-list {
 		display: flex;

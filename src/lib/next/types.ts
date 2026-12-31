@@ -105,6 +105,7 @@ export type PersonRow = {
 	star: boolean;
 	step: StepId;
 	facts: Fact[];
+	followUp?: { due: string; how: 'call' | 'email' | 'text'; text: string } | null;
 };
 export type PeopleFilters = { q: string; step: StepId | null; ward: string | null; missing: 'phone' | 'email' | 'either' | null; stars: boolean };
 export type People = {

@@ -33,7 +33,7 @@
 		border-radius: 0;
 		box-shadow: none;
 		color: var(--text);
-		font-weight: 700;
+		font-weight: 600;
 		text-decoration: underline 1px;
 		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 		text-underline-offset: 5px;
@@ -73,32 +73,5 @@
 	}
 	details.more-rows[open]:not([data-shutting='yes']) > summary.more-btn .chev {
 		transform: rotate(180deg);
-	}
-	@keyframes more-rise {
-		from {
-			opacity: 0;
-			transform: translateY(4px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li) {
-		animation: more-rise 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-	}
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(1)) { animation-delay: 0ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(2)) { animation-delay: 40ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(3)) { animation-delay: 80ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(4)) { animation-delay: 120ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(5)) { animation-delay: 160ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(6)) { animation-delay: 200ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(7)) { animation-delay: 240ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(8)) { animation-delay: 280ms; }
-	details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li:nth-child(n + 9)) { animation: none; }
-	@media (prefers-reduced-motion: reduce) {
-		details.more-rows[open]:not([data-shutting='yes']) .more-body :global(ul > li) {
-			animation: none;
-		}
 	}
 </style>

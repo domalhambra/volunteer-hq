@@ -11,7 +11,7 @@
 		personName = '',
 		initialData = null,
 		initialWard = '',
-		initialHasSheets = '0',
+		initialHasSheets = null,
 		standalone = false,
 		onsaved
 	}: {
@@ -19,7 +19,7 @@
 		personName?: string;
 		initialData?: PersonShiftsData | null;
 		initialWard?: string;
-		initialHasSheets?: '0' | '1';
+		initialHasSheets?: '0' | '1' | null;
 		standalone?: boolean;
 		onsaved?: (done: Saved) => void;
 	} = $props();
@@ -34,7 +34,7 @@
 
 	const data = $derived(initialData ?? loaded);
 	const activeWard = $derived(wardTouched ? ward : initialWard);
-	const activeHasSheets = $derived(sheetsTouched ? hasSheets : initialHasSheets);
+	const activeHasSheets = $derived(sheetsTouched ? hasSheets : (initialHasSheets ?? '0'));
 	const displayName = $derived(data?.person.name ?? (personName || 'The Volunteer'));
 	const uid = $derived(personKey.replace(/[^a-zA-Z0-9_-]/g, '_'));
 
@@ -112,7 +112,7 @@
 		<div class="shift-act">
 			<SaveForm
 				save="book"
-				fields={{ person: data!.person.key, shift: sh.shift, hasSheets: activeHasSheets }}
+				fields={{ person: data!.person.key, shift: sh.shift, ...(data!.person.blanks ? {} : { hasSheets: activeHasSheets }) }}
 				label={`Book ${displayName}`}
 				primary={isPrimary}
 				finishes
@@ -128,61 +128,66 @@
 	{:else if loadError}
 		<p class="err" role="alert">{loadError}</p>
 	{:else if data}
-		<div class="sheets-choice">
-			<p class="sub-q">Does {displayName} Have Blank Sheets?</p>
-			{#if standalone}
-				<form method="get" class="filter-form">
-					{#if activeWard}<input type="hidden" name="ward" value={activeWard} />{/if}
+		{#if data.person.blanks}
+			<!-- The records already answer, so nobody is asked. -->
+			<p class="sheets-known">{data.person.blanks.words}</p>
+		{:else}
+			<div class="sheets-choice">
+				<p class="sub-q">Does {displayName} Have Blank Sheets?</p>
+				{#if standalone}
+					<form method="get" class="filter-form">
+						{#if activeWard}<input type="hidden" name="ward" value={activeWard} />{/if}
+						<div class="chip-row">
+							<button
+								type="submit"
+								name="hasSheets"
+								value="0"
+								class="key next-key"
+								aria-pressed={activeHasSheets === '0'}
+								onclick={(e) => {
+									e.preventDefault();
+									pickSheets('0');
+								}}
+							>
+								Needs Blank Sheets
+							</button>
+							<button
+								type="submit"
+								name="hasSheets"
+								value="1"
+								class="key next-key"
+								aria-pressed={activeHasSheets === '1'}
+								onclick={(e) => {
+									e.preventDefault();
+									pickSheets('1');
+								}}
+							>
+								Has Blank Sheets
+							</button>
+						</div>
+					</form>
+				{:else}
 					<div class="chip-row">
 						<button
-							type="submit"
-							name="hasSheets"
-							value="0"
+							type="button"
 							class="key next-key"
 							aria-pressed={activeHasSheets === '0'}
-							onclick={(e) => {
-								e.preventDefault();
-								pickSheets('0');
-							}}
+							onclick={() => pickSheets('0')}
 						>
 							Needs Blank Sheets
 						</button>
 						<button
-							type="submit"
-							name="hasSheets"
-							value="1"
+							type="button"
 							class="key next-key"
 							aria-pressed={activeHasSheets === '1'}
-							onclick={(e) => {
-								e.preventDefault();
-								pickSheets('1');
-							}}
+							onclick={() => pickSheets('1')}
 						>
 							Has Blank Sheets
 						</button>
 					</div>
-				</form>
-			{:else}
-				<div class="chip-row">
-					<button
-						type="button"
-						class="key next-key"
-						aria-pressed={activeHasSheets === '0'}
-						onclick={() => pickSheets('0')}
-					>
-						Needs Blank Sheets
-					</button>
-					<button
-						type="button"
-						class="key next-key"
-						aria-pressed={activeHasSheets === '1'}
-						onclick={() => pickSheets('1')}
-					>
-						Has Blank Sheets
-					</button>
-				</div>
-			{/if}
-		</div>
+				{/if}
+			</div>
+		{/if}
 
 		{#if data.suggested.length > 0}
 			<section class="book-sec" aria-label={`Suggested Shifts for ${displayName}`}>
@@ -206,7 +211,7 @@
 				{#if data.wards.length > 0}
 					{#if standalone}
 						<form method="get" class="ward-form">
-							{#if activeHasSheets === '1'}<input type="hidden" name="hasSheets" value="1" />{/if}
+							<input type="hidden" name="hasSheets" value={activeHasSheets} />
 							<label for={`book-ward-${uid}`}>Filter by Ward</label>
 							<select
 								id={`book-ward-${uid}`}

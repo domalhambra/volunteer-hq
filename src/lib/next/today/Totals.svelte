@@ -10,7 +10,10 @@
 	<ul class="counts-grid">
 		{#each totals as item (item.label)}
 			<li class="stat-box">
-				<span class="stat-label">{item.label}</span>
+				<span class="stat-top">
+					<span class="stat-label">{item.label}</span>
+					<a class="stat-more" href="/next/signatures">See the List</a>
+				</span>
 				{#if item.n !== null}
 					<span class="stat-num"><Figure value={item.n} /></span>
 				{:else}
@@ -56,10 +59,20 @@
 		border: 1px solid var(--next-row);
 		border-radius: var(--radius);
 	}
+	.stat-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
 	.stat-label {
 		font-size: var(--fs-label);
 		font-weight: 600;
 		color: var(--text-strong);
+	}
+	.stat-more {
+		font-size: var(--fs-label);
+		color: var(--text-muted);
 	}
 	.stat-num {
 		font-size: var(--fs-stat);

@@ -11,7 +11,8 @@
 
 <style>
 	.facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); }
-	.facts div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: baseline; }
-	dt { font-size: var(--fs-label); color: var(--text-muted); }
-	dd.open { font-weight: 700; }
+	.facts div { display: block; max-width: 100%; }
+	dt, dd { display: inline; }
+	dt { font-size: var(--fs-label); color: var(--text-muted); margin-inline-end: var(--space-2); }
+	dd.open { font-weight: 600; }
 </style>

@@ -13,7 +13,8 @@ import { readUsualDays, slotsFit, USUAL_DAY_TOKENS } from '../../schedule/usualD
 import { wardOf, wardsIn, type Ward } from '../../schedule/wards';
 import type { FitVolunteer, OpenShiftOption, PersonShiftsData, ShiftVolunteersData } from '../../next/forms/booking';
 import { now as clockNow } from './clock';
-import { canWorkWords, plural, shiftRangeWords, shiftWhenWords, shortDayWords, wardsWords } from './words';
+import { isDrop, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { blankSheetsCountWords, canWorkWords, plural, shiftRangeWords, shiftWhenWords, shortDayWords, wardsWords } from './words';
 
 type Group = typeof schema.org.$inferSelect;
 type ShiftRow = typeof schema.shift.$inferSelect;
@@ -81,12 +82,13 @@ export async function shiftsForPerson(db: Db, org: Group, personKey: string): Pr
 	const zone = org.time_zone;
 	const scoped = forOrg(db, org.id);
 
-	const [people, shifts, bookings, places, events] = await Promise.all([
+	const [people, shifts, bookings, places, events, handoffs] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.source_key, personKey)),
 		scoped.select(schema.shift),
 		scoped.select(schema.booking),
 		scoped.select(schema.place),
-		scoped.select(schema.event)
+		scoped.select(schema.event),
+		scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey))
 	]);
 
 	const person = people.find((p) => !p.archived);
@@ -109,6 +111,17 @@ export async function shiftsForPerson(db: Db, org: Group, personKey: string): Pr
 			return sh ? { booking: b, shift: sh, place: resolvePlace(sh, placeByKey, eventByKey) } : null;
 		})
 		.filter((x): x is NonNullable<typeof x> => x !== null);
+
+	const sheetsOut = sheetsOutFrom(handoffs);
+	const lastGiven = ownRows(handoffs)
+		.filter((h) => isDrop(h.what_happened))
+		.map((h) => h.date)
+		.sort()
+		.at(-1);
+	const blanks =
+		sheetsOut > 0
+			? { count: sheetsOut, words: `${person.name?.trim() || 'The volunteer'} already has ${blankSheetsCountWords(sheetsOut)} on record${lastGiven ? `, last given on ${shortDayWords(lastGiven)}` : ''}.` }
+			: null;
 
 	const personShiftKeys = new Set(personBookings.map((b) => b.shift.source_key));
 	const personWards = wardsIn(person.wants_to_petition_near);
@@ -187,6 +200,7 @@ export async function shiftsForPerson(db: Db, org: Group, personKey: string): Pr
 			href: `/next/people/${encodeURIComponent(person.source_key)}`,
 			wards: personWardNums,
 			wardsLine: wardsWords(personWards),
+			blanks,
 			canWork
 		},
 		suggested,

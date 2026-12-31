@@ -49,6 +49,9 @@
 							</ul>
 						</MoreRows>
 					{/if}
+					{#if section.id === 'open_shifts'}
+						<a class="see-page" href="/next/schedule">See Empty Shifts on the Schedule Page</a>
+					{/if}
 				</section>
 			{/each}
 
@@ -108,10 +111,18 @@
 	.job-list > li {
 		border-bottom: 1px solid var(--next-row);
 	}
+	.see-page {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--control-min);
+		margin-top: var(--space-1);
+		font-size: var(--fs-label);
+		font-weight: 600;
+	}
 	.empty-note {
 		margin-top: var(--space-6);
 		font-size: var(--fs-h2);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 </style>

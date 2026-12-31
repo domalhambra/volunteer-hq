@@ -15,6 +15,7 @@
 
 	let finished = $state(false);
 	const single = $derived(job.tasks.length === 1 ? job.tasks[0] : null);
+	const singleFinishes = $derived(Boolean(single?.finishes));
 	const firstTasks = $derived(job.tasks.slice(0, SHOW_FIRST));
 	const moreTasks = $derived(job.tasks.slice(SHOW_FIRST));
 
@@ -29,10 +30,16 @@
 			<b class="job-title">{job.title}</b>
 			{#if job.sub}<span class="sub">{job.sub}</span>{/if}
 		</span>
-		<span class="job-btn key next-key">
-			<span class="when-closed">{job.button}</span>
+		<span class="job-btn key" class:next-primary={singleFinishes} class:next-key={!singleFinishes}>
+			<span class="when-closed">
+				{#if singleFinishes}<span class="box" aria-hidden="true"></span>{/if}{job.button}
+			</span>
 			<span class="when-open">Close</span>
-			<span class="chev" aria-hidden="true"></span>
+			{#if !singleFinishes}
+				<span class="chev" aria-hidden="true"></span>
+			{:else}
+				<span class="chev when-open-chev" aria-hidden="true"></span>
+			{/if}
 		</span>
 		{#if job.step}
 			<span class="job-step"><StepTrack step={job.step} /></span>
@@ -47,14 +54,14 @@
 			<div class="job-lines">
 				<ul class="task-list" use:watchNewRows>
 					{#each firstTasks as task (task.id)}
-						<li><TaskRow {task} jobTitle={job.title} /></li>
+						<li><TaskRow {task} jobTitle={job.title} inGroup /></li>
 					{/each}
 				</ul>
 				{#if moreTasks.length > 0}
 					<MoreRows count={moreTasks.length}>
 						<ul class="task-list more-list" use:watchNewRows>
 							{#each moreTasks as task (task.id)}
-								<li><TaskRow {task} jobTitle={job.title} /></li>
+								<li><TaskRow {task} jobTitle={job.title} inGroup /></li>
 							{/each}
 						</ul>
 					</MoreRows>
@@ -118,19 +125,38 @@
 	}
 	.job-btn {
 		justify-self: start;
-		min-width: 8rem;
+		min-width: 7.5rem;
 		max-width: 100%;
 		white-space: nowrap;
+	}
+	.when-closed {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.box {
+		width: 1em;
+		height: 1em;
+		border: 2px solid currentColor;
+		border-radius: 3px;
+		flex: none;
 	}
 	.job-step {
 		min-width: 0;
 	}
 	details.job-row:not([open]) > summary.job-summary .when-open,
-	details.job-row:global([data-shutting='yes']) > summary.job-summary .when-open {
+	details.job-row:global([data-shutting='yes']) > summary.job-summary .when-open,
+	details.job-row:not([open]) > summary.job-summary .when-open-chev,
+	details.job-row:global([data-shutting='yes']) > summary.job-summary .when-open-chev {
 		display: none;
 	}
 	details.job-row[open]:not([data-shutting='yes']) > summary.job-summary .when-closed {
 		display: none;
+	}
+	details.job-row[open]:not([data-shutting='yes']) > summary.job-summary .job-btn.next-primary {
+		background: var(--surface-raised);
+		color: var(--text);
+		border-color: var(--border);
 	}
 	.chev {
 		display: inline-block;
@@ -142,9 +168,22 @@
 	details.job-row[open]:not([data-shutting='yes']) > summary.job-summary .chev {
 		transform: rotate(180deg);
 	}
+	details.job-row.is-single[open]:not([data-shutting='yes']):not(:has(:global(.saved))) {
+		margin: var(--space-2) calc(-1 * var(--space-3));
+		padding: 0 var(--space-3);
+		background: var(--surface);
+		border: 2px solid var(--text-strong);
+		border-radius: var(--radius);
+	}
+	@media (max-width: 699px) {
+		details.job-row.is-single[open]:not([data-shutting='yes']):not(:has(:global(.saved))) {
+			margin: var(--space-2) calc(-1 * var(--space-2));
+			padding: 0 var(--space-2);
+		}
+	}
 	@container tasks (min-width: 500px) {
 		details.job-row > summary.job-summary {
-			grid-template-columns: 58% minmax(0, 1fr);
+			grid-template-columns: 56cqi minmax(0, 1fr);
 		}
 		.line-text {
 			grid-column: 1;
@@ -162,7 +201,7 @@
 	}
 	@container tasks (min-width: 760px) {
 		details.job-row > summary.job-summary {
-			grid-template-columns: 41% minmax(8rem, max-content) minmax(0, 1fr);
+			grid-template-columns: 42cqi minmax(7.5rem, max-content) minmax(0, 1fr);
 		}
 		.line-text {
 			grid-column: 1;
@@ -179,13 +218,10 @@
 		}
 	}
 	.job-lines {
-		padding-inline-start: var(--space-3);
 		padding-bottom: var(--space-2);
 	}
-	@container tasks (min-width: 500px) {
-		.job-lines {
-			padding-inline-start: var(--space-4);
-		}
+	.job-lines :global(.more-btn) {
+		margin-inline-start: var(--space-4);
 	}
 	.task-list {
 		border-top: 1px solid var(--next-row);
@@ -198,33 +234,6 @@
 	}
 	.task-list > li:last-child {
 		border-bottom: 0;
-	}
-	@keyframes row-rise {
-		from {
-			opacity: 0;
-			transform: translateY(4px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li {
-		animation: row-rise 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-	}
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(1) { animation-delay: 0ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(2) { animation-delay: 40ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(3) { animation-delay: 80ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(4) { animation-delay: 120ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(5) { animation-delay: 160ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(6) { animation-delay: 200ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(7) { animation-delay: 240ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(8) { animation-delay: 280ms; }
-	details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li:nth-child(n + 9) { animation: none; }
-	@media (prefers-reduced-motion: reduce) {
-		details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li {
-			animation: none;
-		}
 	}
 	details.job-row.is-single:has(:global(.saved)) > summary.job-summary {
 		display: none;
