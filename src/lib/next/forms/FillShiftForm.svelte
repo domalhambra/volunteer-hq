@@ -125,7 +125,7 @@
 		width: 100%;
 	}
 	.list-head {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.vol-list {
@@ -152,7 +152,7 @@
 		min-width: 0;
 	}
 	.vol-name {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.vol-reason {
@@ -162,7 +162,7 @@
 		flex: none;
 	}
 	.err {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--danger);
 	}
 </style>

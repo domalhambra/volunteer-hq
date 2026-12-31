@@ -442,6 +442,9 @@
 		gap: var(--space-3);
 		padding: 0 var(--space-1) var(--space-4);
 	}
+	.part-body:has(:global(.saved)) > .part-lines {
+		display: none;
+	}
 	.part-note {
 		font-size: var(--fs-label);
 		color: var(--text-muted);

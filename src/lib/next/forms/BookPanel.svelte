@@ -296,7 +296,7 @@
 		gap: var(--space-2);
 	}
 	.sub-q {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.chip-row {
@@ -338,7 +338,7 @@
 	.ward-form label,
 	.ward-filter label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.day-groups {
@@ -353,7 +353,7 @@
 	}
 	.day-head {
 		font-size: var(--fs-body);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.shift-list {
@@ -392,11 +392,11 @@
 		color: var(--text-strong);
 		border-radius: var(--radius-key);
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.overlap-warn {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--limonite-ink);
 		background: var(--limonite-wash);
 		padding: var(--space-1) var(--space-2);
@@ -407,7 +407,7 @@
 		flex: none;
 	}
 	.err {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--danger);
 	}
 </style>

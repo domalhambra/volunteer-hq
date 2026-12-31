@@ -6,7 +6,7 @@
 	 * second press right after the first does nothing. Without JavaScript the
 	 * form posts and the page comes back with the same words at the top.
 	 */
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -39,29 +39,118 @@
 
 	/** How long the saved words and Undo stay before the page catches up. */
 	const REST_MS = 2500;
+	const FOCUSABLE =
+		'summary, a[href], button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+	let inFlight = false;
 	let busy = $state(false);
 	let done = $state<Extract<Saved, { ok: true }> | null>(null);
 	let why = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let savedEl = $state<HTMLElement | null>(null);
+	let formEl = $state<HTMLFormElement | null>(null);
 
 	const back = $derived(page.url.pathname + page.url.search);
+
+	function firstFocusable(root: Element | null | undefined): HTMLElement | null {
+		if (!root) return null;
+		const hit = root.matches(FOCUSABLE) ? root : root.querySelector(FOCUSABLE);
+		return hit instanceof HTMLElement ? hit : null;
+	}
+
+	function findNextFocus(from: HTMLElement | null): {
+		host: HTMLElement | null;
+		summary: HTMLElement | null;
+		sibling: HTMLElement | null;
+	} {
+		if (!from) return { host: null, summary: null, sibling: null };
+		const host = from.parentElement;
+		const details = from.closest('details');
+		const summary = details?.querySelector(':scope > summary');
+		const item = from.closest('li, details.job-row, details.task-row, details.shift-row, details.part, details.inline-edit, details.ask-box');
+		let sibling: HTMLElement | null = null;
+		if (item) {
+			let cur = item.nextElementSibling;
+			while (cur && !sibling) {
+				sibling = firstFocusable(cur);
+				cur = cur.nextElementSibling;
+			}
+			cur = item.previousElementSibling;
+			while (cur && !sibling) {
+				sibling = firstFocusable(cur);
+				cur = cur.previousElementSibling;
+			}
+		}
+		return {
+			host,
+			summary: summary instanceof HTMLElement ? summary : null,
+			sibling
+		};
+	}
+
+	function moveFocusAfterDone(targets: ReturnType<typeof findNextFocus>) {
+		if (typeof document === 'undefined') return;
+		const active = document.activeElement;
+		const lost = !active || active === document.body || !document.contains(active);
+		if (!lost) return;
+		if (targets.sibling?.isConnected) {
+			targets.sibling.focus({ preventScroll: true });
+			return;
+		}
+		if (targets.summary?.isConnected) {
+			targets.summary.focus({ preventScroll: true });
+			return;
+		}
+		const inHost = targets.host?.isConnected ? firstFocusable(targets.host) : null;
+		if (inHost) {
+			inHost.focus({ preventScroll: true });
+			return;
+		}
+		const fallback =
+			firstFocusable(document.querySelector('main')) ??
+			document.querySelector<HTMLElement>('main h1, h1');
+		if (fallback) {
+			if (!fallback.matches(FOCUSABLE) && !fallback.hasAttribute('tabindex')) fallback.tabIndex = -1;
+			fallback.focus({ preventScroll: true });
+		}
+	}
 
 	function rest() {
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
+			const hadFocus =
+				typeof document !== 'undefined' &&
+				Boolean(savedEl && (document.activeElement === savedEl || savedEl.contains(document.activeElement)));
+			const targets = findNextFocus(savedEl);
 			await invalidateAll();
 			done = null;
+			await tick();
+			if (hadFocus) moveFocusAfterDone(targets);
 		}, REST_MS);
 	}
 	/** Reading the words, or reaching for Undo, holds the pause. */
 	const hold = () => clearTimeout(timer);
 
-	const send = (undoing: boolean) => () => {
+	function onSavedFocusIn(e: FocusEvent) {
+		// Automatic focus on the status box itself lets the timer run; moving focus onto Undo pauses it.
+		if (e.target && e.target !== savedEl) hold();
+	}
+	function onSavedFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget;
+		if (!(next instanceof Node && savedEl?.contains(next))) rest();
+	}
+
+	const send = (undoing: boolean) => ({ cancel }: { cancel: () => void }) => {
+		if (inFlight || busy) {
+			cancel();
+			return;
+		}
+		inFlight = true;
 		busy = true;
 		why = '';
 		hold();
 		return async ({ result }: { result: { type: string; data?: unknown } }) => {
+			inFlight = false;
 			busy = false;
 			const said = result.type === 'success' ? (result.data as Saved) : ({ ok: false, why: 'Not saved. Check the connection, then press the button again.' } as const);
 			if (!said.ok) {
@@ -70,8 +159,12 @@
 				return;
 			}
 			if (undoing) {
+				const targets = findNextFocus(savedEl);
 				done = null;
 				await invalidateAll();
+				await tick();
+				const backTarget = firstFocusable(formEl) ?? targets.summary ?? targets.sibling;
+				backTarget?.focus({ preventScroll: true });
 				return;
 			}
 			onsaved?.(said);
@@ -80,6 +173,8 @@
 				return;
 			}
 			done = said;
+			await tick();
+			savedEl?.focus({ preventScroll: true });
 			rest();
 		};
 	};
@@ -87,7 +182,16 @@
 </script>
 
 {#if done}
-	<div class="saved" role="status" onpointerenter={hold} onpointerleave={rest} onfocusin={hold} onfocusout={rest}>
+	<div
+		class="saved"
+		role="status"
+		tabindex="-1"
+		bind:this={savedEl}
+		onpointerenter={hold}
+		onpointerleave={rest}
+		onfocusin={onSavedFocusIn}
+		onfocusout={onSavedFocusOut}
+	>
 		<p class="said">{done.words}</p>
 		{#if done.change}
 			<form method="POST" action="/next/save?/undo" use:enhance={send(true)}>
@@ -98,7 +202,7 @@
 		{/if}
 	</div>
 {:else}
-	<form class="save" method="POST" action="/next/save?/{save}" use:enhance={send(false)}>
+	<form class="save" method="POST" action="/next/save?/{save}" bind:this={formEl} use:enhance={send(false)}>
 		{#each Object.entries(fields) as [name, value] (name)}
 			{#if value !== null && value !== undefined}<input type="hidden" {name} {value} />{/if}
 		{/each}
@@ -113,8 +217,10 @@
 
 <style>
 	.save { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
-	.saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); background: var(--next-sand); border-radius: var(--radius); }
-	.said { font-weight: 700; color: var(--text-strong); }
-	.why { font-weight: 700; color: var(--danger); }
+	.saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); background: var(--next-sand); color: var(--next-on-sand); border-radius: var(--radius); }
+	.saved:focus { outline: none; }
+	.saved:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+	.said { font-weight: 600; color: var(--text-strong); }
+	.why { font-weight: 600; color: var(--danger); }
 	.box { width: 1em; height: 1em; border: 2px solid currentColor; border-radius: 3px; flex: none; }
 </style>

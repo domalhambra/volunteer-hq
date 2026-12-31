@@ -54,14 +54,14 @@
 			<div class="job-lines">
 				<ul class="task-list" use:watchNewRows>
 					{#each firstTasks as task (task.id)}
-						<li><TaskRow {task} jobTitle={job.title} inGroup /></li>
+						<li data-row-id={task.id}><TaskRow {task} jobTitle={job.title} inGroup /></li>
 					{/each}
 				</ul>
 				{#if moreTasks.length > 0}
 					<MoreRows count={moreTasks.length}>
 						<ul class="task-list more-list" use:watchNewRows>
 							{#each moreTasks as task (task.id)}
-								<li><TaskRow {task} jobTitle={job.title} inGroup /></li>
+								<li data-row-id={task.id}><TaskRow {task} jobTitle={job.title} inGroup /></li>
 							{/each}
 						</ul>
 					</MoreRows>

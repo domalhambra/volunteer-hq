@@ -83,7 +83,7 @@
 	}
 	.date-col label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.date-row {

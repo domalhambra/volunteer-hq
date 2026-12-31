@@ -95,11 +95,6 @@
 						{#each item.tasks as task (task.id)}
 							<TaskRow {task} jobTitle="" />
 						{/each}
-						{#if item.person.facts.length > 0}
-							<div class="pipe-person-facts">
-								<Facts facts={item.person.facts} />
-							</div>
-						{/if}
 					</li>
 				{:else}
 					<li class="pipe-person-item is-quiet" data-person-key={item.person.who.key}>
@@ -499,13 +494,6 @@
 		font-size: var(--fs-label);
 		font-weight: 600;
 		line-height: 1.4;
-	}
-	.pipe-person-facts {
-		padding-bottom: var(--space-2);
-	}
-	.pipe-person-item:has(:global(details.task-row[open])) .pipe-person-facts,
-	.pipe-person-item:has(:global(.saved)) .pipe-person-facts {
-		display: none;
 	}
 	.pipe-earlier-now {
 		font-size: var(--fs-label);

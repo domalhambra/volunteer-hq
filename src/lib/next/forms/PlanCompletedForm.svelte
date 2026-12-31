@@ -366,7 +366,7 @@
 		width: 100%;
 	}
 	.step-q {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.chip-row {
@@ -389,7 +389,7 @@
 	}
 	.field-col label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.unit-row {

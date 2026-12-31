@@ -156,16 +156,38 @@ export function collapseOut(node: HTMLElement): TransitionConfig {
 	};
 }
 
+const scopeSeenIds = new WeakMap<Element, Set<string>>();
+
+function getScopeSeenIds(scope: Element): Set<string> {
+	let set = scopeSeenIds.get(scope);
+	if (!set) {
+		set = new Set<string>();
+		scopeSeenIds.set(scope, set);
+	}
+	for (const el of scope.querySelectorAll<HTMLElement>('[data-row-id]')) {
+		if (el.dataset.rowId) set.add(el.dataset.rowId);
+	}
+	return set;
+}
+
 /**
  * Marks newly arriving list rows in words ("New") and cascades them in.
- * Initial server-rendered rows are never marked; only rows that arrive while
- * the list is open on screen get the word mark and cascade.
+ * Initial server-rendered rows are never marked; rows that merely move up from
+ * behind "Show N More" within the same section/group share their `data-row-id`
+ * and are not marked either. Only truly new rows get the word mark and cascade.
  */
 export function watchNewRows(list: HTMLElement, label = 'New') {
 	if (typeof MutationObserver === 'undefined') return { destroy: () => {} };
 
+	const scope = list.closest('section, .job-lines, .sigs-group, .pipe-step-card') ?? list;
+	const seenIds = getScopeSeenIds(scope);
 	const seen = new WeakSet<Element>();
-	for (const child of list.children) seen.add(child);
+	for (const child of list.children) {
+		seen.add(child);
+		if (child instanceof HTMLElement && child.dataset.rowId) {
+			seenIds.add(child.dataset.rowId);
+		}
+	}
 
 	const mo = new MutationObserver((records) => {
 		const added: HTMLElement[] = [];
@@ -174,6 +196,11 @@ export function watchNewRows(list: HTMLElement, label = 'New') {
 				if (!(n instanceof HTMLElement) || n.parentElement !== list) continue;
 				if (seen.has(n)) continue;
 				seen.add(n);
+				const rowId = n.dataset.rowId;
+				if (rowId) {
+					if (seenIds.has(rowId)) continue;
+					seenIds.add(rowId);
+				}
 				added.push(n);
 			}
 		}

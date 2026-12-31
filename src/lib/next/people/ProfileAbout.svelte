@@ -163,6 +163,128 @@
 						</details>
 					{/if}
 				</div>
+
+				<div class="contact-row home-row">
+					{#if livesText}
+						<span class="home-line">{livesText}</span>
+						<details class="inline-edit" use:settle>
+							<summary class="next-link edit-link">Edit the Home Area</summary>
+							<div class="edit-box">
+								<SaveForm save="home" fields={{ person: profile.who.key }} label="Save the Home Address" primary>
+									<div class="home-grid">
+										<div class="home-field">
+											<label class="field-label" for="profile-street">Street</label>
+											<input
+												id="profile-street"
+												type="text"
+												name="street"
+												value={homeValues.street}
+												autocomplete="off"
+											/>
+										</div>
+										<div class="home-field">
+											<label class="field-label" for="profile-unit">Unit</label>
+											<input
+												id="profile-unit"
+												type="text"
+												name="unit"
+												value={homeValues.unit}
+												autocomplete="off"
+											/>
+										</div>
+										<fieldset class="quad-set">
+											<legend class="field-label">Quadrant</legend>
+											<div class="quad-grid">
+												{#each QUADRANTS as q (q.value)}
+													<label class="quad-choice">
+														<input
+															type="radio"
+															name="quadrant"
+															value={q.value}
+															checked={homeValues.quadrant.toUpperCase() === q.value}
+														/>
+														<span>{q.label}</span>
+														<span class="sr">, {q.full}</span>
+													</label>
+												{/each}
+												<label class="quad-choice quad-none">
+													<input
+														type="radio"
+														name="quadrant"
+														value=""
+														checked={!homeValues.quadrant}
+													/>
+													<span>None</span>
+												</label>
+											</div>
+										</fieldset>
+										<div class="home-field home-zip">
+											<label class="field-label" for="profile-zip">ZIP</label>
+											<input
+												id="profile-zip"
+												type="text"
+												name="zip"
+												inputmode="numeric"
+												maxlength="10"
+												value={homeValues.zip}
+												autocomplete="off"
+											/>
+										</div>
+									</div>
+								</SaveForm>
+							</div>
+						</details>
+						{#if signedUpDay}
+							<p class="fact-from home-from">Given at signup, {signedUpDay}.</p>
+						{/if}
+					{:else}
+						<span class="quiet">No home area yet.</span>
+						<details class="inline-edit" use:settle>
+							<summary class="next-link edit-link">Add a Home Area</summary>
+							<div class="edit-box">
+								<SaveForm save="home" fields={{ person: profile.who.key }} label="Save the Home Address" primary>
+									<div class="home-grid">
+										<div class="home-field">
+											<label class="field-label" for="profile-street">Street</label>
+											<input id="profile-street" type="text" name="street" autocomplete="off" />
+										</div>
+										<div class="home-field">
+											<label class="field-label" for="profile-unit">Unit</label>
+											<input id="profile-unit" type="text" name="unit" autocomplete="off" />
+										</div>
+										<fieldset class="quad-set">
+											<legend class="field-label">Quadrant</legend>
+											<div class="quad-grid">
+												{#each QUADRANTS as q (q.value)}
+													<label class="quad-choice">
+														<input type="radio" name="quadrant" value={q.value} />
+														<span>{q.label}</span>
+														<span class="sr">, {q.full}</span>
+													</label>
+												{/each}
+												<label class="quad-choice quad-none">
+													<input type="radio" name="quadrant" value="" checked />
+													<span>None</span>
+												</label>
+											</div>
+										</fieldset>
+										<div class="home-field home-zip">
+											<label class="field-label" for="profile-zip">ZIP</label>
+											<input
+												id="profile-zip"
+												type="text"
+												name="zip"
+												inputmode="numeric"
+												maxlength="10"
+												autocomplete="off"
+											/>
+										</div>
+									</div>
+								</SaveForm>
+							</div>
+						</details>
+					{/if}
+				</div>
 			</div>
 
 			<div class="interest-col">
@@ -195,128 +317,6 @@
 					</details>
 				{/if}
 			</div>
-		</div>
-
-		<div class="contact-row home-row">
-			{#if livesText}
-				<span class="home-line">{livesText}</span>
-				<details class="inline-edit" use:settle>
-					<summary class="next-link edit-link">Edit the Home Area</summary>
-					<div class="edit-box">
-						<SaveForm save="home" fields={{ person: profile.who.key }} label="Save the Home Address" primary>
-							<div class="home-grid">
-								<div class="home-field">
-									<label class="field-label" for="profile-street">Street</label>
-									<input
-										id="profile-street"
-										type="text"
-										name="street"
-										value={homeValues.street}
-										autocomplete="off"
-									/>
-								</div>
-								<div class="home-field">
-									<label class="field-label" for="profile-unit">Unit</label>
-									<input
-										id="profile-unit"
-										type="text"
-										name="unit"
-										value={homeValues.unit}
-										autocomplete="off"
-									/>
-								</div>
-								<fieldset class="quad-set">
-									<legend class="field-label">Quadrant</legend>
-									<div class="quad-grid">
-										{#each QUADRANTS as q (q.value)}
-											<label class="quad-choice">
-												<input
-													type="radio"
-													name="quadrant"
-													value={q.value}
-													checked={homeValues.quadrant.toUpperCase() === q.value}
-												/>
-												<span>{q.label}</span>
-												<span class="sr">, {q.full}</span>
-											</label>
-										{/each}
-										<label class="quad-choice quad-none">
-											<input
-												type="radio"
-												name="quadrant"
-												value=""
-												checked={!homeValues.quadrant}
-											/>
-											<span>None</span>
-										</label>
-									</div>
-								</fieldset>
-								<div class="home-field home-zip">
-									<label class="field-label" for="profile-zip">ZIP</label>
-									<input
-										id="profile-zip"
-										type="text"
-										name="zip"
-										inputmode="numeric"
-										maxlength="10"
-										value={homeValues.zip}
-										autocomplete="off"
-									/>
-								</div>
-							</div>
-						</SaveForm>
-					</div>
-				</details>
-				{#if signedUpDay}
-					<p class="fact-from">Given at signup, {signedUpDay}.</p>
-				{/if}
-			{:else}
-				<span class="quiet">No home area yet.</span>
-				<details class="inline-edit" use:settle>
-					<summary class="next-link edit-link">Add a Home Area</summary>
-					<div class="edit-box">
-						<SaveForm save="home" fields={{ person: profile.who.key }} label="Save the Home Address" primary>
-							<div class="home-grid">
-								<div class="home-field">
-									<label class="field-label" for="profile-street">Street</label>
-									<input id="profile-street" type="text" name="street" autocomplete="off" />
-								</div>
-								<div class="home-field">
-									<label class="field-label" for="profile-unit">Unit</label>
-									<input id="profile-unit" type="text" name="unit" autocomplete="off" />
-								</div>
-								<fieldset class="quad-set">
-									<legend class="field-label">Quadrant</legend>
-									<div class="quad-grid">
-										{#each QUADRANTS as q (q.value)}
-											<label class="quad-choice">
-												<input type="radio" name="quadrant" value={q.value} />
-												<span>{q.label}</span>
-												<span class="sr">, {q.full}</span>
-											</label>
-										{/each}
-										<label class="quad-choice quad-none">
-											<input type="radio" name="quadrant" value="" checked />
-											<span>None</span>
-										</label>
-									</div>
-								</fieldset>
-								<div class="home-field home-zip">
-									<label class="field-label" for="profile-zip">ZIP</label>
-									<input
-										id="profile-zip"
-										type="text"
-										name="zip"
-										inputmode="numeric"
-										maxlength="10"
-										autocomplete="off"
-									/>
-								</div>
-							</div>
-						</SaveForm>
-					</div>
-				</details>
-			{/if}
 		</div>
 
 		<div class="step-row">
@@ -444,15 +444,18 @@
 	.contact-block {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--space-1);
 		min-width: 0;
 	}
 	.contact-row {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-1);
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-1) var(--space-3);
 		min-width: 0;
+	}
+	.home-from {
+		flex: 1 1 100%;
 	}
 	.contact-link {
 		display: inline-flex;
@@ -463,16 +466,19 @@
 		overflow-wrap: anywhere;
 	}
 	details.inline-edit {
-		display: flex;
+		display: inline-flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: var(--space-2);
+	}
+	details.inline-edit[open] {
+		flex: 1 1 100%;
 		width: 100%;
 	}
 	details.inline-edit > summary.edit-link {
 		display: inline-flex;
 		align-items: center;
-		min-height: var(--control-min);
+		min-height: 0;
 		padding: 0;
 		border: 0;
 		border-radius: 0;
@@ -481,8 +487,17 @@
 		box-shadow: none;
 		font-size: var(--fs-label);
 		font-weight: 600;
+		line-height: 1.35;
 		color: var(--text-muted);
 		list-style: none;
+	}
+	@media (max-width: 699px) {
+		.contact-block {
+			gap: var(--space-2);
+		}
+		details.inline-edit > summary.edit-link {
+			min-height: var(--control-min);
+		}
 	}
 	details.inline-edit > summary.edit-link:hover {
 		color: var(--text);

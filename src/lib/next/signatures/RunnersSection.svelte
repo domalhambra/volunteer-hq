@@ -167,7 +167,7 @@
 							<h3>Open Tasks</h3>
 							<ul class="task-list" use:watchNewRows>
 								{#each r.tasks as task (task.id)}
-									<li><TaskRow {task} /></li>
+									<li data-row-id={task.id}><TaskRow {task} /></li>
 								{/each}
 							</ul>
 						</div>

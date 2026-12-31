@@ -157,7 +157,7 @@
 	}
 	.field-col label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.unit-row {
@@ -178,7 +178,7 @@
 		border-radius: var(--radius);
 	}
 	.confirm-q {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.confirm-actions {

@@ -220,17 +220,30 @@ describe('/next/pipeline server rendering', () => {
 		expect(text).toContain('Show 3 More');
 		expect(text).toContain('Show 27 More');
 
-		// Volunteer profile links, PersonRow facts, and Today's Checklist TaskRow buttons are rendered.
+		// Volunteer profile links, TaskRow buttons for task people, and PersonRow facts for quiet people.
 		const step3 = pipeline.steps.find((s) => s.id === 'needs_sheets')!;
 		const firstPerson = step3.people[0];
 		expect(body).toContain(`href="${firstPerson.person.who.href}"`);
 		expect(text).toContain(firstPerson.person.who.name);
-		for (const fact of firstPerson.person.facts) {
+		if (firstPerson.tasks[0]) {
+			expect(text).toContain(firstPerson.tasks[0].action);
+		}
+		const quietPerson = step3.people.find((p) => p.tasks.length === 0)!;
+		for (const fact of quietPerson.person.facts) {
 			expect(text).toContain(fact.label);
 			expect(text).toContain(fact.value);
 		}
-		if (firstPerson.tasks[0]) {
-			expect(text).toContain(firstPerson.tasks[0].action);
+		// A task card in an open step does not repeat a follow-up note twice.
+		const step2 = pipeline.steps.find((s) => s.id === 'talked')!;
+		const notedTask = step2.people.find((p) => p.tasks[0]?.sub.includes('Your note'));
+		if (notedTask) {
+			const noteSentence = notedTask.tasks[0].sub.split(': ').slice(1).join(': ');
+			const cardMatch = body.match(
+				new RegExp(`<li class="pipe-person-item has-task[^"]*" data-person-key="${notedTask.person.who.key}"[\\s\\S]*?<\\/li>`)
+			);
+			expect(cardMatch).not.toBeNull();
+			const cardText = flat(cardMatch![0]);
+			expect(cardText.split(noteSentence).length - 1).toBe(1);
 		}
 
 		// Emails and Contacts section: says "if switched on in the spreadsheet" once, lists real VHQ 1.0 emails.

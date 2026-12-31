@@ -238,7 +238,7 @@
 	}
 	.how-group legend {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 		margin-bottom: var(--space-1);
 	}
@@ -252,7 +252,7 @@
 		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--text);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.how-opt.is-picked {
 		background: var(--next-action);
@@ -271,7 +271,7 @@
 	.field-title,
 	.field-col label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.chip-row {
