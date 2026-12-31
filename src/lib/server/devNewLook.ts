@@ -221,6 +221,11 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 
 	// Shifts.
 	const shiftById = new Map(madeUp.shifts.map((s) => [s.id, s]));
+	// One Shifts row is one spot, so each spot nobody holds is an open row, which a booking fills.
+	const heldByShift = new Map<string, number>();
+	for (const b of madeUp.bookings) if (!b.cancelled) heldByShift.set(b.shiftId, (heldByShift.get(b.shiftId) ?? 0) + 1);
+	const openRows = (sh: { id: string; spots: number }) =>
+		Array.from({ length: Math.max(0, sh.spots - (heldByShift.get(sh.id) ?? 0)) }, (_, n) => `open_${sh.id}_${n + 1}`);
 	const shiftRows: (typeof schema.shift.$inferInsert)[] = madeUp.shifts.map((sh, i) => {
 		const target = placeKeys.get(sh.placeId);
 		return {
@@ -233,6 +238,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 			start_time: hhmm(sh.startHour),
 			end_time: hhmm(sh.endHour),
 			spots: sh.spots,
+			open_sheet_ids: openRows(sh),
 			priority: Boolean('priority' in sh && sh.priority)
 		};
 	});
