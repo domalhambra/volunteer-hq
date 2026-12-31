@@ -6,14 +6,16 @@ import { checkTemplate } from '../../src/lib/schedule/templates';
 
 describe('the new pages’ look stays on the new pages', () => {
 	test('no shared or new-look style names a class today’s pages use', () => {
-		const files = execFileSync('git', ['ls-files', 'src/lib/next', 'src/lib/styles', 'src/routes/(next)'], { encoding: 'utf8' })
+		const files = execFileSync('git', ['ls-files', 'src/lib/next', 'src/lib/styles/tokens.css', 'src/routes/(next)'], { encoding: 'utf8' })
 			.split('\n')
 			.filter((f) => /\.(css|svelte)$/.test(f));
 		const old = files.filter((f) => /(?<![\w\])?!.])\.next(?![\w-])/.test(readFileSync(f, 'utf8')));
 		expect(old).toEqual([]);
-		const today = execFileSync('git', ['ls-files', 'src/lib/components', 'src/routes/(app)', 'src/routes/(public)', 'src/routes/home'], { encoding: 'utf8' })
+		const today = execFileSync('git', ['ls-files', 'src/lib/components', 'src/lib/styles', 'src/routes/(app)', 'src/routes/(public)', 'src/routes/home'], { encoding: 'utf8' })
 			.split('\n')
-			.filter((f) => f.endsWith('.svelte'));
+			.filter((f) => /\.(css|svelte)$/.test(f) && !f.endsWith('tokens.css'));
+		// Today's Next day and Next week keys draw their arrow through `.stepper .next`.
+		expect(readFileSync('src/lib/styles/materials.css', 'utf8')).toContain('.stepper .next::after');
 		for (const f of today) expect(readFileSync(f, 'utf8'), f).not.toContain('new-look');
 	});
 });
