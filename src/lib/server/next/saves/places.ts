@@ -187,7 +187,7 @@ export async function readPlaceSheetState(
 				if (!rowName || norm(rowName) !== norm(targetName)) continue;
 				const sheetId = idCol !== undefined ? cellStr(r.cells[idCol]) || null : null;
 				const base: PlaceSheetRow = {
-					rowNumber: r.source_row,
+					rowNumber: r.row_number,
 					sheetId,
 					name: rowName,
 					address: addrCol !== undefined ? cellStr(r.cells[addrCol]) : '',
