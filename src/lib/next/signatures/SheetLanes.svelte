@@ -411,6 +411,9 @@
 		background: var(--next-action-deep);
 		color: var(--next-on-action);
 	}
+	.is-in > .lane-head h2 {
+		color: var(--next-on-action);
+	}
 	.is-out > .lane-head {
 		border-bottom: 1px solid var(--next-row);
 	}
@@ -503,6 +506,9 @@
 		padding-inline-end: 0;
 		white-space: nowrap;
 	}
+	.sigs-table-next .r {
+		white-space: normal;
+	}
 	.who-link {
 		font-weight: 600;
 		white-space: nowrap;
@@ -525,9 +531,17 @@
 	.inline-plan.is-end {
 		text-align: end;
 	}
-	.inline-plan > summary.plan-link {
+	details.inline-plan > summary.plan-link {
 		display: inline-block;
+		width: fit-content;
+		min-height: 0;
+		padding: 0;
 		list-style: none;
+		background: transparent;
+		background-image: none;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
 		font-size: var(--fs-label);
 		font-weight: 600;
 		color: var(--text);
@@ -535,10 +549,23 @@
 		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 		text-underline-offset: 0.22em;
 	}
-	.inline-plan > summary.plan-link::-webkit-details-marker,
-	.inline-plan > summary.plan-link::after {
+	details.inline-plan > summary.plan-link:hover,
+	details.inline-plan > summary.plan-link:active,
+	details.inline-plan[open] > summary.plan-link {
+		background: transparent;
+		background-image: none;
+		box-shadow: none;
+		text-decoration-color: currentColor;
+	}
+	details.inline-plan > summary.plan-link::-webkit-details-marker,
+	details.inline-plan > summary.plan-link::after {
 		display: none;
 		content: none;
+	}
+	@media (min-width: 700px) {
+		.sigs-table-next td:first-child {
+			white-space: nowrap;
+		}
 	}
 	.plan-box {
 		margin-top: var(--space-2);

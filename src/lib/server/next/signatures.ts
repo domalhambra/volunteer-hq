@@ -35,10 +35,8 @@ import type {
 } from '../../next/signatures/types';
 import { loadNextState, type BookingStateView, type Group, type PersonView } from './state';
 import {
-	blankSheetsCountWords,
 	dropoffPlanPhrase,
 	joinNames,
-	plural,
 	possessive,
 	shiftStartWords,
 	shiftWhenWords,
@@ -500,7 +498,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 			key: 'toCount',
 			tone: 's2',
 			name: 'to count',
-			heading: 'To Count',
+			heading: 'to Count',
 			n: toCountTotal,
 			why: 'Reported. Completed sheets are with the campaign, still to count.',
 			kind: 'volunteers'
@@ -509,7 +507,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 			key: 'toPickUp',
 			tone: 's1',
 			name: 'to pick up',
-			heading: 'To Pick Up',
+			heading: 'to Pick Up',
 			n: toPickUpTotal,
 			why: 'Reported. Completed sheets have not reached the campaign yet.',
 			kind: 'volunteers'
@@ -880,20 +878,6 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 			const existingTask = taskById.get(`confirm_blank_${b.booking.source_key}`);
 			if (existingTask) {
 				pushTask(runner, existingTask);
-			} else {
-				pushTask(runner, {
-					id: `runner_blank_${b.booking.source_key}`,
-					who: pv.who,
-					title: `Confirm ${possessive(pv.who.name)} blank sheets arrived`,
-					sub: `${runner.name} is going to deliver ${blankSheetsCountWords(b.blankCount)} by ${shiftStartWords(b.shift.date, b.shift.start_time)}`,
-					step: 'needs_sheets',
-					action: 'Confirm Blank Sheets Arrived',
-					finishes: true,
-					facts: pv.facts,
-					note: null,
-					handOff: b.blankHandOff,
-					form: { kind: 'blankReceived', booking: b.booking.source_key }
-				});
 			}
 		}
 

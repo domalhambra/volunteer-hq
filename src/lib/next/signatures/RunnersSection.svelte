@@ -7,7 +7,10 @@
 	 */
 	import type { RunnerSummary } from './types';
 	import { watchNewRows } from '../motion';
+	import MoreRows from '../today/MoreRows.svelte';
 	import TaskRow from '../today/TaskRow.svelte';
+
+	const RUN_FIRST = 5;
 
 	let { runners }: { runners: readonly RunnerSummary[] } = $props();
 
@@ -94,10 +97,13 @@
 					{/if}
 
 					{#if r.deliveries.length > 0}
+						{@const delLong = r.deliveries.length > RUN_FIRST + 1}
+						{@const delFirst = delLong ? r.deliveries.slice(0, RUN_FIRST) : r.deliveries}
+						{@const delMore = delLong ? r.deliveries.slice(RUN_FIRST) : []}
 						<div class="runner-block">
 							<h3>Blank Sheets Due to Deliver</h3>
 							<ul class="run-items">
-								{#each r.deliveries as d (d.bookingKey)}
+								{#each delFirst as d (d.bookingKey)}
 									<li>
 										<a class="who-link" href={d.who.href}>{d.who.name}</a>
 										<span>
@@ -109,6 +115,23 @@
 									</li>
 								{/each}
 							</ul>
+							{#if delMore.length > 0}
+								<MoreRows count={delMore.length} noun="Deliveries">
+									<ul class="run-items more-runs">
+										{#each delMore as d (d.bookingKey)}
+											<li>
+												<a class="who-link" href={d.who.href}>{d.who.name}</a>
+												<span>
+													{d.blankCount} {d.blankCount === 1 ? 'blank sheet' : 'blank sheets'} by {d.dueWords} for {d.shiftWhen}, {d.placeName}.
+													{#if d.address}
+														{' '}Address: {d.address}.
+													{/if}
+												</span>
+											</li>
+										{/each}
+									</ul>
+								</MoreRows>
+							{/if}
 						</div>
 					{/if}
 
@@ -247,6 +270,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.run-items.more-runs {
+		margin-top: var(--space-2);
 	}
 	.run-items li {
 		display: flex;

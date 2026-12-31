@@ -6,7 +6,7 @@
 	 * explaining why each total differs from the next, and delayed slide +
 	 * digit-roll motion when a save changes the counts.
 	 */
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import type { Choices } from '../saves';
 	import type { BarPieceKey, SignatureBarPiece } from './types';
 	import {
@@ -17,8 +17,7 @@
 		MAX_BAR_PIECES,
 		placeBarLabels
 	} from '../overview/barLayout';
-	import { moves } from '../motion';
-	import { settle } from '../settle';
+	import { moves, settlePanel } from '../motion';
 	import Figure from '../motion/Figure.svelte';
 	import CheckResultForm from '../forms/CheckResultForm.svelte';
 
@@ -89,7 +88,10 @@
 	let trackEl = $state<HTMLDivElement | null>(null);
 	let labelsEl = $state<HTMLUListElement | null>(null);
 	let totalsEl = $state<HTMLDivElement | null>(null);
-	let enterDetailsEl = $state<HTMLDetailsElement | null>(null);
+	let enterBtnEl = $state<HTMLElement | null>(null);
+	let enterCardEl = $state<HTMLDivElement | null>(null);
+	let enterOpen = $state(false);
+	let stopEnterSettle: (() => void) | null = null;
 
 	let delayTimer: ReturnType<typeof setTimeout> | undefined;
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -308,7 +310,34 @@
 	onDestroy(() => {
 		clearTimeout(delayTimer);
 		clearTimeout(settleTimer);
+		stopEnterSettle?.();
+		stopEnterSettle = null;
 	});
+
+	async function toggleEnterResult(e?: MouseEvent) {
+		e?.preventDefault();
+		if (enterOpen) {
+			stopEnterSettle?.();
+			stopEnterSettle = null;
+			enterOpen = false;
+			await tick();
+			enterBtnEl?.focus({ preventScroll: true });
+			return;
+		}
+		enterOpen = true;
+		await tick();
+		stopEnterSettle?.();
+		stopEnterSettle = enterCardEl ? settlePanel(enterCardEl, enterBtnEl) : null;
+		const firstInput = enterCardEl?.querySelector<HTMLElement>('input');
+		firstInput?.focus({ preventScroll: true });
+	}
+
+	function onKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && enterOpen) {
+			e.preventDefault();
+			toggleEnterResult();
+		}
+	}
 
 	function pieceHref(key: BarPieceKey): string {
 		return openPiece === key ? '/next/signatures' : `/next/signatures?piece=${key}#sigs-behind`;
@@ -337,6 +366,8 @@
 	const showEnterButton = $derived(canChange && unchecked > 0);
 </script>
 
+<svelte:window onkeydown={onKeyDown} />
+
 <section class="sigs-where" aria-label={groupLabel}>
 	<div
 		class="sigs-totals"
@@ -357,22 +388,17 @@
 
 		{#if showEnterButton}
 			<div class="sigs-enter" style:width={totalWidth('verified')}>
-				<details class="enter-disclosure" bind:this={enterDetailsEl} use:settle>
-					<summary class="key next-key enter-btn">
-						<span class="when-closed">Enter Result</span>
-						<span class="when-open">Close</span>
-						<span class="chev" aria-hidden="true"></span>
-					</summary>
-					<div class="enter-card">
-						<CheckResultForm
-							form={{ kind: 'checkResult', waiting: unchecked }}
-							{choices}
-							onsaved={() => {
-								if (enterDetailsEl) enterDetailsEl.open = false;
-							}}
-						/>
-					</div>
-				</details>
+				<a
+					href="#sigs-checks"
+					class="key next-key enter-btn"
+					aria-expanded={enterOpen ? 'true' : 'false'}
+					aria-controls={enterOpen ? 'sigs-enter-card' : undefined}
+					bind:this={enterBtnEl}
+					onclick={toggleEnterResult}
+				>
+					<span>{enterOpen ? 'Close' : 'Enter Result'}</span>
+					<span class="chev" class:is-open={enterOpen} aria-hidden="true"></span>
+				</a>
 			</div>
 		{/if}
 
@@ -386,6 +412,18 @@
 			<span class="total-word">reported</span>
 		</p>
 	</div>
+
+	{#if showEnterButton && enterOpen}
+		<div id="sigs-enter-card" class="enter-card" bind:this={enterCardEl}>
+			<CheckResultForm
+				form={{ kind: 'checkResult', waiting: unchecked }}
+				{choices}
+				onsaved={() => {
+					enterOpen = false;
+				}}
+			/>
+		</div>
+	{/if}
 
 	<div class="bar-box" class:has-hot={hotKey !== null} data-bar-id="sigs-where" bind:this={boxEl}>
 		{#if barTotal <= 0}
@@ -487,9 +525,9 @@
 	}
 	.sigs-total b {
 		display: block;
-		font-size: var(--fs-stat);
+		font-size: var(--fs-h2);
 		font-weight: 600;
-		line-height: 1;
+		line-height: 1.05;
 		color: var(--text-strong);
 	}
 	.sigs-total .total-word {
@@ -507,7 +545,7 @@
 		justify-content: flex-end;
 	}
 	.sigs-total.is-first b {
-		font-size: var(--fs-title);
+		font-size: var(--fs-stat);
 		line-height: 0.95;
 	}
 	.sigs-totals.has-enter:not(:global(.is-row)) .sigs-total.is-first {
@@ -524,27 +562,13 @@
 		padding-bottom: var(--space-2);
 		pointer-events: none;
 	}
-	.sigs-enter .enter-disclosure {
+	.sigs-enter .enter-btn {
 		pointer-events: auto;
-	}
-	.enter-disclosure > summary.enter-btn {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
 		white-space: nowrap;
-		list-style: none;
-	}
-	.enter-disclosure > summary.enter-btn::-webkit-details-marker,
-	.enter-disclosure > summary.enter-btn::after {
-		display: none;
-		content: none;
-	}
-	.enter-disclosure:not([open]) .when-open,
-	.enter-disclosure:global([data-shutting='yes']) .when-open {
-		display: none;
-	}
-	.enter-disclosure[open]:not(:global([data-shutting='yes'])) .when-closed {
-		display: none;
+		text-decoration: none;
 	}
 	.chev {
 		display: inline-block;
@@ -553,14 +577,13 @@
 		border-top: 5px solid currentColor;
 		border-bottom: 0;
 	}
-	.enter-disclosure[open]:not(:global([data-shutting='yes'])) .chev {
+	.chev.is-open {
 		transform: rotate(180deg);
 	}
 	.enter-card {
-		position: relative;
-		z-index: 4;
-		width: min(36em, 92vw);
-		margin-top: var(--space-2);
+		width: min(38em, 100%);
+		margin-top: var(--space-1);
+		margin-bottom: var(--space-4);
 		padding: var(--space-4);
 		background: var(--surface);
 		border: 2px solid var(--text-strong);

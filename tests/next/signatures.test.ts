@@ -370,7 +370,7 @@ describe('Signatures (/next/signatures) and Runners', () => {
 
 		// Open bar piece renders on SSR without JavaScript.
 		expect(html).toContain('id="sigs-behind"');
-		expect(text).toContain('To Pick Up');
+		expect(text).toContain('to Pick Up');
 
 		// Do Next reuses TaskRow with real SaveForm endpoints.
 		expect(html).toContain('class="task-row');

@@ -375,19 +375,36 @@
 		font-weight: 600;
 		white-space: nowrap;
 	}
-	.who-task > summary.who-summary {
+	details.who-task > summary.who-summary {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
+		width: fit-content;
+		min-height: 0;
+		padding: 0;
 		list-style: none;
+		background: transparent;
+		background-image: none;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
 		font-weight: 600;
 		color: var(--text-strong);
+		white-space: nowrap;
 		text-decoration: underline 1px;
 		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 		text-underline-offset: 0.22em;
 	}
-	.who-task > summary.who-summary::-webkit-details-marker,
-	.who-task > summary.who-summary::after {
+	details.who-task > summary.who-summary:hover,
+	details.who-task > summary.who-summary:active,
+	details.who-task[open] > summary.who-summary {
+		background: transparent;
+		background-image: none;
+		box-shadow: none;
+		text-decoration-color: currentColor;
+	}
+	details.who-task > summary.who-summary::-webkit-details-marker,
+	details.who-task > summary.who-summary::after {
 		display: none;
 		content: none;
 	}
