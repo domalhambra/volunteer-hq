@@ -88,7 +88,7 @@
 	}
 	@media (min-width: 1000px) {
 		.today-grid {
-			grid-template-columns: minmax(0, 1fr) 16.5rem;
+			grid-template-columns: minmax(0, 1fr) 15.75rem;
 		}
 	}
 	.today-col {

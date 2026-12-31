@@ -154,7 +154,7 @@
 	}
 	@container tasks (min-width: 760px) {
 		details.job-row > summary.job-summary {
-			grid-template-columns: 44% minmax(8rem, max-content) minmax(0, 1fr);
+			grid-template-columns: 41% minmax(8rem, max-content) minmax(0, 1fr);
 		}
 		.line-text {
 			grid-column: 1;
