@@ -75,19 +75,24 @@ import { dayRows, shiftRow, trayItem } from '../../schedule/ownLink';
 import { keptDropOff } from './dropOffNote';
 
 const HOURS_48 = 48 * 3_600_000;
+/** A sheets count over this is no answer: the count question shows again (A1 carry). */
 const MAX_SHEETS = 500;
+/** B4 (Dennis, 2026-12-12): under the count box when Next is pressed with it empty or unusable. */
 const COUNT_ERROR = 'How many sheets? Type a number.';
+/** B13: the Booked screen's words when nothing new was booked, only shifts already this person's. */
 const ALREADY = ['This shift is already booked.', 'These shifts are already booked.'];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
 
+/** The scheduling link with these picks: `/v/<token>?pick=...`, or the bare page with none. */
 const linkAt = (basePath: string, p: Picks, extra = '') => {
 	const query = [picksQuery(p), extra].filter(Boolean).join('&');
 	return `${basePath}${query ? `?${query}` : ''}`;
 };
 
+/** Days from today to the end of next month: the calendar's reach (4.2). */
 function calendarSpan(today: string): number {
 	const next = addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7);
 	return daysBetween(today, addDays(`${addDays(`${next}-01`, 32).slice(0, 7)}-01`, -1));
@@ -95,6 +100,10 @@ function calendarSpan(today: string): number {
 
 type FilterKey = { label: string; href: string; current: boolean };
 
+/**
+ * The booking area's filter keys: Time of day and Ward. Each key keeps the picks, the day and the other filters (including priority).
+ * Ward offers All and each ward with an open spot among those the other filters leave (Ward 1 to 8 order).
+ */
 function filterKeys(basePath: string, base: Picks, now: SpotNarrow, open: PublicShift[]): { tod: FilterKey[]; ward: FilterKey[] } {
 	const href = (n: SpotNarrow) => linkAt(basePath, { ...base, filter: narrowsNothing(n) ? undefined : n });
 	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
@@ -104,6 +113,7 @@ function filterKeys(basePath: string, base: Picks, now: SpotNarrow, open: Public
 	};
 }
 
+/** A booking's sheets answer as its button reads it: sheets in hand (have or print), sheets needed, or none yet. */
 function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
 	if (has === 'have' || has === 'print') return 'have';
 	if (has === 'pickup' || has === 'dropoff') return 'need';
@@ -112,48 +122,60 @@ function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
 
 type BuddyAnswer = { answer: 'yes' | 'no' | null };
 
+/** The buddy answer from the address only: neither option is chosen in advance (P-6). No name is asked (Dom, 2026-12-09). */
 function buddyFrom(q: URLSearchParams): BuddyAnswer {
 	const a = q.get('buddy');
 	return { answer: a === 'yes' ? 'yes' : a === 'no' ? 'no' : null };
 }
 
+/** The answer as a query, without a leading "?"; empty with no answer. */
 function buddyQuery(b: BuddyAnswer): string {
 	if (!b.answer) return '';
 	return new URLSearchParams({ buddy: b.answer }).toString();
 }
 
+/** The answer in words, on Check and book. Never the name typed (spec section 9). */
 function buddyWords(b: BuddyAnswer): string | null {
 	if (b.answer === 'no') return 'No.';
 	if (b.answer === 'yes') return 'Yes, if another volunteer is free.';
 	return null;
 }
 
+/** The sheets answer in words, on Check and book (4.3). */
 function sheetWords(a: NonNullable<Picks['sheets']>, shifts: number): string {
 	if (a.have) return 'You already have sheets.';
 	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}. ${shifts > 1 ? "Your shifts won't" : "Your shift won't"} be confirmed until someone contacts you to schedule the sheet ${a.how === 'pickup' ? 'pickup' : 'drop-off'}.`;
 }
 
+/** The runner sections show for a person marked Can deliver and pick up, in a moved group with the petition on (G6, G16). */
 const runsSheets = (group: Group, person: Person) => appEdits(group.mode) && group.petition_on && person.can_run_sheets;
 
 const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 'sheets'}`;
 
+/** "Drop off 5 blank sheets for Sam" or "Pick up about 3 signed sheets from Sam": the mockup's run words. */
 function runWhat(kind: 'delivery' | 'pickup', first: string, sheets: number | null, blank = false): string {
+	// Blank sheets back from a dropped shift (spec 8.2): never signed sheets.
 	if (blank) return `Pick up ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} from ${first}`;
 	if (kind === 'delivery') return `Drop off ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} for ${first}`;
 	return `Pick up ${sheets === null ? 'signed sheets' : `about ${sheetsWord(sheets, 'signed ')}`} from ${first}`;
 }
 
+/** "Before Sam's shift, Saturday 12 Dec, 10 am to 1 pm at Union Market": when the run happens against the volunteer's shift. */
 function runWhen(r: MyRun): string | null {
 	if (!r.shift) return null;
 	const at = `${dayMonthWords(r.shift.date)}, ${timeWords(r.shift.start, r.shift.end)}${r.shift.place ? ` at ${r.shift.place}` : ''}`;
+	// Blank sheets back: the shift was dropped, so the run is not before or after it.
 	if (r.blank) return `${r.first} dropped the shift on ${at}`;
 	return `${r.kind === 'delivery' ? 'Before' : 'After'} ${r.first}'s shift, ${at}`;
 }
 
+/** "Saturday, December 12th": weekday, comma, month, ordinal day for the volunteer day heading (D6). */
 const selectedDayWords = (iso: string) => `${weekdayWords(iso)}, ${monthDayOrdinal(iso)}`;
 
+/** My usual days as the page shows them: the chips ticked, every chip, and one line in words. */
 function usualView(usualDays: string | null, usualTimes: string | null) {
 	const days = readUsualDays(usualDays);
+	// The chips are Morning, Afternoon and Evening (D15).
 	const times = readUsualTimes(usualTimes);
 	const saved = [...days, ...times];
 	const words = saved.length
@@ -162,6 +184,12 @@ function usualView(usualDays: string | null, usualTimes: string | null) {
 	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...USUAL_TIME_TOKENS], words };
 }
 
+/**
+ * Sheet runs (spec 7): the switch's count, How many sheets do you have with
+ * you right now, and the run calendar with the chosen day's runs. The address
+ * carries the view (`cal=runs`), the month, the day, the run whose When and
+ * where is open to change (`edit`) and the run being finished (`finish`).
+ */
 async function runnerView(
 	db: Db,
 	group: Group,
@@ -186,6 +214,7 @@ async function runnerView(
 		for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
 		return `${basePath}?${p}`;
 	};
+	// The month: asked for, the chosen day's, the soonest run's, else this month (spec 4.2: this month and the next).
 	const thisMonth = today.slice(0, 7);
 	const months = [thisMonth, addDays(`${thisMonth}-01`, 32).slice(0, 7)];
 	const day = q.get('day') && ISO_DAY.test(q.get('day')!) ? q.get('day')! : null;
@@ -213,6 +242,7 @@ async function runnerView(
 		days.find((d) => d.state === 'open')?.date ??
 		null;
 	const selected = day ?? firstDay;
+	// G12: each delivery's stock line, in the order the runner does them.
 	const lines = stockAfter(runs, carried.blank, keeper?.first ?? null);
 	const edit = q.get('edit');
 	const here = { month, day: selected };
@@ -240,6 +270,7 @@ async function runnerView(
 		tag: a.kind === 'delivery' ? 'Drop off' : 'Pick up',
 		due: `Due ${dayMonthWords(a.date)}`,
 		askedBy: `${a.askedBy ?? 'Your organizer'} asked the runners`,
+		// The mockup's asked run: what, when, then "part · near street"; no name, no house number until it is yours.
 		what:
 			a.kind === 'delivery'
 				? `Drop off ${a.sheets === null ? 'blank sheets' : sheetsWord(a.sheets, 'blank ')}`
@@ -255,13 +286,16 @@ async function runnerView(
 	const items = runs.map((r, i) => ({ r, item: mineItem(r, i) }));
 	const dayRuns = items.filter(({ r }) => r.date === selected).map(({ item }) => item);
 	const dayAsked = askedAhead.filter((a) => a.date === selected).map(askedItem);
+	// Review I1, M1: a run of the runner's from before the shown month, and an asked run past its day, have no day on the calendar.
 	const stillMine = items.filter(({ r }) => r.date < `${month}-01`).map(({ item }) => item);
 	const stillAsked = asked.filter((a) => a.date < today).map(askedItem);
 	const finishing = runs.find((r) => r.id === q.get('finish')) ?? null;
 	return {
 		count,
 		shown: true as const,
+		/** How many sheets do you have with you right now: filled in from the ledger; a blank stock never counted is left empty. */
 		carry: { blank: carried.blank, signed: carried.signedTotal },
+		/** Where the signed sheets go, and by when (G11, B3). */
 		keeper:
 			carried.signedTotal > 0 && carried.signed.length
 				? keeperLine(
@@ -269,6 +303,7 @@ async function runnerView(
 						keeper?.spot ?? null
 					)
 				: null,
+		/** Deliveries and pickups called off (S11): a line, no keys. */
 		off,
 		pool: group.runner_pool,
 		month,
@@ -278,13 +313,16 @@ async function runnerView(
 		none: runs.length === 0 && asked.length === 0,
 		monthLinks: Object.fromEntries(months.map((m) => [m, link({ month: m })])),
 		dayLinks: Object.fromEntries(days.filter((d) => d.state === 'open').map((d) => [d.date, link({ month, day: d.date })])),
+		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
 		sheetOpen: !!day,
 		closeHref: link({ month }),
+		/** The address a form posts from, so a refusal shows on this view and day. */
 		query: new URLSearchParams(
 			Object.entries({ cal: 'runs', month, day: selected ?? '' }).filter(([, v]) => v)
 		).toString(),
 		runs: dayRuns,
 		asked: dayAsked,
+		/** Still to do: runs with no day on the calendar shown (review I1, M1), with the same keys. */
 		still: { runs: stillMine, asked: stillAsked },
 		finish: finishing
 			? {
@@ -319,21 +357,29 @@ export async function loadVolunteerSchedulingPage(opts: {
 	const { db, group, person, q, cookies, now, token, preview = false } = opts;
 	const basePath = opts.basePath ?? `/v/${token}`;
 	const today = todayIn(group.time_zone, now);
+	// B20 (2026-12-12): the reads that do not depend on each other go together; the wait was mostly one round trip after another.
 	const span = calendarSpan(today);
 	const [mine, { open, full }] = await Promise.all([
 		myShifts(db, group, person.source_key, now, { untilEnd: true }),
 		openAndFullSpots(db, group, now, span, person.source_key)
 	]);
 	const live = mine.filter((m) => m.state !== 'cancelled');
+	// A synced group: Confirmed waits for the check-in (D4). Since book-first
+	// (2026-12-08) anyone on People books; the Onboarding form gates sheets only.
 	const synced = writesWorkbook(group.mode);
 	const moved = appEdits(group.mode);
 	const openByKey = new Map(open.map((s) => [s.key, s]));
 
+	// The picks, from the address (4.3). Bad values are dropped without a word.
 	const asked = readPicks(q, new Set(openByKey.keys()));
+	// The spot being swapped out: one of this person's own coming ones, moved groups only (13.4).
 	const swap = moved && asked.swap && live.some((m) => m.bookingKey === asked.swap) ? asked.swap : null;
+	// The drop-off details typed on the Sheets step, kept for this shift off the address (dropOffNote.ts).
 	const kept = cookies ? keptDropOff(cookies, asked.shifts[0] ?? null) : null;
 	const note = kept?.note ?? null;
 	const day = asked.day && ISO_DAY.test(asked.day) ? asked.day : null;
+	// B2 (2026-12-12): a picked shift that starts within the hour takes no sheets request online, so a need answer is no answer.
+	// One shift is picked at a time (`readPicks`); with several, the first inside the hour rules for all.
 	const lastHour = group.petition_on
 		? (asked.shifts
 				.map((k) => openByKey.get(k)!)
@@ -342,20 +388,25 @@ export async function loadVolunteerSchedulingPage(opts: {
 	const lastHourMinutes = lastHour ? inLastHour(lastHour.date, lastHour.start, group.time_zone, now)! : null;
 	const sized = asked.sheets && !asked.sheets.have && asked.sheets.count > MAX_SHEETS ? null : asked.sheets;
 	const counted = lastHour && sized && !sized.have ? null : sized;
+	// With the petition on, the Sheets step always shows (including for a person with sheets on record); with the petition off it is skipped. A change of shift asks it too (ruling, A4 fix round 1).
 	const needsSheets = group.petition_on;
 	const sheets = needsSheets ? counted : null;
 	let step = asked.step;
 	if (step === 'sheets' && !needsSheets) step = 'check';
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
 	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day, ...(asked.filter ? { filter: asked.filter } : {}) };
+	// The time, ward and priority filters narrow the calendar and the day's shifts; your own stay.
 	const filter: SpotNarrow = asked.filter ?? { tod: 'any', ward: null, pri: false };
 	const shown = open.filter((s) => spotMatches(s, filter));
 	const shownFull = full.filter((s) => spotMatches(s, filter));
 	const picked = picks.shifts
 		.map((k) => openByKey.get(k)!)
 		.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+	// A count or a way sent with no usable answer: say what is missing.
+	// Only an answer that cannot be used (the fallback from Check and book) is an error; a valid one carried back by Back or Change is not.
 	const sent = step === 'sheets' && !counted && !lastHour && (q.has('n') || q.has('how'));
 	const n = Number(q.get('n'));
+	// B4: an empty or unusable count says so under the box; a missing way says so under the choices.
 	const countError = sent && !(Number.isInteger(n) && n > 0 && n <= MAX_SHEETS) ? COUNT_ERROR : null;
 	const sheetsError = !sent || countError ? null : 'Pick how you want to get them.';
 	const want: 'need' | 'have' | null = lastHour
@@ -367,26 +418,34 @@ export async function loadVolunteerSchedulingPage(opts: {
 			: sheets?.have
 				? 'have'
 				: null;
+	// "I already have sheets" books from the Sheets step (S2-9), so that path has no Check and book step.
+	// Check and book shows once "I need sheets" is chosen, or when the address asks for it.
 	const steps: ('pick' | 'sheets' | 'check')[] = !needsSheets
 		? ['pick', 'check']
 		: want === 'need' || step === 'check'
 			? ['pick', 'sheets', 'check']
 			: ['pick', 'sheets'];
+	// Want a buddy?, asked on the Sheets step when there is one, carried in the address to Check and book (S2-9).
+	// Neither radio is checked by default when the volunteer has not answered in this booking flow (P-6).
 	const buddy = buddyFrom(q);
 	const buddyExtra = buddyQuery(buddy);
 	const withBuddy = (...parts: string[]) => [...parts, buddyExtra].filter(Boolean).join('&');
 
+	// The Booked screen: `done` names the shifts just booked. Any other `done` is a sentence from another action.
 	const doneKeys = preview ? [] : q.getAll('done').filter((k) => live.some((m) => m.shift.key === k));
 	const screen = doneKeys.length ? 'done' : step === 'pick' ? 'cal' : step;
 
+	// The calendar runs from this week to the last day with a shift, whatever the filters, so it keeps its shape as they change.
 	const bookedDates = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift.date);
 	const pickedDates = picked.map((s) => s.date);
 	const lastDate = [...open.map((s) => s.date), ...bookedDates].sort().at(-1) ?? null;
 	const days = comingDays(today, lastDate, shown, bookedDates, pickedDates);
+	// Desktop shows a day from the start: the chosen one, else the first bookable day.
 	const selected = day ?? days.find((d) => d.state === 'open' && d.open > 0)?.date ?? null;
 	const held = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift);
 	const rows = selected ? dayRows(selected, shown, shownFull, live.map((m) => m.shift), held, picked) : [];
 	const base = { ...picks, step: 'pick' as const };
+	// B2: with the petition off nobody needs sheets, so no row needs the second way.
 	const lastHourOf = (key: string) => {
 		if (!group.petition_on) return null;
 		const s = openByKey.get(key);
@@ -396,8 +455,10 @@ export async function loadVolunteerSchedulingPage(opts: {
 	const at = { ...base, day: selected };
 	const swapping = swap ? live.find((m) => m.bookingKey === swap)! : null;
 
+	// Spec 7: a runner's second calendar, Sheet runs, behind the switch. A plain volunteer never gets it, whatever the address says.
 	const isRunner = runsSheets(group, person);
 	const runsView = isRunner && q.get('cal') === 'runs';
+	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on). B20: these reads go together.
 	const [dueList, runner, sheetsComing, bookings, droppedNotices, ownTimeRequests] = await Promise.all([
 		canChange(group.mode) ? reportDue(db, group, person.source_key, now) : Promise.resolve([]),
 		isRunner ? runnerView(db, group, person.source_key, basePath, today, q, runsView) : Promise.resolve(null),
@@ -409,8 +470,11 @@ export async function loadVolunteerSchedulingPage(opts: {
 		synced && group.petition_on ? ownTimeRequestsFor(db, group, person.source_key) : Promise.resolve([])
 	]);
 	const due = dueList[0];
+	// G21 & P-5: one filled key: a picked shift in the tray leads while picking, else a report due, then "I got them" due today or past, then the open spots.
+	// On Sheet runs, Done on the next run due (M2) is the filled key there; the volunteer's keys are on the other view.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
 	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false, picked: picked.length > 0 });
+	// A5 & B7: the status tag and per-shift sheets-in-hand signal, worked out from the plan, done deliveries and handoffs.
 	const { inHand, plans, handoffs, out, delivered, haveAt } = await sheetsInHandSet(
 		db,
 		group,
@@ -418,6 +482,7 @@ export async function loadVolunteerSchedulingPage(opts: {
 		bookings,
 		now
 	);
+	// B7: a drop-off or pickup is scheduled once the Sheet log shows a Drop-off/pickup scheduled day (synced), or a runner is named for it (moved).
 	const onSheetLog =
 		synced && group.petition_on ? await scheduledOnSheetLog(db, group.id, bookings, plans) : new Set<string>();
 	const isScheduled = (bookingKey: string) =>
@@ -431,6 +496,7 @@ export async function loadVolunteerSchedulingPage(opts: {
 		const tag = withScheduled(sheetsTag({ petitionOn: group.petition_on, has, delivered, gotBlank: gotIt }), isScheduled(bookingKey));
 		return { tag, tagWords: tagWords(tag) };
 	};
+	/** B7 (2026-12-12): the shift card's sheets line in the volunteer's words. Never "in hand" under an "on the way" tag (final review M2). */
 	const cardLine = (bookingKey: string, shiftDate: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const tag = tagOf(bookingKey).tag;
@@ -446,14 +512,18 @@ export async function loadVolunteerSchedulingPage(opts: {
 		droppedNotices,
 		ownTimeHref: synced && group.petition_on ? `${basePath}/request` : null,
 		ownTimeRequests,
+		// My usual days (2026-12-08): the chips People H and I hold, read from what is on file.
 		usual: usualView(person.usual_days, person.usual_times),
 		runner,
 		runsView,
 		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
+		/** The tray's Next is the filled key when nothing above it is due. */
 		spotsPrimary: key === 'spots',
 		reportPrimary: key === 'report',
 		group: group.name,
 		contact: groupContact(group),
+		// The after-shift band (W6a, W6b; C3, mockup 5B, 2026-12-12): with the petition on it leads with the job, getting the signed
+		// sheets back, then the shift's place and day and why; the button is Return sheets. With it off, the question and Send shift report.
 		report: due
 			? {
 					bookingKey: due.bookingKey,
@@ -473,6 +543,7 @@ export async function loadVolunteerSchedulingPage(opts: {
 		token: preview ? '' : token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
 		addressOnFile: addressOnFileOf(person),
+		/** Arrived from the sign-up link (`?first=1`, spec 5): the first-visit line under the greeting. */
 		welcome: !preview && q.get('first') === '1' && screen === 'cal',
 		mine: mine.map((m) => {
 			const started = m.start.getTime() <= now.getTime();
@@ -487,10 +558,13 @@ export async function loadVolunteerSchedulingPage(opts: {
 				place: placeLine(m.shift),
 				sheets: cardLine(m.bookingKey, m.shift.date),
 				...tagOf(m.bookingKey),
+				// The booking's sheets answer, so its button names the switch (Dom, 2026-12-09): have (or print) or need.
 				sheetsAnswer: sheetsAnswerOf(plans.find((p) => p.booking_key === m.bookingKey)?.has ?? null),
+				// Change to a different shift: moved groups only (13.4).
 				changeHref: moved && !started ? `${basePath}?${new URLSearchParams({ swap: m.bookingKey })}` : null
 			};
 		}),
+		// The booking area (4.1 to 4.3).
 		screen,
 		picks,
 		steps,
@@ -498,6 +572,7 @@ export async function loadVolunteerSchedulingPage(opts: {
 		sheetsError,
 		countError,
 		heldSheets,
+		/** B2: the picked shift starts within the hour: the Sheets step offers a call or a text in place of "I need sheets". */
 		lastHour:
 			lastHour && lastHourMinutes !== null
 				? {
@@ -507,22 +582,27 @@ export async function loadVolunteerSchedulingPage(opts: {
 						refused: q.get('late') === '1'
 					}
 				: null,
+		/** Sheets typed so far, to fill the form again: never a number nobody typed. */
 		typed: {
 			n: sheets && !sheets.have ? String(sheets.count) : sent ? (q.get('n') ?? '') : '',
 			how: sheets && !sheets.have ? sheets.how : (q.get('how') ?? ''),
 			...(kept?.hasDeliverTo ? { deliverTo: kept.deliverTo ?? '' } : {}),
 			instructions: note ?? ''
 		},
+		/** The drop-off address and note for Check and book's POST form, never for a link. */
 		dropOffTo: sheets && !sheets.have && sheets.how === 'dropoff' ? (kept?.deliverTo ?? null) : null,
 		dropOffNote: sheets && !sheets.have && sheets.how === 'dropoff' ? note : null,
 		title: swap ? 'Pick your new shift' : live.length ? 'Book an additional shift' : 'Book a shift',
 		swapping: swapping ? { day: dayMonthWords(swapping.shift.date), where: placeLine(swapping.shift).title } : null,
 		today,
 		days,
+		/** No open shift in the calendar's reach (4.2, 13.8). */
 		none: open.length === 0,
 		selected,
 		selectedWords: selected ? selectedDayWords(selected) : null,
+		/** The filters at the top of the booking area, in the order time, ward: links read here, so they work without script. */
 		filters: filterKeys(basePath, base, filter, open),
+		/** Priority checkbox beside the calendar legend (P-2): hidden fields keep every other filter, pick and day. */
 		hasPriority: open.some(isVolunteerPriority),
 		priOnly: filter.pri,
 		priFields: [
@@ -533,14 +613,19 @@ export async function loadVolunteerSchedulingPage(opts: {
 				}).split('?')[1] ?? ''
 			).entries()
 		],
+		/** A filter is on and leaves no open shift. */
 		filteredOut: open.length > 0 && shown.length === 0,
+		/** A ward is picked, some shifts show (ticked Shifts priorities from other wards), and none is in that ward. */
 		emptyWardNote: emptyWardLine(filter.ward, shown),
 		filtering: !narrowsNothing(filter),
+		/** The query of the calendar's links: the picks, with no day. */
 		calQuery: picksQuery({ ...base, day: null }),
+		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
 		sheetOpen: !!day,
 		closeHref: linkAt(basePath, { ...base, day: null }),
 		rows: rows.map((r) => ({
 			...r,
+			/** B2: an open shift that starts within the hour shows the two ways to book: here with sheets, or by phone. */
 			lastHour: r.kind === 'open' ? lastHourOf(r.key) : null,
 			pickHref: swap
 				? linkAt(basePath, { shifts: [r.key], step: 'check', sheets: null, swap, day: null })
@@ -549,8 +634,10 @@ export async function loadVolunteerSchedulingPage(opts: {
 		})),
 		tray: picked.map((s) => trayItem(s, linkAt(basePath, removePick(base, s.key)))),
 		nextHref: linkAt(basePath, { ...picks, step: nextStep, day: null }),
+		// Sheets (4.3). "I need sheets" and "I already have sheets" are keys of one form: need goes on, have books (S2-9).
 		buddy: { ...buddy, words: buddyWords(buddy), askedOnSheets: needsSheets },
 		pickBackHref: linkAt(basePath, { ...picks, step: 'pick', day: null }),
+		// Check and book.
 		check: picked.map((s) => ({
 			...shiftRow(s, 'picked'),
 			day: dayMonthWords(s.date),
@@ -567,6 +654,7 @@ export async function loadVolunteerSchedulingPage(opts: {
 			needsSheets ? withBuddy(sheets && !sheets.have ? 'want=need' : '') : ''
 		),
 		sheetsWords: sheets ? sheetWords(sheets, picked.length) : null,
+		// Booked, in date order so per-shift calendar links stay chronological.
 		booked: (() => {
 			const items = doneKeys
 				.map((k) => live.find((m) => m.shift.key === k)!)
@@ -579,6 +667,8 @@ export async function loadVolunteerSchedulingPage(opts: {
 				...tagOf(m.bookingKey)
 			}));
 		})(),
+		// B2: the calendar file for the shifts just booked. The Apple/Outlook link comes back to this screen with `got=1`, which
+		// then starts the download itself (a page refresh to the file), so it works without script and the page knows the file was taken.
 		got: !preview && doneKeys.length > 0 && q.get('got') === '1',
 		icsHref: preview
 			? ''
@@ -592,6 +682,8 @@ export async function loadVolunteerSchedulingPage(opts: {
 						.map((n) => `${n}=${encodeURIComponent(q.get(n)!)}`),
 					'got=1'
 				].join('&')}`,
+		// 4.3 Booked: the sheets answer just saved, from the plan of a booking just made (a "have" answer shows nothing, as in the mockup).
+		// Only while that booking still waits on the call it promises: never beside "Booked, sheets in hand".
 		savedSheets: (() => {
 			const keys = new Set(doneKeys.map((k) => live.find((m) => m.shift.key === k)!.bookingKey));
 			const plan = plans.find(
@@ -606,6 +698,7 @@ export async function loadVolunteerSchedulingPage(opts: {
 				: null;
 		})(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
+		/** B13: nothing new was booked, only shifts already theirs (a second tab, a second press): the page says only that, never "You're booked". */
 		alreadyBooked: doneKeys.length && ALREADY.includes(q.get('note') ?? '') ? q.get('note') : null,
 		note: doneKeys.length && !ALREADY.includes(q.get('note') ?? '') ? q.get('note') : null,
 		done: preview || doneKeys.length ? null : q.get('done'),
