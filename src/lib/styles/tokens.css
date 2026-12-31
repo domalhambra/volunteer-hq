@@ -84,3 +84,14 @@
 }
 @media (min-width: 768px) { :root { --gutter: 24px; } }
 
+
+/* 3. The new look (the trial under /next) --------------------------------------
+   The mockup's own few colors, over the same neutral ramp. */
+:root {
+  --next-action: #1F6E7A;
+  --next-action-deep: #0F5561;
+  --next-on-action: #FFFFFF;
+  --next-sand: #EFDDB8;
+  --next-gold: #E8BC4A;
+  --next-row: #C5CBC4;
+}

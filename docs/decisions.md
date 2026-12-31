@@ -2239,3 +2239,13 @@ Structure lock: a fix. No column or heading changes.
 | The last day is counted before the filters. | The calendar keeps its shape as a filter changes. | Empty weeks at the end when a filter is narrow. |
 | On a phone, a day in a late week scrolls to just above the day's sheet. | With more weeks in one list, the picked day could sit under it. | None known. |
 | A runner's Sheet runs calendar keeps one month and the switch. | It also shows past runs still to do, and only moved groups have it. | Two shapes of one calendar. |
+
+## 2026-12-30, a new look for the organizer pages
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The organizer pages may change and gain features. Retires "No new organizer-page features in the app" (`superpowers/specs/2026-12-15-people-follow-up-and-away-design.md`, Non-goals). | Dom, 2026-12-30: "Yes, change that rule." The VHQ 2.0 mockup's design comes to VHQ 1.0 now, with the workbook still the source of truth. | The organizer has more to learn mid-campaign. |
+| It starts as a trial under `/next`: Today's Checklist, People and a person's profile, with made-up people. It saves nothing, and a build answers 404 (`src/routes/(next)/+layout.server.ts`). The pages in use stay as they are. | Dom, 2026-12-30: "as a trial on this Mac, with made-up people and nothing that saves." | None for the campaign: nothing of it reaches Live. |
+| Changes that save are tried on the Sandbox first, and each one is checked for the email it could send. | Some workbook cells email real people when they change. | None known. |
+| A hand-off waiting to be confirmed is worked out from the Sheet log, with no new column: a name in Who delivers or Who collects, a day that has come, and no Delivered on or Collected on. | Dom, 2026-12-30: "a state shown on the app where it's represented by the progress in the sheet log." | A runner who has the completed sheets and has not reached the office reads the same as a volunteer who still has them. |
+| The app's emails and Undo stay out of the workbook. | Emails get their own system later, and Undo is not a fact about a volunteer (Dom, 2026-12-30). | None known. |

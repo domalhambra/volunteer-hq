@@ -1,0 +1,2137 @@
+{
+ "steps": {
+  "nell": "new",
+  "june": "talked",
+  "walt": "talked",
+  "theo": "ready",
+  "priya": "needs_sheets",
+  "bram": "waiting_report",
+  "tova": "sheets_coming",
+  "imani": "being_counted",
+  "odell": "done_ask_again",
+  "cleo": "resting",
+  "abel": "ready",
+  "ada": "ready",
+  "alma": "ready",
+  "arlo": "ready",
+  "asa": "ready",
+  "bea": "ready",
+  "clara": "ready",
+  "cora": "ready",
+  "cyrus": "ready",
+  "dara": "ready",
+  "della": "ready",
+  "dev": "ready",
+  "edith": "ready",
+  "eli": "ready",
+  "elsa": "ready",
+  "emmett": "ready",
+  "esme": "ready",
+  "etta": "ready",
+  "ezra": "ready",
+  "faye": "ready",
+  "felix": "ready",
+  "flora": "ready",
+  "gwen": "ready",
+  "hank": "ready",
+  "hazel": "ready",
+  "hugo": "ready",
+  "ida": "ready",
+  "ines": "ready",
+  "iris": "ready",
+  "ivan": "ready",
+  "jonah": "ready",
+  "kai": "ready",
+  "kira": "ready",
+  "lena": "ready",
+  "levi": "ready",
+  "lou": "ready",
+  "mabel": "needs_sheets",
+  "milo": "needs_sheets",
+  "nico": "needs_sheets",
+  "noor": "needs_sheets",
+  "opal": "needs_sheets",
+  "otis": "needs_sheets",
+  "pearl": "needs_sheets",
+  "quinn": "needs_sheets",
+  "remy": "needs_sheets",
+  "rory": "needs_sheets",
+  "rosa": "needs_sheets",
+  "silas": "needs_sheets",
+  "vera": "talked",
+  "wes": "talked",
+  "anders": "talked",
+  "beau": "talked",
+  "caleb": "talked",
+  "daphne": "talked",
+  "elena": "talked",
+  "gideon": "talked",
+  "hana": "talked",
+  "isla": "talked",
+  "jasper": "new",
+  "keiko": "new",
+  "leif": "new",
+  "maren": "new",
+  "nadia": "new",
+  "oscar": "new",
+  "petra": "new",
+  "rafael": "new",
+  "selma": "waiting_report",
+  "tariq": "waiting_report",
+  "una": "waiting_report",
+  "viola": "waiting_report",
+  "wren": "waiting_report",
+  "xavier": "sheets_coming",
+  "yusuf": "sheets_coming",
+  "zadie": "sheets_coming",
+  "amara": "sheets_coming",
+  "bruno": "sheets_coming",
+  "celeste": "being_counted",
+  "dmitri": "done_ask_again",
+  "enzo": "being_counted",
+  "freya": "done_ask_again",
+  "greta": "being_counted",
+  "henrik": "done_ask_again",
+  "ingrid": "done_ask_again",
+  "joaquin": "done_ask_again",
+  "lionel": "resting",
+  "marisol": "resting"
+ },
+ "sections": {
+  "calls": [
+   {
+    "person": "bram",
+    "booking": "b_bram_wed13a",
+    "kind": "ask_report",
+    "title": "Get Bram Sato’s signature count"
+   },
+   {
+    "person": "selma",
+    "booking": "b_selma_m1",
+    "kind": "ask_report",
+    "title": "Get Selma Quintero’s signature count"
+   },
+   {
+    "person": "tariq",
+    "booking": "b_tariq_m1",
+    "kind": "ask_report",
+    "title": "Get Tariq Rhodes’ signature count"
+   },
+   {
+    "person": "una",
+    "booking": "b_una_m1",
+    "kind": "ask_report",
+    "title": "Get Una Sandoval’s signature count"
+   },
+   {
+    "person": "viola",
+    "booking": "b_viola_m1",
+    "kind": "ask_report",
+    "title": "Get Viola Thorne’s signature count"
+   },
+   {
+    "person": "wren",
+    "booking": "b_wren_m1",
+    "kind": "ask_report",
+    "title": "Get Wren Ueda’s signature count"
+   },
+   {
+    "person": "june",
+    "booking": null,
+    "kind": "call_person",
+    "title": "Call June Castillo"
+   },
+   {
+    "person": "vera",
+    "booking": null,
+    "kind": "call_person",
+    "title": "Call Vera Burke"
+   },
+   {
+    "person": "wes",
+    "booking": null,
+    "kind": "call_person",
+    "title": "Text Wes Castro"
+   },
+   {
+    "person": "anders",
+    "booking": null,
+    "kind": "call_person",
+    "title": "Call Anders Abara"
+   },
+   {
+    "person": "beau",
+    "booking": null,
+    "kind": "call_person",
+    "title": "Email Beau Bishop"
+   },
+   {
+    "person": "caleb",
+    "booking": null,
+    "kind": "call_person",
+    "title": "Call Caleb Calloway"
+   },
+   {
+    "person": "nell",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Nell Avery"
+   },
+   {
+    "person": "jasper",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Jasper Iverson"
+   },
+   {
+    "person": "maren",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Maren Larkin"
+   },
+   {
+    "person": "petra",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Petra Ochoa"
+   },
+   {
+    "person": "keiko",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Keiko Jimenez"
+   },
+   {
+    "person": "nadia",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Nadia Monroe"
+   },
+   {
+    "person": "rafael",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Rafael Pruitt"
+   },
+   {
+    "person": "leif",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Leif Kaplan"
+   },
+   {
+    "person": "oscar",
+    "booking": null,
+    "kind": "call_person",
+    "title": "New VHQ signup: Oscar Nilsen"
+   }
+  ],
+  "rebook": [
+   {
+    "person": "odell",
+    "booking": "b_odell_mon11",
+    "kind": "call_person",
+    "title": "Rebook Odell Pierce"
+   },
+   {
+    "person": "dmitri",
+    "booking": "b_dmitri_m3",
+    "kind": "call_person",
+    "title": "Rebook Dmitri Becker"
+   },
+   {
+    "person": "freya",
+    "booking": "b_freya_m2",
+    "kind": "call_person",
+    "title": "Rebook Freya Dalton"
+   },
+   {
+    "person": "henrik",
+    "booking": "b_henrik_m4",
+    "kind": "call_person",
+    "title": "Rebook Henrik Fraser"
+   },
+   {
+    "person": "ingrid",
+    "booking": "b_ingrid_m5",
+    "kind": "call_person",
+    "title": "Rebook Ingrid Gill"
+   },
+   {
+    "person": "joaquin",
+    "booking": "b_joaquin_m6",
+    "kind": "call_person",
+    "title": "Rebook Joaquin Hobbs"
+   }
+  ],
+  "messages": [
+   {
+    "person": null,
+    "booking": null,
+    "kind": "send_booked",
+    "title": "Send “You’re booked” to 2 people"
+   }
+  ],
+  "blank_sheets": [
+   {
+    "person": "mabel",
+    "booking": "b_mabel_d0",
+    "kind": "blank_sheets",
+    "title": "Get 10 blank sheets to Mabel Nash"
+   },
+   {
+    "person": "noor",
+    "booking": "b_noor_d2",
+    "kind": "blank_sheets",
+    "title": "Get 10 blank sheets to Noor Ramos"
+   },
+   {
+    "person": "priya",
+    "booking": "b_priya_sat10",
+    "kind": "blank_sheets",
+    "title": "Get 10 blank sheets to Priya Raman"
+   },
+   {
+    "person": "pearl",
+    "booking": "b_pearl_d3",
+    "kind": "blank_sheets",
+    "title": "Get 10 blank sheets to Pearl Underwood"
+   },
+   {
+    "person": "rory",
+    "booking": "b_rory_d5",
+    "kind": "blank_sheets",
+    "title": "Get 10 blank sheets to Rory Yates"
+   }
+  ],
+  "completed_sheets": [
+   {
+    "person": "tova",
+    "booking": "b_tova_wed13b",
+    "kind": "receive_sheets",
+    "title": "Omar Haddad has Tova Adler’s completed sheets for you"
+   },
+   {
+    "person": "xavier",
+    "booking": "b_xavier_m1",
+    "kind": "receive_sheets",
+    "title": "Rosa Zimmer has Xavier Valdez’s completed sheets for you"
+   },
+   {
+    "person": "yusuf",
+    "booking": "b_yusuf_m2",
+    "kind": "receive_sheets",
+    "title": "Yusuf Winslow is going to hand completed sheets to you"
+   },
+   {
+    "person": "zadie",
+    "booking": "b_zadie_m3",
+    "kind": "receive_sheets",
+    "title": "Omar Haddad has Zadie Xiong’s completed sheets for you"
+   },
+   {
+    "person": "bruno",
+    "booking": "b_bruno_m2",
+    "kind": "receive_sheets",
+    "title": "Omar Haddad has Bruno Zhang’s completed sheets for you"
+   }
+  ],
+  "sheets_to_count": [
+   {
+    "person": "imani",
+    "booking": "b_imani_tue12",
+    "kind": "count_sheets",
+    "title": "Count Imani Brooks’ sheets"
+   },
+   {
+    "person": "bea",
+    "booking": "b_bea_m9",
+    "kind": "count_sheets",
+    "title": "Count Bea Okafor’s sheets"
+   },
+   {
+    "person": "eli",
+    "booking": "b_eli_m5",
+    "kind": "count_sheets",
+    "title": "Count Eli Reyes’ sheets"
+   },
+   {
+    "person": "flora",
+    "booking": "b_flora_m7",
+    "kind": "count_sheets",
+    "title": "Count Flora Shah’s sheets"
+   },
+   {
+    "person": "ivan",
+    "booking": "b_ivan_m9",
+    "kind": "count_sheets",
+    "title": "Count Ivan Finch’s sheets"
+   },
+   {
+    "person": "celeste",
+    "booking": "b_celeste_m2",
+    "kind": "count_sheets",
+    "title": "Count Celeste Ashby’s sheets"
+   },
+   {
+    "person": "enzo",
+    "booking": "b_enzo_m4",
+    "kind": "count_sheets",
+    "title": "Count Enzo Chavez’s sheets"
+   },
+   {
+    "person": "greta",
+    "booking": "b_greta_m3",
+    "kind": "count_sheets",
+    "title": "Count Greta Espinoza’s sheets"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "check_result",
+    "title": "Enter the signature checker’s result"
+   }
+  ],
+  "open_shifts": [
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 8 to 10 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 8 to 10 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 9 to 11 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 9 to 11 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 9 to 11 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 10 am to 12 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 10 am to 12 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 11 am to 1 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 11 am to 1 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 11 am to 1 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 12 to 2 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 12 to 2 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 12 to 2 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 1 to 3 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 1 to 3 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 2 to 4 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 2 to 4 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 2 to 4 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 3 to 5 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 3 to 5 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 3 to 5 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 4 to 6 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 4 to 6 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 4 to 6 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 6 to 8 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 6 to 8 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 7 to 9 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 7 to 9 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Thursday, Jan 14, 7 to 9 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 8 to 10 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 8 to 10 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 8 to 10 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 9 to 11 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 9 to 11 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 9 to 11 am"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 10 am to 12 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 10 am to 12 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 11 am to 1 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 11 am to 1 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 11 am to 1 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 12 to 2 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 1 to 3 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 1 to 3 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 1 to 3 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 2 to 4 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 2 to 4 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 3 to 5 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 3 to 5 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 3 to 5 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 4 to 6 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 4 to 6 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 4 to 6 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 5 to 7 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 6 to 8 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 6 to 8 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 6 to 8 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 7 to 9 pm"
+   },
+   {
+    "person": null,
+    "booking": null,
+    "kind": "open_shift",
+    "title": "Find someone for Friday, Jan 15, 7 to 9 pm"
+   }
+  ]
+ },
+ "totals": {
+  "reported": 1599,
+  "counted": 999,
+  "verified": 675,
+  "reportedRecords": [
+   {
+    "personId": "joaquin",
+    "bookingId": "b_joaquin_m6",
+    "text": "48 signatures from Joaquin Hobbs, Friday evening, Jan 8"
+   },
+   {
+    "personId": "ingrid",
+    "bookingId": "b_ingrid_m5",
+    "text": "37 signatures from Ingrid Gill, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "henrik",
+    "bookingId": "b_henrik_m4",
+    "text": "26 signatures from Henrik Fraser, Sunday evening, Jan 10"
+   },
+   {
+    "personId": "greta",
+    "bookingId": "b_greta_m3",
+    "text": "49 signatures from Greta Espinoza, Monday evening, Jan 11"
+   },
+   {
+    "personId": "freya",
+    "bookingId": "b_freya_m2",
+    "text": "38 signatures from Freya Dalton, Tuesday evening, Jan 12"
+   },
+   {
+    "personId": "enzo",
+    "bookingId": "b_enzo_m4",
+    "text": "27 signatures from Enzo Chavez, Sunday evening, Jan 10"
+   },
+   {
+    "personId": "dmitri",
+    "bookingId": "b_dmitri_m3",
+    "text": "50 signatures from Dmitri Becker, Monday evening, Jan 11"
+   },
+   {
+    "personId": "celeste",
+    "bookingId": "b_celeste_m2",
+    "text": "39 signatures from Celeste Ashby, Tuesday evening, Jan 12"
+   },
+   {
+    "personId": "bruno",
+    "bookingId": "b_bruno_m2",
+    "text": "28 signatures from Bruno Zhang, Tuesday evening, Jan 12"
+   },
+   {
+    "personId": "amara",
+    "bookingId": "b_amara_m1",
+    "text": "51 signatures from Amara Yoder, Wednesday evening, Jan 13"
+   },
+   {
+    "personId": "zadie",
+    "bookingId": "b_zadie_m3",
+    "text": "40 signatures from Zadie Xiong, Monday evening, Jan 11"
+   },
+   {
+    "personId": "yusuf",
+    "bookingId": "b_yusuf_m2",
+    "text": "29 signatures from Yusuf Winslow, Tuesday evening, Jan 12"
+   },
+   {
+    "personId": "xavier",
+    "bookingId": "b_xavier_m1",
+    "text": "52 signatures from Xavier Valdez, Wednesday evening, Jan 13"
+   },
+   {
+    "personId": "lou",
+    "bookingId": "b_lou_m9",
+    "text": "30 signatures from Lou Mercer, Tuesday evening, Jan 5"
+   },
+   {
+    "personId": "lena",
+    "bookingId": "b_lena_m7",
+    "text": "42 signatures from Lena Keller, Thursday evening, Jan 7"
+   },
+   {
+    "personId": "kai",
+    "bookingId": "b_kai_m5",
+    "text": "20 signatures from Kai Ibarra, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "ivan",
+    "bookingId": "b_ivan_m9",
+    "text": "32 signatures from Ivan Finch, Tuesday evening, Jan 5"
+   },
+   {
+    "personId": "ines",
+    "bookingId": "b_ines_m7",
+    "text": "44 signatures from Ines Boone, Thursday evening, Jan 7"
+   },
+   {
+    "personId": "hugo",
+    "bookingId": "b_hugo_m5",
+    "text": "22 signatures from Hugo Silva, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "hank",
+    "bookingId": "b_hank_m9",
+    "text": "34 signatures from Hank Rowe, Tuesday evening, Jan 5"
+   },
+   {
+    "personId": "flora",
+    "bookingId": "b_flora_m7",
+    "text": "46 signatures from Flora Shah, Thursday evening, Jan 7"
+   },
+   {
+    "personId": "faye",
+    "bookingId": "b_faye_m5",
+    "text": "24 signatures from Faye Barnes, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "etta",
+    "bookingId": "b_etta_m9",
+    "text": "36 signatures from Etta Farrow, Tuesday evening, Jan 5"
+   },
+   {
+    "personId": "emmett",
+    "bookingId": "b_emmett_m7",
+    "text": "48 signatures from Emmett Doyle, Thursday evening, Jan 7"
+   },
+   {
+    "personId": "eli",
+    "bookingId": "b_eli_m5",
+    "text": "26 signatures from Eli Reyes, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "dev",
+    "bookingId": "b_dev_m9",
+    "text": "38 signatures from Dev Kapoor, Tuesday evening, Jan 5"
+   },
+   {
+    "personId": "dara",
+    "bookingId": "b_dara_m7",
+    "text": "50 signatures from Dara Mendez, Thursday evening, Jan 7"
+   },
+   {
+    "personId": "cora",
+    "bookingId": "b_cora_m5",
+    "text": "28 signatures from Cora Lund, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "bea",
+    "bookingId": "b_bea_m9",
+    "text": "40 signatures from Bea Okafor, Tuesday evening, Jan 5"
+   },
+   {
+    "personId": "arlo",
+    "bookingId": "b_arlo_m7",
+    "text": "52 signatures from Arlo Nakamura, Thursday evening, Jan 7"
+   },
+   {
+    "personId": "ada",
+    "bookingId": "b_ada_m5",
+    "text": "30 signatures from Ada Ortega, Saturday evening, Jan 9"
+   },
+   {
+    "personId": "tova",
+    "bookingId": "b_tova_wed13b",
+    "text": "38 signatures from Tova Adler, Wednesday evening, Jan 13"
+   },
+   {
+    "personId": "imani",
+    "bookingId": "b_imani_tue12",
+    "text": "52 signatures from Imani Brooks, Tuesday evening, Jan 12"
+   },
+   {
+    "personId": "odell",
+    "bookingId": "b_odell_mon11",
+    "text": "31 signatures from Odell Pierce, Monday evening, Jan 11"
+   },
+   {
+    "personId": null,
+    "text": "322 from shifts before Tuesday, Jan 5"
+   }
+  ],
+  "countedRecords": [
+   {
+    "personId": "joaquin",
+    "bookingId": "b_joaquin_m6",
+    "text": "45 signatures from Joaquin Hobbs, Saturday morning, Jan 9"
+   },
+   {
+    "personId": "joaquin",
+    "bookingId": "b_joaquin_m6",
+    "text": "Joaquin Hobbs reported 48. You counted 45. Both are kept."
+   },
+   {
+    "personId": "ingrid",
+    "bookingId": "b_ingrid_m5",
+    "text": "35 signatures from Ingrid Gill, Sunday morning, Jan 10"
+   },
+   {
+    "personId": "ingrid",
+    "bookingId": "b_ingrid_m5",
+    "text": "Ingrid Gill reported 37. You counted 35. Both are kept."
+   },
+   {
+    "personId": "henrik",
+    "bookingId": "b_henrik_m4",
+    "text": "25 signatures from Henrik Fraser, Monday morning, Jan 11"
+   },
+   {
+    "personId": "henrik",
+    "bookingId": "b_henrik_m4",
+    "text": "Henrik Fraser reported 26. You counted 25. Both are kept."
+   },
+   {
+    "personId": "freya",
+    "bookingId": "b_freya_m2",
+    "text": "35 signatures from Freya Dalton, Wednesday morning, Jan 13"
+   },
+   {
+    "personId": "freya",
+    "bookingId": "b_freya_m2",
+    "text": "Freya Dalton reported 38. You counted 35. Both are kept."
+   },
+   {
+    "personId": "dmitri",
+    "bookingId": "b_dmitri_m3",
+    "text": "49 signatures from Dmitri Becker, Tuesday morning, Jan 12"
+   },
+   {
+    "personId": "dmitri",
+    "bookingId": "b_dmitri_m3",
+    "text": "Dmitri Becker reported 50. You counted 49. Both are kept."
+   },
+   {
+    "personId": "lou",
+    "bookingId": "b_lou_m9",
+    "text": "27 signatures from Lou Mercer, Wednesday morning, Jan 6"
+   },
+   {
+    "personId": "lou",
+    "bookingId": "b_lou_m9",
+    "text": "Lou Mercer reported 30. You counted 27. Both are kept."
+   },
+   {
+    "personId": "lena",
+    "bookingId": "b_lena_m7",
+    "text": "41 signatures from Lena Keller, Friday morning, Jan 8"
+   },
+   {
+    "personId": "lena",
+    "bookingId": "b_lena_m7",
+    "text": "Lena Keller reported 42. You counted 41. Both are kept."
+   },
+   {
+    "personId": "kai",
+    "bookingId": "b_kai_m5",
+    "text": "17 signatures from Kai Ibarra, Sunday morning, Jan 10"
+   },
+   {
+    "personId": "kai",
+    "bookingId": "b_kai_m5",
+    "text": "Kai Ibarra reported 20. You counted 17. Both are kept."
+   },
+   {
+    "personId": "ines",
+    "bookingId": "b_ines_m7",
+    "text": "41 signatures from Ines Boone, Friday morning, Jan 8"
+   },
+   {
+    "personId": "ines",
+    "bookingId": "b_ines_m7",
+    "text": "Ines Boone reported 44. You counted 41. Both are kept."
+   },
+   {
+    "personId": "hugo",
+    "bookingId": "b_hugo_m5",
+    "text": "21 signatures from Hugo Silva, Sunday morning, Jan 10"
+   },
+   {
+    "personId": "hugo",
+    "bookingId": "b_hugo_m5",
+    "text": "Hugo Silva reported 22. You counted 21. Both are kept."
+   },
+   {
+    "personId": "hank",
+    "bookingId": "b_hank_m9",
+    "text": "31 signatures from Hank Rowe, Wednesday morning, Jan 6"
+   },
+   {
+    "personId": "hank",
+    "bookingId": "b_hank_m9",
+    "text": "Hank Rowe reported 34. You counted 31. Both are kept."
+   },
+   {
+    "personId": "faye",
+    "bookingId": "b_faye_m5",
+    "text": "21 signatures from Faye Barnes, Sunday morning, Jan 10"
+   },
+   {
+    "personId": "faye",
+    "bookingId": "b_faye_m5",
+    "text": "Faye Barnes reported 24. You counted 21. Both are kept."
+   },
+   {
+    "personId": "etta",
+    "bookingId": "b_etta_m9",
+    "text": "35 signatures from Etta Farrow, Wednesday morning, Jan 6"
+   },
+   {
+    "personId": "etta",
+    "bookingId": "b_etta_m9",
+    "text": "Etta Farrow reported 36. You counted 35. Both are kept."
+   },
+   {
+    "personId": "emmett",
+    "bookingId": "b_emmett_m7",
+    "text": "45 signatures from Emmett Doyle, Friday morning, Jan 8"
+   },
+   {
+    "personId": "emmett",
+    "bookingId": "b_emmett_m7",
+    "text": "Emmett Doyle reported 48. You counted 45. Both are kept."
+   },
+   {
+    "personId": "dev",
+    "bookingId": "b_dev_m9",
+    "text": "35 signatures from Dev Kapoor, Wednesday morning, Jan 6"
+   },
+   {
+    "personId": "dev",
+    "bookingId": "b_dev_m9",
+    "text": "Dev Kapoor reported 38. You counted 35. Both are kept."
+   },
+   {
+    "personId": "dara",
+    "bookingId": "b_dara_m7",
+    "text": "49 signatures from Dara Mendez, Friday morning, Jan 8"
+   },
+   {
+    "personId": "dara",
+    "bookingId": "b_dara_m7",
+    "text": "Dara Mendez reported 50. You counted 49. Both are kept."
+   },
+   {
+    "personId": "cora",
+    "bookingId": "b_cora_m5",
+    "text": "25 signatures from Cora Lund, Sunday morning, Jan 10"
+   },
+   {
+    "personId": "cora",
+    "bookingId": "b_cora_m5",
+    "text": "Cora Lund reported 28. You counted 25. Both are kept."
+   },
+   {
+    "personId": "arlo",
+    "bookingId": "b_arlo_m7",
+    "text": "49 signatures from Arlo Nakamura, Friday morning, Jan 8"
+   },
+   {
+    "personId": "arlo",
+    "bookingId": "b_arlo_m7",
+    "text": "Arlo Nakamura reported 52. You counted 49. Both are kept."
+   },
+   {
+    "personId": "ada",
+    "bookingId": "b_ada_m5",
+    "text": "29 signatures from Ada Ortega, Sunday morning, Jan 10"
+   },
+   {
+    "personId": "ada",
+    "bookingId": "b_ada_m5",
+    "text": "Ada Ortega reported 30. You counted 29. Both are kept."
+   },
+   {
+    "personId": "odell",
+    "bookingId": "b_odell_mon11",
+    "text": "29 signatures from Odell Pierce, Tuesday morning, Jan 12"
+   },
+   {
+    "personId": "odell",
+    "bookingId": "b_odell_mon11",
+    "text": "Odell Pierce reported 31. You counted 29. Both are kept."
+   },
+   {
+    "personId": null,
+    "text": "315 from shifts before Tuesday, Jan 5"
+   }
+  ],
+  "verifiedRecords": [
+   {
+    "personId": null,
+    "text": "65 signatures verified of 68 checked, Monday evening, Jan 11"
+   },
+   {
+    "personId": null,
+    "text": "188 signatures verified of 200 checked, Saturday evening, Jan 9"
+   },
+   {
+    "personId": null,
+    "text": "121 signatures verified of 128 checked, Thursday evening, Jan 7"
+   },
+   {
+    "personId": null,
+    "text": "301 from shifts before Tuesday, Jan 5"
+   }
+  ]
+ },
+ "facts": {
+  "nell": [
+   {
+    "k": "Signed up",
+    "v": "Wednesday, Jan 13"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "june": [
+   {
+    "k": "Call due",
+    "v": "Thursday, Jan 14"
+   },
+   {
+    "k": "Your note, Monday, Jan 11",
+    "v": "June Castillo asked to talk on Thursday, Jan 14"
+   }
+  ],
+  "walt": [
+   {
+    "k": "Call on",
+    "v": "Friday, Jan 15"
+   },
+   {
+    "k": "Your note, Monday, Jan 11",
+    "v": "Ask about a Friday evening"
+   }
+  ],
+  "theo": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 4 pm, Elm Street Library"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "priya": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 10 am, Elm Street Library"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Pickup or delivery not chosen"
+   }
+  ],
+  "bram": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 13, Elm Street Library"
+   },
+   {
+    "k": "After-shift report",
+    "v": "Not received yet"
+   }
+  ],
+  "tova": [
+   {
+    "k": "Reported",
+    "v": "38 signatures"
+   },
+   {
+    "k": "Completed sheets",
+    "v": "Omar Haddad has the sheets for you"
+   }
+  ],
+  "imani": [
+   {
+    "k": "Reported",
+    "v": "52 signatures"
+   },
+   {
+    "k": "Counted",
+    "v": "Not yet"
+   }
+  ],
+  "odell": [
+   {
+    "k": "Counted",
+    "v": "29 signatures"
+   },
+   {
+    "k": "Next shift",
+    "v": "None yet"
+   }
+  ],
+  "cleo": [
+   {
+    "k": "Away until",
+    "v": "Monday, Jan 18"
+   }
+  ],
+  "abel": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 8 am, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "ada": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 10 am, Pier Nine"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "alma": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 1 pm, Alder Commons"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "arlo": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 8 am, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "asa": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 6 pm, Brookside Post Office"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "bea": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 7 pm, Westside Transit Center"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "clara": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 7 pm, Westside Transit Center"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "cora": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 12 pm, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "cyrus": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 2 pm, Pier Nine"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "dara": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 12 pm, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "della": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 6 pm, Pier Nine"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "dev": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 9 am, Oak Plaza"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "edith": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 9 am, Oak Plaza"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "eli": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "elsa": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 4 pm, Cedar Park"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "emmett": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "esme": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 9 am, Hill Street Station"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "etta": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 11 am, Westside Transit Center"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "ezra": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 9 am, Hill Street Station"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "faye": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 4 pm, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "felix": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 6 pm, Pier Nine"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "flora": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 11 am, Westside Transit Center"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "gwen": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 11 am, Riverside Campus"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "hank": [
+   {
+    "k": "Shift",
+    "v": "Monday, Jan 18, 3 pm, Riverside Campus"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "hazel": [
+   {
+    "k": "Shift",
+    "v": "Monday, Jan 18, 8 am, Cedar Park"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "hugo": [
+   {
+    "k": "Shift",
+    "v": "Monday, Jan 18, 10 am, Brookside Post Office"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "ida": [
+   {
+    "k": "Shift",
+    "v": "Monday, Jan 18, 12 pm, Union Square"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "ines": [
+   {
+    "k": "Shift",
+    "v": "Tuesday, Jan 19, 11 am, Market Hall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "iris": [
+   {
+    "k": "Shift",
+    "v": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "ivan": [
+   {
+    "k": "Shift",
+    "v": "Tuesday, Jan 19, 3 pm, Westside Transit Center"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "jonah": [
+   {
+    "k": "Shift",
+    "v": "Tuesday, Jan 19, 11 am, Market Hall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "kai": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 20, 8 am, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "kira": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 20, 10 am, Pier Nine"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "lena": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 20, 8 am, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "levi": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 20, 8 am, Cedar Park"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "lou": [
+   {
+    "k": "Shift",
+    "v": "Tuesday, Jan 19, 5 pm, Oak Plaza"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Received"
+   }
+  ],
+  "mabel": [
+   {
+    "k": "Shift",
+    "v": "Thursday, Jan 14, 10 am, Pier Nine"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Pickup or delivery not chosen"
+   }
+  ],
+  "milo": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 10 am, Lakeview Library"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Omar Haddad is going to deliver the blank sheets to Milo Oduya"
+   }
+  ],
+  "nico": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 15, 12 pm, Union Square"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Nico Price"
+   }
+  ],
+  "noor": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 9 am, Hill Street Station"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Pickup or delivery not chosen"
+   }
+  ],
+  "opal": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 5 pm, Alder Commons"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Omar Haddad is going to deliver the blank sheets to Opal Stone"
+   }
+  ],
+  "otis": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 16, 7 pm, Westside Transit Center"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Omar Haddad is going to deliver the blank sheets to Otis Trask"
+   }
+  ],
+  "pearl": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 11 am, Riverside Campus"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Pickup or delivery not chosen"
+   }
+  ],
+  "quinn": [
+   {
+    "k": "Shift",
+    "v": "Sunday, Jan 17, 12 pm, North Gate Mall"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Quinn Vega"
+   }
+  ],
+  "remy": [
+   {
+    "k": "Shift",
+    "v": "Monday, Jan 18, 9 am, Alder Commons"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Omar Haddad is going to deliver the blank sheets to Remy Webb"
+   }
+  ],
+  "rory": [
+   {
+    "k": "Shift",
+    "v": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Pickup or delivery not chosen"
+   }
+  ],
+  "rosa": [
+   {
+    "k": "Shift",
+    "v": "Friday, Jan 22, 7 pm, Riverside Campus"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Omar Haddad is going to deliver the blank sheets to Rosa Zimmer"
+   }
+  ],
+  "silas": [
+   {
+    "k": "Shift",
+    "v": "Saturday, Jan 23, 3 pm, Riverside Campus"
+   },
+   {
+    "k": "Blank sheets",
+    "v": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Silas Abbott"
+   }
+  ],
+  "vera": [
+   {
+    "k": "Call due",
+    "v": "Thursday, Jan 14"
+   },
+   {
+    "k": "Your note, Sunday, Jan 10",
+    "v": "Vera Burke asked to talk on Thursday, Jan 14"
+   }
+  ],
+  "wes": [
+   {
+    "k": "Text due",
+    "v": "Thursday, Jan 14"
+   },
+   {
+    "k": "Your note, Saturday, Jan 9",
+    "v": "Ask about a shift in Ward 2"
+   }
+  ],
+  "anders": [
+   {
+    "k": "Call due",
+    "v": "Thursday, Jan 14"
+   },
+   {
+    "k": "Your note, Friday, Jan 8",
+    "v": "Anders Abara asked to talk on Thursday, Jan 14"
+   }
+  ],
+  "beau": [
+   {
+    "k": "Email due",
+    "v": "Thursday, Jan 14"
+   },
+   {
+    "k": "Your note, Thursday, Jan 7",
+    "v": "Ask about a shift in Ward 6"
+   }
+  ],
+  "caleb": [
+   {
+    "k": "Call due",
+    "v": "Thursday, Jan 14"
+   },
+   {
+    "k": "Your note, Wednesday, Jan 6",
+    "v": "Caleb Calloway asked to talk on Thursday, Jan 14"
+   }
+  ],
+  "daphne": [
+   {
+    "k": "Text on",
+    "v": "Wednesday, Jan 20"
+   },
+   {
+    "k": "Your note, Tuesday, Jan 5",
+    "v": "Ask about a shift in Ward 2"
+   }
+  ],
+  "elena": [
+   {
+    "k": "Call on",
+    "v": "Friday, Jan 15"
+   },
+   {
+    "k": "Your note, Sunday, Jan 10",
+    "v": "Elena Eriksen asked to talk on Friday, Jan 15"
+   }
+  ],
+  "gideon": [
+   {
+    "k": "Email on",
+    "v": "Saturday, Jan 16"
+   },
+   {
+    "k": "Your note, Saturday, Jan 9",
+    "v": "Ask about a shift in Ward 7"
+   }
+  ],
+  "hana": [
+   {
+    "k": "Call on",
+    "v": "Sunday, Jan 17"
+   },
+   {
+    "k": "Your note, Friday, Jan 8",
+    "v": "Hana Galvan asked to talk on Sunday, Jan 17"
+   }
+  ],
+  "isla": [
+   {
+    "k": "Text on",
+    "v": "Monday, Jan 18"
+   },
+   {
+    "k": "Your note, Thursday, Jan 7",
+    "v": "Ask about a shift in Ward 6"
+   }
+  ],
+  "jasper": [
+   {
+    "k": "Signed up",
+    "v": "Wednesday, Jan 13"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "keiko": [
+   {
+    "k": "Signed up",
+    "v": "Tuesday, Jan 12"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "leif": [
+   {
+    "k": "Signed up",
+    "v": "Monday, Jan 11"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "maren": [
+   {
+    "k": "Signed up",
+    "v": "Wednesday, Jan 13"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "nadia": [
+   {
+    "k": "Signed up",
+    "v": "Tuesday, Jan 12"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "oscar": [
+   {
+    "k": "Signed up",
+    "v": "Monday, Jan 11"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "petra": [
+   {
+    "k": "Signed up",
+    "v": "Wednesday, Jan 13"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "rafael": [
+   {
+    "k": "Signed up",
+    "v": "Tuesday, Jan 12"
+   },
+   {
+    "k": "First contact",
+    "v": "Not made yet"
+   }
+  ],
+  "selma": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 13, Pier Nine"
+   },
+   {
+    "k": "After-shift report",
+    "v": "Not received yet"
+   }
+  ],
+  "tariq": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 13, Riverside Campus"
+   },
+   {
+    "k": "After-shift report",
+    "v": "Not received yet"
+   }
+  ],
+  "una": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 13, Union Square"
+   },
+   {
+    "k": "After-shift report",
+    "v": "Not received yet"
+   }
+  ],
+  "viola": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 13, Alder Commons"
+   },
+   {
+    "k": "After-shift report",
+    "v": "Not received yet"
+   }
+  ],
+  "wren": [
+   {
+    "k": "Shift",
+    "v": "Wednesday, Jan 13, Brookside Post Office"
+   },
+   {
+    "k": "After-shift report",
+    "v": "Not received yet"
+   }
+  ],
+  "xavier": [
+   {
+    "k": "Reported",
+    "v": "52 signatures"
+   },
+   {
+    "k": "Completed sheets",
+    "v": "Rosa Zimmer has the sheets for you"
+   }
+  ],
+  "yusuf": [
+   {
+    "k": "Reported",
+    "v": "29 signatures"
+   },
+   {
+    "k": "Completed sheets",
+    "v": "Hand-off: Yusuf Winslow is going to hand the sheets to you. At the campaign office, Friday, Jan 15"
+   }
+  ],
+  "zadie": [
+   {
+    "k": "Reported",
+    "v": "40 signatures"
+   },
+   {
+    "k": "Completed sheets",
+    "v": "Omar Haddad has the sheets for you"
+   }
+  ],
+  "amara": [
+   {
+    "k": "Reported",
+    "v": "51 signatures"
+   },
+   {
+    "k": "Completed sheets",
+    "v": "Pickup: Opal Stone is going to pick up the sheets from Amara Yoder"
+   }
+  ],
+  "bruno": [
+   {
+    "k": "Reported",
+    "v": "28 signatures"
+   },
+   {
+    "k": "Completed sheets",
+    "v": "Omar Haddad has the sheets for you"
+   }
+  ],
+  "celeste": [
+   {
+    "k": "Reported",
+    "v": "39 signatures"
+   },
+   {
+    "k": "Counted",
+    "v": "Not yet"
+   }
+  ],
+  "dmitri": [
+   {
+    "k": "Counted",
+    "v": "49 signatures"
+   },
+   {
+    "k": "Next shift",
+    "v": "None yet"
+   }
+  ],
+  "enzo": [
+   {
+    "k": "Reported",
+    "v": "27 signatures"
+   },
+   {
+    "k": "Counted",
+    "v": "Not yet"
+   }
+  ],
+  "freya": [
+   {
+    "k": "Counted",
+    "v": "35 signatures"
+   },
+   {
+    "k": "Next shift",
+    "v": "None yet"
+   }
+  ],
+  "greta": [
+   {
+    "k": "Reported",
+    "v": "49 signatures"
+   },
+   {
+    "k": "Counted",
+    "v": "Not yet"
+   }
+  ],
+  "henrik": [
+   {
+    "k": "Counted",
+    "v": "25 signatures"
+   },
+   {
+    "k": "Next shift",
+    "v": "None yet"
+   }
+  ],
+  "ingrid": [
+   {
+    "k": "Counted",
+    "v": "35 signatures"
+   },
+   {
+    "k": "Next shift",
+    "v": "None yet"
+   }
+  ],
+  "joaquin": [
+   {
+    "k": "Counted",
+    "v": "45 signatures"
+   },
+   {
+    "k": "Next shift",
+    "v": "None yet"
+   }
+  ],
+  "lionel": [
+   {
+    "k": "Away until",
+    "v": "Saturday, Jan 23"
+   }
+  ],
+  "marisol": [
+   {
+    "k": "Status",
+    "v": "Currently uninterested"
+   }
+  ]
+ }
+}

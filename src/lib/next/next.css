@@ -1,0 +1,15 @@
+/* The new look's shared parts. Colors come from tokens.css. */
+.next { background: var(--section-100); min-height: 100dvh; }
+.next .wrap { max-width: 1480px; }
+.next summary { cursor: pointer; }
+.next-key, .next-primary { transition: transform .22s cubic-bezier(.2, .8, .2, 1), background-color .16s, border-color .16s; }
+.next-key { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.next-key:hover { border-color: var(--text); background: var(--surface-raised); color: var(--text); }
+.next-primary { background: var(--next-action); color: var(--next-on-action); border: 1px solid var(--next-action); }
+.next-primary:hover { background: var(--next-action-deep); color: var(--next-on-action); }
+.next-key:active, .next-primary:active { transform: scale(.96); }
+/* Everything underlined that can be pressed has the same line */
+.next a:not(.key), .next .next-link { color: var(--text); text-decoration: underline 1px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 5px; }
+.next a:not(.key):hover, .next .next-link:hover { text-decoration-color: currentColor; }
+.next h2 { font-size: var(--fs-h2); }
+@media (prefers-reduced-motion: reduce) { .next-key:active, .next-primary:active { transform: none; } }
