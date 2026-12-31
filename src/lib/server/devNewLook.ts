@@ -347,6 +347,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 		let whoPicksUp: string | null = null;
 		let nextPickup: string | null = null;
 		let collectWhere: string | null = null;
+		let runnerHasOn: string | null = null;
 
 		if (hasReport && sheetsInfo) {
 			if (sheetsInfo.wayBack === 'self') {
@@ -359,6 +360,9 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				// Without a typed Collection scheduled date, the workbook reader's `dueBack`
 				// sets `next_pickup` to `deliveredOn + 7` until collected.
 				nextPickup = !collected ? addDays(deliveredDate ?? sh.date, OVERDUE_DAYS) : null;
+				if (!collected && sheetsInfo.holder === 'omar') {
+					runnerHasOn = parseLabelDate(sheetsInfo.confirmedAt) ?? addDays(sh.date, 1);
+				}
 			}
 		}
 
@@ -394,7 +398,8 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				who_picks_up: whoPicksUp,
 				next_pickup: nextPickup,
 				signatures_on_hand: !collected && hasReport ? b.report!.count : null,
-				estimate_as_of: null
+				estimate_as_of: null,
+				runner_has_on: runnerHasOn
 			});
 
 			if (deliveredDate) {

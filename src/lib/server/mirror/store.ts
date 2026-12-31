@@ -1011,7 +1011,8 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				who_picks_up: s.whoPicksUp,
 				next_pickup: s.nextPickup,
 				signatures_on_hand: s.signaturesOnHand,
-				estimate_as_of: s.estimateAsOf
+				estimate_as_of: s.estimateAsOf,
+				runner_has_on: s.runnerHasOn
 			}))
 		),
 		batch(

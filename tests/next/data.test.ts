@@ -45,31 +45,6 @@ const ALLOWED_FACT_DIFFS: Record<string, { reason: string; expectedLabel?: Recor
 	isla: {
 		reason: 'follow_up has no contact method (text) and no setOn date',
 		expectedLabel: { 'Text on': 'Call on', 'Your note, Thursday, Jan 7': 'Note' }
-	},
-	// Sheet log has no column for a runner holding completed sheets before reaching the office.
-	tova: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Omar Haddad has the sheets for you': 'Pickup: Omar Haddad is going to pick up the sheets from Tova Adler'
-		}
-	},
-	xavier: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Rosa Zimmer has the sheets for you': 'Pickup: Rosa Zimmer is going to pick up the sheets from Xavier Valdez'
-		}
-	},
-	zadie: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Omar Haddad has the sheets for you': 'Pickup: Omar Haddad is going to pick up the sheets from Zadie Xiong'
-		}
-	},
-	bruno: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Omar Haddad has the sheets for you': 'Pickup: Omar Haddad is going to pick up the sheets from Bruno Zhang'
-		}
 	}
 };
 
@@ -77,16 +52,12 @@ const ALLOWED_FACT_DIFFS: Record<string, { reason: string; expectedLabel?: Recor
  * Allowed checklist differences from `newLook.samples.json`, each tied to a
  * missing workbook/schema column or mockup-only baseline constant:
  * - `messages` section (`send_booked`): Shifts does not store which emails went out.
- * - `completed_sheets`: only Yusuf (volunteer drop-off) is a task; Tova, Xavier, Zadie and
- *   Bruno read as planned runner pickups until Collected on or Collection scheduled passes.
  * - `followup` task titles/subs: no `how` (call/email/text) or `setOn` on `follow_up`.
  * - `totals`: mockup `model.js` adds hardcoded `BASE_TOTALS` (322 / 315 / 301) not in `madeUp.json`.
  * - `steps.needs_sheets.others`: Opal and Quinn join `others` because `send_booked` does not cover them.
- * - `steps.sheets_coming.others`: Tova, Xavier, Zadie and Bruno join `others` alongside Amara.
  */
 const ALLOWED_SECTION_DIFFS = {
 	omittedSections: ['messages'] as const,
-	runnerHoldingInSheetsComing: ['trial:tova', 'trial:xavier', 'trial:zadie', 'trial:bruno'] as const,
 	uncoveredWithoutBookedEmail: ['trial:opal', 'trial:quinn'] as const,
 	mockupBaseTotals: { Reported: 322, Counted: 315, Verified: 301 }
 };
@@ -222,27 +193,37 @@ describe('new look data: seeding and loaders', () => {
 		);
 		expect(blank.jobs[0].tasks.every((t) => t.handOff?.sheets === 'blank' && t.handOff.state === 'nobody')).toBe(true);
 
-		// Completed sheets: Yusuf matches verbatim; the 4 runner-holding rows are in `others` because Sheet log lacks runner-holding custody.
+		// Completed sheets: all 5 tasks match verbatim (Yusuf drop-off + 4 runner-holding tasks with HandOff.held).
 		const completed = bySec.get('completed_sheets')!;
-		expect(completed.count).toBe(1);
-		expect(completed.jobs[0].tasks.map((t) => t.id)).toEqual(['receive_b_yusuf_m2']);
-		const sampleYusuf = sampleBySec.get('completed_sheets')!.jobs[0].tasks.find((t) => t.id === 'receive_b_yusuf_m2')!;
-		const actualYusuf = completed.jobs[0].tasks[0];
-		expect({
-			id: actualYusuf.id,
-			title: actualYusuf.title,
-			sub: actualYusuf.sub,
-			action: actualYusuf.action,
-			finishes: actualYusuf.finishes
-		}).toEqual({
-			id: sampleYusuf.id,
-			title: sampleYusuf.title,
-			sub: sampleYusuf.sub,
-			action: sampleYusuf.action,
-			finishes: sampleYusuf.finishes
-		});
+		const sampleCompleted = sampleBySec.get('completed_sheets')!;
+		expect(completed.count).toBe(sampleCompleted.count);
+		expect(completed.jobs.map((j) => [j.id, j.title, j.sub, j.button, j.tasks.length])).toEqual(
+			sampleCompleted.jobs.map((j) => [j.id, j.title, j.sub, j.button, j.tasks.length])
+		);
+		expect(
+			completed.jobs[0].tasks.map((t) => ({
+				id: t.id,
+				title: t.title,
+				sub: t.sub,
+				action: t.action,
+				finishes: t.finishes
+			}))
+		).toEqual(
+			sampleCompleted.jobs[0].tasks.map((t) => ({
+				id: t.id,
+				title: t.title,
+				sub: t.sub,
+				action: t.action,
+				finishes: t.finishes
+			}))
+		);
+		const actualTova = completed.jobs[0].tasks.find((t) => t.id === 'receive_b_tova_wed13b')!;
+		expect(actualTova.handOff?.held).toEqual({ by: 'Omar Haddad', since: '2027-01-13' });
+		expect(actualTova.handOff?.words).toBe('Omar Haddad has Tova Adler’s completed sheets.');
+		const actualYusuf = completed.jobs[0].tasks.find((t) => t.id === 'receive_b_yusuf_m2')!;
 		expect(actualYusuf.handOff?.sheets).toBe('completed');
 		expect(actualYusuf.handOff?.state).toBe('planned');
+		expect(actualYusuf.handOff?.held ?? null).toBeNull();
 
 		// Sheets to count and check: exact count (9), exact 2 jobs, exact 8 count tasks + check_result ("288 counted signatures have no result yet").
 		const toCount = bySec.get('sheets_to_count')!;
@@ -298,14 +279,6 @@ describe('new look data: seeding and loaders', () => {
 				const expectedOthers = [
 					...sample.others!.people.map((p) => p.who.key),
 					...ALLOWED_SECTION_DIFFS.uncoveredWithoutBookedEmail
-				].sort();
-				expect(actual.others?.title).toBe(sample.others?.title);
-				expect(actual.others?.people.map((p) => p.who.key).sort()).toEqual(expectedOthers);
-			} else if (step === 'sheets_coming') {
-				expect(actual.sections.map((s) => [s.id, s.count])).toEqual([['completed_sheets', 1]]);
-				const expectedOthers = [
-					...sample.others!.people.map((p) => p.who.key),
-					...ALLOWED_SECTION_DIFFS.runnerHoldingInSheetsComing
 				].sort();
 				expect(actual.others?.title).toBe(sample.others?.title);
 				expect(actual.others?.people.map((p) => p.who.key).sort()).toEqual(expectedOthers);
@@ -523,5 +496,20 @@ describe('new look data: seeding and loaders', () => {
 				today
 			}).state
 		).toBe('done');
+
+		const heldCompleted = computeCompletedHandOff({
+			personName: 'Tova Adler',
+			count: 4,
+			collectedOn: null,
+			whoCollects: 'Omar Haddad',
+			collectDay: '2027-01-19',
+			collectWhere: null,
+			today,
+			runnerHasOn: '2027-01-13'
+		});
+		expect(heldCompleted.held).toEqual({ by: 'Omar Haddad', since: '2027-01-13' });
+		expect(heldCompleted.words).toBe('Omar Haddad has Tova Adler’s completed sheets.');
+		expect(heldCompleted.from).toBe('Omar Haddad');
+		expect(heldCompleted.to).toBe('You');
 	});
 });

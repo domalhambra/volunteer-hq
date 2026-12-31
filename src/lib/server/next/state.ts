@@ -183,6 +183,7 @@ export function computeCompletedHandOff(input: {
 	collectDay: string | null;
 	collectWhere: string | null;
 	today: string;
+	runnerHasOn?: string | null;
 }): HandOff {
 	const dropoff = isVolunteerDropoff(input.whoCollects);
 	if (filled(input.collectedOn)) {
@@ -199,6 +200,28 @@ export function computeCompletedHandOff(input: {
 				to,
 				count: input.count,
 				day: input.collectedOn
+			})
+		};
+	}
+	if (filled(input.runnerHasOn) && filled(input.whoCollects) && !dropoff) {
+		const by = input.whoCollects.trim();
+		const since = input.runnerHasOn.trim();
+		const held = { by, since };
+		return {
+			sheets: 'completed',
+			state: 'unconfirmed',
+			from: by,
+			to: 'You',
+			held,
+			words: handOffWords({
+				sheets: 'completed',
+				state: 'unconfirmed',
+				from: by,
+				to: 'You',
+				personName: input.personName,
+				count: input.count,
+				day: since,
+				held
 			})
 		};
 	}
@@ -473,7 +496,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 				whoCollects,
 				collectDay,
 				collectWhere,
-				today
+				today,
+				runnerHasOn: req?.runner_has_on ?? null
 			});
 
 			const view: BookingStateView = {
@@ -910,6 +934,25 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 							handOff: h
 						}
 					});
+				} else if (h.held) {
+					completedEntries.push({
+						section: 'completed_sheets',
+						jobKey: 'receive_sheets',
+						kindOrder: 1,
+						rowOrder,
+						task: {
+							id: `receive_${b.booking.source_key}`,
+							who: pv.who,
+							title: words.receiveHeldTitle(h.held.by, pv.who.name),
+							sub: words.receiveHeldSub(pv.who.name, reported),
+							step: 'sheets_coming',
+							action: words.receiveAction,
+							finishes: true,
+							facts: pv.facts,
+							note: null,
+							handOff: h
+						}
+					});
 				} else if (isVolunteerDropoff(b.whoCollects)) {
 					const plan = dropoffPlanPhrase(b.collectWhere, b.collectDay, today);
 					completedEntries.push({
@@ -1062,6 +1105,9 @@ export function blankSheetsFact(name: string, b: BookingStateView): Fact {
 
 /** Fact line for a booking's completed sheets state. */
 export function completedSheetsFact(name: string, b: BookingStateView, today: string): Fact {
+	if (b.completedHandOff.held) {
+		return { label: 'Completed sheets', value: `${b.completedHandOff.held.by} has the sheets for you`, open: true };
+	}
 	if (b.completedHandOff.state === 'nobody') {
 		return { label: 'Completed sheets', value: 'Pickup or hand-off not chosen', open: true };
 	}
@@ -1178,7 +1224,7 @@ export function profileWaitingLine(pv: PersonView, today: string): string {
 	}
 	if (unfinishedPast.length > 0) {
 		const b = unfinishedPast[0];
-		if (b.hasReport && !b.collected && b.whoCollects && !isVolunteerDropoff(b.whoCollects)) {
+		if (b.hasReport && !b.collected && !b.completedHandOff.held && b.whoCollects && !isVolunteerDropoff(b.whoCollects)) {
 			const poss = /s$/i.test(who.name) ? `${who.name}’` : `${who.name}’s`;
 			return `Nothing for you to do. ${b.whoCollects} is going to pick up ${poss} completed sheets next.`;
 		}

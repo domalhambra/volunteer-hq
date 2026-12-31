@@ -35,6 +35,8 @@ export type HandOff = {
 	to: string;
 	/** "Omar Haddad is going to deliver 10 blank sheets by Saturday, Jan 16." */
 	words: string;
+	/** Set when a runner holds the completed sheets on the way to the campaign. */
+	held?: { by: string; since: string } | null;
 };
 
 export type Task = {
