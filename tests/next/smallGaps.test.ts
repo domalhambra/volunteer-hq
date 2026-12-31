@@ -157,7 +157,7 @@ describe('Item 3: Without JavaScript (Email History & TimesRowsEditor)', () => {
 				idPrefix: 't',
 				lines: [{ sheetId: 'r1', weekdays: [2], date: '', start: '10:00', end: '12:00', spots: '2' }],
 				allowNoJsSpare: true
-			} as Record<string, unknown>
+			}
 		});
 		expect(body).toContain('nojs-spare');
 		expect(body).toContain('name="lineCount" value="2"');

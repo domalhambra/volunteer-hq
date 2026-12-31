@@ -1,3 +1,28 @@
+<script module lang="ts">
+	import type { Saved } from './saves';
+
+	type ActiveQuick = {
+		id: string;
+		done: Extract<Saved, { ok: true }> | null;
+		undone: string;
+		restoreFocus: boolean;
+	};
+
+	let activeQuick = $state<ActiveQuick | null>(null);
+	let quickTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function clearQuickTimer() {
+		clearTimeout(quickTimer);
+	}
+
+	function scheduleQuickClear(ms: number) {
+		clearTimeout(quickTimer);
+		quickTimer = setTimeout(() => {
+			activeQuick = null;
+		}, ms);
+	}
+</script>
+
 <script lang="ts">
 	/**
 	 * Every form that saves. It posts one save from `saves.ts` and, with
@@ -48,8 +73,6 @@
 	let inFlight = false;
 	let busy = $state(false);
 	let done = $state<Extract<Saved, { ok: true }> | null>(null);
-	let quickDone = $state<Extract<Saved, { ok: true }> | null>(null);
-	let quickUndone = $state('');
 	let why = $state('');
 	// What Undo put back, and what it could not: said once, until the next press.
 	let undone = $state('');
@@ -57,6 +80,25 @@
 	let savedEl = $state<HTMLElement | null>(null);
 	let quickSavedEl = $state<HTMLElement | null>(null);
 	let formEl = $state<HTMLFormElement | null>(null);
+
+	const quickId = $derived(
+		`${save}:${fields.person ?? fields.place ?? fields.shift ?? fields.key ?? ''}`
+	);
+	const quickEntry = $derived(quick && activeQuick?.id === quickId ? activeQuick : null);
+	const quickDone = $derived(quickEntry?.done ?? null);
+	const quickUndone = $derived(quickEntry?.undone ?? '');
+
+	$effect(() => {
+		if (!quickEntry?.restoreFocus || !formEl) return;
+		if (typeof document !== 'undefined') {
+			const cur = document.activeElement;
+			const lost = !cur || cur === document.body || !document.contains(cur);
+			if (lost) firstFocusable(formEl)?.focus({ preventScroll: true });
+		}
+		if (activeQuick?.id === quickId) {
+			activeQuick = { ...activeQuick, restoreFocus: false };
+		}
+	});
 
 	const back = $derived(page.url.pathname + page.url.search);
 
@@ -139,14 +181,8 @@
 	}
 	/** Reading the words, or reaching for Undo, holds the pause. */
 	const hold = () => clearTimeout(timer);
-
-	function restQuick() {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			quickDone = null;
-			quickUndone = '';
-		}, REST_MS);
-	}
+	const holdQuick = () => clearQuickTimer();
+	const restQuick = () => scheduleQuickClear(REST_MS);
 
 	function onSavedFocusIn(e: FocusEvent) {
 		// Automatic focus on the status box itself lets the timer run; moving focus onto Undo pauses it.
@@ -163,9 +199,8 @@
 	function onQuickKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			e.preventDefault();
-			hold();
-			quickDone = null;
-			quickUndone = '';
+			holdQuick();
+			if (activeQuick?.id === quickId) activeQuick = null;
 			firstFocusable(formEl)?.focus({ preventScroll: true });
 		}
 	}
@@ -179,8 +214,10 @@
 		busy = true;
 		why = '';
 		undone = '';
-		quickUndone = '';
-		if (!undoing) quickDone = null;
+		if (quick) {
+			holdQuick();
+			if (!undoing && activeQuick?.id === quickId) activeQuick = null;
+		}
 		hold();
 		return async ({ result }: { result: { type: string; data?: unknown } }) => {
 			inFlight = false;
@@ -189,13 +226,12 @@
 			if (!said.ok) {
 				why = said.why;
 				if (done) rest();
-				else if (quickDone) restQuick();
+				else if (quick && activeQuick?.id === quickId) restQuick();
 				return;
 			}
 			if (undoing) {
 				if (quick) {
-					quickDone = null;
-					quickUndone = said.words;
+					activeQuick = { id: quickId, done: null, undone: said.words, restoreFocus: true };
 					await invalidateAll();
 					await tick();
 					firstFocusable(formEl)?.focus({ preventScroll: true });
@@ -213,8 +249,8 @@
 			}
 			onsaved?.(said);
 			if (quick) {
+				activeQuick = { id: quickId, done: said, undone: '', restoreFocus: true };
 				await invalidateAll();
-				quickDone = said;
 				restQuick();
 				return;
 			}
@@ -245,9 +281,9 @@
 				class="quick-saved"
 				role="status"
 				bind:this={quickSavedEl}
-				onpointerenter={hold}
+				onpointerenter={holdQuick}
 				onpointerleave={restQuick}
-				onfocusin={hold}
+				onfocusin={holdQuick}
 				onfocusout={onQuickFocusOut}
 				onkeydown={onQuickKeyDown}
 			>
