@@ -5,7 +5,7 @@ import { forOrg } from '../../db/scope';
 import { undo, type ChangeRow } from '../../app/history';
 import { writesWorkbook } from '../../app/mode';
 import { knownCells, queueWrite, replaceUntried, same } from '../../sync/outbox';
-import { undoWithSheetLog } from '../../sync/sheetLog';
+import { undoNextWithSheetLog } from '../../sync/sheetLog';
 import type { Cells } from '../../sync/sheets';
 import { parsePhone, parseYes } from '../../../workbook/cells';
 import { CAN_DELIVER_HEADER } from '../../../workbook/shape';
@@ -77,8 +77,8 @@ function cleanHistoryWhy(why: string): string {
  * - For batches touching `person`, reverses the batch in one transaction and,
  *   in a synced group, verifies every affected People cell is still as the save
  *   left it before queueing the old People values back.
- * - For all other batches (Sheet log, plans, reports, checks), delegates to
- *   `undoWithSheetLog`.
+ * - For all other batches (Sheet log, plans, reports, checks, bookings),
+ *   delegates to `undoNextWithSheetLog`.
  */
 export async function runNextUndo(db: Db, org: Org, by: string, now: Date, changeId: string): Promise<Saved> {
 	const id = changeId.trim();
@@ -95,7 +95,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 
 	const touchesPerson = batchLines.some((l) => l.table_name === 'person');
 	if (!touchesPerson) {
-		const res = await undoWithSheetLog(db, org.id, id, by);
+		const res = await undoNextWithSheetLog(db, org.id, id, by);
 		if (!res.ok) return { ok: false, why: cleanHistoryWhy(res.why) };
 		await flushIfSynced(db, org, now);
 		return { ok: true, words: res.words };

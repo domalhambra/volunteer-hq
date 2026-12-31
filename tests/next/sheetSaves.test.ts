@@ -4,9 +4,9 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
-import { BLANK_HANDOFF_DATE_HEADER, syncStack, undoWithSheetLog } from '../../src/lib/server/sync/sheetLog';
+import { BLANK_HANDOFF_DATE_HEADER, syncStack } from '../../src/lib/server/sync/sheetLog';
+import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
 import { sheetSaves } from '../../src/lib/server/next/saves/sheets';
-import type { SaveContext } from '../../src/lib/server/next/saves';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import {
 	COLLECT_AT_HEADER,
@@ -64,9 +64,9 @@ function buildWorkbook(opts: { includeRunnerCol?: boolean } = {}): Workbook {
 	const shiftRow = (r: Record<string, Cell>) => sh.map((h) => r[h] ?? null);
 	wb['Shifts'] = [
 		...wb['Shifts'],
-		shiftRow({ Date: 45998, Start: '10:00am', End: '12:00pm', Location: 'Test Plaza', ID: 'sh-open-dec7' }),
-		shiftRow({ Date: 45995, Start: '9:00am', End: '11:00am', Location: 'Test Plaza', Volunteer: 'Morgan Fixture', Status: 'Confirmed with sheets', ID: 'sh-morgan-1', 'Stack ID': 'S0002' }),
-		shiftRow({ Date: 45996, Start: '1:00pm', End: '3:00pm', Location: 'Test Plaza', Volunteer: 'Morgan Fixture', Status: 'Confirmed with sheets', ID: 'sh-morgan-2', 'Stack ID': 'S0002' })
+		shiftRow({ Date: 45998, Start: '10:00am', End: '12:00pm', Location: 'Test Plaza', Spots: '=SPOTS(1)', ID: 'sh-open-dec7' }),
+		shiftRow({ Date: 45995, Start: '9:00am', End: '11:00am', Location: 'Test Plaza', Spots: '=SPOTS(1)', Volunteer: 'Morgan Fixture', Status: 'Confirmed with sheets', ID: 'sh-morgan-1', 'Stack ID': 'S0002' }),
+		shiftRow({ Date: 45996, Start: '1:00pm', End: '3:00pm', Location: 'Test Plaza', Spots: '=SPOTS(1)', Volunteer: 'Morgan Fixture', Status: 'Confirmed with sheets', ID: 'sh-morgan-2', 'Stack ID': 'S0002' })
 	];
 
 	const lh = wb['Sheet log'][0] as string[];
@@ -133,7 +133,9 @@ async function setup(opts: { includeRunnerCol?: boolean; now?: Date } = {}) {
 	const personByEmail = async (email: string) =>
 		(await scoped.select(schema.person, eq(schema.person.email, email)))[0];
 
-	return { db, org, orgId, scoped, g, at, writes, drain, readAt, setCell, cell, shiftByDate, bookingById, personByEmail };
+	const undoChange = (change: string, now: Date = opts.now ?? NOW) => RUNS.undo!(at(now), formOf({ change }));
+
+	return { db, org, orgId, scoped, g, at, writes, drain, readAt, setCell, cell, shiftByDate, bookingById, personByEmail, undoChange };
 }
 
 describe('/next sheetSaves: all 11 saves', () => {
@@ -171,7 +173,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(await t.writes()).toHaveLength(1);
 
 		// Undo removes booking and untried Shifts write
-		const undone = await undoWithSheetLog(t.db, t.orgId, res.change!, BY, { allowSyncedBookings: true });
+		const undone = await t.undoChange(res.change!);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key))).toHaveLength(0);
 		expect(await t.writes()).toHaveLength(0);
@@ -190,10 +192,38 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(plans[0].has).toBe('have');
 		expect(plans[0].giver_kind).toBe('own');
 
-		const undone2 = await undoWithSheetLog(t.db, t.orgId, withSheets.change!, BY, { allowSyncedBookings: true });
+		const undone2 = await t.undoChange(withSheets.change!);
 		expect(undone2.ok).toBe(true);
 		expect(await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key))).toHaveLength(0);
 		expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, casey.source_key))).toHaveLength(0);
+
+		// Undoing book is refused once the volunteer confirmed the shift or a Signature Report was entered
+		const confirmedBook = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(confirmedBook.ok).toBe(true);
+		if (!confirmedBook.ok) throw new Error(confirmedBook.why);
+		await t.scoped.update(schema.booking, { state: 'confirmed' }, eq(schema.booking.shift_key, dec7.source_key));
+		const refusedConfirm = await t.undoChange(confirmedBook.change!);
+		expect(refusedConfirm.ok).toBe(false);
+		if (!refusedConfirm.ok) assertCleanWords(refusedConfirm.why);
+		expect(await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key))).toHaveLength(1);
+
+		// Restore state to booked, add a report -> Undo of book is still refused
+		const [bk] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+		await t.scoped.update(schema.booking, { state: 'booked' }, eq(schema.booking.source_key, bk.source_key));
+		await t.scoped.insert(schema.shift_report, {
+			booking_key: bk.source_key,
+			person_key: casey.source_key,
+			shift_key: dec7.source_key,
+			went: 'yes',
+			signatures: 15,
+			answered_by: `volunteer:${casey.source_key}`,
+			started_at: NOW,
+			finished_at: NOW
+		});
+		const refusedReport = await t.undoChange(confirmedBook.change!);
+		expect(refusedReport.ok).toBe(false);
+		if (!refusedReport.ok) assertCleanWords(refusedReport.why);
+		expect(await t.scoped.select(schema.booking, eq(schema.booking.source_key, bk.source_key))).toHaveLength(1);
 	});
 
 	test('cancelBooking: writes Cancelled + reopen row, respects hand-typed Status, is idempotent, and Undo reverses', async () => {
@@ -229,11 +259,34 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect((await t.writes()).filter((w) => !w.written_at)).toHaveLength(2);
 
 		// Undo drops unlanded cancel + reopen writes and restores booked state
-		const undone = await undoWithSheetLog(t.db, t.orgId, cancelled.change!, BY, { allowSyncedBookings: true });
+		const undone = await t.undoChange(cancelled.change!);
 		expect(undone.ok).toBe(true);
 		const [restored] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, b.source_key));
 		expect(restored.state).toBe('booked');
 		expect((await t.writes()).filter((w) => !w.written_at)).toHaveLength(0);
+
+		// Cancel again, then another volunteer takes the spot -> Undo of cancelBooking must refuse (all or nothing)
+		const cancelled2 = await sheetSaves.cancelBooking!(t.at(), formOf({ booking: b.source_key }));
+		expect(cancelled2.ok).toBe(true);
+		if (!cancelled2.ok) throw new Error(cancelled2.why);
+		const morgan = await t.personByEmail('morgan@example.org');
+		await t.scoped.insert(schema.booking, {
+			source_key: 'row:taken-spot',
+			source_row: 99,
+			sheet_id: 'taken-spot',
+			person_key: morgan.source_key,
+			shift_key: dec7.source_key,
+			state: 'booked',
+			source: 'workbook'
+		});
+		const spotTakenUndo = await t.undoChange(cancelled2.change!);
+		expect(spotTakenUndo.ok).toBe(false);
+		if (!spotTakenUndo.ok) assertCleanWords(spotTakenUndo.why);
+		const [stillCancelled] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, b.source_key));
+		expect(stillCancelled.state).toBe('cancelled');
+		// Clean up synthetic booking and undo cancel2 cleanly for the hand-typed test below
+		await t.scoped.delete(schema.booking, eq(schema.booking.source_key, 'row:taken-spot'));
+		expect((await t.undoChange(cancelled2.change!)).ok).toBe(true);
 
 		// Hand-typed Status (Rescheduled) is left alone
 		t.setCell('Shifts', 'sh-open-dec7', 'Status', 'Rescheduled');
@@ -317,7 +370,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 
 		// Drain, then one Undo reverses the whole save (plan + stack + Sheet log cells including handoff date)
 		await t.drain(new Date(NOW.getTime() + 2000));
-		const undone = await undoWithSheetLog(t.db, t.orgId, res.change!, BY);
+		const undone = await t.undoChange(res.change!);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key))).toHaveLength(0);
 		await t.drain(new Date(NOW.getTime() + 3000));
@@ -399,11 +452,28 @@ describe('/next sheetSaves: all 11 saves', () => {
 		// Drain & Undo clears Delivered on
 		await t.drain(new Date(NOW.getTime() + 3000));
 		expect(isoFromCell(String(t.cell('Sheet log', 'S0003', 'Delivered on') ?? ''))).toBe('2025-12-05');
-		const undone = await undoWithSheetLog(t.db, t.orgId, rec.change!, BY);
+		const undone = await t.undoChange(rec.change!);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0003:out'))).toHaveLength(0);
 		await t.drain(new Date(NOW.getTime() + 4000));
 		expect(t.cell('Sheet log', 'S0003', 'Delivered on')).toBe('');
+
+		// All-or-nothing Undo refusal: if Delivered on was edited in the workbook since, Undo refuses and leaves DB intact
+		const rec2 = await sheetSaves.blankReceived!(t.at(), formOf({ booking: b.source_key, day: '2025-12-05' }));
+		expect(rec2.ok).toBe(true);
+		if (!rec2.ok) throw new Error(rec2.why);
+		await t.drain(new Date(NOW.getTime() + 4200));
+		t.setCell('Sheet log', 'S0003', 'Delivered on', '2025-12-04');
+		await t.readAt(new Date(NOW.getTime() + 4400));
+		const editedUndo = await t.undoChange(rec2.change!);
+		expect(editedUndo.ok).toBe(false);
+		if (!editedUndo.ok) assertCleanWords(editedUndo.why);
+		expect(await t.scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0003:out'))).toHaveLength(1);
+		// Restore workbook row for subsequent check
+		t.setCell('Sheet log', 'S0003', 'Delivered on', '');
+		await t.readAt(new Date(NOW.getTime() + 4600));
+		await t.scoped.delete(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0003:out'));
+		await t.scoped.update(schema.sheet_request, { delivered: false }, eq(schema.sheet_request.sheet_id, 'S0003'));
 
 		// Hand-typed Delivered on (serial 45994 = Wednesday, Dec 3) is never overwritten
 		const morganBooking = await t.bookingById('sh-morgan-1');
@@ -421,7 +491,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(directRec.ok).toBe(true);
 		if (directRec.ok) {
 			assertCleanWords(directRec.words);
-			const u = await undoWithSheetLog(t.db, t.orgId, directRec.change!, BY);
+			const u = await t.undoChange(directRec.change!);
 			expect(u.ok).toBe(true);
 			expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key))).toHaveLength(0);
 		}
@@ -446,7 +516,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(underTen.ok).toBe(true);
 		if (underTen.ok) {
 			assertCleanWords(underTen.words);
-			await undoWithSheetLog(t.db, t.orgId, underTen.change!, BY);
+			await t.undoChange(underTen.change!, PAST_NOW);
 		}
 
 		const [rep] = await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, morganB1.source_key));
@@ -470,7 +540,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect((await t.writes()).filter((w) => !w.written_at && w.tab === 'Shifts')).toHaveLength(1);
 
 		// Undo removes report, resets booking attendance, and drops untried Shifts write
-		const undone = await undoWithSheetLog(t.db, t.orgId, small.change!, BY);
+		const undone = await t.undoChange(small.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, morganB1.source_key))).toHaveLength(0);
 		expect((await t.writes()).filter((w) => !w.written_at && w.tab === 'Shifts')).toHaveLength(0);
@@ -511,7 +581,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect((await t.writes()).filter((w) => !w.written_at && w.tab === 'Shifts')).toHaveLength(1);
 
 		// Undo reverses report, attendance, and untried Shifts write
-		const undone = await undoWithSheetLog(t.db, t.orgId, res.change!, BY);
+		const undone = await t.undoChange(res.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		const [reverted] = await t.scoped.select(schema.booking, eq(schema.booking.source_key, morganB2.source_key));
 		expect(reverted.attendance).toBeNull();
@@ -579,7 +649,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 
 		// Drain & Undo clears app cells and removes auto-answered plan
 		await t.drain(new Date(PAST_NOW.getTime() + 1000));
-		const undone = await undoWithSheetLog(t.db, t.orgId, res.change!, BY);
+		const undone = await t.undoChange(res.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, morganB1.source_key))).toHaveLength(0);
 		await t.drain(new Date(PAST_NOW.getTime() + 2000));
@@ -689,7 +759,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(reqAfterRead.runner_has_on).toBe('2025-12-06');
 
 		// Undo clears Runner has sheets on
-		const undone = await undoWithSheetLog(t.db, t.orgId, held.change!, BY);
+		const undone = await t.undoChange(held.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		const [reqAfterUndo] = await t.scoped.select(schema.sheet_request, eq(schema.sheet_request.sheet_id, 'S0002'));
 		expect(reqAfterUndo.runner_has_on).toBeNull();
@@ -740,7 +810,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		// Drain & Undo clears Collected on and removes :back handoff
 		await t.drain(new Date(PAST_NOW.getTime() + 1000));
 		expect(isoFromCell(String(t.cell('Sheet log', 'S0002', COLLECTED_HEADER) ?? ''))).toBe('2025-12-06');
-		const undone = await undoWithSheetLog(t.db, t.orgId, rec.change!, BY);
+		const undone = await t.undoChange(rec.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0002:back'))).toHaveLength(0);
 		await t.drain(new Date(PAST_NOW.getTime() + 2000));
@@ -801,7 +871,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		// Drain & Undo clears Signatures counted
 		await t.drain(new Date(PAST_NOW.getTime() + 2000));
 		expect(Number(t.cell('Sheet log', 'S0002', 'Signatures counted'))).toBe(64);
-		const undone = await undoWithSheetLog(t.db, t.orgId, counted.change!, BY);
+		const undone = await t.undoChange(counted.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		const [backAfterUndo] = await t.scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0002:back'));
 		expect(backAfterUndo.signatures).toBeNull();
@@ -846,7 +916,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(await t.scoped.select(schema.signature_batch)).toHaveLength(1);
 
 		// Undo deletes signature_batch row
-		const undone = await undoWithSheetLog(t.db, t.orgId, res.change!, BY);
+		const undone = await t.undoChange(res.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
 		expect(await t.scoped.select(schema.signature_batch)).toHaveLength(0);
 	});
