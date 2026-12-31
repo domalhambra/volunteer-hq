@@ -115,6 +115,7 @@ describe('writeKeyedCells safety guards for Email templates', () => {
 	it.each([
 		['welcome mode', 'Off', 'Send'],
 		['booked mode', 'Send', 'Off'],
+		['booked-scheduled mode', 'Send', 'Off'],
 		['reminder mode', 'Send', 'Off'],
 		['report mode', 'Draft', 'Off'],
 		['from address', 'other@example.org', 'campaign@example.org'],
@@ -406,16 +407,24 @@ describe('emailWords save, Undo, and pending-write read protection', () => {
 		expect(h.writes).toHaveLength(1);
 	});
 
-	it('seedNewLook seeds email_template for every known key from defaultTemplates', async () => {
+	it('seedNewLook seeds email_template for every known key from defaultTemplates with made-up modes', async () => {
 		const db = await testDb();
 		const { org, orgId } = await seedNewLook(db);
 		const rows = await forOrg(db, orgId).select(schema.email_template);
 		expect(rows.map((r) => r.source_key).sort()).toEqual([...KEYS].sort());
 		const defaults = defaultTemplates(org.name);
+		const expectedModes: Partial<Record<TemplateKey, 'off' | 'draft' | 'send'>> = {
+			welcome: 'send',
+			booked: 'send',
+			'booked-scheduled': 'send',
+			reminder: 'draft',
+			report: 'off'
+		};
 		for (const key of KEYS as TemplateKey[]) {
 			const row = rows.find((r) => r.source_key === key)!;
 			expect(row.subject).toBe(defaults[key].subject);
 			expect(row.body).toBe(defaults[key].body);
+			expect(row.mode).toBe(expectedModes[key] ?? null);
 		}
 		expect(Object.keys(EMAILS)).toHaveLength(KEYS.length);
 	});

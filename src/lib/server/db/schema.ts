@@ -478,7 +478,8 @@ export const email_template = pgTable(
 		subject: text('subject').notNull(),
 		body: text('body').notNull(),
 		tone: text('tone').notNull(),
-		check: text('check').notNull()
+		check: text('check').notNull(),
+		mode: text('mode', { enum: ['off', 'draft', 'send'] })
 	},
 	(t) => [uniqueIndex('email_template_org_source_key_idx').on(t.org_id, t.source_key)]
 );
