@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import type { Db } from '../../src/lib/server/db/client';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -952,5 +952,38 @@ describe('keeping a person when their email changes on People', () => {
 
 		expect((await scoped.select(schema.note))[0].person_key).toBe(AVERY);
 		expect((await scoped.select(schema.problem)).some((p) => p.tab === 'People' && p.kind === 'same-id-twice')).toBe(true);
+	});
+});
+
+describe('Can deliver and can_run_sheets', () => {
+	const savedNext = process.env.VHQ_NEXT;
+	afterEach(() => {
+		if (savedNext === undefined) delete process.env.VHQ_NEXT;
+		else process.env.VHQ_NEXT = savedNext;
+	});
+
+	test('leaves can_run_sheets false when VHQ_NEXT is off, and sets it from Can deliver when VHQ_NEXT=on', async () => {
+		const db = await testDb();
+		const orgId = await makeOrg(db, 'A');
+		const scoped = forOrg(db, orgId);
+		const wb = withCell('People', 2, 'Can deliver', 'Yes', withExtraColumn(makeWorkbook(), 'People', 'Can deliver', 99));
+
+		// With VHQ_NEXT off, Can deliver = Yes does not turn on can_run_sheets (matches main).
+		delete process.env.VHQ_NEXT;
+		await applyRead(db, orgId, read(wb), NOW);
+		const [offAvery] = await scoped.select(schema.person, eq(schema.person.source_key, AVERY));
+		expect(offAvery.can_run_sheets).toBe(false);
+
+		// Even if can_run_sheets was true before, a read with VHQ_NEXT off resets it to false.
+		await scoped.update(schema.person, { can_run_sheets: true }, eq(schema.person.source_key, AVERY));
+		await applyRead(db, orgId, read(wb), new Date(NOW.getTime() + 60_000));
+		const [offReset] = await scoped.select(schema.person, eq(schema.person.source_key, AVERY));
+		expect(offReset.can_run_sheets).toBe(false);
+
+		// With VHQ_NEXT=on, Can deliver = Yes sets can_run_sheets to true.
+		process.env.VHQ_NEXT = 'on';
+		await applyRead(db, orgId, read(wb), LATER);
+		const [onAvery] = await scoped.select(schema.person, eq(schema.person.source_key, AVERY));
+		expect(onAvery.can_run_sheets).toBe(true);
 	});
 });

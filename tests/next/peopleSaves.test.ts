@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { testDb } from '../helpers/db';
 import { makeWorkbook, PEOPLE_HEADERS, SHIFTS_HEADERS } from '../fixtures/workbook';
@@ -20,6 +20,15 @@ import type { SaveName, Saved } from '../../src/lib/next/saves';
 const NOW = new Date('2027-01-14T09:00:00-05:00');
 const BY = 'maya@example.org';
 const BANNED_WORDS = /\b(it|them|they|this|here)\b/i;
+
+const prevNext = process.env.VHQ_NEXT;
+beforeEach(() => {
+	process.env.VHQ_NEXT = 'on';
+});
+afterEach(() => {
+	if (prevNext === undefined) delete process.env.VHQ_NEXT;
+	else process.env.VHQ_NEXT = prevNext;
+});
 
 function fd(entries: Record<string, string | string[]>): FormData {
 	const form = new FormData();
