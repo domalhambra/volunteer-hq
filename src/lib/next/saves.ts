@@ -52,6 +52,25 @@ export const SAVES = {
 	count: { fields: ['booking', 'signatures'], emails: 'never', writes: 'Sheet log: Signatures counted' },
 	checkResult: { fields: ['checked', 'verified', 'day'], emails: 'never', writes: 'the app only' },
 
+	// Shifts and locations
+	/** `day` repeats, YYYY-MM-DD: one shift on each. `start` and `end`: HH:MM. */
+	addShift: { fields: ['place', 'day', 'start', 'end', 'spots'], emails: 'never', writes: 'Shifts: new rows' },
+	shiftTime: { fields: ['shift', 'start', 'end'], emails: 'may', writes: 'Shifts: Start, End' },
+	shiftSpots: { fields: ['shift', 'spots'], emails: 'never', writes: 'Shifts: rows added, or empty rows cancelled' },
+	shiftPriority: { fields: ['shift', 'on'], emails: 'never', writes: 'Shifts: Pinned Priority' },
+	/** The organizer decides nobody goes. */
+	leaveEmpty: { fields: ['shift', 'on'], emails: 'never', writes: 'the app only' },
+	addPlace: { fields: ['name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: a new row' },
+	editPlace: { fields: ['place', 'name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: Name, Address, Area, Quadrant, Notes' },
+	placePriority: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Priority' },
+	/** Off: volunteers no longer see the location. Everyone booked stays booked. */
+	showPlace: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Info is in Order' },
+
+	// The campaign
+	/** The words of one email, in the marks the tab uses. Changes every later email of its kind. */
+	emailWords: { fields: ['email', 'subject', 'body'], emails: 'may', writes: 'Email templates: subject, body' },
+	goal: { fields: ['goal', 'deadline'], emails: 'never', writes: 'Home data: goal, deadline' },
+
 	// A save that could email was refused while emails are off, so there is nothing of its kind to undo.
 	// Undo never puts a sending Status back (`saves/personUndo.ts`).
 	undo: { fields: ['change'], emails: 'never', writes: 'the cells the save wrote' }
