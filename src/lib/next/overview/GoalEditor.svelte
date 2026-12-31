@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import type { Saved } from '../saves';
 	import type { GoalInfo } from './types';
 	import { dateWords, daysBetween } from '../../schedule/dates';
@@ -26,6 +27,11 @@
 	let goalInput = $state<string | null>(null);
 	let deadlineInput = $state<string | null>(null);
 	let justSaved = $state(false);
+	let jsReady = $state(false);
+
+	onMount(() => {
+		jsReady = true;
+	});
 
 	const num = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -128,7 +134,7 @@
 						save="goal"
 						label="Save the Goal"
 						primary
-						disabled={!canSubmit}
+						disabled={jsReady && !canSubmit}
 						onsaved={handleSaved}
 					>
 						<div class="goal-fields">
