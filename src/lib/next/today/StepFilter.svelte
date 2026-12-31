@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { STEPS, type StepId } from '../types';
-	import Later from '../Later.svelte';
+	import AddPerson from '../AddPerson.svelte';
 
 	let { step }: { step: StepId | null } = $props();
 
@@ -34,7 +34,7 @@
 		<a class="key next-key show-all" href="/next">Show Every Step</a>
 	{/if}
 	<div class="add-person">
-		<Later label="Add a Person" primary />
+		<AddPerson />
 	</div>
 </div>
 

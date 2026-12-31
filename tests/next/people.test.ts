@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { render } from 'svelte/server';
+
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/next/people'), state: {} } }));
 import PeoplePage from '../../src/routes/(next)/next/people/+page.svelte';
 import ProfilePage from '../../src/routes/(next)/next/people/[key]/+page.svelte';
 import type { People, Profile } from '../../src/lib/next/types';
@@ -143,11 +145,11 @@ describe('/next/people/[key] server rendering', () => {
 		expect(text).toContain('What’s Next');
 		expect(text).toContain(MILO_PROFILE.waiting!);
 
-		// Parts with lines use <details> (4 parts on Milo); parts without lines are plain text (4 parts)
+		// Parts with lines or Follow-Up Date use <details> (5 parts on Milo); remaining 3 parts are plain text
 		const detailsParts = html.match(/<details[^>]*class="[^"]*\bpart\b[^"]*"/g) ?? [];
 		const plainParts = html.match(/class="[^"]*\bpart-plain\b[^"]*"/g) ?? [];
-		expect(detailsParts).toHaveLength(4);
-		expect(plainParts).toHaveLength(4);
+		expect(detailsParts).toHaveLength(5);
+		expect(plainParts).toHaveLength(3);
 		expect(text).toContain('Steps and Contacts');
 		expect(text).toContain('2 shifts still need blank sheets');
 		expect(text).toContain('Opens when the shift on Friday, Jan 15, 10 am to 12 pm ends');
@@ -187,9 +189,9 @@ describe('/next/people/[key] server rendering', () => {
 		expect(text).toContain('I Have the Sheets');
 		// Finishing task renders the tick box inside Later
 		expect(html).toContain('class="box');
-		// 6 parts open, 2 plain text
-		expect((html.match(/<details[^>]*class="[^"]*\bpart\b[^"]*"/g) ?? []).length).toBe(6);
-		expect((html.match(/class="[^"]*\bpart-plain\b[^"]*"/g) ?? []).length).toBe(2);
+		// 7 parts open (including Follow-Up Date), 1 plain text
+		expect((html.match(/<details[^>]*class="[^"]*\bpart\b[^"]*"/g) ?? []).length).toBe(7);
+		expect((html.match(/class="[^"]*\bpart-plain\b[^"]*"/g) ?? []).length).toBe(1);
 	});
 
 	test('rendered markup works with no script and holds no em dashes', () => {
@@ -197,9 +199,9 @@ describe('/next/people/[key] server rendering', () => {
 			expect(html).not.toContain('—');
 			expect(html).not.toContain('javascript:');
 		}
-		// Profile disclosures and Later buttons are native <details><summary>
+		// Profile disclosures and save forms work natively without JavaScript
 		const miloHtml = renderProfile(MILO_PROFILE);
-		expect(miloHtml).toMatch(/<details[^>]*class="[^"]*\blater\b[^"]*"/);
+		expect(miloHtml).toMatch(/<form[^>]*action="\/next\/save\?\/star"/);
 		expect(miloHtml).toMatch(/<summary[^>]*class="[^"]*\bpart-head\b[^"]*"/);
 	});
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { RESTING, STEPS, type PeopleFilters } from '../types';
 	import { settle } from '../settle';
-	import Later from '../Later.svelte';
+	import AddPerson from '../AddPerson.svelte';
 	import { MISSING_OPTIONS, activeFilterLabels } from './filter';
 
 	let {
@@ -26,90 +26,92 @@
 	}
 </script>
 
-<form method="GET" action="/next/people" class="tools-form">
+<div class="tools-shell">
 	<div class="tools-row">
-		<div class="search-wrap">
-			<label class="sr" for="people-search">Find a Volunteer by Name, Email or Phone</label>
-			<input
-				id="people-search"
-				class="search-field"
-				type="search"
-				name="q"
-				placeholder="Name, email or phone"
-				value={query}
-				oninput={(e) => onQueryChange((e.currentTarget as HTMLInputElement).value)}
-			/>
-			<button type="submit" class="sr" tabindex="-1">Search</button>
-		</div>
-
-		<details class="filters-box" use:settle>
-			<summary class="key next-key filter-trigger">
-				<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-					<path
-						d="M1 4h9M14 4h3M10 2v4h4V2zM1 9h3M8 9h9M4 7v4h4V7zM1 14h8M13 14h4M9 12v4h4v-4z"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.6"
-					/>
-				</svg>
-				Filters
-			</summary>
-			<div class="filter-panel">
-				<div class="filter-field">
-					<label for="filter-step">Step</label>
-					<select id="filter-step" name="step" onchange={submitParentForm}>
-						<option value="" selected={!filters.step}>Every Step</option>
-						{#each STEPS as s (s.id)}
-							<option value={s.id} selected={filters.step === s.id}>{s.n}. {s.name}</option>
-						{/each}
-						<option value="resting" selected={filters.step === 'resting'}>{RESTING}</option>
-					</select>
-				</div>
-
-				<div class="filter-field">
-					<label for="filter-ward">Ward</label>
-					<select id="filter-ward" name="ward" onchange={submitParentForm}>
-						<option value="" selected={!filters.ward}>Every Ward</option>
-						{#each wards as w (w)}
-							<option value={w} selected={filters.ward === w}>Ward {w}</option>
-						{/each}
-					</select>
-				</div>
-
-				<div class="filter-field">
-					<label for="filter-missing">Missing Details</label>
-					<select id="filter-missing" name="missing" onchange={submitParentForm}>
-						<option value="" selected={!filters.missing}>Everyone</option>
-						{#each MISSING_OPTIONS as opt (opt.value)}
-							<option value={opt.value} selected={filters.missing === opt.value}>{opt.label}</option>
-						{/each}
-					</select>
-				</div>
-
-				<div class="filter-submit">
-					<button type="submit" class="key next-key">Apply Filters</button>
-				</div>
+		<form method="GET" action="/next/people" class="tools-form">
+			<div class="search-wrap">
+				<label class="sr" for="people-search">Find a Volunteer by Name, Email or Phone</label>
+				<input
+					id="people-search"
+					class="search-field"
+					type="search"
+					name="q"
+					placeholder="Name, email or phone"
+					value={query}
+					oninput={(e) => onQueryChange((e.currentTarget as HTMLInputElement).value)}
+				/>
+				<button type="submit" class="sr" tabindex="-1">Search</button>
 			</div>
-		</details>
 
-		<button
-			type="submit"
-			name="stars"
-			value={filters.stars ? '0' : '1'}
-			class="key star-toggle"
-			aria-pressed={filters.stars ? 'true' : 'false'}
-		>
-			<span aria-hidden="true">★</span> Show Only Priority Volunteers
-		</button>
+			<details class="filters-box" use:settle>
+				<summary class="key next-key filter-trigger">
+					<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+						<path
+							d="M1 4h9M14 4h3M10 2v4h4V2zM1 9h3M8 9h9M4 7v4h4V7zM1 14h8M13 14h4M9 12v4h4v-4z"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.6"
+						/>
+					</svg>
+					Filters
+				</summary>
+				<div class="filter-panel">
+					<div class="filter-field">
+						<label for="filter-step">Step</label>
+						<select id="filter-step" name="step" onchange={submitParentForm}>
+							<option value="" selected={!filters.step}>Every Step</option>
+							{#each STEPS as s (s.id)}
+								<option value={s.id} selected={filters.step === s.id}>{s.n}. {s.name}</option>
+							{/each}
+							<option value="resting" selected={filters.step === 'resting'}>{RESTING}</option>
+						</select>
+					</div>
+
+					<div class="filter-field">
+						<label for="filter-ward">Ward</label>
+						<select id="filter-ward" name="ward" onchange={submitParentForm}>
+							<option value="" selected={!filters.ward}>Every Ward</option>
+							{#each wards as w (w)}
+								<option value={w} selected={filters.ward === w}>Ward {w}</option>
+							{/each}
+						</select>
+					</div>
+
+					<div class="filter-field">
+						<label for="filter-missing">Missing Details</label>
+						<select id="filter-missing" name="missing" onchange={submitParentForm}>
+							<option value="" selected={!filters.missing}>Everyone</option>
+							{#each MISSING_OPTIONS as opt (opt.value)}
+								<option value={opt.value} selected={filters.missing === opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+					</div>
+
+					<div class="filter-submit">
+						<button type="submit" class="key next-key">Apply Filters</button>
+					</div>
+				</div>
+			</details>
+
+			<button
+				type="submit"
+				name="stars"
+				value={filters.stars ? '0' : '1'}
+				class="key star-toggle"
+				aria-pressed={filters.stars ? 'true' : 'false'}
+			>
+				<span aria-hidden="true">★</span> Show Only Priority Volunteers
+			</button>
+
+			{#if filters.stars}
+				<input type="hidden" name="stars" value="1" />
+			{/if}
+		</form>
 
 		<div class="add-wrap">
-			<Later label="Add a Person" primary />
+			<AddPerson />
 		</div>
 	</div>
-
-	{#if filters.stars}
-		<input type="hidden" name="stars" value="1" />
-	{/if}
 
 	{#if activeLabels.length > 0}
 		<div class="active-line">
@@ -117,15 +119,18 @@
 			<a class="key next-key" href="/next/people" onclick={() => onClear?.()}>Clear the Filters</a>
 		</div>
 	{/if}
-</form>
+</div>
 
 <style>
-	.tools-form {
+	.tools-shell {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		min-width: 0;
 		max-width: 100%;
+	}
+	.tools-form {
+		display: contents;
 	}
 	.tools-row {
 		display: flex;

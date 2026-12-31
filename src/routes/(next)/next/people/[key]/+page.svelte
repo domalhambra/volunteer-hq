@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
-	import Later from '../../../../../lib/next/Later.svelte';
+	import SaveForm from '../../../../../lib/next/SaveForm.svelte';
 	import ProfileAbout from '../../../../../lib/next/people/ProfileAbout.svelte';
 	import ProfileWork from '../../../../../lib/next/people/ProfileWork.svelte';
 
@@ -19,17 +19,31 @@
 	<header class="name-row">
 		<h1>{data.profile.who.name}</h1>
 		<div class="name-actions">
-			<Later label={data.profile.star ? '★ Priority Volunteer' : 'Make a Priority'} />
-			<Later label={data.profile.runner ? '✓ Runner' : 'Make a Runner'} />
+			<div class="name-toggle" class:is-star={data.profile.star}>
+				<SaveForm
+					save="star"
+					quick
+					fields={{ person: data.profile.who.key, on: data.profile.star ? '0' : '1' }}
+					label={data.profile.star ? '★ Priority Volunteer' : 'Make a Priority'}
+				/>
+			</div>
+			<div class="name-toggle" class:is-runner={data.profile.runner}>
+				<SaveForm
+					save="runner"
+					quick
+					fields={{ person: data.profile.who.key, on: data.profile.runner ? '0' : '1' }}
+					label={data.profile.runner ? '✓ Runner' : 'Make a Runner'}
+				/>
+			</div>
 		</div>
 	</header>
 
 	<div class="profile-grid">
 		<div class="profile-about">
-			<ProfileAbout profile={data.profile} />
+			<ProfileAbout profile={data.profile} edit={data.edit ?? null} />
 		</div>
 		<div class="profile-work">
-			<ProfileWork profile={data.profile} />
+			<ProfileWork profile={data.profile} edit={data.edit ?? null} today={data.choices?.today ?? ''} />
 		</div>
 	</div>
 </main>
@@ -62,6 +76,16 @@
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: var(--space-2);
+	}
+	.name-toggle.is-star :global(.key) {
+		background: var(--next-gold);
+		color: var(--text-strong);
+		border-color: var(--border-strong);
+	}
+	.name-toggle.is-runner :global(.key) {
+		background: var(--next-sand);
+		color: var(--text-strong);
+		border-color: var(--border-strong);
 	}
 	.profile-grid {
 		display: grid;
