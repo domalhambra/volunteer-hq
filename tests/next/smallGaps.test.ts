@@ -16,6 +16,7 @@ import EmailHistory from '../../src/lib/next/emails/EmailHistory.svelte';
 import { emailHistoryPage } from '../../src/lib/server/next/emails';
 import { parseTimeLinesFromForm } from '../../src/lib/server/next/saves/placeTimes';
 import type { EmailHistoryData, EmailHistoryRow } from '../../src/lib/next/emails/types';
+import LocationsPage from '../../src/routes/(next)/next/schedule/locations/+page.svelte';
 
 describe('Item 1: TimesRowsEditor Remove Undo', () => {
 	test('removing a weekly time line produces a quiet Undo notice and restores the row in place with its values', () => {
@@ -176,5 +177,39 @@ describe('Item 3: Without JavaScript (Email History & TimesRowsEditor)', () => {
 		expect(timesMod.validateTimeLines('weekly', strictDrafts, 'Elm Street Library').ok).toBe(false);
 		const skippedDrafts = parseTimeLinesFromForm(form, 'weekly', { skipBlank: true });
 		expect(timesMod.validateTimeLines('weekly', skippedDrafts, 'Elm Street Library').ok).toBe(true);
+	});
+});
+
+describe('Item 4: Locations pages main heading', () => {
+	const baseLocations = {
+		tab: 'recurring' as const,
+		sort: 'name' as const,
+		dir: 'asc' as const,
+		resultsSort: 'reported' as const,
+		q: '',
+		upcomingShiftsCount: 3,
+		recurringCount: 2,
+		oneOffCount: 1,
+		canEdit: true,
+		today: '2027-01-14',
+		upcomingDays: [],
+		existingLocations: [],
+		sortLinks: [],
+		items: []
+	};
+
+	test.each([
+		['recurring', 'Recurring Locations'],
+		['oneoff', 'One-Off Locations'],
+		['results', 'Results by Location']
+	] as const)('/next/schedule/locations (%s) renders a screen-reader <h1>', (tab, expected) => {
+		const { body } = render(LocationsPage, {
+			props: {
+				data: {
+					locations: { ...baseLocations, tab }
+				}
+			} as never
+		});
+		expect(body).toMatch(new RegExp(`<h1[^>]*class="[^"]*sr[^"]*"[^>]*>${expected}<\\/h1>`));
 	});
 });

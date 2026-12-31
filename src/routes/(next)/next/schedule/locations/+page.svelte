@@ -4,13 +4,14 @@
 	import LocationResults from '../../../../../lib/next/locations/LocationResults.svelte';
 
 	let { data }: PageProps = $props();
-	const pageTitle = $derived(
+	const heading = $derived(
 		data.locations.tab === 'results'
-			? 'Results by Location · Volunteer HQ'
+			? 'Results by Location'
 			: data.locations.tab === 'oneoff'
-				? 'One-Off Locations · Volunteer HQ'
-				: 'Recurring Locations · Volunteer HQ'
+				? 'One-Off Locations'
+				: 'Recurring Locations'
 	);
+	const pageTitle = $derived(`${heading} · Volunteer HQ`);
 </script>
 
 <svelte:head>
@@ -18,6 +19,7 @@
 </svelte:head>
 
 <main class="wrap locs-main">
+	<h1 class="sr">{heading}</h1>
 	{#if data.locations.tab === 'results'}
 		<LocationResults data={data.locations} />
 	{:else}
@@ -32,5 +34,12 @@
 		gap: var(--space-4);
 		padding-top: var(--space-3);
 		padding-bottom: var(--space-6);
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 </style>
