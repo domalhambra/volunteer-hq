@@ -73,12 +73,12 @@
 	}
 	@container tasks (min-width: 500px) {
 		details.task-row > summary.task-summary {
-			grid-template-columns: 56% minmax(0, 1fr);
+			grid-template-columns: 57% minmax(0, 1fr);
 		}
 	}
 	@container tasks (min-width: 760px) {
 		details.task-row > summary.task-summary {
-			grid-template-columns: 46% minmax(0, 1fr);
+			grid-template-columns: 43% minmax(0, 1fr);
 		}
 	}
 	.line-text {

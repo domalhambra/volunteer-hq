@@ -22,16 +22,13 @@
 
 <style>
 	.sec-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-1) var(--space-2);
 		margin: 0 0 var(--space-2);
 		font-size: var(--fs-h2);
 		line-height: var(--lh-tight);
 		color: var(--text-strong);
 	}
 	.sec-count {
+		margin-inline-start: var(--space-1);
 		font-size: var(--fs-label);
 		font-weight: 400;
 		color: var(--text-muted);

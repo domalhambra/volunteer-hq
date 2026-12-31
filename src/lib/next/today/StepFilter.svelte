@@ -56,9 +56,9 @@
 		white-space: nowrap;
 	}
 	select {
-		flex: 0 1 24rem;
+		flex: 1 1 14rem;
 		min-width: 10rem;
-		max-width: 100%;
+		max-width: 24rem;
 		min-height: var(--control-h);
 		background: var(--surface-raised);
 		border: 1px solid var(--border);

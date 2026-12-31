@@ -149,6 +149,7 @@
 		.job-btn {
 			grid-column: 2;
 			grid-row: 1 / span 2;
+			align-self: start;
 		}
 	}
 	@container tasks (min-width: 760px) {
@@ -162,6 +163,7 @@
 		.job-btn {
 			grid-column: 2;
 			grid-row: 1;
+			align-self: center;
 		}
 		.job-step {
 			grid-column: 3;
