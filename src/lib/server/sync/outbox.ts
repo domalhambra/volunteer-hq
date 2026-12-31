@@ -774,6 +774,9 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 	for (const w of writes) {
 		const table = tableFor(w.tab, w.record_key);
 		if (!table || !w.record) continue;
+		// Only a whole copy of a record is put back. A suggested place keeps just who suggested it
+		// (`suggestPlace.ts`), so the read's own row stands.
+		if (!('source_key' in w.record)) continue;
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
 		if (w.tab === 'People') {
