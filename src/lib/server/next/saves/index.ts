@@ -3,6 +3,7 @@ import type * as schema from '../../db/schema';
 import type { SaveName, Saved } from '../../../next/saves';
 import { campaignSaves } from './campaign';
 import { peopleSaves } from './people';
+import { placeSaves } from './places';
 import { sheetSaves } from './sheets';
 import { shiftSaves } from './shifts';
 
@@ -11,4 +12,4 @@ export type SaveContext = { db: Db; org: typeof schema.org.$inferSelect; by: str
 export type SaveRun = (at: SaveContext, form: FormData) => Promise<Saved>;
 
 /** A save with no function here yet is refused in words, never quietly dropped. */
-export const RUNS: Partial<Record<SaveName, SaveRun>> = { ...peopleSaves, ...sheetSaves, ...shiftSaves, ...campaignSaves };
+export const RUNS: Partial<Record<SaveName, SaveRun>> = { ...peopleSaves, ...sheetSaves, ...shiftSaves, ...campaignSaves, ...placeSaves };
