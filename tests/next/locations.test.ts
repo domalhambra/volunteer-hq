@@ -24,6 +24,7 @@ import AddLocationForm from '../../src/lib/next/locations/AddLocationForm.svelte
 import EditLocationForm from '../../src/lib/next/locations/EditLocationForm.svelte';
 import LocationCalendar from '../../src/lib/next/locations/LocationCalendar.svelte';
 import LocationList from '../../src/lib/next/locations/LocationList.svelte';
+import LocationResults from '../../src/lib/next/locations/LocationResults.svelte';
 import LocationTimeGrid from '../../src/lib/next/locations/LocationTimeGrid.svelte';
 import ScheduleTabs from '../../src/lib/next/locations/ScheduleTabs.svelte';
 import VisibilityToggle from '../../src/lib/next/locations/VisibilityToggle.svelte';
@@ -192,6 +193,17 @@ describe('SSR rendering of location components', () => {
 		expect(tabsHtml).toContain('Shifts');
 		expect(tabsHtml).toContain('Recurring Locations');
 		expect(tabsHtml).toContain('One-Off Locations');
+		expect(tabsHtml).toContain('Results by Location');
+
+		const resultsData = await locationsListPage(db, org, { tab: 'results', sort: 'reported' });
+		expect(resultsData.tab).toBe('results');
+		expect(resultsData.items.length).toBe(18);
+		expect(resultsData.items[0].rank).toBe(1);
+		const resultsHtml = render(LocationResults, { props: { data: resultsData } }).body;
+		expect(resultsHtml).toContain('Most signatures');
+		expect(resultsHtml).toContain('Most signatures per report');
+		expect(resultsHtml).toContain('After-shift reports');
+		expect(resultsHtml).not.toContain('—');
 
 		const listHtml = render(LocationList, { props: { data: listData } }).body;
 		expect(listHtml).toContain('Elm Street Library');

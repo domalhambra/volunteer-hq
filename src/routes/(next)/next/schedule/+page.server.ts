@@ -30,7 +30,6 @@ export const load: PageServerLoad = async (event) => {
 		choices: formChoices,
 		recurringCount: locCounts.recurringCount,
 		oneOffCount: locCounts.oneOffCount,
-		initialOpen: sp.get('open'),
-		sub: `${schedule.upcomingCount} upcoming shifts`
+		initialOpen: sp.get('open')
 	};
 };

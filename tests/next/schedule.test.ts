@@ -60,10 +60,16 @@ describe('schedulePage data loader', () => {
 		for (const item of rows) {
 			expect(item.row.href).toMatch(/^\/next\/schedule\/locations\/.+/);
 		}
-		// Priority heading appears before Ward headings when priority shifts exist
+		// Priority heading appears before Ward headings when priority shifts exist, and Fern Hill Market is a priority location
 		const headings = data.calendarGroups.filter((g) => g.kind === 'heading').map((h) => h.label);
 		expect(headings[0]).toBe('★ Priority');
 		expect(headings.some((h) => h.startsWith('Ward '))).toBe(true);
+		const fern = rows.find((g) => g.row.name === 'Fern Hill Market');
+		expect(fern?.row.isPriorityPlace).toBe(true);
+		const firstWardIdx = data.calendarGroups.findIndex((g) => g.kind === 'heading' && g.label.startsWith('Ward '));
+		const fernIdx = data.calendarGroups.findIndex((g) => g.kind === 'row' && g.row.name === 'Fern Hill Market');
+		expect(fernIdx).toBeGreaterThan(-1);
+		expect(fernIdx).toBeLessThan(firstWardIdx);
 	});
 
 	test('supports single-day hour view (?day=), Back to the Week link, and lane packing', async () => {

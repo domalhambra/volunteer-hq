@@ -201,6 +201,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				area: `Ward ${pl.ward}`,
 				start_time: hhmm(first.startHour),
 				end_time: hhmm(last.endHour),
+				priority: Boolean('priority' in pl && pl.priority),
 				bookable: true,
 				private: false
 			});
@@ -215,6 +216,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				area: `Ward ${pl.ward}`,
 				quadrant: pl.quadrant,
 				address: pl.whereToMeet,
+				priority: Boolean('priority' in pl && pl.priority),
 				send_volunteers: true
 			});
 		}

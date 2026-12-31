@@ -5,8 +5,9 @@
 import type { DayChoice, PlaceChoice, ScheduleShift } from '../schedule/types';
 import type { PlaceNameEntry } from './match';
 
-export type LocationTab = 'recurring' | 'oneoff';
+export type LocationTab = 'recurring' | 'oneoff' | 'results';
 export type LocationSortField = 'name' | 'ward' | 'open' | 'signatures';
+export type ResultsSortField = 'reported' | 'perShift';
 export type SortDir = 'asc' | 'desc';
 
 export type LocationFieldConflicts = {
@@ -64,6 +65,7 @@ export type LocationsListData = {
 	tab: LocationTab;
 	sort: LocationSortField;
 	dir: SortDir;
+	resultsSort: ResultsSortField;
 	upcomingShiftsCount: number;
 	recurringCount: number;
 	oneOffCount: number;

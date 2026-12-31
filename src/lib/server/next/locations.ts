@@ -41,6 +41,7 @@ import type {
 	LocationSortLink,
 	LocationTab,
 	LocationTimeGrid,
+	ResultsSortField,
 	SortDir,
 	TimeGridBlock,
 	TimeGridColumn
@@ -793,31 +794,56 @@ export async function locationsListPage(
 	const ranks = computeRanks(allItems);
 	for (const item of allItems) item.rank = ranks.get(item.key) ?? null;
 
-	const tab: LocationTab = query.tab === 'oneoff' ? 'oneoff' : 'recurring';
+	const tab: LocationTab = query.tab === 'oneoff' ? 'oneoff' : query.tab === 'results' ? 'results' : 'recurring';
 	const rawSort = (query.sort ?? 'name').trim().toLowerCase() as LocationSortField;
 	const sort: LocationSortField = VALID_SORTS.has(rawSort) ? rawSort : 'name';
 	const rawDir = (query.dir ?? '').trim().toLowerCase();
 	const dir: SortDir = rawDir === 'asc' || rawDir === 'desc' ? rawDir : DEFAULT_SORT_DIR[sort];
+	const resultsSort: ResultsSortField = (query.sort ?? '').trim() === 'perShift' ? 'perShift' : 'reported';
 
-	const items = (tab === 'oneoff' ? oneOffItems : recurringItems).slice();
-	const mult = dir === 'asc' ? 1 : -1;
-	items.sort((a, b) => {
-		if (sort === 'ward') {
-			const wa = a.ward ? Number(a.ward) : 999;
-			const wb = b.ward ? Number(b.ward) : 999;
-			if (wa !== wb) return (wa - wb) * mult;
+	let items: LocationListItem[];
+	if (tab === 'results') {
+		items = allItems.slice();
+		items.sort((a, b) => {
+			if (resultsSort === 'perShift') {
+				const pa = a.perShift ?? -1;
+				const pb = b.perShift ?? -1;
+				if (pa !== pb) return pb - pa;
+			}
+			if (a.reported !== b.reported) return b.reported - a.reported;
+			if (a.reportsCount !== b.reportsCount) return b.reportsCount - a.reportsCount;
 			return a.name.localeCompare(b.name);
+		});
+		let rankNum = 0;
+		for (const item of items) {
+			if (item.reported > 0) {
+				rankNum += 1;
+				item.rank = rankNum;
+			} else {
+				item.rank = null;
+			}
 		}
-		if (sort === 'open') {
-			if (a.openNext7 !== b.openNext7) return (a.openNext7 - b.openNext7) * mult;
-			return a.name.localeCompare(b.name);
-		}
-		if (sort === 'signatures') {
-			if (a.reported !== b.reported) return (a.reported - b.reported) * mult;
-			return a.name.localeCompare(b.name);
-		}
-		return a.name.localeCompare(b.name) * mult;
-	});
+	} else {
+		items = (tab === 'oneoff' ? oneOffItems : recurringItems).slice();
+		const mult = dir === 'asc' ? 1 : -1;
+		items.sort((a, b) => {
+			if (sort === 'ward') {
+				const wa = a.ward ? Number(a.ward) : 999;
+				const wb = b.ward ? Number(b.ward) : 999;
+				if (wa !== wb) return (wa - wb) * mult;
+				return a.name.localeCompare(b.name);
+			}
+			if (sort === 'open') {
+				if (a.openNext7 !== b.openNext7) return (a.openNext7 - b.openNext7) * mult;
+				return a.name.localeCompare(b.name);
+			}
+			if (sort === 'signatures') {
+				if (a.reported !== b.reported) return (a.reported - b.reported) * mult;
+				return a.name.localeCompare(b.name);
+			}
+			return a.name.localeCompare(b.name) * mult;
+		});
+	}
 
 	const sortDefs: readonly { field: LocationSortField; label: string }[] = [
 		{ field: 'name', label: 'Name' },
@@ -847,6 +873,7 @@ export async function locationsListPage(
 		tab,
 		sort,
 		dir,
+		resultsSort,
 		upcomingShiftsCount,
 		recurringCount: recurringItems.length,
 		oneOffCount: oneOffItems.length,

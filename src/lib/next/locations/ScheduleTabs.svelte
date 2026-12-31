@@ -8,7 +8,7 @@
 		oneOffCount,
 		action
 	}: {
-		active: 'shifts' | 'recurring' | 'oneoff';
+		active: 'shifts' | 'recurring' | 'oneoff' | 'results';
 		upcomingShiftsCount: number;
 		recurringCount: number;
 		oneOffCount: number;
@@ -44,6 +44,14 @@
 		>
 			<span class="tab-label">One-Off Locations</span>
 			<span class="tab-count">{oneOffCount}</span>
+		</a>
+		<a
+			class="sched-view-tab"
+			class:is-on={active === 'results'}
+			href="/next/schedule/locations?tab=results"
+			aria-current={active === 'results' ? 'page' : undefined}
+		>
+			<span class="tab-label">Results by Location</span>
 		</a>
 	</nav>
 	{#if action}

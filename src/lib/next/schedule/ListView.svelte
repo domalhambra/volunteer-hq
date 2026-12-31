@@ -8,11 +8,11 @@
 	import type { ListShiftGroup, ScheduleData, ScheduleFilter, ScheduleShift } from './types';
 
 	const LIST_FILTERS: readonly { id: ScheduleFilter; label: string }[] = [
-		{ id: 'all', label: 'Every Shift' },
-		{ id: 'going', label: 'Someone Going' },
+		{ id: 'all', label: 'Every shift' },
+		{ id: 'going', label: 'Someone going' },
 		{ id: 'priority', label: 'Priority' },
-		{ id: 'nobody', label: 'Nobody Booked' },
-		{ id: 'sheets', label: 'Needs Blank Sheets' }
+		{ id: 'nobody', label: 'Nobody booked' },
+		{ id: 'sheets', label: 'Needs blank sheets' }
 	];
 
 	const FOLD_UNBOOKED_AFTER = 3;
@@ -181,7 +181,7 @@
 
 			<div class="day-tools-top">
 				<div class="find-wrap">
-					<label class="sr" for="list-shift-find">Find a Location or Volunteer</label>
+					<label class="sr" for="list-shift-find">Find a location or volunteer</label>
 					<div class="find-row">
 						<input
 							id="list-shift-find"
@@ -218,9 +218,9 @@
 
 			<div class="day-filters">
 				<div class="filter-field">
-					<label for="list-ward">Filter by Ward</label>
+					<label for="list-ward">Filter by ward</label>
 					<select id="list-ward" name="ward" onchange={submitOnChange}>
-						<option value="" selected={!data.params.ward}>Every Ward</option>
+						<option value="" selected={!data.params.ward}>Every ward</option>
 						{#each data.wards as w (w)}
 							<option value={w} selected={data.params.ward === w}>Ward {w}</option>
 						{/each}
@@ -229,7 +229,7 @@
 
 				{#if !listPast}
 					<div class="filter-field">
-						<label for="list-filter">Filter Shifts</label>
+						<label for="list-filter">Filter shifts</label>
 						<select id="list-filter" name="filter" onchange={submitOnChange}>
 							{#each LIST_FILTERS as f (f.id)}
 								<option value={f.id} selected={data.params.filter === f.id}>{f.label}</option>

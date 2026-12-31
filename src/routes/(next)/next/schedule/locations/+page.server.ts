@@ -15,7 +15,6 @@ export const load: PageServerLoad = async (event) => {
 	});
 
 	return {
-		locations,
-		sub: `${locations.recurringCount + locations.oneOffCount} locations`
+		locations
 	};
 };

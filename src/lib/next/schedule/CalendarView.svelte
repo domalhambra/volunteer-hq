@@ -8,11 +8,11 @@
 	import type { ScheduleData, ScheduleFilter, ScheduleLocationRow, ScheduleShift } from './types';
 
 	const FILTER_OPTIONS: readonly { id: ScheduleFilter; label: string }[] = [
-		{ id: 'all', label: 'Every Shift' },
-		{ id: 'open', label: 'Open Spots' },
-		{ id: 'nobody', label: 'Nobody Booked' },
+		{ id: 'all', label: 'Every shift' },
+		{ id: 'open', label: 'Open spots' },
+		{ id: 'nobody', label: 'Nobody booked' },
 		{ id: 'priority', label: 'Priority' },
-		{ id: 'sheets', label: 'Needs Blank Sheets' }
+		{ id: 'sheets', label: 'Needs blank sheets' }
 	];
 
 	const CELL_SHOW_MAX = 3;
@@ -151,9 +151,9 @@
 			{/if}
 
 			<div class="sc-field">
-				<label class="sc-field-lbl" for="sc-ward">Filter by Ward</label>
+				<label class="sc-field-lbl" for="sc-ward">Filter by ward</label>
 				<select id="sc-ward" class="sc-select" name="ward" onchange={submitOnChange}>
-					<option value="" selected={!data.params.ward}>Every Ward</option>
+					<option value="" selected={!data.params.ward}>Every ward</option>
 					{#each data.wards as w (w)}
 						<option value={w} selected={data.params.ward === w}>Ward {w}</option>
 					{/each}
@@ -161,7 +161,7 @@
 			</div>
 
 			<div class="sc-field">
-				<label class="sc-field-lbl" for="sc-filter">Filter Shifts</label>
+				<label class="sc-field-lbl" for="sc-filter">Filter shifts</label>
 				<select id="sc-filter" class="sc-select" name="filter" onchange={submitOnChange}>
 					{#each FILTER_OPTIONS as opt (opt.id)}
 						<option value={opt.id} selected={data.params.filter === opt.id}>{opt.label}</option>
@@ -170,7 +170,7 @@
 			</div>
 
 			<div class="sc-field sc-find-field">
-				<label class="sc-field-lbl" for="sc-find">Find a Location or Volunteer</label>
+				<label class="sc-field-lbl" for="sc-find">Find a location or volunteer</label>
 				<div class="sc-find-row">
 					<input
 						id="sc-find"
@@ -521,7 +521,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
-		gap: var(--space-3) var(--space-4);
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
 	}
 	.sc-nav-group {
 		display: flex;
@@ -544,6 +545,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
+		justify-content: flex-end;
+		flex: 1 1 20rem;
 		gap: var(--space-2) var(--space-3);
 		min-width: 0;
 	}
@@ -559,11 +562,11 @@
 		color: var(--text);
 	}
 	.sc-select {
-		min-width: 9rem;
+		min-width: 8.5rem;
 	}
 	.sc-find-field {
-		flex: 1 1 14rem;
-		max-width: 21rem;
+		flex: 1 1 12.5rem;
+		max-width: 17.5rem;
 	}
 	.sc-find-row {
 		display: flex;
@@ -574,6 +577,9 @@
 		flex: 1 1 auto;
 		min-width: 0;
 		width: 100%;
+	}
+	:global(.next.has-js) .sc-apply-btn {
+		display: none;
 	}
 	.star-toggle {
 		min-height: var(--control-h);

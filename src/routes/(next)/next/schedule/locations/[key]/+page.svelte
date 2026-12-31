@@ -96,7 +96,7 @@
 	<section class="lp-sec lp-sigs" aria-label={`Signatures from ${loc.name}`}>
 		<div class="lp-sec-head">
 			<h2>Signatures from {loc.name}</h2>
-			<a class="lp-compare-link" href={`${loc.allLocationsHref}${loc.allLocationsHref.includes('?') ? '&' : '?'}sort=signatures`}>
+			<a class="lp-compare-link" href="/next/schedule/locations?tab=results">
 				Compare All Locations
 			</a>
 		</div>
@@ -353,30 +353,32 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		max-width: 44rem;
+		width: 100%;
 	}
 	.lp-sig-bar {
 		display: flex;
-		height: var(--space-3);
+		gap: calc(var(--space-1) / 2);
+		height: 28px;
 		border-radius: var(--radius-key);
 		overflow: hidden;
-		background: var(--section-150);
+		background: var(--section-100);
 	}
 	.lp-bar-seg {
 		display: block;
 		height: 100%;
+		border-radius: 3px;
 	}
 	.seg-counted {
-		background: var(--next-action);
+		background: var(--next-s3);
 	}
 	.seg-toCount {
-		background: var(--accent-fill);
+		background: var(--next-s2);
 	}
 	.seg-toPickUp {
-		background: var(--next-gold);
+		background: var(--next-s1);
 	}
 	.seg-missing {
-		background: var(--danger-fill);
+		background: var(--next-gone);
 	}
 	.lp-sig-legend {
 		list-style: none;
