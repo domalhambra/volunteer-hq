@@ -25,6 +25,8 @@
 	} = $props();
 
 	let loaded = $state<PersonShiftsData | null>(null);
+	/** What was booked on this page: a booked shift leaves the list, so the words stay here. */
+	let booked = $state<string[]>([]);
 	let loading = $state(false);
 	let loadError = $state('');
 	let ward = $state('');
@@ -116,7 +118,10 @@
 				label={`Book ${displayName}`}
 				primary={isPrimary}
 				finishes
-				{onsaved}
+				onsaved={(done) => {
+					if (done.ok) booked = [...booked, done.words];
+					onsaved?.(done);
+				}}
 			/>
 		</div>
 	</li>
@@ -205,6 +210,11 @@
 			</section>
 		{/if}
 
+		{#if standalone && booked.length > 0}
+			<ul class="booked-here" role="status">
+				{#each booked as words, i (i)}<li>{words}</li>{/each}
+			</ul>
+		{/if}
 		<section class="book-sec" aria-label="Every Open Shift">
 			<div class="all-head">
 				<h3 class="sec-title">Every Open Shift</h3>
@@ -282,6 +292,15 @@
 </div>
 
 <style>
+	.booked-here {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		list-style: none;
+		background: var(--next-sand);
+		color: var(--next-on-sand);
+		border-radius: var(--radius-key);
+		font-weight: 600;
+	}
 	.book-panel {
 		display: flex;
 		flex-direction: column;

@@ -2,12 +2,15 @@
 	import type { Snippet } from 'svelte';
 	import { settle } from '../settle';
 
+	/** `noun` is the plural; one of a thing is said in the singular. */
 	let { count, noun = '', children }: { count: number; noun?: string; children: Snippet } = $props();
+
+	const word = $derived(count === 1 ? noun.replace(/ies$/, 'y').replace(/s$/, '') : noun);
 </script>
 
 <details class="more-rows" use:settle>
 	<summary class="more-btn">
-		<span class="when-closed">Show {count} More{noun ? ` ${noun}` : ''}</span>
+		<span class="when-closed">Show {count} More{word ? ` ${word}` : ''}</span>
 		<span class="when-open">Show Fewer</span>
 		<span class="chev" aria-hidden="true"></span>
 	</summary>
