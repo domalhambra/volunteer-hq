@@ -13,48 +13,11 @@ import samples from '../fixtures/newLook.samples.json';
 const flatSpace = (s: string) => s.replace(/\u00a0/g, ' ');
 
 /**
- * Named differences caused solely by facts the workbook and VHQ 1.0 schema have
- * no place for (see docs/decisions.md 2026-12-30 and the task report).
- * Every other person, step, fact, section, job and task is compared strictly.
- */
-const ALLOWED_FACT_DIFFS: Record<string, { reason: string; expectedLabel?: Record<string, string>; expectedValue?: Record<string, string> }> = {
-	// Sheet log has no column for a runner holding completed sheets before reaching the office.
-	tova: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Omar Haddad has the sheets for you': 'Pickup: Omar Haddad is going to pick up the sheets from Tova Adler'
-		}
-	},
-	xavier: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Rosa Zimmer has the sheets for you': 'Pickup: Rosa Zimmer is going to pick up the sheets from Xavier Valdez'
-		}
-	},
-	zadie: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Omar Haddad has the sheets for you': 'Pickup: Omar Haddad is going to pick up the sheets from Zadie Xiong'
-		}
-	},
-	bruno: {
-		reason: 'Sheet log cannot distinguish runner-holding from volunteer-holding before Collected on',
-		expectedValue: {
-			'Omar Haddad has the sheets for you': 'Pickup: Omar Haddad is going to pick up the sheets from Bruno Zhang'
-		}
-	}
-};
-
-/**
- * Allowed checklist differences from `newLook.samples.json`, each tied to a
- * missing workbook/schema column or mockup-only baseline constant:
- * - `completed_sheets`: only Yusuf (volunteer drop-off) is a task; Tova, Xavier, Zadie and
- *   Bruno read as planned runner pickups until Collected on or Collection scheduled passes.
- * - `totals`: mockup `model.js` adds hardcoded `BASE_TOTALS` (322 / 315 / 301) not in `madeUp.json`.
- * - `steps.sheets_coming.others`: Tova, Xavier, Zadie and Bruno join `others` alongside Amara.
+ * Only the mockup's hardcoded BASE_TOTALS (322 / 315 / 301) sit outside
+ * `madeUp.json`; every person, step, fact, section, job, task, and step-filter
+ * `others` list is compared strictly.
  */
 const ALLOWED_SECTION_DIFFS = {
-	runnerHoldingInSheetsComing: ['trial:tova', 'trial:xavier', 'trial:zadie', 'trial:bruno'] as const,
 	mockupBaseTotals: { Reported: 322, Counted: 315, Verified: 301 }
 };
 
@@ -99,20 +62,15 @@ describe('new look data: seeding and loaders', () => {
 		const needs = people.groups.find((g) => g.id === 'needs_sheets')!.people.map((p) => p.facts.some((f) => f.open));
 		expect(needs).toEqual([...needs].sort((a, b) => Number(b) - Number(a)));
 
-		// Compare facts for all 96 people against expected.facts.
+		// Compare facts for all 96 people strictly against expected.facts.
 		for (const [id, expFacts] of Object.entries(expected.facts as Record<string, { k: string; v: string }[]>)) {
 			const row = rowsByKey.get(`trial:${id}`)!;
-			const allow = ALLOWED_FACT_DIFFS[id];
-			const adjustedExpected = expFacts.map((f) => {
-				const k = flatSpace(f.k);
-				const v = flatSpace(f.v);
-				return {
-					label: allow?.expectedLabel?.[k] ?? k,
-					value: allow?.expectedValue?.[v] ?? v
-				};
-			});
+			const strictExpected = expFacts.map((f) => ({
+				label: flatSpace(f.k),
+				value: flatSpace(f.v)
+			}));
 			const actual = row.facts.map((f: Fact) => ({ label: f.label, value: f.value }));
-			expect(actual, `facts mismatch for ${id}`).toEqual(adjustedExpected);
+			expect(actual, `facts mismatch for ${id}`).toEqual(strictExpected);
 		}
 	});
 
@@ -186,27 +144,37 @@ describe('new look data: seeding and loaders', () => {
 		);
 		expect(blank.jobs[0].tasks.every((t) => t.handOff?.sheets === 'blank' && t.handOff.state === 'nobody')).toBe(true);
 
-		// Completed sheets: Yusuf matches verbatim; the 4 runner-holding rows are in `others` because Sheet log lacks runner-holding custody.
+		// Completed sheets: all 5 tasks match verbatim (Yusuf drop-off + 4 runner-holding tasks with HandOff.held).
 		const completed = bySec.get('completed_sheets')!;
-		expect(completed.count).toBe(1);
-		expect(completed.jobs[0].tasks.map((t) => t.id)).toEqual(['receive_b_yusuf_m2']);
-		const sampleYusuf = sampleBySec.get('completed_sheets')!.jobs[0].tasks.find((t) => t.id === 'receive_b_yusuf_m2')!;
-		const actualYusuf = completed.jobs[0].tasks[0];
-		expect({
-			id: actualYusuf.id,
-			title: actualYusuf.title,
-			sub: actualYusuf.sub,
-			action: actualYusuf.action,
-			finishes: actualYusuf.finishes
-		}).toEqual({
-			id: sampleYusuf.id,
-			title: sampleYusuf.title,
-			sub: sampleYusuf.sub,
-			action: sampleYusuf.action,
-			finishes: sampleYusuf.finishes
-		});
+		const sampleCompleted = sampleBySec.get('completed_sheets')!;
+		expect(completed.count).toBe(sampleCompleted.count);
+		expect(completed.jobs.map((j) => [j.id, j.title, j.sub, j.button, j.tasks.length])).toEqual(
+			sampleCompleted.jobs.map((j) => [j.id, j.title, j.sub, j.button, j.tasks.length])
+		);
+		expect(
+			completed.jobs[0].tasks.map((t) => ({
+				id: t.id,
+				title: t.title,
+				sub: t.sub,
+				action: t.action,
+				finishes: t.finishes
+			}))
+		).toEqual(
+			sampleCompleted.jobs[0].tasks.map((t) => ({
+				id: t.id,
+				title: t.title,
+				sub: t.sub,
+				action: t.action,
+				finishes: t.finishes
+			}))
+		);
+		const actualTova = completed.jobs[0].tasks.find((t) => t.id === 'receive_b_tova_wed13b')!;
+		expect(actualTova.handOff?.held).toEqual({ by: 'Omar Haddad', since: '2027-01-13' });
+		expect(actualTova.handOff?.words).toBe('Omar Haddad has Tova Adler’s completed sheets.');
+		const actualYusuf = completed.jobs[0].tasks.find((t) => t.id === 'receive_b_yusuf_m2')!;
 		expect(actualYusuf.handOff?.sheets).toBe('completed');
 		expect(actualYusuf.handOff?.state).toBe('planned');
+		expect(actualYusuf.handOff?.held ?? null).toBeNull();
 
 		// Sheets to count and check: exact count (9), exact 2 jobs, exact 8 count tasks + check_result ("288 counted signatures have no result yet").
 		const toCount = bySec.get('sheets_to_count')!;
@@ -257,26 +225,16 @@ describe('new look data: seeding and loaders', () => {
 			const sample = samples.steps[step];
 			expect(actual.step).toBe(step);
 
-			if (step === 'sheets_coming') {
-				expect(actual.sections.map((s) => [s.id, s.count])).toEqual([['completed_sheets', 1]]);
-				const expectedOthers = [
-					...sample.others!.people.map((p) => p.who.key),
-					...ALLOWED_SECTION_DIFFS.runnerHoldingInSheetsComing
-				].sort();
-				expect(actual.others?.title).toBe(sample.others?.title);
-				expect(actual.others?.people.map((p) => p.who.key).sort()).toEqual(expectedOthers);
+			expect(actual.sections.map((s) => [s.id, s.count]), `step ${step} sections`).toEqual(
+				sample.sections.map((s) => [s.id, s.count])
+			);
+			if (sample.others === null) {
+				expect(actual.others, `step ${step} others`).toBeNull();
 			} else {
-				expect(actual.sections.map((s) => [s.id, s.count]), `step ${step} sections`).toEqual(
-					sample.sections.map((s) => [s.id, s.count])
+				expect(actual.others?.title).toBe(sample.others.title);
+				expect(actual.others?.people.map((p) => p.who.key)).toEqual(
+					sample.others.people.map((p) => p.who.key)
 				);
-				if (sample.others === null) {
-					expect(actual.others, `step ${step} others`).toBeNull();
-				} else {
-					expect(actual.others?.title).toBe(sample.others.title);
-					expect(actual.others?.people.map((p) => p.who.key)).toEqual(
-						sample.others.people.map((p) => p.who.key)
-					);
-				}
 			}
 		}
 	});
@@ -512,5 +470,20 @@ describe('new look data: seeding and loaders', () => {
 				today
 			}).state
 		).toBe('done');
+
+		const heldCompleted = computeCompletedHandOff({
+			personName: 'Tova Adler',
+			count: 4,
+			collectedOn: null,
+			whoCollects: 'Omar Haddad',
+			collectDay: '2027-01-19',
+			collectWhere: null,
+			today,
+			runnerHasOn: '2027-01-13'
+		});
+		expect(heldCompleted.held).toEqual({ by: 'Omar Haddad', since: '2027-01-13' });
+		expect(heldCompleted.words).toBe('Omar Haddad has Tova Adler’s completed sheets.');
+		expect(heldCompleted.from).toBe('Omar Haddad');
+		expect(heldCompleted.to).toBe('You');
 	});
 });

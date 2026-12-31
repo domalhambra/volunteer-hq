@@ -283,6 +283,10 @@ export function taskWords() {
 		receiveDropoffTitle: (name: string) => `${name} is going to hand completed sheets to you`,
 		receiveDropoffSub: (plan: string | null, name: string, reported: number) =>
 			[plan, `${name} reported ${signaturesCountWords(reported)}`].filter(Boolean).join('. '),
+		receiveHeldTitle: (runner: string, name: string) =>
+			`${runner} has ${possessive(name)} completed sheets for you`,
+		receiveHeldSub: (name: string, reported: number) =>
+			`${name} reported ${signaturesCountWords(reported)}`,
 		receiveUnconfirmedTitle: (name: string, collector: string) =>
 			`Confirm ${possessive(name)} completed sheets from ${collector}`,
 		receiveUnconfirmedSub: (collector: string, dueDay: string, name: string, reported: number) =>
@@ -330,6 +334,8 @@ export function handOffWords(h: {
 	where?: string | null;
 	isVolunteerPickup?: boolean;
 	isVolunteerDropoff?: boolean;
+	held?: { by: string; since: string } | null;
+	personName?: string;
 }): string {
 	if (h.sheets === 'blank') {
 		if (h.state === 'done') {
@@ -349,6 +355,9 @@ export function handOffWords(h: {
 
 	if (h.state === 'done') {
 		return h.day ? `Completed sheets arrived on ${shortDayWords(h.day)}.` : 'Completed sheets arrived.';
+	}
+	if (h.held) {
+		return `${h.held.by} has ${possessive(h.personName ?? h.from)} completed sheets.`;
 	}
 	if (h.state === 'nobody') return 'Pickup or hand-off not chosen.';
 	if (h.isVolunteerDropoff) {

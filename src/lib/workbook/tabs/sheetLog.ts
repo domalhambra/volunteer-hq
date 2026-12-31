@@ -5,6 +5,7 @@ import {
 	DELIVERY_INSTRUCTIONS_HEADER,
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
+	RUNNER_HAS_HEADER,
 	SCHEDULED_HEADER,
 	TABS,
 	WHO_COLLECTS_HEADER,
@@ -53,6 +54,8 @@ export type SheetLogRow = RowBase & {
 	notes: string | null;
 	/** For shift (2026-12-11): the Shifts row ID a top-up row serves; null when blank or missing. */
 	forShift: string | null;
+	/** Runner has sheets on (2026-12-30): the day a runner took the completed sheets; null when blank or missing. */
+	runnerHasOn: string | null;
 };
 
 /** Days a stack can be out before its pickup is overdue: the workbook's overdue setting. */
@@ -94,6 +97,7 @@ export function parseSheetLog(grid: Grid, columns: Columns) {
 		keeperReceivedOn: null,
 		signaturesVerified: r.number('Signatures verified'),
 		notes: r.text('Notes'),
-		forShift: r.has(FOR_SHIFT_HEADER) ? r.text(FOR_SHIFT_HEADER) : null
+		forShift: r.has(FOR_SHIFT_HEADER) ? r.text(FOR_SHIFT_HEADER) : null,
+		runnerHasOn: r.has(RUNNER_HAS_HEADER) ? r.softDate(RUNNER_HAS_HEADER) : null
 	}));
 }

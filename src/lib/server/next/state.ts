@@ -206,6 +206,7 @@ export function computeCompletedHandOff(input: {
 	collectDay: string | null;
 	collectWhere: string | null;
 	today: string;
+	runnerHasOn?: string | null;
 }): HandOff {
 	const dropoff = isVolunteerDropoff(input.whoCollects);
 	if (filled(input.collectedOn)) {
@@ -222,6 +223,28 @@ export function computeCompletedHandOff(input: {
 				to,
 				count: input.count,
 				day: input.collectedOn
+			})
+		};
+	}
+	if (filled(input.runnerHasOn) && filled(input.whoCollects) && !dropoff) {
+		const by = input.whoCollects.trim();
+		const since = input.runnerHasOn.trim();
+		const held = { by, since };
+		return {
+			sheets: 'completed',
+			state: 'unconfirmed',
+			from: by,
+			to: 'You',
+			held,
+			words: handOffWords({
+				sheets: 'completed',
+				state: 'unconfirmed',
+				from: by,
+				to: 'You',
+				personName: input.personName,
+				count: input.count,
+				day: since,
+				held
 			})
 		};
 	}
@@ -298,7 +321,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		notes,
 		contacts,
 		batches,
-		countSources
+		countSources,
+		members
 	] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.archived, false)),
 		scoped.select(schema.booking),
@@ -315,7 +339,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		scoped.select(schema.note),
 		scoped.select(schema.contact),
 		scoped.select(schema.signature_batch),
-		scoped.select(schema.count_source)
+		scoped.select(schema.count_source),
+		scoped.select(schema.member)
 	]);
 
 	const pre = { requests, handoffs, stacks, plans, bookings };
@@ -350,6 +375,7 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 	const notesByPerson = groupBy(notes);
 	const contactedSet = new Set(contacts.map((c) => c.person_key));
 	const personNameByKey = new Map(peopleRows.map((p) => [p.source_key, p.name ?? 'Someone']));
+	const memberNameByEmail = new Map(members.map((m) => [m.email.toLowerCase(), m.name?.trim() || m.email.split('@')[0]]));
 
 	const resolvePlace = (sh: typeof schema.shift.$inferSelect) => {
 		if (sh.place_key) {
@@ -367,11 +393,14 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		if (filled(req?.who_delivers)) return req.who_delivers.trim();
 		const fromWb = wbGivers.get(bookingKey);
 		if (filled(fromWb)) return fromWb.trim();
+		if (plan?.has === 'pickup') return 'Volunteer picks up';
 		if (plan?.giver_kind === 'runner' && filled(plan.giver)) {
 			return personNameByKey.get(plan.giver) ?? plan.giver.trim();
 		}
 		if (plan?.giver_kind === 'spot' && filled(plan.giver)) return plan.giver.trim();
-		if (plan?.giver_kind === 'member' && filled(plan.giver)) return plan.giver.trim();
+		if (plan?.giver_kind === 'member' && filled(plan.giver)) {
+			return memberNameByEmail.get(plan.giver.trim().toLowerCase()) ?? plan.giver.trim();
+		}
 		return null;
 	};
 
@@ -382,8 +411,11 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 		personKey: string
 	): string | null => {
 		if (filled(req?.who_picks_up)) return req.who_picks_up.trim();
-		if (report?.return_how === 'dropoff') return 'Volunteer drops off';
-		if (filled(plan?.collector)) return plan.collector.trim();
+		if (report?.return_how === 'dropoff' || plan?.return_how === 'dropoff') return 'Volunteer drops off';
+		if (filled(plan?.collector)) {
+			const c = plan.collector.trim();
+			return personNameByKey.get(c) ?? memberNameByEmail.get(c.toLowerCase()) ?? c;
+		}
 		const fromWb = wbCollectors.get(personKey);
 		if (filled(fromWb)) return fromWb.trim();
 		return null;
@@ -496,7 +528,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 				whoCollects,
 				collectDay,
 				collectWhere,
-				today
+				today,
+				runnerHasOn: req?.runner_has_on ?? null
 			});
 
 			const view: BookingStateView = {
@@ -999,6 +1032,25 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 							handOff: h
 						}
 					});
+				} else if (h.held) {
+					completedEntries.push({
+						section: 'completed_sheets',
+						jobKey: 'receive_sheets',
+						kindOrder: 1,
+						rowOrder,
+						task: {
+							id: `receive_${b.booking.source_key}`,
+							who: pv.who,
+							title: words.receiveHeldTitle(h.held.by, pv.who.name),
+							sub: words.receiveHeldSub(pv.who.name, reported),
+							step: 'sheets_coming',
+							action: words.receiveAction,
+							finishes: true,
+							facts: pv.facts,
+							note: null,
+							handOff: h
+						}
+					});
 				} else if (isVolunteerDropoff(b.whoCollects)) {
 					const plan = dropoffPlanPhrase(b.collectWhere, b.collectDay, today);
 					completedEntries.push({
@@ -1151,6 +1203,9 @@ export function blankSheetsFact(name: string, b: BookingStateView): Fact {
 
 /** Fact line for a booking's completed sheets state. */
 export function completedSheetsFact(name: string, b: BookingStateView, today: string): Fact {
+	if (b.completedHandOff.held) {
+		return { label: 'Completed sheets', value: `${b.completedHandOff.held.by} has the sheets for you`, open: true };
+	}
 	if (b.completedHandOff.state === 'nobody') {
 		return { label: 'Completed sheets', value: 'Pickup or hand-off not chosen', open: true };
 	}
@@ -1267,7 +1322,7 @@ export function profileWaitingLine(pv: PersonView, today: string): string {
 	}
 	if (unfinishedPast.length > 0) {
 		const b = unfinishedPast[0];
-		if (b.hasReport && !b.collected && b.whoCollects && !isVolunteerDropoff(b.whoCollects)) {
+		if (b.hasReport && !b.collected && !b.completedHandOff.held && b.whoCollects && !isVolunteerDropoff(b.whoCollects)) {
 			const poss = /s$/i.test(who.name) ? `${who.name}’` : `${who.name}’s`;
 			return `Nothing for you to do. ${b.whoCollects} is going to pick up ${poss} completed sheets next.`;
 		}
