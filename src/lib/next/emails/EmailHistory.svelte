@@ -11,10 +11,12 @@
 	const FIRST = 50;
 	type SortCol = 'name' | 'email' | 'about' | 'record' | 'source';
 
-	let emailFilter = $state('');
-	let query = $state('');
-	let sortBy = $state<SortCol>('name');
-	let sortDesc = $state(false);
+	// svelte-ignore state_referenced_locally
+	let emailFilter = $state(data.initialEmail);
+	// svelte-ignore state_referenced_locally
+	let query = $state(data.initialQuery);
+	let sortBy = $state<SortCol>('about');
+	let sortDesc = $state(true);
 	let showAll = $state(false);
 
 	$effect(() => {
@@ -36,10 +38,14 @@
 		});
 		const flip = sortDesc ? -1 : 1;
 		return [...list].sort((a, b) => {
+			if (sortBy === 'about') {
+				const blank = (a.sortDate ? 0 : 1) - (b.sortDate ? 0 : 1);
+				if (blank !== 0) return blank;
+				return flip * (a.sortDate.localeCompare(b.sortDate) || a.about.localeCompare(b.about)) || a.personName.localeCompare(b.personName);
+			}
 			let cmp = 0;
 			if (sortBy === 'name') cmp = a.personName.localeCompare(b.personName);
 			else if (sortBy === 'email') cmp = a.emailName.localeCompare(b.emailName);
-			else if (sortBy === 'about') cmp = (a.about ? 0 : 1) - (b.about ? 0 : 1) || a.about.localeCompare(b.about);
 			else if (sortBy === 'record') cmp = a.record.localeCompare(b.record);
 			else if (sortBy === 'source') cmp = a.source.localeCompare(b.source);
 			return flip * cmp || b.sortDate.localeCompare(a.sortDate) || a.personName.localeCompare(b.personName);
@@ -265,6 +271,7 @@
 		width: 100%;
 		border-collapse: separate;
 		border-spacing: 0;
+		background: transparent;
 		font-size: var(--fs-label);
 		font-variant-numeric: tabular-nums;
 	}
@@ -274,6 +281,7 @@
 		text-align: start;
 		vertical-align: top;
 		font-weight: 400;
+		background: transparent;
 		border-bottom: 1px solid var(--next-row);
 	}
 	.sent-table .sent-source {
@@ -372,9 +380,14 @@
 		.sent-table thead tr {
 			display: flex;
 			flex-wrap: wrap;
+			align-items: center;
 			gap: 0 var(--space-3);
 			padding-bottom: var(--space-2);
 			border-bottom: 1px solid var(--border);
+		}
+		.sent-table thead tr::before {
+			content: 'Sort by';
+			color: var(--text-muted);
 		}
 		.sent-row {
 			display: flex;

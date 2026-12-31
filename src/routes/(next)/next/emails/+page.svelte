@@ -224,11 +224,19 @@
 		align-items: center;
 		gap: var(--space-2);
 		min-height: var(--control-h);
+		padding: 0;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
 		font-size: var(--fs-body);
 		font-weight: 600;
 		color: var(--text-muted);
 	}
 	.other-summary::-webkit-details-marker {
+		display: none;
+	}
+	.other-summary::after {
+		content: none;
 		display: none;
 	}
 	.other-summary:hover {

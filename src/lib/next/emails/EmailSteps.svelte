@@ -408,9 +408,16 @@
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
 		padding: var(--space-2) var(--space-3);
+		border: 0;
 		border-radius: var(--radius);
+		background: transparent;
+		box-shadow: none;
 	}
 	.email-card-row::-webkit-details-marker {
+		display: none;
+	}
+	.email-card-row::after {
+		content: none;
 		display: none;
 	}
 	.email-card-row:hover {
@@ -453,8 +460,13 @@
 	}
 	.email-parts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 24ch), 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3) var(--space-6);
+	}
+	@media (min-width: 700px) {
+		.email-parts {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.email-subj-preview {
 		font-weight: 600;
@@ -546,10 +558,10 @@
 		}
 		.es-trigger {
 			position: relative;
-			margin-inline-end: var(--space-4);
+			margin-inline: calc(-1 * var(--space-2)) var(--space-4);
 		}
 		.es-trigger span {
-			padding-inline: 0 var(--space-2);
+			padding-inline: var(--space-2);
 			background: var(--ground);
 			box-decoration-break: clone;
 			-webkit-box-decoration-break: clone;
@@ -561,7 +573,7 @@
 
 	@media (min-width: 1100px) {
 		.email-card-head {
-			min-width: 34ch;
+			min-width: 52ch;
 		}
 	}
 </style>

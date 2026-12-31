@@ -41,10 +41,14 @@
 	} = $props();
 
 	let jsReady = $state(false);
-	let savedSubject = $state('');
-	let savedBody = $state('');
-	let subjectMarks = $state('');
-	let bodyMarks = $state('');
+	// svelte-ignore state_referenced_locally
+	let savedSubject = $state(email.subject);
+	// svelte-ignore state_referenced_locally
+	let savedBody = $state(email.body);
+	// svelte-ignore state_referenced_locally
+	let subjectMarks = $state(email.subject);
+	// svelte-ignore state_referenced_locally
+	let bodyMarks = $state(email.body);
 
 	let subjEl = $state<HTMLDivElement | null>(null);
 	let bodyEl = $state<HTMLDivElement | null>(null);
