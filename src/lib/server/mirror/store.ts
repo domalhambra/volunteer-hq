@@ -867,6 +867,9 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				status: p.status,
 				last_contact: p.lastContact,
 				next_step: p.nextStep,
+				priority: p.priority,
+				follow_up_on: p.followUpOn,
+				interaction_notes: p.interactionNotes,
 				ankits_category: p.ankitsCategory,
 				volunteer_prospect: p.volunteerProspect,
 				away_until: p.awayUntil,
@@ -883,6 +886,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				drop_off_instructions: p.dropOffInstructions,
 				usual_days: p.usualDays,
 				usual_times: p.usualTimes,
+				can_run_sheets: p.canDeliver === true,
 				setup_on_file: p.setupOnFile,
 				requested_buddy: null,
 				wants_buddy: p.wantsBuddy,
@@ -966,7 +970,8 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				notes: b.notes,
 				wants_buddy: b.wantsBuddy,
-				stack_sheet_id: b.stackId
+				stack_sheet_id: b.stackId,
+				emails_sent: b.emailsSent
 			}))
 		),
 		batch(

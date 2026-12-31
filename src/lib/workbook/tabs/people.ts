@@ -1,6 +1,21 @@
 import { parseNumber, parsePhone } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, BUDDY_NO, BUDDY_YES, EMAIL_STATUS_HEADER, LINK_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
+import {
+	BUDDY_COLUMN,
+	BUDDY_NO,
+	BUDDY_YES,
+	CAN_DELIVER_HEADER,
+	EMAIL_STATUS_HEADER,
+	FOLLOW_UP_ON_HEADER,
+	INTERACTION_NOTES_HEADER,
+	LINK_HEADER,
+	PRIORITY_HEADER,
+	SETUP_HEADER,
+	SETUP_HEADER_OLD,
+	SETUP_ON_FILE,
+	TABS,
+	WELCOME_HEADER
+} from '../shape';
 import { readTab, type Columns, type RowBase, type RowReader } from './common';
 import type { Grid } from '../shape';
 
@@ -14,6 +29,14 @@ export type PersonRow = RowBase & {
 	lastContact: string | null;
 	nextStep: string | null;
 	awayUntil: string | null;
+	/** People's optional Priority column (e.g. "1 High" or "2 Medium"); null when blank or absent. */
+	priority: string | null;
+	/** People's optional Can deliver column (Yes/No); null when blank or absent. */
+	canDeliver: boolean | null;
+	/** People's optional Follow up on date; null when blank, unreadable, or absent. */
+	followUpOn: string | null;
+	/** People's optional Interaction notes text; null when blank or absent. */
+	interactionNotes: string | null;
 	ankitsCategory: string | null;
 	volunteerProspect: boolean | null;
 	wantsToPetitionNear: string | null;
@@ -65,6 +88,10 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			lastContact: r.quietDate('Last contact'),
 			nextStep: r.text('Next step'),
 			awayUntil: r.quietDate('Away until'),
+			priority: r.text(PRIORITY_HEADER),
+			canDeliver: r.has(CAN_DELIVER_HEADER) ? r.yes(CAN_DELIVER_HEADER) : null,
+			followUpOn: r.quietDate(FOLLOW_UP_ON_HEADER),
+			interactionNotes: r.text(INTERACTION_NOTES_HEADER),
 			ankitsCategory: r.text("Ankit's category"),
 			volunteerProspect: r.yes('Volunteer prospect'),
 			wantsToPetitionNear: r.text('Preferred areas to volunteer'),
