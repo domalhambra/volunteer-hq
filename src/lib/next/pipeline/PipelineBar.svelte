@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { StepId } from '../types';
 	import type { PipelineStep } from './types';
+	import Figure from '../motion/Figure.svelte';
 	import { LABEL_GAP, PHONE_W, ROW_GAP, TOP_TICK, placeBarLabels, type BarMeasure } from './barLayout';
 
 	let {
@@ -184,7 +185,7 @@
 						>
 							<span class="pbar-swatch is-{piece.id}" aria-hidden="true"></span>
 							<span class="pbar-label-words">
-								<span class="pbar-fig">{piece.count}</span>
+								<span class="pbar-fig"><Figure value={piece.count} /></span>
 								<span class="pbar-name">{piece.label}</span>
 							</span>
 						</a>

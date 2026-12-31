@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { StepId } from '../types';
 	import type { PipelineEmail, PipelineEmailBox } from './types';
+	import Figure from '../motion/Figure.svelte';
 
 	let {
 		boxes,
@@ -85,7 +86,7 @@
 									href="/next/pipeline?open={s.id}#pipe-step-{s.id}"
 									onclick={(e) => handleStepJump(e, s.id)}
 								>
-									<span class="es-count-num">{n}</span>
+									<span class="es-count-num"><Figure value={n} /></span>
 									{n === 1 ? 'volunteer' : 'volunteers'}
 								</a>
 							{/if}

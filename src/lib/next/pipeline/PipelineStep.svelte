@@ -2,6 +2,7 @@
 	import type { StepId } from '../types';
 	import type { PipelinePerson, PipelineStep } from './types';
 	import { settle } from '../settle';
+	import Figure from '../motion/Figure.svelte';
 	import Facts from '../Facts.svelte';
 	import MoreRows from '../today/MoreRows.svelte';
 	import TaskRow from '../today/TaskRow.svelte';
@@ -138,7 +139,7 @@
 	<span class="pipe-step-move">{step.moveText}</span>
 	<span class="pipe-step-right">
 		<span class="pipe-step-count">
-			<span class="pipe-count-num">{shownCount}</span>
+			<span class="pipe-count-num"><Figure value={shownCount} /></span>
 			<span class="pipe-count-word">{shownCount === 1 ? 'volunteer' : 'volunteers'}</span>
 		</span>
 		{#if step.taskCount > 0}

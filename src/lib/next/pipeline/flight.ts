@@ -6,13 +6,12 @@
  */
 import { RESTING, STEPS, type StepId } from '../types';
 import { stepOf } from '../steps';
+import { Spring, moves } from '../motion';
 
 export const MAX_FLIGHTS = 7;
 export const STAGGER_MS = 90;
-const FLIGHT_MS = 520;
-const LAUNCH_WAIT_MS = 180;
+const LAUNCH_WAIT_MS = 220;
 const POST_MS = 1900;
-const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 export type StepPersonRef = {
 	key: string;
@@ -99,11 +98,7 @@ export function computePipelineMoves(
 }
 
 export function prefersReducedMotion(): boolean {
-	return (
-		typeof window !== 'undefined' &&
-		typeof window.matchMedia === 'function' &&
-		window.matchMedia('(prefers-reduced-motion: reduce)').matches
-	);
+	return !moves();
 }
 
 function isRectInView(r: DOMRect): boolean {
@@ -233,39 +228,35 @@ export function runFlights(targets: readonly FlightTarget[]): () => void {
 		const y0 = fromRect.top + 10;
 		chip.style.transform = `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0)`;
 
-		let anim: Animation | null = null;
+		let spring: Spring | null = null;
 		const complete = () => {
+			spring?.stop();
+			spring = null;
 			chip.remove();
 			if (signpost) signpost.updateCount(t.shownCountBefore + 1);
 			finish();
 		};
 
-		const launchTimer = setTimeout(() => {
-			if (!chip.isConnected) return;
-			const destRect = destinationEl.getBoundingClientRect();
+		let destRect = destinationEl.getBoundingClientRect();
+		const put = (v: number) => {
+			if (destinationEl.isConnected) destRect = destinationEl.getBoundingClientRect();
 			const x1 = destRect.left + Math.max(0, (destRect.width - chipRect.width) / 2);
 			const y1 = destRect.top + Math.max(0, (destRect.height - chipRect.height) / 2);
-			if (typeof chip.animate !== 'function') {
-				complete();
-				return;
-			}
-			anim = chip.animate(
-				[
-					{ transform: `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0)` },
-					{ transform: `translate3d(${x1.toFixed(1)}px, ${y1.toFixed(1)}px, 0)` }
-				],
-				{ duration: FLIGHT_MS, easing: EASE, fill: 'forwards' }
-			);
-			anim.onfinish = complete;
-			anim.oncancel = complete;
+			chip.style.transform = `translate3d(${(x0 + (x1 - x0) * v).toFixed(1)}px, ${(y0 + (y1 - y0) * v).toFixed(1)}px, 0)`;
+		};
+
+		const launchTimer = setTimeout(() => {
+			if (!chip.isConnected) return;
+			spring = new Spring(0, put, 0.5, 0.004, 0.02);
+			spring.go(1, 0, complete);
 		}, LAUNCH_WAIT_MS + t.flight.delayMs);
 
-		const safetyTimer = setTimeout(complete, 2400 + t.flight.delayMs);
+		const safetyTimer = setTimeout(complete, 2600 + t.flight.delayMs);
 
 		cleanups.push(() => {
 			clearTimeout(launchTimer);
 			clearTimeout(safetyTimer);
-			anim?.cancel();
+			spring?.stop();
 			chip.remove();
 			finish();
 		});

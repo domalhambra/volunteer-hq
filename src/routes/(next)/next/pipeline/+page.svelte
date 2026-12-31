@@ -5,10 +5,10 @@
 	import PipelineBar from '../../../../lib/next/pipeline/PipelineBar.svelte';
 	import PipelineStep from '../../../../lib/next/pipeline/PipelineStep.svelte';
 	import PipelineEmails from '../../../../lib/next/pipeline/PipelineEmails.svelte';
+	import { moves } from '../../../../lib/next/motion';
 	import {
 		computePipelineMoves,
 		movedSentence,
-		prefersReducedMotion,
 		runFlights,
 		type FlightTarget,
 		type StepPersonRef
@@ -100,7 +100,7 @@
 			arrivedByPerson = nextArrived;
 			statusWords = res.moved.map((m) => movedSentence(m.name, m.toStep)).join(' ');
 
-			if (prefersReducedMotion() || res.flights.length === 0) return;
+			if (!moves() || res.flights.length === 0) return;
 
 			if (pendingRaf) cancelAnimationFrame(pendingRaf);
 			cancelFlights?.();
@@ -172,7 +172,7 @@
 		openStep = id;
 		summary.scrollIntoView({
 			block: 'start',
-			behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+			behavior: moves() ? 'smooth' : 'auto'
 		});
 		summary.focus({ preventScroll: true });
 	}
