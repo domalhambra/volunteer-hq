@@ -1,43 +1,27 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../../../lib/server/db/schema';
-import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { fromPersonLink, fullSpots, inLastHourOf, linkProblem, myShifts, openAndFullSpots, openSpots, saveUsualDays, startedBooking, STARTED_NOTICE, type PublicShift } from '../../../../lib/server/app/volunteer';
-import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } from '../../../../lib/schedule/usualDays';
+import { fromPersonLink, fullSpots, inLastHourOf, linkProblem, myShifts, openSpots, saveUsualDays, startedBooking, STARTED_NOTICE } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
-import { addDays, dateWords, dayMonthWords, daysBetween, monthDayOrdinal, phoneWords, shortDayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
-import { googleCalendarUrl } from '../../../../lib/schedule/ics';
+import { dismissVolunteerNotice } from '../../../../lib/server/sync/outbox';
+import { addDays, dayMonthWords, daysBetween, todayIn } from '../../../../lib/schedule/dates';
 import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
-import { heldSheetsLine, reportDue } from '../../../../lib/server/app/report';
-import { volunteerSheetLine } from '../../../../lib/schedule/sheets';
-import { sheetsTag, tagWords, withScheduled } from '../../../../lib/schedule/sheetsTag';
-import { scheduledOnSheetLog, sheetsInHandSet } from '../../../../lib/server/app/sheetPlan';
-import { cancelSheetRequest, ownTimeRequestsFor } from '../../../../lib/server/app/sheetRequest';
+import { cameAfterAll, cantDo, carrying, fromStock, gotBlank, myRuns, notCome, setCarrying, setWhenWhere, takeRun } from '../../../../lib/server/app/runner';
+import { cancelSheetRequest } from '../../../../lib/server/app/sheetRequest';
 import { ownTimeCancelDone } from '../../../../lib/schedule/moreWords';
-import { inLastHour, startsInWords } from '../../../../lib/schedule/lastHour';
-import { groupContact } from '../../../../lib/schedule/contact';
-import { droppedSince } from '../../../../lib/schedule/handoffs';
-import { addressOnFileOf } from '../../../../lib/schedule/address';
-import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { emptyWardLine, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
-import { isVolunteerPriority } from '../../../../lib/schedule/priorities';
-import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
-import { comingDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
-import { dayRows, shiftAt, shiftRow, trayItem } from '../../../../lib/schedule/ownLink';
+import { inLastHour } from '../../../../lib/schedule/lastHour';
+import { picksQuery, readPicks, type Picks } from '../../../../lib/schedule/picks';
+import { placeLine } from '../../../../lib/schedule/calendarMonth';
+import { shiftAt } from '../../../../lib/schedule/ownLink';
 import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
-import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 import { loadVolunteerSchedulingPage } from '../../../../lib/server/app/volunteerPage';
 import { cleanNote, forgetDropOffNote, keepDropOffNote } from '../../../../lib/server/app/dropOffNote';
-
-const HOURS_48 = 48 * 3_600_000;
 
 async function who(token: string) {
 	const found = await fromPersonLink(getDb(), token);
@@ -50,11 +34,8 @@ const SHEETS_STEP_FIELDS = new Set(['step', 'pick', 'swap', 'want', 'buddy', 'n'
 
 /** A sheets count over this is no answer: the count question shows again (A1 carry). */
 const MAX_SHEETS = 500;
-/** B4 (Dennis, 2026-12-12): under the count box when Next is pressed with it empty or unusable. */
-const COUNT_ERROR = 'How many sheets? Type a number.';
 /** B13: the Booked screen's words when nothing new was booked, only shifts already this person's. */
 const ALREADY = ['This shift is already booked.', 'These shifts are already booked.'];
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The scheduling link with these picks: `/v/<token>?pick=...`, or the bare page with none. */
 const linkTo = (token: string, p: Picks, extra = '') => {
@@ -83,192 +64,7 @@ export const load: PageServerLoad = async (event) => {
 	});
 };
 
-type FilterKey = { label: string; href: string; current: boolean };
-
-/**
- * The booking area's filter keys: Time of day and Ward. Each key keeps the picks, the day and the other filters (including priority).
- * Ward offers All and each ward with an open spot among those the other filters leave (Ward 1 to 8 order).
- */
-function filterKeys(token: string, base: Picks, now: SpotNarrow, open: PublicShift[]): { tod: FilterKey[]; ward: FilterKey[] } {
-	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n });
-	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
-	return {
-		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
-		ward: [{ label: 'Any', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
-	};
-}
-
-/** A booking's sheets answer as its button reads it: sheets in hand (have or print), sheets needed, or none yet. */
-function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
-	if (has === 'have' || has === 'print') return 'have';
-	if (has === 'pickup' || has === 'dropoff') return 'need';
-	return null;
-}
-
-type BuddyAnswer = { answer: 'yes' | 'no' | null };
-
-/** The buddy answer from the address only: neither option is chosen in advance (P-6). No name is asked (Dom, 2026-12-09). */
-function buddyFrom(q: URLSearchParams): BuddyAnswer {
-	const a = q.get('buddy');
-	return { answer: a === 'yes' ? 'yes' : a === 'no' ? 'no' : null };
-}
-
-/** The answer as a query, without a leading "?"; empty with no answer. */
-function buddyQuery(b: BuddyAnswer): string {
-	if (!b.answer) return '';
-	return new URLSearchParams({ buddy: b.answer }).toString();
-}
-
-/** The answer in words, on Check and book. Never the name typed (spec section 9). */
-function buddyWords(b: BuddyAnswer): string | null {
-	if (b.answer === 'no') return 'No.';
-	if (b.answer === 'yes') return 'Yes, if another volunteer is free.';
-	return null;
-}
-
-/** The sheets answer in words, on Check and book (4.3). */
-function sheetWords(a: NonNullable<Picks['sheets']>, shifts: number): string {
-	if (a.have) return 'You already have sheets.';
-	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}. ${shifts > 1 ? "Your shifts won't" : "Your shift won't"} be confirmed until someone contacts you to schedule the sheet ${a.how === 'pickup' ? 'pickup' : 'drop-off'}.`;
-}
-
-type Group = Awaited<ReturnType<typeof who>>['group'];
-type Person = Awaited<ReturnType<typeof who>>['person'];
-
-/** The runner sections show for a person marked Can deliver and pick up, in a moved group with the petition on (G6, G16). */
-const runsSheets = (group: Group, person: Person) => appEdits(group.mode) && group.petition_on && person.can_run_sheets;
-
 const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 'sheets'}`;
-
-/** "Drop off 5 blank sheets for Sam" or "Pick up about 3 signed sheets from Sam": the mockup's run words. */
-function runWhat(kind: 'delivery' | 'pickup', first: string, sheets: number | null, blank = false): string {
-	// Blank sheets back from a dropped shift (spec 8.2): never signed sheets.
-	if (blank) return `Pick up ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} from ${first}`;
-	if (kind === 'delivery') return `Drop off ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} for ${first}`;
-	return `Pick up ${sheets === null ? 'signed sheets' : `about ${sheetsWord(sheets, 'signed ')}`} from ${first}`;
-}
-
-/** "Before Sam's shift, Saturday 12 Dec, 10 am to 1 pm at Union Market": when the run happens against the volunteer's shift. */
-function runWhen(r: MyRun): string | null {
-	if (!r.shift) return null;
-	const at = `${dayMonthWords(r.shift.date)}, ${timeWords(r.shift.start, r.shift.end)}${r.shift.place ? ` at ${r.shift.place}` : ''}`;
-	// Blank sheets back: the shift was dropped, so the run is not before or after it.
-	if (r.blank) return `${r.first} dropped the shift on ${at}`;
-	return `${r.kind === 'delivery' ? 'Before' : 'After'} ${r.first}'s shift, ${at}`;
-}
-
-/**
- * Sheet runs (spec 7): the switch's count, How many sheets do you have with
- * you right now, and the run calendar with the chosen day's runs. The address
- * carries the view (`cal=runs`), the month, the day, the run whose When and
- * where is open to change (`edit`) and the run being finished (`finish`).
- */
-async function runnerView(group: Group, personKey: string, token: string, today: string, q: URLSearchParams, shown: boolean) {
-	const db = getDb();
-	const [carried, runs, asked, keeper, off] = await Promise.all([
-		carrying(db, group.id, personKey),
-		myRuns(db, group.id, personKey, today),
-		openRunsNear(db, group.id, personKey, today),
-		petitionKeeper(db, group.id),
-		calledOff(db, group.id, personKey, today)
-	]);
-	const askedAhead = asked.filter((a) => a.date >= today);
-	const count = { mine: runs.length, asked: group.runner_pool ? asked.length : null };
-	if (!shown) return { count, shown: false as const };
-	const link = (extra: Record<string, string | null>) => {
-		const p = new URLSearchParams({ cal: 'runs' });
-		for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
-		return `/v/${token}?${p}`;
-	};
-	// The month: asked for, the chosen day's, the soonest run's, else this month (spec 4.2: this month and the next).
-	const thisMonth = today.slice(0, 7);
-	const months = [thisMonth, addDays(`${thisMonth}-01`, 32).slice(0, 7)];
-	const day = q.get('day') && ISO_DAY.test(q.get('day')!) ? q.get('day')! : null;
-	const soonest = [...runs.map((r) => r.date).filter((d) => d >= today), ...askedAhead.map((a) => a.date)].sort()[0] ?? runs[0]?.date ?? null;
-	const askedMonth = q.get('month');
-	const month = askedMonth && months.includes(askedMonth) ? askedMonth : day && months.includes(day.slice(0, 7)) ? day.slice(0, 7) : soonest && months.includes(soonest.slice(0, 7)) ? soonest.slice(0, 7) : thisMonth;
-	const days = runDays(month, today, runs.map((r) => r.date), askedAhead.map((a) => a.date));
-	const firstDay = days.find((d) => d.state === 'open' && d.date >= today)?.date ?? days.find((d) => d.state === 'open')?.date ?? null;
-	const selected = day ?? firstDay;
-	// G12: each delivery's stock line, in the order the runner does them.
-	const lines = stockAfter(runs, carried.blank, keeper?.first ?? null);
-	const edit = q.get('edit');
-	const here = { month, day: selected };
-	const mineItem = (r: MyRun, i: number) => ({
-		id: r.id,
-		kind: r.kind,
-		tag: r.kind === 'delivery' ? 'Drop off' : 'Pick up',
-		due: `Due ${dayMonthWords(r.date)}`,
-		what: runWhat(r.kind, r.first, r.kind === 'delivery' || r.blank ? r.sheets : (r.reported ?? r.sheets), r.blank),
-		when: runWhen(r),
-		address: r.address,
-		note: r.note,
-		giver: r.giver ? `Assigned to you by ${r.giver}` : null,
-		first: r.first,
-		phone: r.phone ? { tel: r.phone.replace(/[^\d+]/g, ''), words: phoneWords(r.phone) } : null,
-		whenWhere: r.whenWhere,
-		editing: !r.whenWhere || edit === r.id,
-		changeHref: link({ ...here, edit: r.id }),
-		stock: lines[i].words ? lines[i] : null,
-		line: r.line,
-		doneHref: link({ ...here, finish: r.id })
-	});
-	const askedItem = (a: (typeof asked)[number]) => ({
-		id: a.runId,
-		tag: a.kind === 'delivery' ? 'Drop off' : 'Pick up',
-		due: `Due ${dayMonthWords(a.date)}`,
-		askedBy: `${a.askedBy ?? 'Your organizer'} asked the runners`,
-		// The mockup's asked run: what, when, then "part · near street"; no name, no house number until it is yours.
-		what: a.kind === 'delivery' ? `Drop off ${a.sheets === null ? 'blank sheets' : sheetsWord(a.sheets, 'blank ')}` : 'Pick up signed sheets',
-		when: a.kind === 'delivery' ? (a.forShift ? `Before a shift on ${dayMonthWords(a.forShift)}` : null) : `After a shift, from ${dayMonthWords(a.date)}`,
-		where: [a.area, a.street ? `near ${a.street}` : null].filter(Boolean).join(' · ') || null
-	});
-	const items = runs.map((r, i) => ({ r, item: mineItem(r, i) }));
-	const dayRuns = items.filter(({ r }) => r.date === selected).map(({ item }) => item);
-	const dayAsked = askedAhead.filter((a) => a.date === selected).map(askedItem);
-	// Review I1, M1: a run of the runner's from before the shown month, and an asked run past its day, have no day on the calendar.
-	const stillMine = items.filter(({ r }) => r.date < `${month}-01`).map(({ item }) => item);
-	const stillAsked = asked.filter((a) => a.date < today).map(askedItem);
-	const finishing = runs.find((r) => r.id === q.get('finish')) ?? null;
-	return {
-		count,
-		shown: true as const,
-		/** How many sheets do you have with you right now: filled in from the ledger; a blank stock never counted is left empty. */
-		carry: { blank: carried.blank, signed: carried.signedTotal },
-		/** Where the signed sheets go, and by when (G11, B3). */
-		keeper: carried.signedTotal > 0 && carried.signed.length ? keeperLine({ sheets: carried.signedTotal, due: carried.signed[0].due, keeper: keeper?.first ?? null }, keeper?.spot ?? null) : null,
-		/** Deliveries and pickups called off (S11): a line, no keys. */
-		off,
-		pool: group.runner_pool,
-		month,
-		days,
-		selected,
-		selectedWords: selected ? selectedDayWords(selected) : null,
-		none: runs.length === 0 && asked.length === 0,
-		monthLinks: Object.fromEntries(months.map((m) => [m, link({ month: m })])),
-		dayLinks: Object.fromEntries(days.filter((d) => d.state === 'open').map((d) => [d.date, link({ month, day: d.date })])),
-		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
-		sheetOpen: !!day,
-		closeHref: link({ month }),
-		/** The address a form posts from, so a refusal shows on this view and day. */
-		query: new URLSearchParams(Object.entries({ cal: 'runs', month, day: selected ?? '' }).filter(([, v]) => v)).toString(),
-		runs: dayRuns,
-		asked: dayAsked,
-		/** Still to do: runs with no day on the calendar shown (review I1, M1), with the same keys. */
-		still: { runs: stillMine, asked: stillAsked },
-		finish: finishing
-			? {
-					id: finishing.id,
-					kind: finishing.kind,
-					title: finishing.kind === 'delivery' ? `Dropped off for ${finishing.first}` : `Picked up from ${finishing.first}`,
-					question: finishing.kind === 'delivery' ? 'How many blank sheets did you drop off?' : finishing.blank ? 'How many blank sheets did you get?' : 'How many signed sheets did you get?',
-					value: finishing.kind === 'delivery' || finishing.blank ? (finishing.sheets ?? '') : (finishing.reported ?? ''),
-					hint: finishing.kind === 'delivery' ? 'The planned number is filled in. Change it if it was different.' : 'A guess is fine.',
-					backHref: link(here)
-				}
-			: null
-	};
-}
 
 /** A runner's scheduling link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
 async function runnerPost(event: Parameters<Actions[string]>[0]) {
@@ -303,22 +99,7 @@ const countOf = (v: FormDataEntryValue | null): number | null | undefined => par
 /** Done on a run that is no longer this runner's, already done, or off the plan. */
 const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing was saved.';
 
-/** "Saturday, December 12th": weekday, comma, month, ordinal day for the volunteer day heading (D6). */
-const selectedDayWords = (iso: string) => `${weekdayWords(iso)}, ${monthDayOrdinal(iso)}`;
-
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
-
-/** My usual days as the page shows them: the chips ticked, every chip, and one line in words. */
-function usualView(usualDays: string | null, usualTimes: string | null) {
-	const days = readUsualDays(usualDays);
-	// The chips are Morning, Afternoon and Evening (D15).
-	const times = readUsualTimes(usualTimes);
-	const saved = [...days, ...times];
-	const words = saved.length
-		? `Usually ${saved.join(', ')}. Change them any time.`
-		: 'Pick the days and times you can usually go out. Change them any time.';
-	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...USUAL_TIME_TOKENS], words };
-}
 
 /**
  * Back to Sheet runs with a sentence, on the day the form was posted from; with
