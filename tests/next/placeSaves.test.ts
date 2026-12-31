@@ -474,7 +474,7 @@ describe('placePriority', () => {
 });
 
 describe('showPlace', () => {
-	test('toggles Info is in Order (and legacy Send volunteers alias), states booked volunteers stay booked, and supports Undo', async () => {
+	test('toggles Info is in Order (and legacy Send volunteers alias), explains automatic shift removal and Display Shifts, and keeps Undo honest', async () => {
 		const { db, orgId, run, drain, placeCol, placeRowById } = await setup({
 			includeIdCol: true,
 			sendHeader: 'Send volunteers'
@@ -486,9 +486,10 @@ describe('showPlace', () => {
 		assertCleanWords(offRes.words);
 		expect(offRes.words).toContain('stop seeing');
 		expect(offRes.words).toContain('booked');
-		// Never falsely promises open Shifts rows are removed right away
-		expect(offRes.words.toLowerCase()).not.toContain('deleted');
-		expect(offRes.words.toLowerCase()).not.toContain('removed from shifts');
+		expect(offRes.words).toContain('five minutes');
+		expect(offRes.words).toContain('unbooked automatic shifts');
+		expect(offRes.words).toContain('Display Shifts (in Shifts tab)');
+		expect(offRes.words).toContain('Places tab of the spreadsheet');
 
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		expect(writes).toHaveLength(1);
@@ -502,13 +503,38 @@ describe('showPlace', () => {
 		const [plaza] = await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:test plaza'));
 		expect(plaza.send_volunteers).toBe(false);
 
-		// Undo restores TRUE
+		// Undo after drain restores TRUE but does NOT promise removed automatic shifts come back
 		const undone = await run('undo', { change: offRes.change! });
 		expect(undone.ok).toBe(true);
+		if (!undone.ok) return;
+		assertCleanWords(undone.words);
+		expect(undone.words).not.toContain('taken back');
+		expect(undone.words).toContain('unbooked automatic shifts');
+		expect(undone.words).toContain('Display Shifts (in Shifts tab)');
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
 		expect(placeRowById('pl-test-plaza')![placeCol('Send volunteers')]).toBe(true);
 		const [plazaBack] = await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:test plaza'));
 		expect(plazaBack.send_volunteers).toBe(true);
+
+		// Turning back on after hiding also states removed automatic shifts do not return on their own
+		const off2 = await run('showPlace', { place: 'place:test plaza', on: '0' });
+		expect(off2.ok).toBe(true);
+		expect(await drain()).toEqual({ written: 1, failed: 0 });
+		const onRes = await run('showPlace', { place: 'place:test plaza', on: '1' });
+		expect(onRes.ok).toBe(true);
+		if (!onRes.ok) return;
+		assertCleanWords(onRes.words);
+		expect(onRes.words).toContain('Display Shifts (in Shifts tab)');
+		expect(await drain()).toEqual({ written: 1, failed: 0 });
+
+		// Untried hide never reached the spreadsheet, so Undo still cleanly takes the change back
+		const offUntried = await run('showPlace', { place: 'place:test plaza', on: '0' });
+		expect(offUntried.ok).toBe(true);
+		if (!offUntried.ok) return;
+		const undoneUntried = await run('undo', { change: offUntried.change! });
+		expect(undoneUntried.ok).toBe(true);
+		if (!undoneUntried.ok) return;
+		expect(undoneUntried.words).toBe('Undone. The change was taken back.');
 	});
 });
 

@@ -13,6 +13,7 @@ import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
 import { BUDDY_COLUMN, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
+import { nextOpen } from '../next/gate';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
 import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending } from '../sync/outbox';
@@ -895,7 +896,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				drop_off_instructions: p.dropOffInstructions,
 				usual_days: p.usualDays,
 				usual_times: p.usualTimes,
-				can_run_sheets: p.canDeliver === true,
+				can_run_sheets: nextOpen() && p.canDeliver === true,
 				setup_on_file: p.setupOnFile,
 				requested_buddy: null,
 				wants_buddy: p.wantsBuddy,

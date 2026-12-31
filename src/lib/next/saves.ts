@@ -63,7 +63,7 @@ export const SAVES = {
 	addPlace: { fields: ['name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: a new row' },
 	editPlace: { fields: ['place', 'name', 'address', 'ward', 'quadrant', 'notes'], emails: 'never', writes: 'Places: Name, Address, Area, Quadrant, Notes' },
 	placePriority: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Priority' },
-	/** Off: volunteers no longer see the location. Everyone booked stays booked. */
+	/** Off: volunteers no longer see the location; the spot script removes unbooked automatic shifts within about five minutes. Everyone booked stays booked. */
 	showPlace: { fields: ['place', 'on'], emails: 'never', writes: 'Places: Info is in Order' },
 
 	// The campaign
@@ -72,7 +72,9 @@ export const SAVES = {
 	goal: { fields: ['goal', 'deadline'], emails: 'never', writes: 'the app only' },
 
 	// A save that could email was refused while emails are off, so there is nothing of its kind to undo.
-	// Undo never puts a sending Status back (`saves/personUndo.ts`).
+	// Two guards keep Undo from starting an email: `saves/personUndo.ts` never puts a sending or
+	// personal-draft Welcome Status back on People, and `sync/sheetLog.ts` refuses to put a held
+	// Status back on Shifts when "How did it go?" could follow while `mayEmail()` is false.
 	undo: { fields: ['change'], emails: 'never', writes: 'the cells the save wrote' }
 } as const satisfies Record<string, SaveSpec>;
 

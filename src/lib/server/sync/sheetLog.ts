@@ -17,6 +17,7 @@ import {
 	COLLECTION_HEADER,
 	COMPUTED,
 	DELIVERY_INSTRUCTIONS_HEADER,
+	EMAILS_SENT_HEADER,
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
@@ -25,7 +26,9 @@ import {
 	TABS,
 	WHO_COLLECTS_HEADER
 } from '../../workbook/shape';
-import { shortWeekdayDateWords, todayIn } from '../../schedule/dates';
+import { daysBetween, shortWeekdayDateWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { beforeReportsFrom } from '../../schedule/followUp';
+import { mayEmail } from '../next/gate';
 import {
 	columnOf,
 	knownCell,
@@ -1758,7 +1761,55 @@ type PlannedShiftRestore = {
  * since, and refuses undoing `book` once the volunteer confirmed or reported on
  * the shift. Leaves `undoWithSheetLog` untouched for existing callers.
  */
-export async function undoNextWithSheetLog(db: Db, orgId: string, changeId: string, by: string): Promise<UndoResult> {
+const EMAILS_REPORT_DAYS = 5;
+const HELD_SHIFT_STATUSES = new Set(['tentative', 'confirmed, sheets scheduled', 'confirmed with sheets']);
+
+function hasEmailChip(cell: string, chip: string): boolean {
+	const want = norm(chip);
+	return cell
+		.split(',')
+		.map((part) => norm(part))
+		.some((part) => part === want);
+}
+
+/**
+ * Matches `emailsReportDue` / `emailsPlan` in `apps-script/emails/Core.js`.
+ * True when putting a held Status back on Shifts could cause the workbook's
+ * script to email "How did it go?" (or another shift email on a shift that has
+ * not started yet). Returns true whenever unsure.
+ */
+async function couldStartAfterShiftEmail(
+	t: Db,
+	orgId: string,
+	timeZone: string,
+	shiftKey: string,
+	sheetId: string,
+	targetStatus: string,
+	now: Date
+): Promise<boolean> {
+	if (!HELD_SHIFT_STATUSES.has(norm(targetStatus))) return false;
+	const [shift] = await forOrg(t, orgId).select(schema.shift, eq(schema.shift.source_key, shiftKey));
+	if (!shift?.date) return true;
+	const today = todayIn(timeZone, now);
+	if (beforeReportsFrom(shift.date, today)) return false;
+	const ago = daysBetween(shift.date, today);
+	if (ago > EMAILS_REPORT_DAYS) return false;
+	if (ago < 0) return true;
+	const sent = await knownCell(t, orgId, 'Shifts', sheetId, EMAILS_SENT_HEADER);
+	if (!hasEmailChip(sent, 'After-shift')) return true;
+	if (ago > 0) return false;
+	if (hasEmailChip(sent, 'Confirmation')) return false;
+	if (!shift.start_time) return true;
+	return zonedInstant(shift.date, shift.start_time, timeZone) > now;
+}
+
+export async function undoNextWithSheetLog(
+	db: Db,
+	orgId: string,
+	changeId: string,
+	by: string,
+	now: Date = new Date()
+): Promise<UndoResult> {
 	const fromReports = await reportStacks(db, orgId, changeId);
 	const reportBookings = await reportBookingsOf(db, orgId, changeId);
 	const linkedBefore = await linkedStacks(db, orgId, changeId);
@@ -1855,7 +1906,12 @@ export async function undoNextWithSheetLog(db: Db, orgId: string, changeId: stri
 
 			const scoped = forOrg(t, orgId);
 			const sw = schema.sheet_write;
-			const isSynced = await synced(t, orgId);
+			const [group] = await t
+				.select({ mode: schema.org.mode, time_zone: schema.org.time_zone })
+				.from(schema.org)
+				.where(eq(schema.org.id, orgId));
+			const isSynced = !!group && writesWorkbook(group.mode);
+			const orgTimeZone = group?.time_zone || 'America/New_York';
 
 			if (isSynced && lines.some((l) => !l.undone_at && l.table_name === 'person')) {
 				return 'Not undone. Undo person changes through the people undo handler.';
@@ -2014,6 +2070,12 @@ export async function undoNextWithSheetLog(db: Db, orgId: string, changeId: stri
 						return 'Not undone. Status on Shifts changed in the workbook since, so the app cannot put the old value back.';
 					}
 					if (!same(known, target)) {
+						if (
+							!mayEmail() &&
+							(await couldStartAfterShiftEmail(t, orgId, orgTimeZone, b.shift_key, sheetId, target, now))
+						) {
+							return 'Not undone. Putting the old Status back on Shifts could start a "How did it go?" email while emails are switched off for the new look, so change Status in the spreadsheet instead.';
+						}
 						send.Status = target;
 						expect.Status = known;
 					}

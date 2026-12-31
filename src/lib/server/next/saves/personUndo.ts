@@ -98,7 +98,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 
 	const touchesPerson = batchLines.some((l) => l.table_name === 'person');
 	if (!touchesPerson) {
-		const res = await undoNextWithSheetLog(db, org.id, id, by);
+		const res = await undoNextWithSheetLog(db, org.id, id, by, now);
 		if (!res.ok) return { ok: false, why: cleanHistoryWhy(res.why) };
 		await flushIfSynced(db, org, now);
 		return { ok: true, words: UNDONE };
@@ -216,7 +216,7 @@ export async function runNextUndo(db: Db, org: Org, by: string, now: Date, chang
 							: personCellFromRow(l.before, header);
 
 					if (header === 'Status' && isSendingStatus(restoreVal)) {
-						return `Not undone. Putting ${possessive(personName)} old Status back would send a Welcome email, so change Status in the spreadsheet instead.`;
+						return `Not undone. Putting ${possessive(personName)} old Status back would start a Welcome email, so change Status in the spreadsheet instead.`;
 					}
 					restoreCells[header] = restoreVal;
 					expectNow[header] = currentKnown;

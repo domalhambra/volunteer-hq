@@ -409,7 +409,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
 	// The app writes to neither of them (`writeRow` answers duplicate); each is listed.
-	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
+	for (const key of ['shifts', 'people', 'sheetLog', 'places'] as TabKey[]) {
 		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		const rows = new Map<string, number[]>();

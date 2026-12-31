@@ -36,6 +36,10 @@
 			? 'Everyone booked stays booked.'
 			: `Everyone already booked (${joinNames(upcomingBookedNames)}) stays booked.`
 	);
+
+	const scriptPhrase = $derived(
+		`Within about five minutes, the spreadsheet removes unbooked automatic shifts at ${name}. Putting ${name} back on the schedule does not bring removed automatic shifts back; tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+	);
 </script>
 
 {#if shown}
@@ -44,6 +48,9 @@
 		<div class="vis-confirm">
 			<p class="vis-question">
 				{openShiftsPhrase} {bookedPhrase}
+			</p>
+			<p class="vis-question">
+				{scriptPhrase}
 			</p>
 			{#if !canSyncUpdate}
 				<p class="vis-warn">Edit {name} on the Places tab of the spreadsheet for now.</p>
@@ -58,6 +65,9 @@
 	</details>
 {:else}
 	<div class="vis-restore">
+		<p class="vis-question">
+			Putting {name} back on the schedule lets volunteers see open shifts at {name} again, and does not bring back automatic shifts the spreadsheet removed. Tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.
+		</p>
 		{#if !canSyncUpdate}
 			<p class="vis-warn">Edit {name} on the Places tab of the spreadsheet for now.</p>
 		{/if}

@@ -8,7 +8,7 @@ import {
 	parseTimeRange,
 	parseYes
 } from '../cells';
-import { COMPUTED, ID_HEADER, TABS, type Cell, type Grid, type TabKey } from '../shape';
+import { COMPUTED, ID_HEADER, NOT_COUNTED, TABS, type Cell, type Grid, type TabKey } from '../shape';
 
 export type ProblemKind =
 	| 'date-as-text'
@@ -154,9 +154,10 @@ const KEY_OF: Record<string, TabKey> = Object.fromEntries(
  * formulas, columns with no header) never make a row count.
  */
 export function countedColumns(tab: string, _grid: Grid, _headerRow: number, columns: Columns): number[] {
-	const computed: readonly string[] = COMPUTED[KEY_OF[tab]] ?? [];
+	const key = KEY_OF[tab];
+	const skip = [...(COMPUTED[key] ?? []), ...(NOT_COUNTED[key] ?? [])];
 	return Object.entries(columns)
-		.filter(([header]) => !computed.includes(header))
+		.filter(([header]) => !skip.includes(header))
 		.map(([, index]) => index);
 }
 
