@@ -17,9 +17,9 @@
 		<a class="key next-key sent-door-btn" href="/next/emails/history">See Every Email Sent</a>
 		<p class="role-count">
 			{#if pageData.historyCount > 0}
-				{pageData.historyCount} {pageData.historyCount === 1 ? 'recorded email' : 'recorded emails'} on People and Shifts
+				{pageData.historyCount} {pageData.historyCount === 1 ? 'sent email' : 'sent emails'} on People and Shifts
 			{:else}
-				No sent emails recorded yet
+				No emails sent yet
 			{/if}
 		</p>
 	</div>

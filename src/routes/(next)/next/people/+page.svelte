@@ -62,13 +62,19 @@
 	{#if visibleGroups.length === 0}
 		<section class="empty-state">
 			<p class="empty-words">
-				{data.people.filters.stars
-					? 'No priority volunteers yet. Press the star beside a volunteer’s name.'
-					: 'Nobody matches.'}
+				{#if data.people.total === 0}
+					No volunteers yet.
+				{:else if data.people.filters.stars}
+					No priority volunteers yet. Press the star beside a volunteer’s name.
+				{:else}
+					Nobody matches.
+				{/if}
 			</p>
-			<a class="key next-key" href="/next/people" onclick={() => setQuery('')}>
-				Clear the Filters
-			</a>
+			{#if data.people.total > 0}
+				<a class="key next-key" href="/next/people" onclick={() => setQuery('')}>
+					Clear the Filters
+				</a>
+			{/if}
 		</section>
 	{:else}
 		<div class="people-groups">

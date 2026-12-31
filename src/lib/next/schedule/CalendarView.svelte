@@ -236,9 +236,11 @@
 			<p class="quiet sc-empty">
 				{data.params.q
 					? `No location or volunteer matches “${data.params.q}”.`
-					: singleDay
-						? `No shifts match on ${data.activeDayFullWords}.`
-						: `No shifts match from ${data.weekRangeWords}.`}
+					: !data.filtered && data.upcomingCount === 0
+						? 'No shifts yet.'
+						: singleDay
+							? `No shifts match on ${data.activeDayFullWords}.`
+							: `No shifts match from ${data.weekRangeWords}.`}
 			</p>
 		{:else if singleDay && data.activeDay}
 			<div class="sc-scroll sc-day-scroll">
@@ -448,7 +450,9 @@
 		<h3 class="sc-phone-date">{data.activeDayFullWords}</h3>
 
 		{#if phoneDayRows.length === 0}
-			<p class="quiet sc-empty">No shifts match on {data.activeDayFullWords}.</p>
+			<p class="quiet sc-empty">
+				{!data.filtered && data.upcomingCount === 0 ? 'No shifts yet.' : `No shifts match on ${data.activeDayFullWords}.`}
+			</p>
 		{:else}
 			<div class="sc-phone-list">
 				{#each phoneDayRows as entry (entry.row.placeKey)}

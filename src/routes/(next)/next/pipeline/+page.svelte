@@ -183,6 +183,10 @@
 <main class="wrap pipe-main">
 	<p class="sr" role="status" aria-live="polite">{statusWords}</p>
 
+	{#if pipeline.total === 0}
+		<p class="pipe-empty quiet">No volunteers yet. Each volunteer appears at their step once they sign up or are added.</p>
+	{/if}
+
 	<div class="pipe-page">
 		<ol class="pipe-path" aria-label="Volunteer steps">
 			{#each pipeline.steps as step (step.id)}
@@ -229,6 +233,10 @@
 <style>
 	.pipe-main {
 		padding-bottom: var(--space-6);
+	}
+	.pipe-empty {
+		margin-top: var(--space-2);
+		margin-bottom: var(--space-4);
 	}
 	.pipe-page {
 		font-variant-numeric: tabular-nums;

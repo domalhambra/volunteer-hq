@@ -158,7 +158,9 @@
 		<noscript><button class="key next-key" type="submit">Show</button></noscript>
 	</form>
 
-	{#if filtered.length === 0}
+	{#if records.rows.length === 0}
+		<p class="sigs-empty">No signatures have been reported or counted from a shift yet.</p>
+	{:else if filtered.length === 0}
 		<p class="sigs-empty">No shift matches the selected filter.</p>
 	{:else}
 		<table class="sigs-table records-table">
