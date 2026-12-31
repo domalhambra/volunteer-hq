@@ -160,7 +160,21 @@
 		}
 	}
 
-</script>
+	function pickStep(id: StepId) {
+		const details = document.querySelector<HTMLDetailsElement>(`details[data-stage-details="${id}"]`);
+		const summary = document.getElementById(`pipe-step-${id}`);
+		if (!summary) return;
+		if (details && !details.open) {
+			// Click the summary so `use:settle` animates open and keeps its own state in sync.
+			summary.click();
+		}
+		openStep = id;
+		summary.scrollIntoView({
+			block: 'start',
+			behavior: moves() ? 'smooth' : 'auto'
+		});
+		summary.focus({ preventScroll: true });
+	}</script>
 
 <svelte:head>
 	<title>Pipeline · Volunteer HQ</title>
