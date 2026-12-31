@@ -73,8 +73,12 @@
 </main>
 
 <style>
+	/* In a wide window the day is beside the page's name */
 	.today-day {
 		font-variant-numeric: tabular-nums;
+	}
+	@media (min-width: 1101px) {
+		.today-day { display: none; }
 	}
 	.today-grid {
 		display: grid;
@@ -84,7 +88,7 @@
 	}
 	@media (min-width: 1000px) {
 		.today-grid {
-			grid-template-columns: minmax(0, 1fr) 15rem;
+			grid-template-columns: minmax(0, 1fr) 16.5rem;
 		}
 	}
 	.today-col {

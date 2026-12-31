@@ -7,7 +7,7 @@
 	const at = $derived(stepOf(step)?.n ?? 0);
 </script>
 
-<span class="track" class:short title={stepWords(step)}>
+<span class="track" title={stepWords(step)}>
 	{#if at > 0}
 		<span class="marks" aria-hidden="true">
 			{#each STEPS as s (s.id)}<i class:past={s.n < at} class:here={s.n === at}></i>{/each}
@@ -17,9 +17,8 @@
 </span>
 
 <style>
-	/* The words always sit under the marks, so rows line up however long a step's name is */
-	.track { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
-	.track.short { flex-flow: row wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+	/* Beside the marks when there is room, as in the mockup; a long name goes under them whole */
+	.track { display: inline-flex; flex-flow: row wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 	.marks { display: inline-flex; gap: var(--space-1); flex: none; }
 	.marks i { width: var(--mark-w); height: var(--mark-h); border-radius: 3px; background: var(--section-300); }
 	.marks i.past { background: var(--section-600); }

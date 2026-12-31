@@ -19,9 +19,11 @@
 			</li>
 		{/each}
 	</ul>
+	<a class="see-all" href="/next/signatures">See Where All the Signatures Are</a>
 </aside>
 
 <style>
+	.see-all { justify-self: start; align-self: flex-start; font-weight: 600; min-height: var(--control-min); display: inline-flex; align-items: center; }
 	.counts-section {
 		display: flex;
 		flex-direction: column;
@@ -59,7 +61,7 @@
 		color: var(--text-strong);
 	}
 	.stat-num {
-		font-size: var(--fs-title);
+		font-size: var(--fs-stat);
 		font-weight: 700;
 		line-height: var(--lh-tight);
 		font-variant-numeric: tabular-nums;

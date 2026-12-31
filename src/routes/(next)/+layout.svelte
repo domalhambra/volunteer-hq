@@ -1,5 +1,8 @@
 <script lang="ts">
+	import '@fontsource/encode-sans/400.css';
+	import '@fontsource/encode-sans/600.css';
 	import '../../lib/next/next.css';
+	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 	let { data, children }: LayoutProps = $props();
 
@@ -19,7 +22,7 @@
 	<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
 	<nav class="wrap names" aria-label="Pages">
 		{#each PAGES as p (p.href)}
-			{#if data.path === p.href}<h1><a href={p.href} aria-current="page">{p.label}</a></h1>
+			{#if data.path === p.href}<span class="name-on"><h1><a href={p.href} aria-current="page">{p.label}</a></h1>{#if page.data.sub}<span class="sub">{page.data.sub}</span>{/if}</span>
 			{:else}<a href={p.href} aria-current={on(p.href) ? 'true' : undefined}>{p.label}</a>{/if}
 		{/each}
 	</nav>
@@ -43,9 +46,14 @@
 	.trial { background: var(--next-sand); font-size: var(--fs-label); padding: var(--space-1) 0; }
 	.trial .wrap { display: block; }
 	.flash { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--next-sand); border-radius: var(--radius); font-weight: 700; }
-	.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding-top: var(--space-4); padding-bottom: var(--space-6); border-top: 1px solid var(--next-row); margin-top: var(--space-6); }
+	.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding-top: var(--space-4); padding-bottom: var(--space-6); margin-top: var(--space-6); position: relative; }
+	.foot-links::before { content: ''; position: absolute; top: 0; left: var(--gutter); right: var(--gutter); border-top: 1px solid var(--next-row); }
 	.foot-links a { display: inline-flex; align-items: center; min-height: var(--control-h); }
 	.names { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); padding-top: var(--space-4); }
-	.names a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--text-muted); font-weight: 700; }
-	.names h1 a, .names a[aria-current] { color: var(--text-strong); text-decoration: underline 3px var(--next-action); text-underline-offset: .22em; }
+	.names a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--text-muted); font-weight: 600; }
+	.name-on { display: inline-flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; margin-inline-end: var(--space-1); }
+	.names h1 { font-size: var(--fs-title); }
+	.names h1 a, .names a[aria-current] { color: var(--text); text-decoration: underline 3px var(--next-action); text-underline-offset: .16em; }
+	.sub { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+	@media (max-width: 1100px) { .sub { display: none; } }
 </style>

@@ -9,13 +9,12 @@ export const load: PageServerLoad = async (event) => {
 	const q = event.url.searchParams;
 	const step = q.get('step');
 	const missing = q.get('missing');
-	return {
-		people: await peoplePage(getDb(), org, {
-			q: (q.get('q') ?? '').trim(),
-			step: isStep(step) ? step : null,
-			ward: q.get('ward') || null,
-			missing: missing === 'phone' || missing === 'email' || missing === 'either' ? missing : null,
-			stars: q.get('stars') === '1'
-		})
-	};
+	const people = await peoplePage(getDb(), org, {
+		q: (q.get('q') ?? '').trim(),
+		step: isStep(step) ? step : null,
+		ward: q.get('ward') || null,
+		missing: missing === 'phone' || missing === 'email' || missing === 'either' ? missing : null,
+		stars: q.get('stars') === '1'
+	});
+	return { people, sub: `${people.total} people` };
 };
