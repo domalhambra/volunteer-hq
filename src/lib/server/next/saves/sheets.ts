@@ -4,8 +4,9 @@ import type { SaveRun } from './index';
 import * as schema from '../../db/schema';
 import { HOLDS_SPOT } from '../../db/schema';
 import { forOrg } from '../../db/scope';
-import { COLLECT_AT_HEADER, COLLECTED_HEADER, COLLECTION_HEADER, HANDOFF_HEADER, RUNNER_HAS_HEADER, WHO_COLLECTS_HEADER } from '../../../workbook/shape';
-import { nothingToBring } from '../../../schedule/custody';
+import { COLLECT_AT_HEADER, COLLECTED_HEADER, COLLECTION_HEADER, HANDOFF_HEADER, WHO_COLLECTS_HEADER } from '../../../workbook/shape';
+import { norm } from '../../../workbook/keys';
+import { isLiveRun, isSignedPickup, nothingToBring } from '../../../schedule/custody';
 import { sheetsOutFrom } from '../../../schedule/handoffs';
 import { answer, placePerson } from '../../app/book';
 import { inGroup, insertTracked, newBatch, updateTracked } from '../../app/history';
@@ -16,7 +17,7 @@ import { saveSheetPlanIn } from '../../app/sheetPlan';
 import { knownCell, lastAppValue, queueOwnRow, same, SHEET_LOG_TAB, STATUS_OVER } from '../../sync/outbox';
 import { linkToOpenStack, queuePlanCells } from '../../sync/planCells';
 import { rowIdOf } from '../../sync/shiftCells';
-import { BLANK_HANDOFF_DATE_HEADER, queueSheetLog, sheetLogHas, syncStack } from '../../sync/sheetLog';
+import { BLANK_HANDOFF_DATE_HEADER, queueSheetLog, syncStack } from '../../sync/sheetLog';
 import { statusKey } from '../../../workbook/cells';
 import { blankSheetsCountWords, joinNames, possessive, shiftWhenWords, shortDayWords, signaturesCountWords } from '../words';
 import {
@@ -789,12 +790,20 @@ const planCompleted: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 		if (ctx.backHandoff || filled(knownCollected)) {
 			return { ok: false, why: `${possessive(ctx.personName)} completed sheets already arrived at the campaign.` };
 		}
-		const knownRunnerHas =
-			writesWorkbook(org.mode) && sheetIdBefore
-				? await knownCell(t, org.id, SHEET_LOG_TAB, sheetIdBefore, RUNNER_HAS_HEADER)
-				: '';
-		if (filled(ctx.req?.runner_has_on) || filled(knownRunnerHas)) {
-			const holder = ctx.req?.who_picks_up?.trim() || 'A runner';
+		const scopedForRuns = forOrg(t, org.id);
+		const pickupRuns = await scopedForRuns.select(
+			schema.sheet_run,
+			and(eq(schema.sheet_run.person_key, ctx.person.source_key), eq(schema.sheet_run.kind, 'pickup'))
+		);
+		const heldRun = pickupRuns.find(
+			(r) =>
+				isLiveRun(r) &&
+				isSignedPickup(r) &&
+				r.done_at !== null &&
+				(r.booking_key ? r.booking_key === bookingKey : r.date >= ctx.shift.date)
+		);
+		if (heldRun) {
+			const holder = heldRun.runner?.trim() || ctx.req?.who_picks_up?.trim() || 'A runner';
 			return { ok: false, why: `${holder} already has ${possessive(ctx.personName)} completed sheets.` };
 		}
 
@@ -945,18 +954,10 @@ const runnerHas: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 	if (!dayParsed.ok || !dayParsed.day) return { ok: false, why: 'Choose a valid date for runner custody.' };
 	const day = dayParsed.day;
 
-	const sent = { queued: false };
-	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
+	return inGroup(db, org.id, async (t): Promise<Saved> => {
 		const ctx = await loadBookingContext(t, org.id, bookingKey);
 		if (!ctx || !HOLDS_SPOT.includes(ctx.booking.state)) {
 			return { ok: false, why: 'Choose an active booking before recording runner custody.' };
-		}
-
-		if (writesWorkbook(org.mode) && !(await sheetLogHas(t, org.id, RUNNER_HAS_HEADER))) {
-			return {
-				ok: false,
-				why: 'Not saved. The spreadsheet Sheet log tab does not have the Runner has sheets on column yet.'
-			};
 		}
 
 		const scoped = forOrg(t, org.id);
@@ -964,22 +965,25 @@ const runnerHas: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 
 		const knownCollected =
 			writesWorkbook(org.mode) && sheetId ? await knownCell(t, org.id, SHEET_LOG_TAB, sheetId, COLLECTED_HEADER) : '';
-		if (ctx.backHandoff || filled(knownCollected)) {
+		if (ctx.backHandoff || filled(knownCollected) || filled(ctx.booking.retriever)) {
 			return { ok: false, why: `${possessive(ctx.personName)} completed sheets already arrived at the campaign.` };
 		}
 
-		// Resolve runner name from Who collects on Sheet log, sheet_request, or sheet_plan.
+		// Resolve runner name (and runner_key when the runner is a person on People).
 		let runnerName: string | null = null;
+		let runnerKey: string | null = null;
 		if (writesWorkbook(org.mode) && sheetId) {
 			const wbWho = await knownCell(t, org.id, SHEET_LOG_TAB, sheetId, WHO_COLLECTS_HEADER);
 			if (filled(wbWho)) runnerName = wbWho.trim();
 		}
 		if (!runnerName && filled(ctx.req?.who_picks_up)) runnerName = ctx.req.who_picks_up.trim();
-		if (!runnerName && filled(ctx.plan?.collector)) {
+		if (filled(ctx.plan?.collector)) {
 			const c = ctx.plan.collector.trim();
 			const [p] = await scoped.select(schema.person, eq(schema.person.source_key, c));
-			if (p?.name) runnerName = p.name.trim();
-			else {
+			if (p?.name) {
+				if (!runnerName) runnerName = p.name.trim();
+				if (norm(p.name) === norm(runnerName)) runnerKey = p.source_key;
+			} else if (!runnerName) {
 				const [m] = await scoped.select(schema.member, eq(schema.member.email, c.toLowerCase()));
 				runnerName = m ? memberDisplayName(m) : c;
 			}
@@ -987,100 +991,70 @@ const runnerHas: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		if (!runnerName || isVolunteerDropoff(runnerName)) {
 			return { ok: false, why: `Choose a runner to pick up ${possessive(ctx.personName)} completed sheets first.` };
 		}
-
-		if (writesWorkbook(org.mode) && sheetId) {
-			const knownHeld = await knownCell(t, org.id, SHEET_LOG_TAB, sheetId, RUNNER_HAS_HEADER);
-			if (filled(knownHeld)) {
-				const last = await lastAppValue(t, org.id, SHEET_LOG_TAB, sheetId, RUNNER_HAS_HEADER);
-				const existingDay = isoFromCell(knownHeld);
-				if (last === null || !same(knownHeld, last)) {
-					return {
-						ok: false,
-						why: existingDay
-							? `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets on ${shortDayWords(existingDay)} in the spreadsheet.`
-							: `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets in the spreadsheet.`
-					};
-				}
-				if (same(knownHeld, day) && ctx.req?.runner_has_on === day) {
-					return {
-						ok: true,
-						words: `${runnerName} has ${possessive(ctx.personName)} completed sheets as of ${shortDayWords(day)}.`
-					};
-				}
-			}
-		} else if (!writesWorkbook(org.mode) && ctx.req?.runner_has_on === day) {
-			return {
-				ok: true,
-				words: `${runnerName} has ${possessive(ctx.personName)} completed sheets as of ${shortDayWords(day)}.`
-			};
+		if (!runnerKey) {
+			const allPeople = await scoped.select(schema.person, eq(schema.person.archived, false));
+			const matches = allPeople.filter((p) => p.name && norm(p.name) === norm(runnerName));
+			if (matches.length === 1) runnerKey = matches[0].source_key;
 		}
 
 		const words = `${runnerName} has ${possessive(ctx.personName)} completed sheets as of ${shortDayWords(day)}.`;
+		const livePickups = (
+			await scoped.select(
+				schema.sheet_run,
+				and(eq(schema.sheet_run.person_key, ctx.person.source_key), eq(schema.sheet_run.kind, 'pickup'))
+			)
+		).filter((r) => isLiveRun(r) && isSignedPickup(r));
+
+		const existingDone =
+			livePickups
+				.filter((r) => r.done_at !== null && (r.booking_key ? r.booking_key === bookingKey : r.date >= ctx.shift.date))
+				.sort((a, b) => Number(b.booking_key === bookingKey) - Number(a.booking_key === bookingKey) || b.date.localeCompare(a.date))[0] ??
+			null;
+
+		if (existingDone && existingDone.date === day && norm(existingDone.runner ?? '') === norm(runnerName)) {
+			return { ok: true, words };
+		}
+
+		const openRun =
+			livePickups
+				.filter((r) => r.done_at === null && (!r.booking_key || r.booking_key === bookingKey))
+				.sort((a, b) => Number(b.booking_key === bookingKey) - Number(a.booking_key === bookingKey) || a.date.localeCompare(b.date))[0] ??
+			null;
+
+		const whereText = ctx.report?.return_where ?? ctx.plan?.return_where ?? homeOf(ctx.person);
+		const sheetsCount = ctx.report?.sheets ?? ctx.req?.sheets_needed ?? ctx.stack?.sheets ?? DEFAULT_BLANK_SHEETS;
 		const batch = newBatch();
-		let change: string | null = null;
-		const note = (id: string | null | undefined) => {
-			if (!change && id) change = id;
-		};
 
-		let stack = ctx.stack;
-		if (!stack && sheetId) {
-			const made = await insertTracked(
-				t,
-				org.id,
-				{ by, batch, words: `Linked ${possessive(ctx.personName)} sheet stack.` },
-				'sheet_stack',
-				{
-					person_key: ctx.person.source_key,
-					sheet_log_id: sheetId,
-					sheets: ctx.req?.sheets_needed ?? DEFAULT_BLANK_SHEETS,
-					opened_at: now
-				}
-			);
-			stack = made.row as typeof schema.sheet_stack.$inferSelect;
-			note(made.change);
-		}
-		if (!stack) {
-			return { ok: false, why: `Plan how ${possessive(ctx.personName)} completed sheets will come back first.` };
-		}
-
-		let finalSheetId = stack.sheet_log_id?.trim() || sheetId;
-		if (writesWorkbook(org.mode)) {
-			const q = await queueSheetLog(t, org.id, stack.id, { [RUNNER_HAS_HEADER]: day });
-			if (q.skipped.some((s) => s.header === RUNNER_HAS_HEADER && s.why === 'typed-by-hand')) {
-				return {
-					ok: false,
-					why: `${runnerName} was already recorded as holding ${possessive(ctx.personName)} completed sheets in the spreadsheet.`
-				};
-			}
-			if (q.queued.length > 0) sent.queued = true;
-			finalSheetId = q.sheetId ?? finalSheetId;
-		}
-
-		if (ctx.req) {
-			const upd = await updateTracked(t, org.id, { by, batch, words }, 'sheet_request', ctx.req.source_key, {
-				runner_has_on: day,
-				...(!filled(ctx.req.who_picks_up) ? { who_picks_up: runnerName } : {})
+		const targetRun = openRun ?? existingDone;
+		if (targetRun) {
+			const upd = await updateTracked(t, org.id, { by, batch, words }, 'sheet_run', targetRun.id, {
+				done_at: now,
+				date: day,
+				runner: runnerName,
+				runner_key: runnerKey,
+				booking_key: bookingKey,
+				runner_knows: true,
+				...(whereText && !targetRun.where_text ? { where_text: whereText } : {}),
+				...(targetRun.sheets === null ? { sheets: sheetsCount } : {})
 			});
-			note(upd?.change);
-		} else if (finalSheetId) {
-			const madeReq = await insertTracked(t, org.id, { by, batch, words }, 'sheet_request', {
-				source_key: `sheetlog:${finalSheetId}`,
-				source_row: 0,
-				sheet_id: finalSheetId,
-				person_key: ctx.person.source_key,
-				volunteer: ctx.personName,
-				sheets_needed: stack.sheets ?? DEFAULT_BLANK_SHEETS,
-				delivered: true,
-				who_picks_up: runnerName,
-				runner_has_on: day
-			});
-			note(madeReq.change);
+			return { ok: true, words, ...(upd?.change ? { change: upd.change } : {}) };
 		}
 
-		return { ok: true, words, ...(change ? { change } : {}) };
+		const made = await insertTracked(t, org.id, { by, batch, words }, 'sheet_run', {
+			kind: 'pickup',
+			blank: false,
+			person_key: ctx.person.source_key,
+			booking_key: bookingKey,
+			runner: runnerName,
+			runner_key: runnerKey,
+			date: day,
+			where_text: whereText,
+			sheets: sheetsCount,
+			done_at: now,
+			runner_knows: true
+		});
+		return { ok: true, words, change: made.change };
 	});
-	if (sent.queued) await flushIfReady(db, org, now);
-	return result;
 };
 
 const completedReceived: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {

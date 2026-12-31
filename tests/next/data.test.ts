@@ -499,7 +499,7 @@ describe('new look data: seeding and loaders', () => {
 			collectDay: '2027-01-19',
 			collectWhere: null,
 			today,
-			runnerHasOn: '2027-01-13'
+			runnerHeld: { by: 'Omar Haddad', since: '2027-01-13' }
 		});
 		expect(heldCompleted.held).toEqual({ by: 'Omar Haddad', since: '2027-01-13' });
 		expect(heldCompleted.words).toBe('Omar Haddad has Tova Adler’s completed sheets.');

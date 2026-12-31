@@ -1,5 +1,5 @@
 {
-  "id": "e59c6fb9-afd8-48a3-9cc7-466ca5a16100",
+  "id": "76eea197-0c86-46a8-92b1-265eb9800200",
   "prevId": "6931f006-6b4f-490e-b44a-45ba189ef275",
   "version": "7",
   "dialect": "postgresql",
@@ -884,6 +884,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3786,12 +3792,6 @@
         },
         "estimate_as_of": {
           "name": "estimate_as_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "runner_has_on": {
-          "name": "runner_has_on",
           "type": "date",
           "primaryKey": false,
           "notNull": false

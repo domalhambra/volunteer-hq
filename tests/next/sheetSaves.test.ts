@@ -7,6 +7,7 @@ import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { BLANK_HANDOFF_DATE_HEADER, syncStack } from '../../src/lib/server/sync/sheetLog';
 import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
 import { sheetSaves } from '../../src/lib/server/next/saves/sheets';
+import { loadNextState } from '../../src/lib/server/next/state';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import {
 	COLLECT_AT_HEADER,
@@ -14,7 +15,6 @@ import {
 	COLLECTION_HEADER,
 	EMAILS_SENT_HEADER,
 	HANDOFF_HEADER,
-	RUNNER_HAS_HEADER,
 	STACK_ID_HEADER,
 	WHO_COLLECTS_HEADER,
 	type Cell,
@@ -80,17 +80,14 @@ function buildWorkbook(opts: { includeRunnerCol?: boolean } = {}): Workbook {
 		logRow({ ID: 'S0004' })
 	];
 
-	if (opts.includeRunnerCol !== false) {
-		wb = withExtraColumn(wb, 'Sheet log', RUNNER_HAS_HEADER, 99);
-	}
 	return wb;
 }
 
-async function setup(opts: { includeRunnerCol?: boolean; now?: Date } = {}) {
+async function setup(opts: { now?: Date } = {}) {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const db = await testDb();
-	const wb = buildWorkbook(opts);
+	const wb = buildWorkbook();
 	const g = sheetsHolding(wb, syncedCompute);
 	const orgId = await seededGroup(db, shown(wb, syncedCompute));
 	await db
@@ -684,31 +681,11 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(t.cell('Sheet log', 'S0002', WHO_COLLECTS_HEADER)).toBe('Typed Collector');
 	});
 
-	test('runnerHas: writes optional Runner has sheets on column, refuses when column missing, keeps across syncStack, idempotent, leaves hand-typed alone, and clears only by Undo', async () => {
-		// 1. Workbook WITHOUT the optional column still reads cleanly; other saves work; runnerHas refuses in plain words
-		const wbWithout = buildWorkbook({ includeRunnerCol: false });
-		const parsedWithout = readWorkbook(wbWithout);
-		expect(parsedWithout.ok).toBe(true);
-		const noCol = await setup({ includeRunnerCol: false, now: PAST_NOW });
-		const noColBooking = await noCol.bookingById('sh-morgan-1');
-		const omarNoCol = await noCol.personByEmail('omar@example.org');
-		// Other save still works without the column
-		const otherSave = await sheetSaves.planCompleted!(
-			noCol.at(PAST_NOW),
-			formOf({ booking: noColBooking.source_key, by: `runner:${omarNoCol.source_key}`, day: '2025-12-07', where: '88 Pine St NE' })
-		);
-		expect(otherSave.ok).toBe(true);
-		const refused = await sheetSaves.runnerHas!(noCol.at(PAST_NOW), formOf({ booking: noColBooking.source_key, day: '2025-12-06' }));
-		expect(refused.ok).toBe(false);
-		if (!refused.ok) {
-			assertCleanWords(refused.why);
-			expect(refused.why).toContain('Runner has sheets on');
-		}
-
-		// 2. Workbook WITH the optional column
-		const t = await setup({ includeRunnerCol: true, now: PAST_NOW });
+	test('runnerHas: writes finished signed sheet_run in the app only, finishes open run, respects Who collects changes, two bookings on one stack, Collected on, and Undo', async () => {
+		const t = await setup({ now: PAST_NOW });
 		const omar = await t.personByEmail('omar@example.org');
 		const morganB1 = await t.bookingById('sh-morgan-1');
+		const morganB2 = await t.bookingById('sh-morgan-2');
 
 		// Refuses before a runner is in Who collects
 		const beforeRunner = await sheetSaves.runnerHas!(t.at(PAST_NOW), formOf({ booking: morganB1.source_key, day: '2025-12-06' }));
@@ -722,6 +699,19 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(planned.ok).toBe(true);
 		await t.drain(new Date(PAST_NOW.getTime() + 1000));
 
+		// Seed an open pickup run for morganB1: runnerHas finishes it rather than adding a second.
+		const [openRun] = await t.scoped.insert(schema.sheet_run, {
+			kind: 'pickup',
+			blank: false,
+			person_key: morganB1.person_key,
+			booking_key: morganB1.source_key,
+			runner: 'Omar Runner',
+			runner_key: omar.source_key,
+			date: '2025-12-07',
+			where_text: '88 Pine St NE',
+			sheets: 10
+		});
+
 		const held = await sheetSaves.runnerHas!(t.at(PAST_NOW), formOf({ booking: morganB1.source_key, day: '2025-12-06' }));
 		expect(held.ok).toBe(true);
 		if (!held.ok) throw new Error(held.why);
@@ -729,51 +719,65 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(held.words).toContain('Omar Runner has Morgan Fixture’s completed sheets');
 		expect(held.words).toContain('Saturday, Dec 6');
 
-		const [req] = await t.scoped.select(schema.sheet_request, eq(schema.sheet_request.sheet_id, 'S0002'));
-		expect(req.runner_has_on).toBe('2025-12-06');
+		// Nothing queued to the spreadsheet
+		expect((await t.writes()).filter((w) => !w.written_at && w.tab === 'Sheet log')).toHaveLength(0);
 
-		const ws = (await t.writes()).filter((w) => !w.written_at && w.tab === 'Sheet log');
-		expect(ws).toHaveLength(1);
-		expect(ws[0].cells).toEqual({ [RUNNER_HAS_HEADER]: '2025-12-06' });
-		expect(ws[0].expect).toMatchObject({
-			Circulator: 'Morgan Fixture',
-			[COLLECTED_HEADER]: '',
-			[RUNNER_HAS_HEADER]: ''
-		});
+		// Finished the existing open run (still only one run)
+		const runsAfter = await t.scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, morganB1.person_key));
+		expect(runsAfter).toHaveLength(1);
+		expect(runsAfter[0].id).toBe(openRun.id);
+		expect(runsAfter[0].done_at).not.toBeNull();
+		expect(runsAfter[0].date).toBe('2025-12-06');
+		expect(runsAfter[0].booking_key).toBe(morganB1.source_key);
 
 		// Two presses do one thing
 		const again = await sheetSaves.runnerHas!(t.at(PAST_NOW), formOf({ booking: morganB1.source_key, day: '2025-12-06' }));
 		expect(again.ok).toBe(true);
-		expect((await t.writes()).filter((w) => !w.written_at && w.tab === 'Sheet log')).toHaveLength(1);
+		expect((await t.scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, morganB1.person_key)))).toHaveLength(1);
 
-		// Drain & verify syncStack NEVER clears Runner has sheets on
-		await t.drain(new Date(PAST_NOW.getTime() + 2000));
-		expect(isoFromCell(String(t.cell('Sheet log', 'S0002', RUNNER_HAS_HEADER) ?? ''))).toBe('2025-12-06');
-		const [stack] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, 'S0002'));
-		await syncStack(t.db, t.orgId, stack.id);
-		await t.drain(new Date(PAST_NOW.getTime() + 2500));
-		expect(isoFromCell(String(t.cell('Sheet log', 'S0002', RUNNER_HAS_HEADER) ?? ''))).toBe('2025-12-06');
+		// State shows Omar holding morganB1's completed sheets, and NOT morganB2 (second booking on the same stack)
+		const findBooking = (st: Awaited<ReturnType<typeof loadNextState>>, bookingKey: string) => {
+			const mv = st.personByKey.get(morganB1.person_key)!;
+			return [...mv.past, ...mv.upcoming].find((b) => b.booking.source_key === bookingKey);
+		};
+		const state1 = await loadNextState(t.db, t.org, PAST_NOW);
+		expect(findBooking(state1, morganB1.source_key)!.completedHandOff.held).toEqual({ by: 'Omar Runner', since: '2025-12-06' });
+		expect(findBooking(state1, morganB2.source_key)!.completedHandOff.held).toBeUndefined();
 
-		// Read back from workbook verifies reader parses Runner has sheets on
+		// Changing Who collects in the spreadsheet to another runner does NOT show the wrong runner on b1
+		t.setCell('Sheet log', 'S0002', WHO_COLLECTS_HEADER, 'Avery Example');
+		await t.readAt(new Date(PAST_NOW.getTime() + 2000));
+		const stateAfterWhoChange = await loadNextState(t.db, t.org, PAST_NOW);
+		expect(findBooking(stateAfterWhoChange, morganB1.source_key)!.completedHandOff.held).toEqual({
+			by: 'Omar Runner',
+			since: '2025-12-06'
+		});
+
+		// Filling Collected on in the spreadsheet clears the runner-held state
+		t.setCell('Sheet log', 'S0002', COLLECTED_HEADER, '2025-12-07');
 		await t.readAt(new Date(PAST_NOW.getTime() + 3000));
-		const [reqAfterRead] = await t.scoped.select(schema.sheet_request, eq(schema.sheet_request.sheet_id, 'S0002'));
-		expect(reqAfterRead.runner_has_on).toBe('2025-12-06');
+		const stateAfterCollected = await loadNextState(t.db, t.org, PAST_NOW);
+		const b1AfterCollected = findBooking(stateAfterCollected, morganB1.source_key)!;
+		expect(b1AfterCollected.completedHandOff.state).toBe('done');
+		expect(b1AfterCollected.completedHandOff.held).toBeUndefined();
 
-		// Undo clears Runner has sheets on
+		// Clear Collected on and verify a cancelled booking's finished run does not show on morganB2
+		t.setCell('Sheet log', 'S0002', COLLECTED_HEADER, '');
+		t.setCell('Shifts', 'sh-morgan-1', 'Status', 'Cancelled');
+		await t.readAt(new Date(PAST_NOW.getTime() + 3200));
+		const stateAfterCancel = await loadNextState(t.db, t.org, PAST_NOW);
+		expect(findBooking(stateAfterCancel, morganB1.source_key)).toBeUndefined();
+		expect(findBooking(stateAfterCancel, morganB2.source_key)!.completedHandOff.held).toBeUndefined();
+
+		// Restore morganB1 and test Undo reverses the sheet_run
+		t.setCell('Shifts', 'sh-morgan-1', 'Status', 'Confirmed with sheets');
+		await t.readAt(new Date(PAST_NOW.getTime() + 3500));
 		const undone = await t.undoChange(held.change!, PAST_NOW);
 		expect(undone.ok).toBe(true);
-		const [reqAfterUndo] = await t.scoped.select(schema.sheet_request, eq(schema.sheet_request.sheet_id, 'S0002'));
-		expect(reqAfterUndo.runner_has_on).toBeNull();
-		await t.drain(new Date(PAST_NOW.getTime() + 4000));
-		expect(t.cell('Sheet log', 'S0002', RUNNER_HAS_HEADER)).toBe('');
-
-		// Hand-typed Runner has sheets on is left alone
-		t.setCell('Sheet log', 'S0002', RUNNER_HAS_HEADER, '2025-12-05');
-		await t.readAt(new Date(PAST_NOW.getTime() + 5000));
-		const typedGuard = await sheetSaves.runnerHas!(t.at(PAST_NOW), formOf({ booking: morganB1.source_key, day: '2025-12-06' }));
-		expect(typedGuard.ok).toBe(false);
-		if (!typedGuard.ok) assertCleanWords(typedGuard.why);
-		expect((await t.writes()).filter((w) => !w.written_at)).toHaveLength(0);
+		const [runAfterUndo] = await t.scoped.select(schema.sheet_run, eq(schema.sheet_run.id, openRun.id));
+		expect(runAfterUndo.done_at).toBeNull();
+		const stateAfterUndo = await loadNextState(t.db, t.org, PAST_NOW);
+		expect(findBooking(stateAfterUndo, morganB1.source_key)!.completedHandOff.held).toBeUndefined();
 	});
 
 	test('completedReceived: writes Collected on, freezes collection plan, leaves hand-typed alone, idempotent, and Undo reverses', async () => {

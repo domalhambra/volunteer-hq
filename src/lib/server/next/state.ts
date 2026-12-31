@@ -9,7 +9,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { inHand, outFor, reportIn } from '../../schedule/custody';
+import { inHand, isLiveRun, isSignedPickup, outFor, reportIn } from '../../schedule/custody';
 import { addDays, todayIn, zonedInstant } from '../../schedule/dates';
 import { droppedSince, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { wardsIn } from '../../schedule/wards';
@@ -198,7 +198,7 @@ export function computeBlankHandOff(input: {
 	};
 }
 
-/** Pure helper: computes completed sheets HandOff from Sheet log cells. */
+/** Pure helper: computes completed sheets HandOff from Sheet log cells and any finished pickup run. */
 export function computeCompletedHandOff(input: {
 	personName: string;
 	count: number;
@@ -207,7 +207,7 @@ export function computeCompletedHandOff(input: {
 	collectDay: string | null;
 	collectWhere: string | null;
 	today: string;
-	runnerHasOn?: string | null;
+	runnerHeld?: { by: string; since: string } | null;
 }): HandOff {
 	const dropoff = isVolunteerDropoff(input.whoCollects);
 	if (filled(input.collectedOn)) {
@@ -227,9 +227,9 @@ export function computeCompletedHandOff(input: {
 			})
 		};
 	}
-	if (filled(input.runnerHasOn) && filled(input.whoCollects) && !dropoff) {
-		const by = input.whoCollects.trim();
-		const since = input.runnerHasOn.trim();
+	if (input.runnerHeld && filled(input.runnerHeld.by) && filled(input.runnerHeld.since)) {
+		const by = input.runnerHeld.by.trim();
+		const since = input.runnerHeld.since.trim();
 		const held = { by, since };
 		return {
 			sheets: 'completed',
@@ -348,7 +348,8 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 		contacts,
 		batches,
 		countSources,
-		members
+		members,
+		pickupRuns
 	] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.archived, false)),
 		scoped.select(schema.booking),
@@ -366,7 +367,8 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 		scoped.select(schema.contact),
 		scoped.select(schema.signature_batch),
 		scoped.select(schema.count_source),
-		scoped.select(schema.member)
+		scoped.select(schema.member),
+		scoped.select(schema.sheet_run, eq(schema.sheet_run.kind, 'pickup'))
 	]);
 
 	const pre = { requests, handoffs, stacks, plans, bookings };
@@ -396,6 +398,9 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 	const bookingsByPerson = groupBy(bookings);
 	const requestsByPerson = groupBy(requests);
 	const handoffsByPerson = groupBy(handoffs);
+	const donePickupsByPerson = groupBy(
+		pickupRuns.filter((r) => isLiveRun(r) && isSignedPickup(r) && r.done_at !== null && filled(r.runner))
+	);
 	const followUpsByPerson = groupBy(followUps);
 	const signupsByPerson = groupBy(signups);
 	const notesByPerson = groupBy(notes);
@@ -547,6 +552,11 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 			const whoCollects = resolveCollectorName(plan, report, req, p.source_key);
 			const collectDay = req?.next_pickup ?? plan?.collect_on ?? (report?.return_when && /^\d{4}-\d{2}-\d{2}$/.test(report.return_when) ? report.return_when : null);
 			const collectWhere = report?.return_where ?? backHandoff?.where_text ?? null;
+			const donePickup =
+				(donePickupsByPerson.get(p.source_key) ?? [])
+					.filter((r) => (r.booking_key ? r.booking_key === b.source_key : r.date >= sh.date))
+					.sort((x, y) => y.date.localeCompare(x.date) || (y.done_at?.getTime() ?? 0) - (x.done_at?.getTime() ?? 0))[0] ??
+				null;
 			const completedHandOff = computeCompletedHandOff({
 				personName: name,
 				count: report?.sheets ?? blankCount,
@@ -555,7 +565,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 				collectDay,
 				collectWhere,
 				today,
-				runnerHasOn: req?.runner_has_on ?? null
+				runnerHeld: donePickup ? { by: donePickup.runner!.trim(), since: donePickup.date } : null
 			});
 
 			const view: BookingStateView = {

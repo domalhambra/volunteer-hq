@@ -68,8 +68,6 @@ export type SheetRequestRecord = Keyed & {
 	/** Signatures reported, until the stack is picked up; then null. */
 	signaturesOnHand: number | null;
 	estimateAsOf: string | null;
-	/** Runner has sheets on: the day a runner took the completed sheets; null when blank or missing. */
-	runnerHasOn: string | null;
 };
 /**
  * A dated step in a stack's life, from its Sheet log row: the delivery, the
@@ -365,8 +363,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 			nextPickup: back ? null : dueBack(row),
 			// Reported on shifts: the workbook's sum over Shifts (2026-12-08).
 			signaturesOnHand: back ? null : row.reportedOnShifts,
-			estimateAsOf: null,
-			runnerHasOn: row.runnerHasOn
+			estimateAsOf: null
 		});
 		const step = (suffix: string, date: string, whatHappened: string, handedByOrTo: string | null, signatures: number | null, where: string | null) =>
 			handoffs.push({
