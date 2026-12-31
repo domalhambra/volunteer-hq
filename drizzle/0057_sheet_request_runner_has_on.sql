@@ -1,1 +1,0 @@
-ALTER TABLE "sheet_request" ADD COLUMN "runner_has_on" date;

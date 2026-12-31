@@ -12,7 +12,8 @@
  *     restore.
  *
  * Rules:
- *   - Rows are found by hidden ID only, never by name or row number.
+ *   - Places has no hidden ID column: rows are found by their six content cells
+ *     (Name, Type, Days (locations), Date (events), Start time, End time).
  *   - The tick comes last: in `sheets.ts`, `put()` sends RAW cells (`Days`,
  *     `Start time`, `End time`) first and USER_ENTERED cells (`Date (events)`,
  *     `Spots per shift`, `Info is in Order`, `Display Shifts (in Shifts tab)`)
@@ -42,8 +43,8 @@ import {
 } from '../../app/history';
 import { canChange, writesWorkbook } from '../../app/mode';
 import { latestGoodRun } from '../../mirror/latestRun';
-import { columnOf, knownCells, queueWrite, replaceUntried, same } from '../../sync/outbox';
-import { newSheetId, type Cells } from '../../sync/sheets';
+import { columnOf, queueWrite, same, type Writer } from '../../sync/outbox';
+import { newSheetId, samePlaceCell, type Cells } from '../../sync/sheets';
 import { clockCell, dateCell } from '../../sync/shiftCells';
 import { parseDate, parseFullYearTextDate, parseYes, shiftEnd } from '../../../workbook/cells';
 import { eventKey, norm, placeKey } from '../../../workbook/keys';
@@ -51,7 +52,6 @@ import {
 	DISPLAY_SHIFTS_HEADER,
 	DISPLAYED_THROUGH_HEADER,
 	END_TIME_HEADER,
-	ID_HEADER,
 	PRIORITY_HEADER,
 	SEND_HEADER,
 	SPOTS_PER_SHIFT_HEADER,
@@ -77,6 +77,14 @@ import {
 } from '../../../next/locations/times';
 import { joinNames, plural, shiftRangeWords, shortDayWords } from '../words';
 import type { SaveContext, SaveRun } from './index';
+import {
+	flushAndCheckPlaceHold,
+	hasDuplicatePlaceMatch,
+	matchesPlaceRow,
+	placeRowContentKey,
+	placeRowMatch,
+	postWritePlaceMatch
+} from './places';
 import { flushIfReady, isLocalPreview, text, todayFor } from './sheetHelpers';
 
 const READ_ONLY_WHY = 'Not saved. Make changes directly in the spreadsheet while the group is read-only.';
@@ -92,7 +100,7 @@ type EventRow = typeof schema.event.$inferSelect;
 
 export type PlaceTimeSheetRow = {
 	rowNumber: number;
-	sheetId: string | null;
+	rowKey: string;
 	name: string;
 	type: string;
 	status: string;
@@ -127,7 +135,6 @@ export type PlaceTimesScriptIssue = {
 };
 
 export type PlaceTimesSnapshot = {
-	hasIdColumn: boolean;
 	hasStartEndColumns: boolean;
 	hasSpotsColumn: boolean;
 	hasDisplayShiftsColumn: boolean;
@@ -136,7 +143,7 @@ export type PlaceTimesSnapshot = {
 	hasSendColumn: boolean;
 	hasPriorityColumn: boolean;
 	rows: PlaceTimeSheetRow[];
-	allRowsHaveIds: boolean;
+	hasDuplicateMatchRows: boolean;
 	canEditTimes: boolean;
 	cannotEditWhy: string | null;
 	tickPending: boolean;
@@ -283,7 +290,6 @@ export async function readPlaceTimeState(
 
 	const latest = await latestGoodRun(t, org.id);
 	const cols = latest?.columns?.[PLACES_TAB];
-	const hasIdColumn = local || Boolean(cols && columnOf(cols, ID_HEADER, PLACES_TAB) !== undefined);
 	const hasStartEndColumns =
 		local ||
 		Boolean(
@@ -317,12 +323,10 @@ export async function readPlaceTimeState(
 		: [];
 
 	const rows: PlaceTimeSheetRow[] = [];
-	const seenIds = new Set<string>();
 
 	if (latest && cols) {
 		const nameCol = columnOf(cols, 'Name', PLACES_TAB);
 		if (nameCol !== undefined) {
-			const idCol = columnOf(cols, ID_HEADER, PLACES_TAB);
 			const typeCol = columnOf(cols, 'Type', PLACES_TAB);
 			const statusCol = columnOf(cols, STATUS_HEADER, PLACES_TAB);
 			const addrCol = columnOf(cols, 'Address', PLACES_TAB);
@@ -347,8 +351,6 @@ export async function readPlaceTimeState(
 			for (const r of importRows) {
 				const rowName = cellStr(r.cells[nameCol]);
 				if (!rowName || norm(rowName) !== norm(targetName)) continue;
-				const sheetId = idCol !== undefined ? cellStr(r.cells[idCol]) || null : null;
-				if (sheetId) seenIds.add(sheetId);
 				const rawDays = daysCol !== undefined ? cellStr(r.cells[daysCol]) : '';
 				const rawDate = dateCol !== undefined ? parseDateFromCell(r.cells[dateCol]) : { iso: null, raw: '' };
 				const rawStartCell = startCol !== undefined ? (r.cells[startCol] as Cell | undefined) : undefined;
@@ -359,7 +361,7 @@ export async function readPlaceTimeState(
 
 				const base: PlaceTimeSheetRow = {
 					rowNumber: r.row_number,
-					sheetId,
+					rowKey: `places:row:${r.row_number}`,
 					name: rowName,
 					type: typeCol !== undefined ? cellStr(r.cells[typeCol]) : target.kind === 'event' ? 'Event' : 'Location',
 					status: statusCol !== undefined ? cellStr(r.cells[statusCol]) : '',
@@ -387,80 +389,79 @@ export async function readPlaceTimeState(
 					hasPendingTickWrite: false,
 					isRemoved: sp.spots === 0 && !shownBool
 				};
-				if (sheetId) {
-					overlayTimeWrites(base, activeWrites.filter((w) => w.sheet_id === sheetId));
-				}
 				rows.push(base);
 			}
 		}
 	}
 
-	// Include pending appends for this location that have not appeared in a workbook read yet.
+	// Replay active writes in creation order by content match: appends add rows not yet in `latest`,
+	// updates overlay onto the row matching `w.expect`.
 	let synthRowNum = rows.length > 0 ? Math.max(...rows.map((r) => r.rowNumber)) + 1 : 2;
-	const pendingAppends = activeWrites.filter((w) => {
-		if (w.kind !== 'append') return false;
-		if (seenIds.has(w.sheet_id)) return false;
-		if (w.record_key === recordKey) return true;
+	for (const w of activeWrites) {
 		const c = w.cells as Cells;
-		return Boolean(c.Name && norm(c.Name) === norm(targetName));
-	});
-	for (const app of pendingAppends) {
-		seenIds.add(app.sheet_id);
-		const synth: PlaceTimeSheetRow = {
-			rowNumber: synthRowNum++,
-			sheetId: hasIdColumn ? app.sheet_id : null,
-			name: targetName,
-			type: target.kind === 'event' ? 'Event' : 'Location',
-			status: 'Active',
-			address: target.row.address ?? '',
-			area: target.row.area ?? '',
-			quadrant: target.kind === 'place' ? (target.row.quadrant ?? '') : '',
-			notes: target.kind === 'event' ? (target.row.notes ?? '') : '',
-			priority: Boolean(target.row.priority),
-			priorityRaw: target.row.priority ? 'TRUE' : 'FALSE',
-			shown: target.kind === 'place' ? target.row.send_volunteers : target.row.bookable,
-			shownRaw: (target.kind === 'place' ? target.row.send_volunteers : target.row.bookable) ? 'TRUE' : 'FALSE',
-			days: '',
-			weekdays: [],
-			eventDate: null,
-			eventDateRaw: '',
-			start: null,
-			startRaw: '',
-			end: null,
-			endRaw: '',
-			spotsPerShift: null,
-			spotsRaw: '',
-			displayShifts: false,
-			displayShiftsRaw: 'FALSE',
-			displayedThrough: '',
-			hasPendingTickWrite: false,
-			isRemoved: false
-		};
-		overlayTimeWrites(synth, activeWrites.filter((w) => w.sheet_id === app.sheet_id));
-		rows.push(synth);
+		if (w.kind === 'append') {
+			const belongs =
+				w.record_key === recordKey || (Boolean(c.Name) && norm(c.Name) === norm(targetName));
+			if (!belongs) continue;
+			const afterMatch = postWritePlaceMatch(w);
+			if (rows.some((r) => matchesPlaceRow(r, afterMatch))) continue;
+			const synth: PlaceTimeSheetRow = {
+				rowNumber: synthRowNum++,
+				rowKey: w.sheet_id,
+				name: c.Name ?? targetName,
+				type: c.Type ?? (target.kind === 'event' ? 'Event' : 'Location'),
+				status: 'Active',
+				address: target.row.address ?? '',
+				area: target.row.area ?? '',
+				quadrant: target.kind === 'place' ? (target.row.quadrant ?? '') : '',
+				notes: target.kind === 'event' ? (target.row.notes ?? '') : '',
+				priority: Boolean(target.row.priority),
+				priorityRaw: target.row.priority ? 'TRUE' : 'FALSE',
+				shown: target.kind === 'place' ? target.row.send_volunteers : target.row.bookable,
+				shownRaw: (target.kind === 'place' ? target.row.send_volunteers : target.row.bookable) ? 'TRUE' : 'FALSE',
+				days: '',
+				weekdays: [],
+				eventDate: null,
+				eventDateRaw: '',
+				start: null,
+				startRaw: '',
+				end: null,
+				endRaw: '',
+				spotsPerShift: null,
+				spotsRaw: '',
+				displayShifts: false,
+				displayShiftsRaw: 'FALSE',
+				displayedThrough: '',
+				hasPendingTickWrite: false,
+				isRemoved: false
+			};
+			overlayTimeWrites(synth, [w]);
+			rows.push(synth);
+		} else if (w.kind === 'update' && w.expect) {
+			const matched = rows.filter((r) => matchesPlaceRow(r, w.expect));
+			if (matched.length === 1) {
+				overlayTimeWrites(matched[0], [w]);
+				matched[0].rowKey = w.sheet_id;
+			}
+		}
 	}
 
 	rows.sort((a, b) => a.rowNumber - b.rowNumber);
 
-	const allRowsHaveIds = rows.length > 0 && rows.every((r) => Boolean(r.sheetId));
+	const hasDuplicateMatchRows = hasDuplicatePlaceMatch(rows);
 
 	let canEditTimes = canChange(org.mode);
 	let cannotEditWhy: string | null = null;
 	if (!canEditTimes) {
 		cannotEditWhy = `Edit ${targetName}’s times directly on the Places tab of the spreadsheet while the group is read-only.`;
 	} else if (synced && !local) {
-		if (!hasIdColumn || !allRowsHaveIds) {
+		const missingCols: string[] = [];
+		if (!hasStartEndColumns) missingCols.push('Start time and End time');
+		if (!hasSpotsColumn) missingCols.push('Spots per shift');
+		if (!hasDisplayShiftsColumn) missingCols.push('Display Shifts (in Shifts tab)');
+		if (missingCols.length > 0) {
 			canEditTimes = false;
-			cannotEditWhy = `Add an ID column on the Places tab of the spreadsheet, or edit ${targetName}’s times directly on the Places tab.`;
-		} else {
-			const missingCols: string[] = [];
-			if (!hasStartEndColumns) missingCols.push('Start time and End time');
-			if (!hasSpotsColumn) missingCols.push('Spots per shift');
-			if (!hasDisplayShiftsColumn) missingCols.push('Display Shifts (in Shifts tab)');
-			if (missingCols.length > 0) {
-				canEditTimes = false;
-				cannotEditWhy = `The Places tab of the spreadsheet is missing ${joinNames(missingCols)}, so edit ${targetName}’s times in the spreadsheet.`;
-			}
+			cannotEditWhy = `The Places tab of the spreadsheet is missing ${joinNames(missingCols)}, so edit ${targetName}’s times in the spreadsheet.`;
 		}
 	}
 
@@ -484,7 +485,6 @@ export async function readPlaceTimeState(
 	}
 
 	return {
-		hasIdColumn,
 		hasStartEndColumns,
 		hasSpotsColumn,
 		hasDisplayShiftsColumn,
@@ -493,7 +493,7 @@ export async function readPlaceTimeState(
 		hasSendColumn,
 		hasPriorityColumn,
 		rows,
-		allRowsHaveIds,
+		hasDuplicateMatchRows,
 		canEditTimes,
 		cannotEditWhy,
 		tickPending,
@@ -678,10 +678,14 @@ function assignLinesToExistingRows(
 } {
 	const assignedByRow = new Map<PlaceTimeSheetRow, ValidTimeLine>();
 	const unmatchedLines: ValidTimeLine[] = [];
-	const byId = new Map(existing.filter((r) => r.sheetId).map((r) => [r.sheetId!, r]));
+	const byKey = new Map<string, PlaceTimeSheetRow>();
+	for (const r of existing) {
+		byKey.set(r.rowKey, r);
+		byKey.set(placeRowContentKey(r), r);
+	}
 
 	for (const line of desired) {
-		const found = line.sheetId ? byId.get(line.sheetId) : undefined;
+		const found = line.sheetId ? byKey.get(line.sheetId) : undefined;
 		if (found && !assignedByRow.has(found)) {
 			assignedByRow.set(found, line);
 		} else {
@@ -732,17 +736,20 @@ function sameLineAsRow(mode: 'weekly' | 'once', row: PlaceTimeSheetRow, line: Va
 	return row.eventDate === line.date;
 }
 
-const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
+export async function runPlaceTimes({ db, org, by, now }: SaveContext, form: FormData, writer?: Writer): Promise<Saved> {
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
 
 	const key = text(form.get('place')) ?? '';
 	let queued = false;
+	let batchForHold = '';
+	let nameForHold = '';
 
 	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
 		const loaded = await loadEditableLocation(t, org.id, key);
 		if (!loaded.ok) return loaded;
 
 		const { name, kind } = loaded;
+		nameForHold = name;
 		const mode: 'weekly' | 'once' = kind === 'event' ? 'once' : 'weekly';
 		const synced = writesWorkbook(org.mode);
 		const local = isLocalPreviewActive(org);
@@ -753,6 +760,9 @@ const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =
 				ok: false,
 				why: `Not saved. ${snap.cannotEditWhy ?? `Edit ${name}’s times on the Places tab of the spreadsheet.`}`
 			};
+		}
+		if (synced && !local && snap.hasDuplicateMatchRows) {
+			return { ok: false, why: `Not saved. Two rows on the Places tab say the same for ${name}.` };
 		}
 
 		const drafts = parseTimeLinesFromForm(form, mode);
@@ -766,6 +776,7 @@ const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =
 
 		const scoped = forOrg(t, org.id);
 		const batch = newBatch();
+		batchForHold = batch;
 		const changeWords =
 			lines.length === 0
 				? `Removed all ${mode === 'once' ? 'one-off' : 'weekly'} times for ${name}.`
@@ -823,23 +834,36 @@ const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =
 			const recordSnapshot = { ...(freshLoc ?? loaded.row), _place_times_batch: batch };
 
 			const plan = assignLinesToExistingRows(snap.rows, lines);
+			const activeAfterMatches = plan.assigned.map(({ row, line }) => ({
+				name: row.name,
+				type: row.type,
+				days: mode === 'weekly' ? weekdaysToCell(line.weekdays) : '',
+				eventDateRaw: mode === 'once' ? (line.date ?? '') : '',
+				startRaw: clockCell(line.start),
+				endRaw: clockCell(line.end)
+			}));
 
 			// 1. Deactivate removed rows FIRST (no tick: spotsSettlePlaces_ clears their open shifts
 			//    and showPlace skips rows with Info is in Order FALSE + Spots per shift 0).
+			//    If an active row is taking this row's days/date and times, clear Days/Date on the
+			//    deactivated row so two rows on Places never share the same content-match cells.
 			for (const row of plan.toRemove) {
-				if (!row.sheetId) continue;
 				const cells: Cells = {
 					[SEND_HEADER]: 'FALSE',
 					[SPOTS_PER_SHIFT_HEADER]: '0'
 				};
+				if (activeAfterMatches.some((m) => matchesPlaceRow(row, placeRowMatch(m)))) {
+					if (mode === 'weekly') cells['Days (locations)'] = '';
+					else cells['Date (events)'] = '';
+				}
 				const expect: Cells = {
-					Name: row.name,
+					...placeRowMatch(row),
 					[SEND_HEADER]: row.shownRaw,
 					[SPOTS_PER_SHIFT_HEADER]: row.spotsRaw
 				};
 				await queueWrite(t, org.id, {
 					tab: PLACES_TAB,
-					sheetId: row.sheetId,
+					sheetId: row.rowKey,
 					kind: 'update',
 					cells,
 					expect,
@@ -853,35 +877,30 @@ const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =
 
 			// 2. Update existing active rows (RAW days/times land before USER_ENTERED spots/date/Info/Display Shifts).
 			for (const { row, line } of plan.assigned) {
-				if (!row.sheetId) continue;
 				if (sameLineAsRow(mode, row, line, shown)) continue;
 
 				const cells: Cells = {};
-				const expect: Cells = { Name: row.name };
+				const expect: Cells = placeRowMatch(row);
 
 				if (mode === 'weekly') {
 					const wantDays = weekdaysToCell(line.weekdays);
 					if (row.days !== wantDays) {
 						cells['Days (locations)'] = wantDays;
-						expect['Days (locations)'] = row.days;
 					}
 				} else if (line.date) {
 					const wantDate = dateCell(line.date);
 					if (row.eventDate !== line.date) {
 						cells['Date (events)'] = wantDate;
-						expect['Date (events)'] = row.eventDateRaw;
 					}
 				}
 
 				const wantStart = clockCell(line.start);
 				if (row.start !== line.start || !same(row.startRaw, wantStart)) {
 					cells[START_TIME_HEADER] = wantStart;
-					expect[START_TIME_HEADER] = row.startRaw;
 				}
 				const wantEnd = clockCell(line.end);
 				if (row.end !== line.end || !same(row.endRaw, wantEnd)) {
 					cells[END_TIME_HEADER] = wantEnd;
-					expect[END_TIME_HEADER] = row.endRaw;
 				}
 				const wantSpots = String(line.spots);
 				if (row.spotsPerShift !== line.spots) {
@@ -899,7 +918,7 @@ const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =
 
 				await queueWrite(t, org.id, {
 					tab: PLACES_TAB,
-					sheetId: row.sheetId,
+					sheetId: row.rowKey,
 					kind: 'update',
 					cells,
 					expect,
@@ -1006,15 +1025,19 @@ const placeTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =
 		};
 	});
 
-	if (result.ok && queued) await flushIfReady(db, org, now);
+	if (result.ok && queued) {
+		const held = await flushAndCheckPlaceHold(db, org, now, batchForHold, nameForHold, result.change, by, writer);
+		if (held) return held;
+	}
 	return result;
-};
+}
+
+const placeTimes: SaveRun = (at, form) => runPlaceTimes(at, form);
 
 /**
- * Extended `addPlace`: adds a recurring or one-off location with optional times.
- *   - 0 time lines: matches existing `addPlace` behavior verbatim.
- *   - 1 set of times: works even when `Places` has no `ID` column yet.
- *   - 2+ sets of times: requires an `ID` column on `Places` (or local preview/moved).
+ * Extended `addPlace`: adds a recurring or one-off location with optional times
+ * (zero, one, or several sets of times; each appended row is told apart by its
+ * content and times on retry).
  */
 const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
@@ -1065,7 +1088,6 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 		const local = isLocalPreviewActive(org);
 		const latest = synced ? await latestGoodRun(t, org.id) : null;
 		const cols = latest?.columns?.[PLACES_TAB];
-		const hasIdColumn = local || Boolean(cols && columnOf(cols, ID_HEADER, PLACES_TAB) !== undefined);
 		const hasStatusColumn = local || Boolean(cols && columnOf(cols, STATUS_HEADER, PLACES_TAB) !== undefined);
 		const hasSendColumn = local || !cols || columnOf(cols, SEND_HEADER, PLACES_TAB) !== undefined;
 		const hasStartEndColumns =
@@ -1077,12 +1099,6 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 		const hasDisplayShiftsColumn =
 			local || !cols || columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB) !== undefined;
 
-		if (synced && !local && lines.length > 1 && !hasIdColumn) {
-			return {
-				ok: false,
-				why: `Not saved. Without an ID column on the Places tab, add ${name} with one set of times first, or add extra rows on the Places tab of the spreadsheet.`
-			};
-		}
 		if (synced && !local && lines.length > 0 && (!hasStartEndColumns || !hasSpotsColumn || !hasDisplayShiftsColumn)) {
 			const missingCols: string[] = [];
 			if (!hasStartEndColumns) missingCols.push('Start time and End time');
@@ -1110,7 +1126,7 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 			const { row, change } = await insertTracked(t, org.id, { by, batch, words }, 'event', {
 				source_key: key,
 				source_row: 0,
-				sheet_id: hasIdColumn ? firstSheetId : null,
+				sheet_id: null,
 				date: first.date!,
 				event: name,
 				address: address ?? null,
@@ -1134,7 +1150,7 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 			const { row, change } = await insertTracked(t, org.id, { by, batch, words }, 'place', {
 				source_key: key,
 				source_row: 0,
-				sheet_id: hasIdColumn ? firstSheetId : null,
+				sheet_id: null,
 				name,
 				address: address ?? null,
 				area: wardParsed.area,
@@ -1261,34 +1277,77 @@ async function scriptRanAfterWrites(
 
 	const cols = latest.columns?.[PLACES_TAB];
 	if (!cols) return false;
-	const idCol = columnOf(cols, ID_HEADER, PLACES_TAB);
+	const nameCol = columnOf(cols, 'Name', PLACES_TAB);
+	const typeCol = columnOf(cols, 'Type', PLACES_TAB);
+	const daysCol = columnOf(cols, 'Days (locations)', PLACES_TAB);
+	const dateCol = columnOf(cols, 'Date (events)', PLACES_TAB);
+	const startCol = columnOf(cols, START_TIME_HEADER, PLACES_TAB);
+	const endCol = columnOf(cols, END_TIME_HEADER, PLACES_TAB);
 	const fillCol = columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB);
-	if (idCol === undefined) return false;
+	const throughCol = columnOf(cols, DISPLAYED_THROUGH_HEADER, PLACES_TAB);
+	if (nameCol === undefined) return false;
 
 	const importRows = await forOrg(t, orgId).select(
 		schema.import_row,
 		and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, PLACES_TAB))
 	);
-	const byId = new Map(importRows.map((r) => [cellStr(r.cells[idCol]), r]));
+	const parsedRows = importRows.map((r) => ({
+		raw: r,
+		match: {
+			name: cellStr(r.cells[nameCol]),
+			type: typeCol !== undefined ? cellStr(r.cells[typeCol]) : '',
+			days: daysCol !== undefined ? cellStr(r.cells[daysCol]) : '',
+			eventDateRaw: dateCol !== undefined ? parseDateFromCell(r.cells[dateCol]).raw : '',
+			startRaw: startCol !== undefined ? cellStr(r.cells[startCol]) : '',
+			endRaw: endCol !== undefined ? cellStr(r.cells[endCol]) : ''
+		}
+	}));
 
 	for (const w of landed) {
 		const cells = w.cells as Cells;
 		const wasTicked =
 			parseYes(cells[DISPLAY_SHIFTS_HEADER]) === true || parseYes(cells['Create Shifts']) === true;
 		const wasTurnedOff = parseYes(cells[SEND_HEADER]) === false;
-		const row = byId.get(w.sheet_id);
-		if (!row) continue;
+		const afterMatch = postWritePlaceMatch({ kind: w.kind, cells, expect: w.expect });
+		const found = parsedRows.filter((p) => matchesPlaceRow(p.match, afterMatch));
+		if (found.length !== 1) continue;
+		const row = found[0].raw;
 		if (wasTicked && fillCol !== undefined && parseYes(row.cells[fillCol]) !== true) {
 			return true;
 		}
-		if (wasTurnedOff) {
-			const throughCol = columnOf(cols, DISPLAYED_THROUGH_HEADER, PLACES_TAB);
-			if (throughCol !== undefined && /^Taken off Shifts/i.test(cellStr(row.cells[throughCol]))) {
-				return true;
-			}
+		if (wasTurnedOff && throughCol !== undefined && /^Taken off Shifts/i.test(cellStr(row.cells[throughCol]))) {
+			return true;
 		}
 	}
 	return false;
+}
+
+function currentTimeCell(row: PlaceTimeSheetRow, header: string): string {
+	switch (header) {
+		case 'Name':
+			return row.name;
+		case 'Type':
+			return row.type;
+		case 'Days (locations)':
+			return row.days;
+		case 'Date (events)':
+			return row.eventDateRaw;
+		case START_TIME_HEADER:
+			return row.startRaw;
+		case END_TIME_HEADER:
+			return row.endRaw;
+		case SPOTS_PER_SHIFT_HEADER:
+			return row.spotsRaw;
+		case SEND_HEADER:
+		case 'Ready for Shifts':
+		case 'Send volunteers':
+			return row.shownRaw;
+		case DISPLAY_SHIFTS_HEADER:
+		case 'Create Shifts':
+			return row.displayShiftsRaw;
+		default:
+			return '';
+	}
 }
 
 const DATA_RESTORE_SKIP = new Set([DISPLAY_SHIFTS_HEADER, 'Create Shifts', DISPLAYED_THROUGH_HEADER]);
@@ -1368,24 +1427,15 @@ export async function undoPlaceTimes(
 			const deactivations = plannedUpdates.filter((u) => !(DISPLAY_SHIFTS_HEADER in u.cells));
 			const activations = plannedUpdates.filter((u) => DISPLAY_SHIFTS_HEADER in u.cells);
 			for (const u of [...deactivations, ...activations]) {
-				if (
-					!(await replaceUntried(t, at.org.id, {
-						tab: PLACES_TAB,
-						sheetId: u.sheetId,
-						cells: u.cells,
-						expect: u.expect
-					}))
-				) {
-					await queueWrite(t, at.org.id, {
-						tab: PLACES_TAB,
-						sheetId: u.sheetId,
-						kind: 'update',
-						cells: u.cells,
-						expect: u.expect,
-						recordKey: u.recordKey,
-						about: u.about
-					});
-				}
+				await queueWrite(t, at.org.id, {
+					tab: PLACES_TAB,
+					sheetId: u.sheetId,
+					kind: 'update',
+					cells: u.cells,
+					expect: u.expect,
+					recordKey: u.recordKey,
+					about: u.about
+				});
 				queued = true;
 			}
 		},
@@ -1435,6 +1485,8 @@ export async function undoPlaceTimes(
 			const latest = await latestGoodRun(t, at.org.id);
 			const cols = latest?.columns?.[PLACES_TAB];
 			const hasDisplayShiftsCol = Boolean(cols && columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB) !== undefined);
+			const loadedLoc = placeLine ? await loadEditableLocation(t, at.org.id, placeLine.record_key) : null;
+			const snap = loadedLoc?.ok ? await readPlaceTimeState(t, at.org, loadedLoc) : null;
 
 			for (const w of batchWrites) {
 				if (isUntried(w)) {
@@ -1443,24 +1495,23 @@ export async function undoPlaceTimes(
 				}
 				hadLandedWrite = true;
 
+				const afterMatch = postWritePlaceMatch({ kind: w.kind, cells: w.cells as Cells, expect: w.expect });
+				const matchedRows = snap ? snap.rows.filter((r) => matchesPlaceRow(r, afterMatch)) : [];
+				if (matchedRows.length !== 1) {
+					return `Not undone. ${locationName} changed on the Places tab since, so the app cannot put the old value back.`;
+				}
+				const currentRow = matchedRows[0];
+
 				if (w.kind === 'append') {
 					hadLandedAppend = true;
 					// Never delete a workbook row: take the added row off Shifts with Info is in Order FALSE and Spots 0.
-					const known = await knownCells(t, at.org.id, PLACES_TAB, w.sheet_id, [
-						'Name',
-						SEND_HEADER,
-						SPOTS_PER_SHIFT_HEADER
-					]);
 					const expectNow: Cells = {
-						Name: known.Name || (w.cells as Cells).Name || locationName,
-						[SEND_HEADER]: SEND_HEADER in known ? known[SEND_HEADER] : ((w.cells as Cells)[SEND_HEADER] ?? 'TRUE'),
-						[SPOTS_PER_SHIFT_HEADER]:
-							SPOTS_PER_SHIFT_HEADER in known
-								? known[SPOTS_PER_SHIFT_HEADER]
-								: ((w.cells as Cells)[SPOTS_PER_SHIFT_HEADER] ?? '')
+						...placeRowMatch(currentRow),
+						[SEND_HEADER]: currentRow.shownRaw,
+						[SPOTS_PER_SHIFT_HEADER]: currentRow.spotsRaw
 					};
 					plannedUpdates.push({
-						sheetId: w.sheet_id,
+						sheetId: currentRow.rowKey,
 						recordKey: w.record_key,
 						cells: { [SEND_HEADER]: 'FALSE', [SPOTS_PER_SHIFT_HEADER]: '0' },
 						expect: expectNow,
@@ -1472,36 +1523,28 @@ export async function undoPlaceTimes(
 				const dataHeaders = Object.keys(w.cells as Cells).filter((h) => !DATA_RESTORE_SKIP.has(h));
 				if (dataHeaders.length === 0) continue;
 
-				const known = await knownCells(t, at.org.id, PLACES_TAB, w.sheet_id, [
-					'Name',
-					SEND_HEADER,
-					SPOTS_PER_SHIFT_HEADER,
-					...dataHeaders
-				]);
 				const restoreCells: Cells = {};
-				const expectNow: Cells = {};
-				if (known.Name) expectNow.Name = known.Name;
-				else if (w.expect?.Name) expectNow.Name = w.expect.Name;
+				const expectNow: Cells = placeRowMatch(currentRow);
 
 				for (const h of dataHeaders) {
 					const writtenVal = (w.cells as Cells)[h];
-					const currentKnown = h in known ? known[h] : writtenVal;
-					if (!same(currentKnown, writtenVal)) {
+					const currentVal = currentTimeCell(currentRow, h);
+					if (!samePlaceCell(currentVal, writtenVal)) {
 						return `Not undone. ${h} for ${locationName} changed in the spreadsheet since, so the app cannot put the old value back.`;
 					}
 					const prevVal = w.expect && h in w.expect ? w.expect[h] : '';
 					restoreCells[h] = prevVal;
-					expectNow[h] = currentKnown;
+					expectNow[h] = currentVal;
 				}
 
 				const restoredShown =
 					SEND_HEADER in restoreCells
 						? parseYes(restoreCells[SEND_HEADER]) === true
-						: parseYes(known[SEND_HEADER]) === true;
+						: currentRow.shown;
 				const restoredSpotsRaw =
 					SPOTS_PER_SHIFT_HEADER in restoreCells
 						? restoreCells[SPOTS_PER_SHIFT_HEADER]
-						: known[SPOTS_PER_SHIFT_HEADER] ?? '';
+						: currentRow.spotsRaw;
 				const restoredSpots = /^\d+$/.test(restoredSpotsRaw.trim()) ? Number(restoredSpotsRaw.trim()) : 1;
 
 				if (hasDisplayShiftsCol && restoredShown && restoredSpots > 0) {
@@ -1509,7 +1552,7 @@ export async function undoPlaceTimes(
 				}
 
 				plannedUpdates.push({
-					sheetId: w.sheet_id,
+					sheetId: currentRow.rowKey,
 					recordKey: w.record_key,
 					cells: restoreCells,
 					expect: expectNow,

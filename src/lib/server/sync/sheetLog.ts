@@ -21,7 +21,6 @@ import {
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
-	RUNNER_HAS_HEADER,
 	SCHEDULED_HEADER,
 	TABS,
 	WHO_COLLECTS_HEADER
@@ -67,7 +66,6 @@ export const SHEET_LOG_WRITES = [
 	WHO_COLLECTS_HEADER,
 	COLLECT_AT_HEADER,
 	COLLECTED_HEADER,
-	RUNNER_HAS_HEADER,
 	'Notes',
 	FOR_SHIFT_HEADER
 ] as const;
@@ -83,7 +81,7 @@ export type QueueSheetLogHeader = SheetLogHeader | SheetLogExtraHeader;
 export const SHEET_LOG_ON = ['Delivered on', COLLECTED_HEADER] as const;
 type OnHeader = (typeof SHEET_LOG_ON)[number];
 /** Headers written only by explicit presses, never auto-cleared by `syncStack` or `clearGone`. */
-const PRESS_ONLY = new Set<string>([...SHEET_LOG_ON, RUNNER_HAS_HEADER]);
+const PRESS_ONLY = new Set<string>(SHEET_LOG_ON);
 
 /** The "on" column each planned column freezes at once filled; null for a column that never freezes. */
 export const FREEZES: Record<QueueSheetLogHeader, OnHeader | null> = {
@@ -98,7 +96,6 @@ export const FREEZES: Record<QueueSheetLogHeader, OnHeader | null> = {
 	[COLLECTION_HEADER]: COLLECTED_HEADER,
 	[WHO_COLLECTS_HEADER]: COLLECTED_HEADER,
 	[COLLECT_AT_HEADER]: COLLECTED_HEADER,
-	[RUNNER_HAS_HEADER]: COLLECTED_HEADER,
 	[COLLECTED_HEADER]: null,
 	'Signatures counted': null,
 	Notes: null,
@@ -2147,20 +2144,6 @@ export async function undoNextWithSheetLog(
 						if (why) return why;
 						plannedPress.push({ stack, header: 'Signatures counted', value: prev, opts: { clear: prev === '', allowCount: true } });
 					}
-				} else if (l.table_name === 'sheet_request') {
-					const prevVal = typeof l.before?.runner_has_on === 'string' ? l.before.runner_has_on : '';
-					const nextVal = typeof l.after?.runner_has_on === 'string' ? l.after.runner_has_on : '';
-					if (prevVal === nextVal) continue;
-					const sheetId =
-						(typeof l.after?.sheet_id === 'string' && l.after.sheet_id) ||
-						(typeof l.before?.sheet_id === 'string' && l.before.sheet_id) ||
-						(l.record_key.startsWith('sheetlog:') ? l.record_key.slice('sheetlog:'.length) : '');
-					if (!sheetId) continue;
-					const stack = await findStackBySheetId(t, orgId, sheetId, linkedBefore);
-					if (!stack) continue;
-					const why = await checkSheetLogCell(sheetId, RUNNER_HAS_HEADER, prevVal);
-					if (why) return why;
-					plannedPress.push({ stack, header: RUNNER_HAS_HEADER, value: prevVal, opts: { clear: prevVal === '' } });
 				}
 			}
 

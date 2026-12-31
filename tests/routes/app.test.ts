@@ -580,7 +580,7 @@ describe('export', () => {
 	test('the Sheet log puts a handoff logged in the app on the stack it belongs to', () => {
 		const base = { id: 'x', org_id: 'o', source_row: 0, sheet_id: null, archived: false, volunteer: null, home_quadrant: null, zip: null, notes: null } as const;
 		const req = (source_key: string, source_row: number, delivered: boolean) => ({
-			...base, source_key, source_row, person_key: 'p', date_asked: null, home_address: null, sheets_needed: 5, who_delivers: null, delivered, who_picks_up: null, next_pickup: null, signatures_on_hand: null, estimate_as_of: null, runner_has_on: null
+			...base, source_key, source_row, person_key: 'p', date_asked: null, home_address: null, sheets_needed: 5, who_delivers: null, delivered, who_picks_up: null, next_pickup: null, signatures_on_hand: null, estimate_as_of: null
 		});
 		const hand = (source_key: string, date: string, what_happened: string, signatures: number | null = null) => ({
 			...base, source_key, person_key: 'p', date, what_happened, handed_by_or_to: 'Made-up Runner', sheets: 5, signatures, where_text: null, runner_key: null

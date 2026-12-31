@@ -75,7 +75,7 @@ describe('row IDs', () => {
 		expect(result.problems.filter((p) => p.kind === 'same-id-twice' && p.tab === 'Sheet log')).toEqual([]);
 	});
 
-	test('two Places rows with the same ID are each listed as same-id-twice, and Places with no ID column lists none', () => {
+	test('Places ignores any ID column: never listed in missingIds or same-id-twice', () => {
 		const noId = ok(readWorkbook(withPlaces()));
 		expect(noId.problems.filter((p) => p.tab === 'Places' && p.kind === 'same-id-twice')).toEqual([]);
 		expect(rowsMissingIds(noId).filter((m) => m.tab === 'Places')).toEqual([]);
@@ -83,16 +83,11 @@ describe('row IDs', () => {
 		const wb = withExtraColumn(withPlaces(), 'Places', 'ID', 99);
 		const col = wb['Places'][0].indexOf('ID');
 		wb['Places'] = wb['Places'].map((row, i) =>
-			i === 0 ? row : Object.assign(row.slice(), { [col]: i === 1 || i === 4 ? 'pl-dup' : `pl-${i}` })
+			i === 0 ? row : Object.assign(row.slice(), { [col]: i === 1 || i === 4 ? 'pl-dup' : '' })
 		);
 		const result = ok(readWorkbook(wb));
-		const listed = result.problems
-			.filter((p) => p.tab === 'Places' && p.kind === 'same-id-twice')
-			.map((p) => [p.tab, p.row, p.column]);
-		expect(listed).toEqual([
-			['Places', 2, 'ID'],
-			['Places', 5, 'ID']
-		]);
+		expect(result.problems.filter((p) => p.tab === 'Places' && p.kind === 'same-id-twice')).toEqual([]);
+		expect(rowsMissingIds(result).filter((m) => m.tab === 'Places')).toEqual([]);
 	});
 
 	test('a workbook with no ID column reads exactly as before', () => {

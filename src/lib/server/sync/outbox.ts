@@ -27,7 +27,20 @@ import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
 import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
-import { appendRow, checkRow, IDENTITY, PLACES_MATCH_HEADERS, same, writeKeyedCells, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import {
+	appendRow,
+	checkRow,
+	IDENTITY,
+	PLACES_ROW_MATCH_HEADERS,
+	same,
+	samePlaceCell,
+	writeKeyedCells,
+	writePlaceRow,
+	writeRow,
+	type Cells,
+	type SheetOptions,
+	type WriteResult
+} from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
 
@@ -47,6 +60,7 @@ export type Writer = {
 	appendRow: typeof appendRow;
 	checkRow?: typeof checkRow;
 	writeKeyedCells?: typeof writeKeyedCells;
+	writePlaceRow?: typeof writePlaceRow;
 };
 
 /** The writer a scheduled run uses, with its Google options (token, fetch). */
@@ -54,7 +68,8 @@ export const writerFor = (opts: SheetOptions = {}): Writer => ({
 	writeRow: (w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...opts, ...o }),
 	appendRow: (w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...opts, ...o }),
 	checkRow: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...opts, ...o }),
-	writeKeyedCells: (w, t, c, o = {}) => writeKeyedCells(w, t, c, { ...opts, ...o })
+	writeKeyedCells: (w, t, c, o = {}) => writeKeyedCells(w, t, c, { ...opts, ...o }),
+	writePlaceRow: (w, t, c, o = {}) => writePlaceRow(w, t, c, { ...opts, ...o })
 });
 
 /** The mirrored table each writable tab's rows live in. */
@@ -577,7 +592,7 @@ export async function drainWrites(
 	db: Db,
 	orgId: string,
 	now: Date,
-	writer: Writer = { writeRow, appendRow, writeKeyedCells },
+	writer: Writer = { writeRow, appendRow, writeKeyedCells, writePlaceRow },
 	clock: () => Date = () => new Date()
 ): Promise<{ written: number; failed: number }> {
 	const group = await groupOf(db, orgId);
@@ -664,7 +679,12 @@ async function drainLeased(
 						})
 					: w.kind === 'append'
 						? await writer.appendRow(workbookId, w.tab, w.sheet_id, cells, expect && Object.keys(expect).length ? { when: expect } : {})
-						: await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
+						: w.tab === TABS.places.name
+							? await (writer.writePlaceRow ?? writePlaceRow)(workbookId, w.tab, cells, {
+									...(expect ? { expect } : {}),
+									...(retried ? { retried } : {})
+								})
+							: await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
 		} catch (error) {
 			if (!(error instanceof ServiceAccountConfigError)) throw error;
 			// Not a try: the app has no Google key. Leave every write as it was.
@@ -889,18 +909,22 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 		const idCol = columnOf(columns, ID_HEADER);
 		let row: (typeof rows)[number] | undefined;
 		let missingCol = ID_HEADER;
-		if (idCol !== undefined) {
+		if (c.tab !== TABS.places.name && idCol !== undefined) {
 			row = rows.find((r) => r.tab === c.tab && textOf(r.cells[idCol]) === c.sheetId);
 		} else if (c.tab === TABS.places.name) {
 			missingCol = 'Name';
 			const writtenCells = byWrite.get(`${c.tab}\n${c.sheetId}`);
-			const matchers = PLACES_MATCH_HEADERS.flatMap((h) => {
+			const placeWrite = written
+				.filter((w) => w.tab === TABS.places.name && w.sheet_id === c.sheetId)
+				.at(-1);
+			const matchSource: Cells = { ...(placeWrite?.expect ?? {}), ...(placeWrite?.cells ?? {}) };
+			const matchers = PLACES_ROW_MATCH_HEADERS.flatMap((h) => {
 				const col = columnOf(columns, h, c.tab);
-				const val = writtenCells?.get(h);
+				const val = matchSource[h] ?? writtenCells?.get(h);
 				return col !== undefined && val !== undefined ? [{ col, val }] : [];
 			});
 			if (matchers.length === 0) continue;
-			row = rows.find((r) => r.tab === c.tab && matchers.every(({ col, val }) => same(r.cells[col], val)));
+			row = rows.find((r) => r.tab === c.tab && matchers.every(({ col, val }) => samePlaceCell(r.cells[col], val)));
 		} else {
 			continue;
 		}
@@ -956,7 +980,6 @@ export const HELD_NO_ROW_WORDS = 'Held: the row is gone from the Sheet log';
 const MOVED_WORDS: Record<string, string> = {
 	Shifts: 'Row moved: ID beside a different shift',
 	People: 'Row moved: ID beside a different person',
-	Places: 'Row moved: ID beside a different location',
 	'Sheet log': 'Row moved: ID beside a different stack'
 };
 
@@ -979,6 +1002,7 @@ function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: s
 	}
 	if (w.last_error === 'duplicate') {
 		if (w.tab === EMAIL_TEMPLATES_TAB) return 'Held: two rows on Email templates share the same key';
+		if (w.tab === TABS.places.name) return 'Held: two rows on Places say the same';
 		return `${HELD_DUPLICATE_WORDS}${dropped}`;
 	}
 	if (w.last_error === 'refused') return `Held: only email subject and body cells on Email templates can be written${dropped}`;
@@ -990,9 +1014,13 @@ function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: s
 	if (w.last_error === 'formula') return `Held: the cell holds a formula${dropped}`;
 	if (w.last_error === 'edited') {
 		if (w.tab === EMAIL_TEMPLATES_TAB) return 'Held: the words changed in the spreadsheet since';
+		if (w.tab === TABS.places.name) return 'Held: the row changed on the Places tab since the last check';
 		return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
 	}
-	if (w.last_error === 'changed') return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
+	if (w.last_error === 'changed') {
+		if (w.tab === TABS.places.name) return 'Held: the row changed on the Places tab since the last check';
+		return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
+	}
 	return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
 }
 

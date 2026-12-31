@@ -58,6 +58,7 @@ export type LocationListItem = {
 	openNext7Words: string;
 	volunteersNext7Words: string;
 	upcomingOpenShiftsCount: number;
+	hasPinnedPriorityShift?: boolean;
 	upcomingBookedNames: string[];
 	reported: number;
 	counted: number;
@@ -142,6 +143,7 @@ export type LocationDetailData = {
 	allLocationsHref: string;
 	conflicts: LocationFieldConflicts;
 	upcomingOpenShiftsCount: number;
+	hasPinnedPriorityShift?: boolean;
 	upcomingBookedNames: string[];
 	// Signatures
 	reported: number;

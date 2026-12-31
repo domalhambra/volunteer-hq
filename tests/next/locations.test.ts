@@ -290,13 +290,25 @@ describe('SSR rendering of location components', () => {
 				canSyncUpdate: true
 			}
 		}).body;
-		expect(visHtml).toContain('Volunteers will stop seeing 4 open shifts at Elm Street Library.');
-		expect(visHtml).toContain('Everyone already booked (Bram Sato and Priya Nair) stays booked.');
-		expect(visHtml).toContain('five minutes');
-		expect(visHtml).toContain('unbooked automatic shifts');
-		expect(visHtml).toContain('Display Shifts (in Shifts tab)');
-		expect(visHtml).toContain('Places tab of the spreadsheet');
+		expect(visHtml).toContain('Within about five minutes, the spreadsheet removes the open shifts at Elm Street Library.');
+		expect(visHtml).toContain('Everyone booked (Bram Sato and Priya Nair) stays booked.');
+		expect(visHtml).not.toContain('Display Shifts');
+		expect(visHtml).not.toContain('Priority stars on single shifts');
 		expect(visHtml).not.toContain('—');
+
+		const visPinnedHtml = render(VisibilityToggle, {
+			props: {
+				locationKey: detail.key,
+				name: detail.name,
+				shown: true,
+				upcomingOpenShiftsCount: 4,
+				hasPinnedPriorityShift: true,
+				upcomingBookedNames: [],
+				canSyncUpdate: true
+			}
+		}).body;
+		expect(visPinnedHtml).toContain('Everyone booked stays booked.');
+		expect(visPinnedHtml).toContain('Priority stars on single shifts that are removed do not come back.');
 
 		const restoreHtml = render(VisibilityToggle, {
 			props: {
@@ -308,8 +320,8 @@ describe('SSR rendering of location components', () => {
 				canSyncUpdate: true
 			}
 		}).body;
-		expect(restoreHtml).toContain('Display Shifts (in Shifts tab)');
-		expect(restoreHtml).toContain('Places tab of the spreadsheet');
+		expect(restoreHtml).toContain('Putting Elm Street Library back on the schedule adds the open shifts within about five minutes.');
+		expect(restoreHtml).not.toContain('tick Display Shifts');
 		expect(restoreHtml).not.toContain('—');
 
 		const calHtml = render(LocationCalendar, {

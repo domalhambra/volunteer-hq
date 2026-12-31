@@ -7,7 +7,6 @@ import {
 	INTERACTION_NOTES_HEADER,
 	locate,
 	PRIORITY_HEADER,
-	RUNNER_HAS_HEADER,
 	TABS,
 	type Cell,
 	type TabKey
@@ -727,29 +726,6 @@ describe('rows with only optional new columns stay blank', () => {
 		if (read.ok) {
 			expect(read.counts['Places']).toEqual({ rowsIn: 6, placed: 6, problems: 0 });
 			expect(read.problems.filter((p) => p.tab === 'Places')).toEqual([]);
-		}
-	});
-
-	test('Sheet log: a blank row with only Runner has sheets on (with or without ID) is skipped', () => {
-		let wb = withExtraColumn(makeWorkbook(), 'Sheet log', RUNNER_HAS_HEADER, 99);
-		const headers = wb['Sheet log'][0] as string[];
-		const onlyHidden: Cell[] = headers.map(() => null);
-		onlyHidden[headers.indexOf(RUNNER_HAS_HEADER)] = 46000;
-		const idAndHidden: Cell[] = headers.map(() => null);
-		idAndHidden[headers.indexOf(ID_HEADER)] = 'S0099';
-		idAndHidden[headers.indexOf(RUNNER_HAS_HEADER)] = 46001;
-		wb = { ...wb, 'Sheet log': [...wb['Sheet log'], onlyHidden, idAndHidden] };
-
-		const parsed = parseSheetLog(wb['Sheet log'], columnsOf(wb).sheetLog);
-		expect(parsed.rows).toHaveLength(4);
-		expect(parsed.rowsIn).toBe(4);
-		expect(parsed.problems).toEqual([]);
-
-		const read = readWorkbook(wb);
-		expect(read.ok).toBe(true);
-		if (read.ok) {
-			expect(read.counts['Sheet log']).toEqual({ rowsIn: 4, placed: 4, problems: 0 });
-			expect(read.problems.filter((p) => p.tab === 'Sheet log')).toEqual([]);
 		}
 	});
 });

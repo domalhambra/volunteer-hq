@@ -414,9 +414,7 @@ export const sheet_request = pgTable(
 		who_picks_up: text('who_picks_up'),
 		next_pickup: date('next_pickup', { mode: 'string' }),
 		signatures_on_hand: doublePrecision('signatures_on_hand'),
-		estimate_as_of: date('estimate_as_of', { mode: 'string' }),
-		// Sheet log's optional "Runner has sheets on": the day a runner took the completed sheets.
-		runner_has_on: date('runner_has_on', { mode: 'string' })
+		estimate_as_of: date('estimate_as_of', { mode: 'string' })
 	},
 	(t) => [uniqueIndex('sheet_request_org_source_key_idx').on(t.org_id, t.source_key)]
 );

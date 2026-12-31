@@ -90,8 +90,6 @@ export const DROP_OFF_INSTRUCTIONS_HEADER = 'Drop-off instructions';
 export const DELIVERY_INSTRUCTIONS_HEADER = 'Delivery instructions';
 /** Sheet log's optional For shift (2026-12-11): the Shifts row ID that a top-up request serves. */
 export const FOR_SHIFT_HEADER = 'For shift';
-/** Sheet log's optional Runner has sheets on (2026-12-30): the day a runner took the completed sheets; written only by the app. */
-export const RUNNER_HAS_HEADER = 'Runner has sheets on';
 
 /**
  * Renamed headers, per tab: the new header to its old names. A read or a write
@@ -254,7 +252,7 @@ export const TABS = {
 		],
 		// Start time and End time (2026-12-09, L-46): an event's times when both are
 		// filled; Hours, now their joined formula, is read otherwise.
-		// ID is optional: present workbooks do not have it yet, so nothing is stamped when absent.
+		// Places has no hidden ID column: rows are found by their contents.
 		optional: [
 			PRIORITY_HEADER,
 			STATUS_HEADER,
@@ -262,8 +260,7 @@ export const TABS = {
 			END_TIME_HEADER,
 			SPOTS_PER_SHIFT_HEADER,
 			DISPLAY_SHIFTS_HEADER,
-			DISPLAYED_THROUGH_HEADER,
-			ID_HEADER
+			DISPLAYED_THROUGH_HEADER
 		]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
@@ -336,9 +333,9 @@ export const TABS = {
 		],
 		// Status: the workbook fills it; the app works the stage out itself.
 		// Reported on shifts is a formula over Shifts (2026-12-08). Delivery
-		// instructions is new (2026-12-09), For shift is new (2026-12-11), and
-		// Runner has sheets on is new (2026-12-30): a workbook without any of them still reads.
-		optional: ['Status', 'Reported on shifts', DELIVERY_INSTRUCTIONS_HEADER, FOR_SHIFT_HEADER, RUNNER_HAS_HEADER]
+		// instructions is new (2026-12-09) and For shift is new (2026-12-11):
+		// a workbook without any of them still reads.
+		optional: ['Status', 'Reported on shifts', DELIVERY_INSTRUCTIONS_HEADER, FOR_SHIFT_HEADER]
 	}
 } as const;
 
@@ -364,9 +361,7 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
  * or `unknown-type` problems, matching `main`.
  */
 export const NOT_COUNTED: Partial<Record<TabKey, readonly string[]>> = {
-	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER],
-	places: [ID_HEADER],
-	sheetLog: [RUNNER_HAS_HEADER]
+	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER]
 };
 
 /** Tabs in the workbook that the app never reads. */

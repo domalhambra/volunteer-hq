@@ -15,7 +15,6 @@ import {
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
-	RUNNER_HAS_HEADER,
 	SCHEDULED_HEADER,
 	STACK_ID_HEADER,
 	TABS,
@@ -162,7 +161,6 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				COLLECTED_HEADER,
 				WHO_COLLECTS_HEADER,
 				COLLECT_AT_HEADER,
-				RUNNER_HAS_HEADER,
 				'Signatures counted',
 				'Signatures verified',
 				'Notes',
@@ -377,6 +375,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 	const handoffRows: (typeof schema.handoff.$inferInsert)[] = [];
 	const planInserts: { stackIdx: number | null; row: typeof schema.sheet_plan.$inferInsert }[] = [];
 	const reportRows: (typeof schema.shift_report.$inferInsert)[] = [];
+	const runRows: (typeof schema.sheet_run.$inferInsert)[] = [];
 
 	let sheetLogRowNum = 2;
 	let stackSeq = 1;
@@ -450,6 +449,20 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				nextPickup = !collected ? addDays(deliveredDate ?? sh.date, OVERDUE_DAYS) : null;
 				if (!collected && sheetsInfo.holder === 'omar') {
 					runnerHasOn = parseLabelDate(sheetsInfo.confirmedAt) ?? addDays(sh.date, 1);
+					runRows.push({
+						org_id: orgId,
+						kind: 'pickup',
+						blank: false,
+						person_key: pKey,
+						booking_key: b.id,
+						runner: whoPicksUp,
+						runner_key: null,
+						date: runnerHasOn,
+						where_text: collectWhere,
+						sheets: sheetsInfo.count || DEFAULT_PACK,
+						done_at: zonedInstant(runnerHasOn, '15:00', ZONE),
+						runner_knows: true
+					});
 				}
 			}
 		}
@@ -486,8 +499,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 				who_picks_up: whoPicksUp,
 				next_pickup: nextPickup,
 				signatures_on_hand: !collected && hasReport ? b.report!.count : null,
-				estimate_as_of: null,
-				runner_has_on: runnerHasOn
+				estimate_as_of: null
 			});
 
 			if (deliveredDate) {
@@ -629,6 +641,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 	}));
 	if (finalPlans.length) await db.insert(schema.sheet_plan).values(finalPlans);
 	if (reportRows.length) await db.insert(schema.shift_report).values(reportRows);
+	if (runRows.length) await db.insert(schema.sheet_run).values(runRows);
 
 	// Campaign signature checker results (`madeUp.checks` -> `signature_batch`).
 	if (madeUp.checks.length) {

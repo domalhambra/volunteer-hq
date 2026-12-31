@@ -47,7 +47,7 @@ export const SAVES = {
 
 	// Completed sheets. `by` as for blank sheets; "volunteer" drops the sheets off.
 	planCompleted: { fields: ['booking', 'by', 'day', 'where'], emails: 'never', writes: 'Sheet log: Who collects, Collection scheduled, Collect at' },
-	runnerHas: { fields: ['booking', 'day'], emails: 'never', writes: 'Sheet log: Runner has sheets on (new, hidden)' },
+	runnerHas: { fields: ['booking', 'day'], emails: 'never', writes: 'the app only' },
 	completedReceived: { fields: ['booking', 'day'], emails: 'never', writes: 'Sheet log: Collected on' },
 	count: { fields: ['booking', 'signatures'], emails: 'never', writes: 'Sheet log: Signatures counted' },
 	checkResult: { fields: ['checked', 'verified', 'day'], emails: 'never', writes: 'the app only' },

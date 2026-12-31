@@ -7,6 +7,7 @@
 		name,
 		shown,
 		upcomingOpenShiftsCount,
+		hasPinnedPriorityShift = false,
 		upcomingBookedNames,
 		canSyncUpdate
 	}: {
@@ -14,6 +15,7 @@
 		name: string;
 		shown: boolean;
 		upcomingOpenShiftsCount: number;
+		hasPinnedPriorityShift?: boolean;
 		upcomingBookedNames: string[];
 		canSyncUpdate: boolean;
 	} = $props();
@@ -25,20 +27,18 @@
 		return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
 	}
 
-	const openShiftsPhrase = $derived(
-		upcomingOpenShiftsCount === 0
-			? `${name} has no upcoming open shifts right now.`
-			: `Volunteers will stop seeing ${upcomingOpenShiftsCount} open ${upcomingOpenShiftsCount === 1 ? 'shift' : 'shifts'} at ${name}.`
-	);
-
 	const bookedPhrase = $derived(
 		upcomingBookedNames.length === 0
 			? 'Everyone booked stays booked.'
-			: `Everyone already booked (${joinNames(upcomingBookedNames)}) stays booked.`
+			: `Everyone booked (${joinNames(upcomingBookedNames)}) stays booked.`
 	);
 
-	const scriptPhrase = $derived(
-		`Within about five minutes, the spreadsheet removes unbooked automatic shifts at ${name}. Putting ${name} back on the schedule does not bring removed automatic shifts back; tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+	const pinnedPhrase = $derived(
+		hasPinnedPriorityShift ? ' Priority stars on single shifts that are removed do not come back.' : ''
+	);
+
+	const hidePhrase = $derived(
+		`Within about five minutes, the spreadsheet removes the open shifts at ${name}. ${bookedPhrase}${pinnedPhrase}`
 	);
 </script>
 
@@ -46,11 +46,8 @@
 	<details class="vis-fold" use:settle>
 		<summary class="key next-key vis-trigger">Take Off the Schedule</summary>
 		<div class="vis-confirm">
-			<p class="vis-question">
-				{openShiftsPhrase} {bookedPhrase}
-			</p>
-			<p class="vis-question">
-				{scriptPhrase}
+			<p class="vis-question" data-open-shifts={upcomingOpenShiftsCount}>
+				{hidePhrase}
 			</p>
 			{#if !canSyncUpdate}
 				<p class="vis-warn">Edit {name} on the Places tab of the spreadsheet for now.</p>
@@ -66,7 +63,7 @@
 {:else}
 	<div class="vis-restore">
 		<p class="vis-question">
-			Putting {name} back on the schedule lets volunteers see open shifts at {name} again, and does not bring back automatic shifts the spreadsheet removed. Tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.
+			Putting {name} back on the schedule adds the open shifts within about five minutes.
 		</p>
 		{#if !canSyncUpdate}
 			<p class="vis-warn">Edit {name} on the Places tab of the spreadsheet for now.</p>
