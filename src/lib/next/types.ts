@@ -109,8 +109,16 @@ export type People = {
 	groups: { id: 'stars' | StepId; heading: string; count: number; people: PersonRow[] }[];
 };
 
-/** One of the eight steps on a profile, with what happened there. */
-export type StepLine = { step: StepId; state: 'past' | 'now' | 'ahead'; facts: Fact[] };
+/**
+ * One row of a profile that opens: "Blank Sheets", "2 shifts still need blank sheets".
+ * With no lines there is nothing to open, so the row is plain text and `summary` says when it will open.
+ */
+export type Part = {
+	id: 'steps' | 'shift' | 'blank' | 'report' | 'completed' | 'signatures' | 'emails' | 'follow_up';
+	title: string;
+	summary: string;
+	lines: Fact[];
+};
 export type Profile = {
 	who: Who;
 	quadrant: string | null;
@@ -124,7 +132,6 @@ export type Profile = {
 	next: Task[];
 	/** What the person is waiting for, when there is no task: one sentence. */
 	waiting: string | null;
-	steps: StepLine[];
+	parts: Part[];
 	notes: { text: string; from: string }[];
-	shifts: { when: string; where: string; whereHref: string | null; facts: Fact[] }[];
 };
