@@ -2,7 +2,7 @@
 	import { RESTING, STEPS, type PeopleFilters } from '../types';
 	import { settle } from '../settle';
 	import Later from '../Later.svelte';
-	import { MISSING_OPTIONS, activeFilterLabels, hasDropdownFilter } from './filter';
+	import { MISSING_OPTIONS, activeFilterLabels } from './filter';
 
 	let {
 		filters,
@@ -18,7 +18,6 @@
 		onClear?: () => void;
 	} = $props();
 
-	const dropdownOpen = $derived(hasDropdownFilter(filters));
 	const activeLabels = $derived(activeFilterLabels(filters));
 
 	function submitParentForm(event: Event) {
@@ -43,7 +42,7 @@
 			<button type="submit" class="sr" tabindex="-1">Search</button>
 		</div>
 
-		<details class="filters-box" open={dropdownOpen} use:settle>
+		<details class="filters-box" use:settle>
 			<summary class="key next-key filter-trigger">
 				<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
 					<path
@@ -135,6 +134,7 @@
 		gap: var(--space-2);
 		min-width: 0;
 		max-width: 100%;
+		position: relative;
 	}
 	.search-wrap {
 		flex: 0 1 16rem;
@@ -151,9 +151,6 @@
 	.filters-box {
 		min-width: 0;
 		max-width: 100%;
-	}
-	.filters-box[open] {
-		flex: 1 1 100%;
 	}
 	.filters-box > summary.filter-trigger {
 		list-style: none;
@@ -176,13 +173,27 @@
 		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: var(--space-3);
-		margin-top: var(--space-2);
 		padding: var(--space-3) var(--space-4);
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		min-width: 0;
 		max-width: 100%;
+	}
+	/* The filters open over the list, right under the row of tools, so no button moves */
+	@media (min-width: 700px) {
+		.filter-panel {
+			position: absolute;
+			top: calc(100% + var(--space-2));
+			left: 0;
+			right: 0;
+			z-index: 5;
+			max-width: 60rem;
+			border: 2px solid var(--text);
+		}
+	}
+	@media (max-width: 699px) {
+		.filter-panel { margin-top: var(--space-2); }
 	}
 	.filter-field {
 		display: flex;

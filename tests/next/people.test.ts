@@ -90,7 +90,7 @@ describe('/next/people server rendering', () => {
 		expect(text).not.toContain('Clear the Filters');
 	});
 
-	test('opens filters automatically when a filter is on and shows active filters with Clear the Filters', () => {
+	test('says which filters are on beside Clear the Filters, and keeps the filters themselves closed', () => {
 		const filtered: People = {
 			...samples.people,
 			filters: { q: '', step: 'new', ward: '4', missing: 'phone', stars: true },
@@ -98,7 +98,7 @@ describe('/next/people server rendering', () => {
 		};
 		const filteredHtml = renderPeople(filtered);
 		const filteredText = flat(filteredHtml);
-		expect(filteredHtml).toMatch(/<details[^>]*class="[^"]*filters-box[^"]*"[^>]*open/);
+		expect(filteredHtml).not.toMatch(/<details[^>]*class="[^"]*filters-box[^"]*"[^>]*open/);
 		expect(filteredText).toContain('Showing: Priority Volunteers, 1. New VHQ Signup, Ward 4, Missing a Phone Number');
 		expect(filteredHtml).toContain('href="/next/people"');
 		expect(filteredText).toContain('Clear the Filters');

@@ -9,16 +9,8 @@
 </script>
 
 <li class="person-row">
-	<span
-		class="star-mark"
-		class:on={row.star}
-		aria-label={row.star ? 'Priority volunteer' : undefined}
-		aria-hidden={row.star ? undefined : 'true'}
-	>
-		{row.star ? '★' : ''}
-	</span>
-
 	<span class="col-name">
+		{#if row.star}<span class="star-mark" role="img" aria-label="Priority volunteer">★</span>{/if}
 		<a class="person-link" href={row.who.href}>{row.who.name}</a>
 	</span>
 
@@ -50,26 +42,17 @@
 <style>
 	.person-row {
 		display: grid;
-		grid-template-columns: 36px minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-1) var(--space-3);
 		align-items: start;
 		padding: var(--space-1);
 		border-bottom: 1px solid var(--next-row);
 	}
 	.star-mark {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--control-min);
-		min-height: var(--control-min);
-		border: 1px solid transparent;
+		padding: 0 var(--space-1);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-key);
-		font-size: var(--fs-body);
-		line-height: 1;
-	}
-	.star-mark.on {
 		background: var(--next-gold);
-		border-color: var(--border-strong);
 		color: var(--text-strong);
 	}
 	.col-name,
@@ -77,7 +60,7 @@
 	.col-step,
 	.col-facts {
 		min-width: 0;
-		grid-column: 2;
+		grid-column: 1;
 	}
 	.person-link {
 		display: inline-flex;
@@ -113,66 +96,62 @@
 	/* Tablet: 4 columns, facts fold cleanly to the second line */
 	@media (min-width: 700px) {
 		.person-row {
-			grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1.25fr) 150px;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 150px;
 			align-items: baseline;
 		}
-		.star-mark {
-			grid-column: 1;
-			align-self: center;
-		}
 		.col-name {
-			grid-column: 2;
+			grid-column: 1;
 		}
 		.col-contact {
-			grid-column: 3;
+			grid-column: 2;
 			flex-direction: column;
 			gap: var(--space-1);
 		}
 		.col-step {
-			grid-column: 4;
+			grid-column: 3;
 		}
 		.col-facts {
-			grid-column: 2 / -1;
+			grid-column: 1 / -1;
 		}
 	}
 
 	/* Medium desktop: facts join the same row */
 	@media (min-width: 1000px) {
 		.person-row {
-			grid-template-columns: 36px minmax(0, 1.05fr) minmax(0, 1.25fr) 150px minmax(0, 1.6fr);
+			grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) 150px minmax(0, 1.6fr);
 			align-items: center;
 		}
 		.col-facts {
-			grid-column: 5;
+			grid-column: 4;
 		}
 	}
 
 	/* Wide desktop: every person is one single line with separate columns */
 	@media (min-width: 1280px) {
 		.person-row {
-			grid-template-columns: 36px minmax(0, 0.9fr) minmax(0, 1.05fr) minmax(0, 9.75rem) 2.25rem 150px minmax(0, 2.55fr);
+			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.05fr) minmax(0, 9.75rem) 2.25rem 150px minmax(0, 2.55fr);
 			align-items: center;
 		}
 		.col-contact {
 			display: contents;
 		}
 		.contact-email {
-			grid-column: 3;
+			grid-column: 2;
 		}
 		.contact-phone {
-			grid-column: 4;
+			grid-column: 3;
 		}
 		.contact-quad {
-			grid-column: 5;
+			grid-column: 4;
 		}
 		.contact-quad.empty {
 			display: block;
 		}
 		.col-step {
-			grid-column: 6;
+			grid-column: 5;
 		}
 		.col-facts {
-			grid-column: 7;
+			grid-column: 6;
 		}
 	}
 </style>

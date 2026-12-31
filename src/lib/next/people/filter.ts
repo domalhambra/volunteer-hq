@@ -36,10 +36,6 @@ export function activeFilterLabels(filters: PeopleFilters): string[] {
 	return labels;
 }
 
-export function hasDropdownFilter(filters: PeopleFilters): boolean {
-	return Boolean(filters.step || filters.ward || filters.missing);
-}
-
 export function matchesQuery(row: PersonRow, rawQuery: string): boolean {
 	const q = rawQuery.trim().toLowerCase();
 	if (!q) return true;
