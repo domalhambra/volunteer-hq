@@ -52,11 +52,15 @@ export const writerFor = (opts: SheetOptions = {}): Writer => ({
 const TABLE_FOR_TAB = {
 	Shifts: schema.booking,
 	People: schema.person,
+	Places: schema.place,
 	Locations: schema.place,
 	Events: schema.event
 } as const;
 type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
-const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
+const tableFor = (tab: string, recordKey?: string): TabTable | undefined =>
+	tab === TABS.places.name && recordKey && (recordKey.startsWith('event:') || recordKey.startsWith('app:event:'))
+		? schema.event
+		: TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
 
 /** The People headers the app writes, and the person field each one holds. */
 export const PEOPLE_FIELD: Record<string, string> = {
@@ -249,7 +253,7 @@ export async function lastAppValues(t: Db, orgId: string, tab: string, header: s
 
 /** The app's copy of the record a write is for, as it is now, without its org_id. Null when the tab has no table or the record is gone. */
 async function recordOf(t: Db, orgId: string, tab: string, recordKey: string): Promise<Record<string, unknown> | null> {
-	const table = tableFor(tab);
+	const table = tableFor(tab, recordKey);
 	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, recordKey)) : [];
 	return row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
 }
@@ -324,7 +328,7 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const old = mine.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
 	if (!old) return false;
 	if (old.kind === 'append') {
-		if (old.tab !== SHEET_LOG_TAB && old.tab !== 'People') return false;
+		if (old.tab !== SHEET_LOG_TAB && old.tab !== 'People' && old.tab !== TABS.places.name) return false;
 		// A Sheet log or People row still to be added takes the change into its own cells. It keeps its own
 		// condition: a Sheet log or People append has none, and a Shifts reopen waits on its cancelled row.
 		const done = await forOrg(t, orgId).updateReturning(
@@ -747,7 +751,7 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 	const scoped = forOrg(t, orgId);
 	let count = 0;
 	for (const w of writes) {
-		const table = tableFor(w.tab);
+		const table = tableFor(w.tab, w.record_key);
 		if (!table || !w.record) continue;
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
@@ -928,6 +932,7 @@ export const HELD_NO_ROW_WORDS = 'Held: the row is gone from the Sheet log';
 const MOVED_WORDS: Record<string, string> = {
 	Shifts: 'Row moved: ID beside a different shift',
 	People: 'Row moved: ID beside a different person',
+	Places: 'Row moved: ID beside a different location',
 	'Sheet log': 'Row moved: ID beside a different stack'
 };
 

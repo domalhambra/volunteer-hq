@@ -478,9 +478,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 	};
 	problems.sort((a, b) => order(a.tab) - order(b.tab) || a.row - b.row);
 
-	// Only the tabs the app writes by its own IDs. Places has none: never stamp it.
+	// Only the tabs the app writes by its own IDs. A tab with no ID column lists none.
 	const missingIds: { tab: string; sourceRow: number }[] = [];
-	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
+	for (const key of ['shifts', 'people', 'sheetLog', 'places'] as TabKey[]) {
 		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		for (const o of originals) {
