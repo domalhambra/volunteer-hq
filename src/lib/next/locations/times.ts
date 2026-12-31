@@ -595,3 +595,64 @@ export function moveTimeOnCalendar(
 	if (same >= 0) return rest.map((l, i) => (i === same ? { ...l, weekdays: [...new Set([...l.weekdays, to.weekday])].sort((a, b) => a - b) } : l));
 	return [...rest, { sheetId: null, weekdays: [to.weekday], date: '', start, end, spots: line.spots }];
 }
+
+/** One removed time line held for an inline Undo before Save. */
+export type RemovedTimeLine = {
+	index: number;
+	row: TimeLineDraft;
+	words: string;
+};
+
+/** Plain-language summary for a removed time line, e.g. "Removed Tue, Wed, 5 to 7 pm." */
+export function removedLineWords(
+	mode: 'weekly' | 'once',
+	row: TimeLineDraft,
+	upcomingDays?: readonly { iso: string; shortLabel: string }[]
+): string {
+	const days =
+		mode === 'once'
+			? (upcomingDays?.find((d) => d.iso === row.date)?.shortLabel ??
+				(row.date ? shortDateWords(row.date) : ''))
+			: row.weekdays.length === 7
+				? 'Every day'
+				: row.weekdays.map((d) => WEEKDAY_SHORT[d - 1]).join(', ');
+	const from = hhmmToMinutes(row.start);
+	const to = hhmmToMinutes(row.end);
+	const times = from !== null && to !== null && to > from ? formatMinutesRange(from, to) : '';
+	if (days && times) return `Removed ${days}, ${times}.`;
+	if (days) return `Removed ${days}.`;
+	if (times) return `Removed ${times}.`;
+	return 'Removed empty time row.';
+}
+
+/** Removes one time line and returns the Undo record for putting the row back in place. */
+export function removeTimeLineAt(
+	lines: readonly TimeLineDraft[],
+	idx: number,
+	mode: 'weekly' | 'once',
+	upcomingDays?: readonly { iso: string; shortLabel: string }[]
+): { lines: TimeLineDraft[]; removed: RemovedTimeLine | null } {
+	const row = lines[idx];
+	if (!row) return { lines: [...lines], removed: null };
+	const copy: TimeLineDraft = { ...row, weekdays: [...row.weekdays] };
+	return {
+		lines: lines.filter((_, i) => i !== idx),
+		removed: {
+			index: idx,
+			row: copy,
+			words: removedLineWords(mode, copy, upcomingDays)
+		}
+	};
+}
+
+/** Puts a removed time line back at its previous index with all of its values intact. */
+export function restoreRemovedTimeLine(
+	lines: readonly TimeLineDraft[],
+	removed: RemovedTimeLine
+): { lines: TimeLineDraft[]; restoredIndex: number } {
+	const restoredIndex = Math.max(0, Math.min(removed.index, lines.length));
+	const copy: TimeLineDraft = { ...removed.row, weekdays: [...removed.row.weekdays] };
+	const next = [...lines];
+	next.splice(restoredIndex, 0, copy);
+	return { lines: next, restoredIndex };
+}

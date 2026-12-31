@@ -124,6 +124,9 @@ export type EmailHistoryRow = {
 	sortDate: string;
 };
 
+/** Sortable columns in Email History (`/next/emails/history`). */
+export type EmailHistorySort = 'name' | 'email' | 'about' | 'record' | 'source';
+
 /** Data for `/next/emails/history`. */
 export type EmailHistoryData = {
 	rows: EmailHistoryRow[];
@@ -131,4 +134,7 @@ export type EmailHistoryData = {
 	emailOptions: { key: string; name: string }[];
 	initialEmail: string;
 	initialQuery: string;
+	initialSort?: EmailHistorySort;
+	initialDir?: 'asc' | 'desc';
+	initialAll?: boolean;
 };

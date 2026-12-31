@@ -7,7 +7,10 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = member(event);
 	const history = await emailHistoryPage(getDb(), org, {
 		email: event.url.searchParams.get('email'),
-		q: event.url.searchParams.get('q')
+		q: event.url.searchParams.get('q'),
+		sort: event.url.searchParams.get('sort'),
+		dir: event.url.searchParams.get('dir'),
+		all: event.url.searchParams.get('all')
 	});
 	return { history };
 };

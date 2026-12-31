@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, tick } from 'svelte';
 	import { END_OPTIONS, START_OPTIONS } from '../schedule/times';
 	import type { DayChoice } from '../schedule/types';
 	import {
@@ -7,9 +8,12 @@
 		formatMinutesRange,
 		hhmmToMinutes,
 		moveStartKeepingLength,
+		removeTimeLineAt,
+		restoreRemovedTimeLine,
 		splitShiftWindow,
 		WEEKDAY_FULL,
 		WEEKDAY_SHORT,
+		type RemovedTimeLine,
 		type TimeLineDraft
 	} from './times';
 
@@ -22,7 +26,9 @@
 		upcomingDays = [],
 		disabled = false,
 		optional = false,
-		active = $bindable<number | null>(null)
+		active = $bindable<number | null>(null),
+		resetSignal = 0,
+		allowNoJsSpare = false
 	}: {
 		mode: 'weekly' | 'once';
 		locationName: string;
@@ -35,7 +41,29 @@
 		optional?: boolean;
 		/** The one line whose fields show. The others say their days and times in words. */
 		active?: number | null;
+		/** Incrementing this clears any pending removed-row Undo notice (on save or close). */
+		resetSignal?: number;
+		/** True when the server ignores a blank spare row on POST without JavaScript. */
+		allowNoJsSpare?: boolean;
 	} = $props();
+
+	let removed = $state<RemovedTimeLine | null>(null);
+	let undoBtn = $state<HTMLButtonElement | null>(null);
+	let lineBtns: Record<number, HTMLButtonElement | null> = {};
+	let jsReady = $state(false);
+
+	onMount(() => {
+		jsReady = true;
+	});
+
+	const spareIndex = $derived(lines.length);
+	const postLineCount = $derived(!jsReady && allowNoJsSpare ? lines.length + 1 : lines.length);
+	const spareDisabled = $derived(disabled || jsReady || !allowNoJsSpare);
+
+	$effect(() => {
+		void resetSignal;
+		removed = null;
+	});
 
 	function lineWords(row: TimeLineDraft): { days: string; times: string; spots: string } {
 		const names = row.weekdays.map((d) => WEEKDAY_SHORT[d - 1]);
@@ -92,9 +120,23 @@
 		lines = lines.map((r, i) => (i === idx ? { ...r, spots: value } : r));
 	}
 
-	function removeLine(idx: number) {
-		lines = lines.filter((_, i) => i !== idx);
+	async function removeLine(idx: number) {
+		const next = removeTimeLineAt(lines, idx, mode, upcomingDays);
+		lines = next.lines;
+		removed = next.removed;
 		active = null;
+		await tick();
+		undoBtn?.focus({ preventScroll: true });
+	}
+
+	async function undoRemove() {
+		if (!removed) return;
+		const restored = restoreRemovedTimeLine(lines, removed);
+		lines = restored.lines;
+		removed = null;
+		active = restored.restoredIndex;
+		await tick();
+		lineBtns[restored.restoredIndex]?.focus({ preventScroll: true });
 	}
 
 	function addLine() {
@@ -130,14 +172,14 @@
 </script>
 
 <div class="times-editor">
-	<input type="hidden" name="lineCount" value={lines.length} />
+	<input type="hidden" name="lineCount" value={postLineCount} />
 
 	{#if daysOnly}
 		<p class="empty-times">
 			The Places tab says {daysOnly} for {locationName}, with no hours yet. Saving replaces {daysOnly} with the days you pick.
 		</p>
 	{/if}
-	{#if lines.length === 0 && !daysOnly}
+	{#if lines.length === 0 && !daysOnly && !removed}
 		<p class="quiet empty-times">
 			{optional
 				? 'No times set yet. Add weekly times now, or add times later on the location page.'
@@ -145,9 +187,23 @@
 					? `No date or times left for ${locationName}. Saving takes open shifts off the schedule.`
 					: `No weekly times left for ${locationName}. Saving takes open shifts off the schedule.`}
 		</p>
-	{:else if lines.length > 0}
+	{/if}
+	{#if lines.length > 0 || removed}
 		<div class="times-list">
 			{#each lines as row, i (`${row.sheetId ?? 'new'}-${i}`)}
+				{#if removed && removed.index === i}
+					<div class="removed-line" role="status">
+						<span class="removed-words">{removed.words}</span>
+						<button
+							type="button"
+							class="key next-key removed-undo"
+							bind:this={undoBtn}
+							onclick={undoRemove}
+						>
+							Undo
+						</button>
+					</div>
+				{/if}
 				{@const splitText = describeSplit(row.start, row.end, mode)}
 				{@const spotsNum = Number(row.spots)}
 				{@const rowDateOpts = mode === 'once' ? dateOptionsFor(row.date) : []}
@@ -157,6 +213,7 @@
 						type="button"
 						class="line-words js-only"
 						aria-expanded={active === i}
+						bind:this={lineBtns[i]}
 						onclick={() => (active = active === i ? null : i)}
 					>
 						<span class="line-days">{words.days}</span>
@@ -281,6 +338,120 @@
 					</div>
 				</div>
 			{/each}
+			{#if removed && removed.index >= lines.length}
+				<div class="removed-line" role="status">
+					<span class="removed-words">{removed.words}</span>
+					<button
+						type="button"
+						class="key next-key removed-undo"
+						bind:this={undoBtn}
+						onclick={undoRemove}
+					>
+						Undo
+					</button>
+				</div>
+			{/if}
+		</div>
+		{#if lines.length === 0 && !daysOnly}
+			<p class="quiet empty-times">
+				{optional
+					? 'No times set yet. Add weekly times now, or add times later on the location page.'
+					: mode === 'once'
+						? `No date or times left for ${locationName}. Saving takes open shifts off the schedule.`
+						: `No weekly times left for ${locationName}. Saving takes open shifts off the schedule.`}
+			</p>
+		{/if}
+	{/if}
+
+	{#if !jsReady}
+		<div class="time-line-wrap nojs-spare">
+			<div class="line-fields">
+				<p class="quiet spare-label">
+					{allowNoJsSpare
+						? 'Add another time (leave blank to ignore)'
+						: 'Add another time (turn on JavaScript to add a second row)'}
+				</p>
+				{#if allowNoJsSpare}
+					<input type="hidden" name={`rowId_${spareIndex}`} value="" />
+				{/if}
+				<div class="time-line">
+					{#if mode === 'weekly'}
+						<div class="time-days" role="group" aria-label={`Days of the week for time ${spareIndex + 1}`}>
+							{#each WEEKDAY_SHORT as shortName, wdIdx (shortName)}
+								<label class="day-pill">
+									<input
+										type="checkbox"
+										name={`days_${spareIndex}`}
+										value={shortName}
+										disabled={spareDisabled}
+										aria-label={WEEKDAY_FULL[wdIdx]}
+									/>
+									<span>{shortName}</span>
+								</label>
+							{/each}
+						</div>
+					{:else}
+						<select
+							class="time-date-select"
+							id={`${idPrefix}-date-${spareIndex}`}
+							name={`date_${spareIndex}`}
+							aria-label={`Date for time ${spareIndex + 1}`}
+							disabled={spareDisabled}
+						>
+							<option value="">Choose a Date</option>
+							{#each upcomingDays as d (d.iso)}
+								<option value={d.iso}>{d.label}</option>
+							{/each}
+						</select>
+					{/if}
+
+					<div class="time-controls">
+						<select
+							class="time-hour-select"
+							id={`${idPrefix}-st-${spareIndex}`}
+							name={`start_${spareIndex}`}
+							aria-label={`Start time for time ${spareIndex + 1}`}
+							disabled={spareDisabled}
+						>
+							<option value="">Start</option>
+							{#each START_OPTIONS as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+
+						<span class="time-to-word">to</span>
+
+						<select
+							class="time-hour-select"
+							id={`${idPrefix}-en-${spareIndex}`}
+							name={`end_${spareIndex}`}
+							aria-label={`End time for time ${spareIndex + 1}`}
+							disabled={spareDisabled}
+						>
+							<option value="">End</option>
+							{#each END_OPTIONS as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+
+						<span class="time-spots-group">
+							<input
+								class="time-spots-input"
+								id={`${idPrefix}-sp-${spareIndex}`}
+								name={`spots_${spareIndex}`}
+								type="number"
+								inputmode="numeric"
+								min="1"
+								max="50"
+								aria-label={`Spots per shift for time ${spareIndex + 1}`}
+								value="2"
+								disabled={spareDisabled}
+							/>
+							<span class="time-spots-word">spots per shift</span>
+						</span>
+					</div>
+				</div>
+			</div>
 		</div>
 	{/if}
 
@@ -317,6 +488,26 @@
 	}
 	.time-line-wrap {
 		border-bottom: 1px solid var(--next-row);
+	}
+	.removed-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		min-height: calc(var(--control-h) + var(--space-3));
+		padding: var(--space-1) 0;
+		border-bottom: 1px solid var(--next-row);
+		font-size: var(--fs-label);
+		color: var(--text-muted);
+	}
+	.removed-words {
+		margin: 0;
+	}
+	.removed-undo {
+		min-height: var(--control-h);
+		padding: var(--space-1) var(--space-3);
+		font-size: var(--fs-label);
 	}
 	.line-words {
 		display: grid;
@@ -477,8 +668,17 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
-	:global(.new-look.has-js) .nojs-remove {
+	:global(.new-look.has-js) .nojs-remove,
+	:global(.new-look.has-js) .nojs-spare {
 		display: none;
+	}
+	.nojs-spare {
+		width: 100%;
+		border-top: 1px solid var(--next-row);
+	}
+	.spare-label {
+		margin: 0;
+		font-size: var(--fs-label);
 	}
 	:global(.new-look:not(.has-js)) .js-only {
 		display: none;

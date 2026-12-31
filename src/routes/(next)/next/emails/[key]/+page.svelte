@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AddPerson from '../../../../../lib/next/AddPerson.svelte';
 	import EmailEditor from '../../../../../lib/next/emails/EmailEditor.svelte';
 	import EmailSteps from '../../../../../lib/next/emails/EmailSteps.svelte';
 	import type { PageProps } from './$types';
@@ -15,6 +16,9 @@
 	<div class="sub-head">
 		<a class="key next-key back-btn" href="/next/emails">Back to Emails</a>
 		<h1 class="detail-title">{email.name}</h1>
+		<div class="sub-head-adder">
+			<AddPerson />
+		</div>
 	</div>
 
 	{#if detail.pieceBoxes.length > 0}
@@ -64,6 +68,9 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
+	}
+	.sub-head-adder {
+		margin-inline-start: auto;
 	}
 	.back-btn {
 		display: inline-flex;

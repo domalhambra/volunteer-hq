@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import AddPerson from '../../../../lib/next/AddPerson.svelte';
 	import DisplayRow from '../../../../lib/next/settings/DisplayRow.svelte';
 	import SettingRow from '../../../../lib/next/settings/SettingRow.svelte';
 	import {
@@ -121,7 +122,10 @@
 
 <main class="wrap settings-page">
 	<div class="settings-top">
-		<a class="key next-key back-btn" href="/next">Back to Today’s Checklist</a>
+		<div class="settings-nav">
+			<a class="key next-key back-btn" href="/next">Back to Today’s Checklist</a>
+			<AddPerson />
+		</div>
 		<h1>Settings</h1>
 		<p class="quiet set-lead">
 			Each setting saves on its own with Undo, except Display, which stays in your browser only.
@@ -500,6 +504,14 @@
 		display: grid;
 		gap: var(--space-2);
 		justify-items: start;
+	}
+	.settings-nav {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		width: 100%;
 	}
 	.settings-top h1 {
 		font-size: var(--fs-title);

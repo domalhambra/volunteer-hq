@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import AddPerson from '../../../../../../lib/next/AddPerson.svelte';
 	import SaveForm from '../../../../../../lib/next/SaveForm.svelte';
 	import { settle } from '../../../../../../lib/next/settle';
 	import AddShiftsForm from '../../../../../../lib/next/schedule/AddShiftsForm.svelte';
@@ -29,7 +30,10 @@
 
 <main class="wrap lp-page">
 	<section class="lp-intro" aria-label={loc.name}>
-		<p class="lp-back"><a href={loc.allLocationsHref}>All Locations</a></p>
+		<div class="lp-top-bar">
+			<p class="lp-back"><a href={loc.allLocationsHref}>All Locations</a></p>
+			<AddPerson />
+		</div>
 		<div class="lp-title-row">
 			<h1 class="lp-title">{loc.name}</h1>
 			{#if loc.canEdit}
@@ -83,6 +87,7 @@
 							upcomingBookedShifts={loc.upcomingBookedShifts}
 							timesStatus={loc.timesStatus}
 							upcomingDays={loc.upcomingDays}
+							open={timesFoldOpen || openTimesOnLoad}
 						/>
 					</div>
 				</details>
@@ -261,6 +266,13 @@
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-key);
 		font-weight: 600;
+	}
+	.lp-top-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
 	}
 	.lp-back {
 		margin: 0;

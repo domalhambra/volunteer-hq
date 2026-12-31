@@ -1073,6 +1073,8 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 		return { ok: false, why: `Not saved. Choose a date and times for ${name}.` };
 	}
 
+	let addedBatch = '';
+	let addedName = '';
 	let queued = false;
 	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
 		const scoped = forOrg(t, org.id);
@@ -1183,6 +1185,8 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 			}
 		}
 
+		addedBatch = batch;
+		addedName = name;
 		const batchTag = lines.length > 0 ? { _place_times_batch: batch, _place_batch: batch } : { _place_batch: batch };
 
 		if (synced && !local && firstSheetId) {
@@ -1252,7 +1256,20 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 		};
 	});
 
-	if (result.ok && queued) await flushIfReady(db, org, now);
+	if (result.ok && queued) {
+		await flushIfReady(db, org, now);
+		// Once a row has gone to Places, Undo can only refuse, so no Undo is offered.
+		const sent = (await forOrg(db, org.id).select(schema.sheet_write, eq(schema.sheet_write.tab, PLACES_TAB))).some(
+			(w) =>
+				w.kind === 'append' &&
+				(w.record as Record<string, unknown> | null)?._place_batch === addedBatch &&
+				(w.written_at !== null || w.tries > 0 || w.next_try_at !== null || w.held_at !== null || w.given_up_at !== null)
+		);
+		if (sent) {
+			const { change: _none, ...rest } = result;
+			return { ...rest, words: `${result.words} To undo, remove the row for ${addedName} on the Places tab.` };
+		}
+	}
 	return result;
 };
 

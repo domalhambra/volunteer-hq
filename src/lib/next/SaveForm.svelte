@@ -1,3 +1,28 @@
+<script module lang="ts">
+	import type { Saved } from './saves';
+
+	type ActiveQuick = {
+		id: string;
+		done: Extract<Saved, { ok: true }> | null;
+		undone: string;
+		restoreFocus: boolean;
+	};
+
+	let activeQuick = $state<ActiveQuick | null>(null);
+	let quickTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function clearQuickTimer() {
+		clearTimeout(quickTimer);
+	}
+
+	function scheduleQuickClear(ms: number) {
+		clearTimeout(quickTimer);
+		quickTimer = setTimeout(() => {
+			activeQuick = null;
+		}, ms);
+	}
+</script>
+
 <script lang="ts">
 	/**
 	 * Every form that saves. It posts one save from `saves.ts` and, with
@@ -10,7 +35,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Saved, SaveName } from './saves';
+	import type { SaveName } from './saves';
 
 	let {
 		save,
@@ -53,7 +78,27 @@
 	let undone = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let savedEl = $state<HTMLElement | null>(null);
+	let quickSavedEl = $state<HTMLElement | null>(null);
 	let formEl = $state<HTMLFormElement | null>(null);
+
+	const quickId = $derived(
+		`${save}:${fields.person ?? fields.place ?? fields.shift ?? fields.key ?? ''}`
+	);
+	const quickEntry = $derived(quick && activeQuick?.id === quickId ? activeQuick : null);
+	const quickDone = $derived(quickEntry?.done ?? null);
+	const quickUndone = $derived(quickEntry?.undone ?? '');
+
+	$effect(() => {
+		if (!quickEntry?.restoreFocus || !formEl) return;
+		if (typeof document !== 'undefined') {
+			const cur = document.activeElement;
+			const lost = !cur || cur === document.body || !document.contains(cur);
+			if (lost) firstFocusable(formEl)?.focus({ preventScroll: true });
+		}
+		if (activeQuick?.id === quickId) {
+			activeQuick = { ...activeQuick, restoreFocus: false };
+		}
+	});
 
 	const back = $derived(page.url.pathname + page.url.search);
 
@@ -136,6 +181,8 @@
 	}
 	/** Reading the words, or reaching for Undo, holds the pause. */
 	const hold = () => clearTimeout(timer);
+	const holdQuick = () => clearQuickTimer();
+	const restQuick = () => scheduleQuickClear(REST_MS);
 
 	function onSavedFocusIn(e: FocusEvent) {
 		// Automatic focus on the status box itself lets the timer run; moving focus onto Undo pauses it.
@@ -144,6 +191,18 @@
 	function onSavedFocusOut(e: FocusEvent) {
 		const next = e.relatedTarget;
 		if (!(next instanceof Node && savedEl?.contains(next))) rest();
+	}
+	function onQuickFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget;
+		if (!(next instanceof Node && quickSavedEl?.contains(next))) restQuick();
+	}
+	function onQuickKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			holdQuick();
+			if (activeQuick?.id === quickId) activeQuick = null;
+			firstFocusable(formEl)?.focus({ preventScroll: true });
+		}
 	}
 
 	const send = (undoing: boolean) => ({ cancel }: { cancel: () => void }) => {
@@ -155,6 +214,10 @@
 		busy = true;
 		why = '';
 		undone = '';
+		if (quick) {
+			holdQuick();
+			if (!undoing && activeQuick?.id === quickId) activeQuick = null;
+		}
 		hold();
 		return async ({ result }: { result: { type: string; data?: unknown } }) => {
 			inFlight = false;
@@ -163,9 +226,18 @@
 			if (!said.ok) {
 				why = said.why;
 				if (done) rest();
+				else if (quick && activeQuick?.id === quickId) restQuick();
 				return;
 			}
 			if (undoing) {
+				if (quick) {
+					activeQuick = { id: quickId, done: null, undone: said.words, restoreFocus: true };
+					await invalidateAll();
+					await tick();
+					firstFocusable(formEl)?.focus({ preventScroll: true });
+					restQuick();
+					return;
+				}
 				const targets = findNextFocus(savedEl);
 				done = null;
 				undone = said.words;
@@ -177,7 +249,9 @@
 			}
 			onsaved?.(said);
 			if (quick) {
+				activeQuick = { id: quickId, done: said, undone: '', restoreFocus: true };
 				await invalidateAll();
+				restQuick();
 				return;
 			}
 			done = said;
@@ -189,7 +263,46 @@
 	$effect(() => hold);
 </script>
 
-{#if done}
+{#if quick}
+	<span class="quick-wrap">
+		<form class="save" method="POST" action="/next/save?/{save}" bind:this={formEl} use:enhance={send(false)}>
+			{#each Object.entries(fields) as [name, value] (name)}
+				{#if value !== null && value !== undefined}<input type="hidden" {name} {value} />{/if}
+			{/each}
+			<input type="hidden" name="back" value={back} />
+			{@render children?.()}
+			<button class="key {primary ? 'next-primary' : 'next-key'}" disabled={busy || disabled} aria-busy={busy}>
+				{#if finishes}<span class="box" aria-hidden="true"></span>{/if}{label}
+			</button>
+		</form>
+		{#if quickDone || quickUndone}
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<div
+				class="quick-saved"
+				role="status"
+				bind:this={quickSavedEl}
+				onpointerenter={holdQuick}
+				onpointerleave={restQuick}
+				onfocusin={holdQuick}
+				onfocusout={onQuickFocusOut}
+				onkeydown={onQuickKeyDown}
+			>
+				{#if quickDone}
+					<span class="quick-said">{quickDone.words}</span>
+					{#if quickDone.change}
+						<form class="quick-undo-form" method="POST" action="/next/save?/undo" use:enhance={send(true)}>
+							<input type="hidden" name="change" value={quickDone.change} />
+							<input type="hidden" name="back" value={back} />
+							<button class="quick-undo" disabled={busy}>Undo</button>
+						</form>
+					{/if}
+				{:else}
+					<span class="quick-undone">{quickUndone}</span>
+				{/if}
+			</div>
+		{/if}
+	</span>
+{:else if done}
 	<div
 		class="saved"
 		role="status"
@@ -233,4 +346,47 @@
 	.undone { color: var(--text-muted); font-size: var(--fs-label); max-width: 34rem; }
 	.why { font-weight: 600; color: var(--danger); }
 	.box { width: 1em; height: 1em; border: 2px solid currentColor; border-radius: 3px; flex: none; }
+	.quick-wrap { position: relative; display: inline-flex; align-items: center; }
+	.quick-saved {
+		position: absolute;
+		top: calc(100% + var(--space-1));
+		left: 0;
+		z-index: 30;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		width: max-content;
+		max-width: min(26rem, calc(100vw - var(--gutter) * 2));
+		padding: var(--space-2) var(--space-3);
+		background: var(--next-sand);
+		color: var(--next-on-sand);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		font-size: var(--fs-label);
+		font-weight: 400;
+		line-height: 1.35;
+		white-space: normal;
+	}
+	.quick-said { font-weight: 600; color: var(--text-strong); }
+	.quick-undone { color: var(--text-muted); }
+	.quick-undo-form { display: inline-flex; margin: 0; }
+	.quick-undo {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--control-h);
+		padding: var(--space-1) var(--space-3);
+		background: var(--surface-raised);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-key);
+		font: inherit;
+		font-size: var(--fs-label);
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+	.quick-undo:hover { border-color: var(--text); }
+	.quick-undo:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AddPerson from '../AddPerson.svelte';
 	import LocationFind from './LocationFind.svelte';
 	import ScheduleTabs from './ScheduleTabs.svelte';
 	import { matchesLocation } from './find';
@@ -31,7 +32,11 @@
 		upcomingShiftsCount={data.upcomingShiftsCount}
 		recurringCount={data.recurringCount}
 		oneOffCount={data.oneOffCount}
-	/>
+	>
+		{#snippet action()}
+			<AddPerson />
+		{/snippet}
+	</ScheduleTabs>
 
 	<form method="GET" action="/next/schedule/locations" class="lp-res-bar">
 		<input type="hidden" name="tab" value="results" />

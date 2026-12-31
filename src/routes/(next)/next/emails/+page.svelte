@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AddPerson from '../../../../lib/next/AddPerson.svelte';
 	import EmailSteps from '../../../../lib/next/emails/EmailSteps.svelte';
 	import { settle } from '../../../../lib/next/settle';
 	import type { PageProps } from './$types';
@@ -22,6 +23,9 @@
 				No emails sent yet
 			{/if}
 		</p>
+		<div class="sent-door-adder">
+			<AddPerson />
+		</div>
 	</div>
 
 	<section class="emails-sec" aria-label="Email Blast">
@@ -107,6 +111,9 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
+	}
+	.sent-door-adder {
+		margin-inline-start: auto;
 	}
 	.sent-door-btn,
 	.blast-edit-btn,

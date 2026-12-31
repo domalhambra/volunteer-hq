@@ -652,14 +652,31 @@ export async function emailDetailPage(db: Db, org: Group, rawKey: string): Promi
 	};
 }
 
+const HISTORY_SORTS = new Set(['name', 'email', 'about', 'record', 'source']);
+
 export async function emailHistoryPage(
 	db: Db,
 	org: Group,
-	params?: { email?: string | null; q?: string | null }
+	params?: {
+		email?: string | null;
+		q?: string | null;
+		sort?: string | null;
+		dir?: string | null;
+		all?: string | null;
+	}
 ): Promise<EmailHistoryData> {
 	const allRows = await loadEmailHistoryRows(db, org);
 	const initialEmail = (params?.email ?? '').trim();
 	const initialQuery = (params?.q ?? '').trim();
+	const rawSort = (params?.sort ?? '').trim();
+	const initialSort = (HISTORY_SORTS.has(rawSort) ? rawSort : 'about') as NonNullable<
+		EmailHistoryData['initialSort']
+	>;
+	const rawDir = (params?.dir ?? '').trim().toLowerCase();
+	const initialDir: 'asc' | 'desc' =
+		rawDir === 'asc' || rawDir === 'desc' ? rawDir : initialSort === 'about' ? 'desc' : 'asc';
+	const rawAll = (params?.all ?? '').trim().toLowerCase();
+	const initialAll = rawAll === '1' || rawAll === 'true';
 
 	const seen = new Map<string, string>();
 	// Stable option order matching the main emails first
@@ -683,6 +700,9 @@ export async function emailHistoryPage(
 		total: allRows.length,
 		emailOptions,
 		initialEmail,
-		initialQuery
+		initialQuery,
+		initialSort,
+		initialDir,
+		initialAll
 	};
 }
