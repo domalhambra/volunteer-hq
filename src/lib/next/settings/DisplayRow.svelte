@@ -174,14 +174,14 @@
 		visibility: hidden;
 	}
 	.set-choice[aria-pressed='true'] {
-		color: var(--next-on-action);
-		background: var(--next-action);
-		border-color: var(--next-action);
+		color: var(--next-on-fill);
+		background: var(--next-fill);
+		border-color: var(--next-fill-edge);
 	}
 	.set-choice[aria-pressed='true']:hover {
-		color: var(--next-on-action);
-		background: var(--next-action);
-		border-color: var(--next-action);
+		color: var(--next-on-fill);
+		background: var(--next-fill);
+		border-color: var(--next-fill-edge);
 		outline: 2px solid var(--focus-ring);
 		outline-offset: 1px;
 	}

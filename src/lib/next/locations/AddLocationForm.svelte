@@ -46,7 +46,7 @@
 </script>
 
 <details class="add-loc" use:settle>
-	<summary class="key next-primary add-trigger">
+	<summary class="key next-key add-trigger">
 		<span class="when-closed">Add a Location</span>
 		<span class="when-open">Close Form</span>
 	</summary>
@@ -154,10 +154,10 @@
 	details.add-loc > summary.add-trigger,
 	details.add-loc[open] > summary.add-trigger {
 		list-style: none;
-		background: var(--next-action);
+		background: var(--surface-raised);
 		background-image: none;
-		color: var(--next-on-action);
-		border: 1px solid var(--next-action);
+		color: var(--text);
+		border: 1px solid var(--border);
 		box-shadow: none;
 		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-4);
@@ -165,8 +165,8 @@
 	}
 	details.add-loc > summary.add-trigger:hover,
 	details.add-loc[open] > summary.add-trigger:hover {
-		background: var(--next-action);
-		color: var(--next-on-action);
+		background: var(--surface-raised);
+		color: var(--text);
 		outline: 2px solid var(--focus-ring);
 		outline-offset: 1px;
 		text-decoration: none;

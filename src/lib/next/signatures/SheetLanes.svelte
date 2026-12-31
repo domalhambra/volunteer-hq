@@ -390,7 +390,7 @@
 		min-width: 0;
 	}
 	.sigs-lane.is-in {
-		border: 2px solid var(--next-action-deep);
+		border: 2px solid var(--next-fill-edge);
 	}
 	.sigs-lane.is-out {
 		border: 2px dashed var(--border);
@@ -409,11 +409,11 @@
 		line-height: 1.2;
 	}
 	.is-in > .lane-head {
-		background: var(--next-action-deep);
-		color: var(--next-on-action);
+		background: var(--next-fill);
+		color: var(--next-on-fill);
 	}
 	.is-in > .lane-head h2 {
-		color: var(--next-on-action);
+		color: var(--next-on-fill);
 	}
 	.is-out > .lane-head {
 		border-bottom: 1px solid var(--next-row);

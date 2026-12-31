@@ -140,7 +140,7 @@
 <div class="adder" class:is-standalone={standalone} class:is-open={standalone || open} bind:this={adderEl}>
 	{#if !standalone && !open}
 		<a
-			class="key next-primary add-trigger"
+			class="key next-key add-trigger"
 			href="/next/people/add"
 			aria-expanded="false"
 			bind:this={triggerEl}
@@ -150,7 +150,7 @@
 		</a>
 	{:else}
 		{#if !standalone}
-			<span class="key next-primary add-trigger adder-hold" aria-hidden="true">Add a Person</span>
+			<span class="key next-key add-trigger adder-hold" aria-hidden="true">Add a Person</span>
 		{/if}
 		<div class="adder-panel" class:align-left={alignLeft} bind:this={panelEl}>
 			<div class="adder-head">

@@ -239,7 +239,7 @@ describe('schedulePage data loader', () => {
 		}).body;
 		expect(detailHtml).toContain('Cancel the Shift');
 		expect(detailHtml).toContain('No email goes out');
-		expect(detailHtml).toContain('Edit Time');
+		expect(detailHtml).toContain('Edit the Time');
 		expect(detailHtml).toContain('− Spot');
 		expect(detailHtml).toContain('+ Spot');
 		expect(detailHtml).not.toContain('—');

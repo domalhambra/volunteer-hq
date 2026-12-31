@@ -91,7 +91,7 @@
 	{/if}
 
 	<section class="detail-block" aria-label="Volunteers Going">
-		<h4 class="block-heading">Who Is Going</h4>
+		<h4 class="sr">Who Is Going</h4>
 		{#if shift.bookings.length === 0}
 			<p class="quiet detail-note">
 				{shift.leftEmpty ? 'Shift left empty on purpose.' : 'Nobody is booked yet.'}
@@ -130,12 +130,9 @@
 				{/each}
 			</ul>
 		{/if}
-	</section>
-
-	{#if !shift.isPast && canEdit && shift.openSpots > 0}
-		<section class="detail-block" aria-label="Find Someone">
+		{#if !shift.isPast && canEdit && shift.openSpots > 0}
 			<details class="find-fold" use:settle>
-				<summary class="key next-primary find-trigger">
+				<summary class="key next-key find-trigger">
 					<span class="when-closed">Find Someone</span>
 					<span class="when-open">Close Volunteer List</span>
 				</summary>
@@ -143,16 +140,15 @@
 					<TaskFormView task={fillTask} {choices} onsaved={handleSaved} />
 				</div>
 			</details>
-		</section>
-	{/if}
+		{/if}
+	</section>
 
 	{#if !shift.isPast && canEdit}
 		<section class="detail-block edits-block" aria-label="Edit the Shift">
-			<h4 class="block-heading">Edit the Shift</h4>
+			<h4 class="sr">Edit the Shift</h4>
 
 			<div class="edits-row">
 				<div class="edit-group">
-					<span class="edit-lbl">Spots</span>
 					<div class="spots-controls">
 						<SaveForm
 							save="shiftSpots"
@@ -161,7 +157,7 @@
 							disabled={shift.spots <= Math.max(1, shift.bookedCount)}
 							onsaved={handleSaved}
 						/>
-						<span class="spots-readout">{shift.bookedRatioWords}</span>
+						<span class="spots-readout">{shift.spots} {shift.spots === 1 ? 'spot' : 'spots'}</span>
 						<SaveForm
 							save="shiftSpots"
 							fields={{ shift: shift.key, spots: String(Math.min(50, shift.spots + 1)) }}
@@ -173,7 +169,6 @@
 				</div>
 
 				<div class="edit-group">
-					<span class="edit-lbl">Priority</span>
 					<SaveForm
 						save="shiftPriority"
 						fields={{ shift: shift.key, on: shift.shiftPriority ? '0' : '1' }}
@@ -185,9 +180,63 @@
 					{/if}
 				</div>
 
+				<details class="time-fold" use:settle>
+					<summary class="key next-key time-trigger">Edit the Time</summary>
+					<div class="time-panel">
+						<SaveForm
+							save="shiftTime"
+							fields={{ shift: shift.key }}
+							label="Save Time"
+							primary
+							disabled={!timeChanged || editEnd <= editStart || (needsTimeConfirm && !confirmTimeTell)}
+							onsaved={handleSaved}
+						>
+							<div class="time-pickers">
+								<div class="time-field">
+									<label for={`start-${shift.key}`}>Start</label>
+									<select id={`start-${shift.key}`} name="start" bind:value={editStart}>
+										{#each START_OPTIONS as opt (opt.value)}
+											<option value={opt.value}>{opt.label}</option>
+										{/each}
+									</select>
+								</div>
+								<div class="time-field">
+									<label for={`end-${shift.key}`}>End</label>
+									<select id={`end-${shift.key}`} name="end" bind:value={editEnd}>
+										{#each END_OPTIONS as opt (opt.value)}
+											<option value={opt.value}>{opt.label}</option>
+										{/each}
+									</select>
+								</div>
+							</div>
+
+							{#if editEnd <= editStart}
+								<p class="time-err" role="alert">The end time must be after the start time.</p>
+							{/if}
+
+							{#if bookedNames.length > 0}
+								<div class="tell-warn">
+									<p>
+										{bookedList}
+										{bookedNames.length === 1 ? 'is' : 'are'} booked for {shift.timeWords}. Saving sends no email,
+										so tell {bookedList} yourself.
+									</p>
+									{#if timeChanged}
+										<label class="tell-check">
+											<input type="checkbox" bind:checked={confirmTimeTell} />
+											<span>I will tell {bookedList} about the new time</span>
+										</label>
+									{/if}
+								</div>
+							{:else}
+								<p class="quiet edit-hint">Nobody is booked for the shift yet. Saving sends no email.</p>
+							{/if}
+						</SaveForm>
+					</div>
+				</details>
+
 				{#if shift.bookedCount === 0}
 					<div class="edit-group">
-						<span class="edit-lbl">Empty Shift</span>
 						<SaveForm
 							save="leaveEmpty"
 							fields={{ shift: shift.key, on: shift.leftEmpty ? '0' : '1' }}
@@ -197,61 +246,6 @@
 					</div>
 				{/if}
 			</div>
-
-			<details class="time-fold" use:settle>
-				<summary class="key next-key time-trigger">Edit Time ({shift.timeWords})</summary>
-				<div class="time-panel">
-					<SaveForm
-						save="shiftTime"
-						fields={{ shift: shift.key }}
-						label="Save Time"
-						primary
-						disabled={!timeChanged || editEnd <= editStart || (needsTimeConfirm && !confirmTimeTell)}
-						onsaved={handleSaved}
-					>
-						<div class="time-pickers">
-							<div class="time-field">
-								<label for={`start-${shift.key}`}>Start</label>
-								<select id={`start-${shift.key}`} name="start" bind:value={editStart}>
-									{#each START_OPTIONS as opt (opt.value)}
-										<option value={opt.value}>{opt.label}</option>
-									{/each}
-								</select>
-							</div>
-							<div class="time-field">
-								<label for={`end-${shift.key}`}>End</label>
-								<select id={`end-${shift.key}`} name="end" bind:value={editEnd}>
-									{#each END_OPTIONS as opt (opt.value)}
-										<option value={opt.value}>{opt.label}</option>
-									{/each}
-								</select>
-							</div>
-						</div>
-
-						{#if editEnd <= editStart}
-							<p class="time-err" role="alert">The end time must be after the start time.</p>
-						{/if}
-
-						{#if bookedNames.length > 0}
-							<div class="tell-warn">
-								<p>
-									{bookedList}
-									{bookedNames.length === 1 ? 'is' : 'are'} booked for {shift.timeWords}. Saving sends no email,
-									so tell {bookedList} yourself.
-								</p>
-								{#if timeChanged}
-									<label class="tell-check">
-										<input type="checkbox" bind:checked={confirmTimeTell} />
-										<span>I will tell {bookedList} about the new time</span>
-									</label>
-								{/if}
-							</div>
-						{:else}
-							<p class="quiet edit-hint">Nobody is booked for the shift yet. Saving sends no email.</p>
-						{/if}
-					</SaveForm>
-				</div>
-			</details>
 		</section>
 	{/if}
 </div>
@@ -260,10 +254,8 @@
 	.shift-detail {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
-		padding: var(--space-3) var(--space-4);
-		background: var(--surface);
-		border-radius: var(--radius);
+		gap: var(--space-3);
+		padding: 0;
 	}
 	.detail-head {
 		display: flex;
@@ -292,9 +284,7 @@
 		align-items: center;
 		gap: var(--space-1);
 		padding: 0 var(--space-2);
-		background: var(--next-gold);
-		color: var(--next-on-gold);
-		border: 1px solid var(--border-strong);
+		border: 1px solid var(--next-gold);
 		border-radius: var(--radius-key);
 		font-size: var(--fs-label);
 		font-weight: 600;
@@ -309,18 +299,16 @@
 	}
 	.detail-block {
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+	}
+	.edits-block {
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--next-row);
 	}
-	.block-heading {
-		margin: 0;
-		font-size: var(--fs-label);
-		font-weight: 600;
-		color: var(--text-muted);
-	}
 	.going-list {
+		flex: 1 1 100%;
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -338,7 +326,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
-		flex: 0 1 26rem;
+		flex: 0 1 22rem;
 		min-width: 0;
 	}
 	.going-name {
@@ -359,17 +347,12 @@
 		background-image: none;
 		box-shadow: none;
 		width: fit-content;
-		min-height: var(--control-min);
+		min-height: var(--control-h);
 		padding: var(--space-1) var(--space-3);
 		text-decoration: none;
 	}
-	details.find-fold[open] > summary.find-trigger {
-		background: var(--next-action);
-		color: var(--next-on-action);
-		border-color: var(--next-action);
-		box-shadow: none;
-	}
 	details.confirm-fold[open] > summary.cancel-trigger,
+	details.find-fold[open] > summary.find-trigger,
 	details.time-fold[open] > summary.time-trigger {
 		background: var(--surface-raised);
 		color: var(--text);
@@ -411,6 +394,11 @@
 		font-size: var(--fs-label);
 		font-weight: 600;
 	}
+	details.find-fold[open],
+	details.time-fold[open] {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
 	.find-body {
 		margin-top: var(--space-2);
 		padding: var(--space-3);
@@ -422,18 +410,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: var(--space-3) var(--space-6);
+		gap: var(--space-2) var(--space-3);
+		width: 100%;
 	}
 	.edit-group {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: var(--space-1);
-	}
-	.edit-lbl {
-		font-size: var(--fs-label);
-		font-weight: 600;
-		color: var(--text-muted);
 	}
 	.spots-controls {
 		display: flex;

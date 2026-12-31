@@ -51,9 +51,9 @@
 		border: 2px dashed var(--border);
 	}
 	.sheet-head.is-in {
-		background: var(--next-action-deep);
-		color: var(--next-on-action);
-		border: 2px solid var(--next-action-deep);
+		background: var(--next-fill);
+		color: var(--next-on-fill);
+		border: 2px solid var(--next-fill-edge);
 	}
 	.sheet-head.is-in .sec-head,
 	.sheet-head.is-in .sec-count {

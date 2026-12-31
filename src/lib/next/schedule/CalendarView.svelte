@@ -399,7 +399,7 @@
 								{#if openShiftInRow}
 									<tr class="sc-detail-row" id="open-shift">
 										<td class="sc-detail-cell" colspan="8">
-											<div class="sc-detail-inner">
+											<div class="sc-detail-inner" style={`--day: ${Math.max(0, data.weekDays.findIndex((d) => (row.byDay[d.iso] ?? []).includes(openShiftInRow)))};`}>
 												<ShiftDetail
 													shift={openShiftInRow}
 													canEdit={data.canEdit}
@@ -985,15 +985,22 @@
 	/* Expanded shift detail inside table or hour grid */
 	.sc-detail-cell {
 		padding: 0;
-		border-bottom: 2px solid var(--border);
-		background: var(--surface);
+		border-bottom: 1px solid var(--border);
 	}
+	/* A card under the shift that was pressed, no wider than its words need */
 	.sc-detail-inner {
+		--card: min(100%, 40rem);
+		--under: max(0px, min(100% - var(--card), 8.5rem + (100% - 8.5rem) * var(--day, 0) / 7));
 		position: sticky;
 		left: 0;
+		width: var(--card);
 		max-width: calc(100vw - var(--space-6));
-		padding: var(--space-2) var(--space-3);
-		background: var(--surface);
+		margin: var(--space-2) 0 var(--space-3);
+		margin-inline-start: var(--under);
+		padding: var(--space-3);
+		background: var(--surface-raised);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
 	}
 
 	/* One-day hour grid (8 am to 9 pm) */
@@ -1083,8 +1090,7 @@
 		z-index: 2;
 	}
 	.sc-day-detail {
-		border-bottom: 2px solid var(--border);
-		background: var(--surface);
+		border-bottom: 1px solid var(--border);
 	}
 
 	/* Phone strip and stacked cards */

@@ -18,10 +18,14 @@
 
 /* Buttons: white and raised, so what can be pressed stands out from the page. The press gives by 4% (max 10px via --give) */
 .next-key, .next-primary { line-height: 1.2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color .16s, color .16s, border-color .16s, opacity .16s, transform .22s cubic-bezier(.2, .8, .2, 1); }
+.next .key:not(.as-light-canvas *) { font-size: var(--fs-key); padding-inline: var(--space-3); }
 .next .next-key { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
 .next .next-key:hover { border-color: var(--text); background: color-mix(in srgb, var(--text) 5%, var(--surface-raised)); color: var(--text); }
-.next .next-primary { background: var(--next-action); color: var(--next-on-action); border: 1px solid var(--next-action); box-shadow: none; }
-.next .next-primary:hover { background: var(--next-action); color: var(--next-on-action); outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.next .next-primary { background: var(--next-fill); color: var(--next-on-fill); border: 1px solid var(--next-fill-edge); box-shadow: none; }
+.next .next-primary:hover { background: var(--next-fill); color: var(--next-on-fill); outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+/* Only the button that saves is filled. One that opens the last step of a task has a tick box and a tint. */
+.next summary.next-primary, .next summary .next-primary { background: color-mix(in srgb, var(--next-action) 12%, var(--surface-raised)); color: var(--text); border-color: var(--next-fill-edge); }
+.next summary.next-primary:hover, .next summary .next-primary:hover { background: color-mix(in srgb, var(--next-action) 20%, var(--surface-raised)); color: var(--text); }
 /* Script-driven transforms follow the script directly without CSS transition lag */
 .next [style*="transform"] { transition-property: background-color, color, border-color; }
 .next :is(.next-key, .next-primary):active,

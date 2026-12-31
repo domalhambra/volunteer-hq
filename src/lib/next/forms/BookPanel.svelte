@@ -305,9 +305,9 @@
 		gap: var(--space-2);
 	}
 	.chip-row button[aria-pressed='true'] {
-		background: var(--next-action);
-		color: var(--next-on-action);
-		border-color: var(--next-action);
+		background: var(--next-fill);
+		color: var(--next-on-fill);
+		border-color: var(--next-fill-edge);
 		box-shadow: none;
 	}
 	.book-sec {

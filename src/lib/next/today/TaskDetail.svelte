@@ -196,7 +196,7 @@
 		border: 2px dashed var(--border);
 	}
 	.handoff.is-completed {
-		border: 2px solid var(--next-action-deep);
+		border: 2px solid var(--next-fill-edge);
 	}
 	.handoff-head {
 		display: flex;

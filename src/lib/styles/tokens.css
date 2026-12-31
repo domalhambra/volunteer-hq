@@ -177,15 +177,19 @@ body:has(.next) {
   --next-action: light-dark(#1F6E7A, #64B9C3);
   --next-action-deep: light-dark(#0F5561, #9ADDE5);
   --next-on-action: light-dark(#FFFFFF, #101319);
+  /* Large filled parts (the button that saves, a section's bar) are quieter than the thin teal lines and marks */
+  --next-fill: light-dark(#3B626A, #2A4C54);
+  --next-fill-edge: light-dark(#3B626A, #4A747D);
+  --next-on-fill: light-dark(#FFFFFF, #EFF3EE);
   --next-sand: light-dark(#EFDDB8, #4A3B1C);
   --next-on-sand: light-dark(#1B1E26, #EFF3EE);
-  --next-gold: light-dark(#E8BC4A, #DDAE3E);
+  --next-gold: light-dark(#E6C878, #B9964F);
   --next-on-gold: #1B1E26;
   --next-row: light-dark(#C5CBC4, #313641);
   --next-s1: light-dark(#7FB0B7, #3C6A72);
-  --next-s2: light-dark(#549AA4, #4C8A94);
-  --next-s3: light-dark(#2F7E8A, #64B0BB);
-  --next-s4: light-dark(#0F5561, #9ADDE5);
+  --next-s2: light-dark(#549AA4, #4A838D);
+  --next-s3: light-dark(#2F7E8A, #5DA1AB);
+  --next-s4: light-dark(#0F5561, #84C2CB);
   --next-gone: light-dark(#8E939D, #6B717D);
   /* Role band for See As a Volunteer: always dark, plainly separate from the app */
   --next-band-bg: light-dark(#151820, #080A0F);
@@ -206,6 +210,7 @@ body:has(.next) {
   --fs-h2: 20px;
   --fs-body: 16px;
   --fs-label: 14px;
+  --fs-key: 16px;
   --fs-stat: 28px;
   --control-h: 44px;
   --control-min: 40px;
@@ -307,10 +312,18 @@ body:has(.next) {
     --fs-h2: 18px;
     --fs-body: 14.5px;
     --fs-label: 13px;
+    --fs-key: 13.5px;
     --fs-stat: 27px;
     --control-h: 36px;
-    --control-min: 31px;
+    --control-min: 36px;
     --mark-w: 12px;
     --mark-h: 5px;
+  }
+}
+/* A mouse needs less room than a finger: a tablet keeps the larger buttons */
+@media (min-width: 700px) and (pointer: fine) {
+  .next {
+    --control-h: 30px;
+    --control-min: 28px;
   }
 }

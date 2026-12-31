@@ -81,8 +81,8 @@
 		font-size: var(--fs-label);
 	}
 	.as-switch-btn[aria-current='page'] {
-		background: var(--next-action);
-		color: var(--next-on-action);
-		border-color: var(--next-action);
+		background: var(--next-fill);
+		color: var(--next-on-fill);
+		border-color: var(--next-fill-edge);
 	}
 </style>
