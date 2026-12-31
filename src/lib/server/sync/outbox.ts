@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { latestGoodRun, latestGoodRuns } from '../mirror/latestRun';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
-import { norm } from '../../workbook/keys';
+import { norm, shiftKey } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
 import {
 	BUDDY_COLUMN,
@@ -81,11 +81,13 @@ const TABLE_FOR_TAB = {
 	Events: schema.event,
 	[EMAIL_TEMPLATES_TAB]: schema.email_template
 } as const;
-type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
+type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB] | typeof schema.shift;
 const tableFor = (tab: string, recordKey?: string): TabTable | undefined =>
-	tab === TABS.places.name && recordKey && (recordKey.startsWith('event:') || recordKey.startsWith('app:event:'))
-		? schema.event
-		: TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
+	tab === 'Shifts' && recordKey?.startsWith('shift:')
+		? schema.shift
+		: tab === TABS.places.name && recordKey && (recordKey.startsWith('event:') || recordKey.startsWith('app:event:'))
+			? schema.event
+			: TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
 
 /** The People headers the app writes, and the person field each one holds. */
 export const PEOPLE_FIELD: Record<string, string> = {
@@ -319,7 +321,7 @@ export async function queueWrite(
 	if (!group || !writesWorkbook(group.mode)) return;
 	const baseRecord = w.record ?? (await recordOf(t, orgId, w.tab, w.recordKey));
 	const record = baseRecord && w.priorStatus !== undefined ? { ...baseRecord, prior_status: w.priorStatus } : baseRecord;
-	const about = w.about ?? (record && tableFor(w.tab) === schema.booking ? await bookingAbout(t, orgId, record) : null);
+	const about = w.about ?? (record && tableFor(w.tab, w.recordKey) === schema.booking ? await bookingAbout(t, orgId, record) : null);
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {
 		tab: w.tab,
@@ -799,6 +801,27 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 		if (!('source_key' in w.record)) continue;
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
+		if (table === schema.shift) {
+			const locKey = (values.place_key as string | null | undefined) ?? (values.event_key as string | null | undefined);
+			const targetKey =
+				locKey && typeof values.date === 'string' && typeof values.start_time === 'string'
+					? shiftKey(locKey, values.date, values.start_time, typeof values.end_time === 'string' ? values.end_time : '')
+					: w.record_key;
+			if (targetKey !== w.record_key) {
+				const [atTarget] = await scoped.select(schema.shift, eq(schema.shift.source_key, targetKey));
+				if (atTarget) {
+					const kept = KEPT(table);
+					const set = Object.fromEntries(Object.entries(values).filter(([k]) => !['id', 'source_key', ...kept].includes(k)));
+					await scoped.update(schema.shift, set as never, eq(schema.shift.source_key, targetKey));
+					if (now) {
+						await scoped.update(schema.booking, { shift_key: targetKey }, eq(schema.booking.shift_key, now.source_key));
+						await scoped.delete(schema.shift, eq(schema.shift.source_key, now.source_key));
+					}
+					count++;
+					continue;
+				}
+			}
+		}
 		if (w.tab === 'People') {
 			// A People update carries only its own cells back: the rest of the row is the workbook's, as just read.
 			// A pending People append that has not landed yet restores the whole newly added person row.

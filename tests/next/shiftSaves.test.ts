@@ -109,7 +109,8 @@ function buildWorkbook(opts: { includePriority?: boolean; includeSource?: boolea
 			ID: 'sh-open-dec7-2',
 			[SHIFT_SOURCE_HEADER]: 'Manual',
 			[SHIFT_PRIORITY_HEADER]: false
-		})
+		}),
+		...Array.from({ length: 10 }, () => row({ Time: '=TIME', Spots: '=SPOTS(1)' }))
 	];
 	return wb;
 }
@@ -119,7 +120,19 @@ async function setup(opts: { includePriority?: boolean; includeSource?: boolean;
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const db = await testDb();
 	const wb = buildWorkbook(opts);
-	const g = sheetsHolding(wb, syncedCompute);
+	const dynamicCompute: typeof syncedCompute = (tab, formula, row, grid) => {
+		if (formula.startsWith('=SPOTS(')) {
+			const h = grid[0] as string[];
+			const at = (r: Cell[], name: string) => String(r[h.indexOf(name)] ?? '');
+			if (!at(row, 'Date')) return '';
+			const same = (r: Cell[]) => ['Date', 'Start', 'End', 'Location'].every((k) => at(r, k) === at(row, k));
+			const active = grid.slice(1).filter((r) => same(r) && !['Cancelled', 'Moved', 'Rescheduled'].includes(at(r, 'Status')));
+			const people = active.filter((r) => at(r, 'Volunteer')).length;
+			return `${people} of ${active.length}`;
+		}
+		return syncedCompute(tab, formula, row, grid);
+	};
+	const g = sheetsHolding(wb, dynamicCompute);
 	// `sheets.ts` sends JS booleans for checkbox cells with USER_ENTERED; coerce them cleanly in this test wrapper
 	// so `fakeSheets.ts` (outside this task's files) stores true/false as Google Sheets API v4 does.
 	const colIndex = (l: string) => [...l].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
@@ -514,5 +527,172 @@ describe('leaveEmpty', () => {
 		expect(undone.ok).toBe(true);
 		const afterUndo = await s.scoped.select(schema.snooze, eq(schema.snooze.item, `${SNOOZE_PREFIX}${s.dec7Shift.source_key}`));
 		expect(afterUndo).toHaveLength(0);
+	});
+});
+
+describe('reapplyPending keeps waiting shift saves across a workbook read', () => {
+	test('addShift survives a read before drain and leaves one shift after drain and read', async () => {
+		const s = await setup();
+		const res = await s.run('addShift', {
+			place: s.testPlaza.source_key,
+			day: '2025-12-08',
+			start: '13:00',
+			end: '15:00',
+			spots: '2'
+		});
+		expect(res.ok).toBe(true);
+
+		// Read before drain: workbook does not have the new shift yet.
+		await s.readAt(new Date(NOW.getTime() + 10_000));
+		const beforeDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-08'
+		);
+		expect(beforeDrain).toHaveLength(1);
+		expect(beforeDrain[0].start_time).toBe('13:00');
+		expect(beforeDrain[0].end_time).toBe('15:00');
+		expect(beforeDrain[0].spots).toBe(2);
+
+		// Drain, then read after drain: still one shift, not two.
+		await s.drain(new Date(NOW.getTime() + 20_000));
+		await s.readAt(new Date(NOW.getTime() + 30_000));
+		const afterDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-08'
+		);
+		expect(afterDrain).toHaveLength(1);
+		expect(afterDrain[0].spots).toBe(2);
+	});
+
+	test('shiftTime without someone booked survives a read before drain and leaves one shift after drain', async () => {
+		const s = await setup();
+		const res = await s.run('shiftTime', {
+			shift: s.dec7Shift.source_key,
+			start: '10:00',
+			end: '12:00'
+		});
+		expect(res.ok).toBe(true);
+
+		// Read before drain: workbook still has 09:00-11:00.
+		await s.readAt(new Date(NOW.getTime() + 10_000));
+		const beforeDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(beforeDrain).toHaveLength(1);
+		expect(beforeDrain[0].start_time).toBe('10:00');
+		expect(beforeDrain[0].end_time).toBe('12:00');
+
+		// Drain, then read with started_at <= written_at (overlap window): must still leave one shift, not two.
+		const drainAt = new Date(NOW.getTime() + 20_000);
+		await s.drain(drainAt);
+		await s.readAt(new Date(NOW.getTime() + 15_000));
+		const overlappingRead = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(overlappingRead).toHaveLength(1);
+		expect(overlappingRead[0].start_time).toBe('10:00');
+		expect(overlappingRead[0].end_time).toBe('12:00');
+
+		// Read after drain: still one shift.
+		await s.readAt(new Date(NOW.getTime() + 30_000));
+		const afterDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(afterDrain).toHaveLength(1);
+		expect(afterDrain[0].start_time).toBe('10:00');
+		expect(afterDrain[0].end_time).toBe('12:00');
+	});
+
+	test('shiftTime with someone booked (including fully booked shift) survives a read before drain and leaves one shift after drain', async () => {
+		const s = await setup();
+		const allShifts = await s.scoped.select(schema.shift);
+		const fullyBooked = allShifts.find((sh) => sh.date === '2025-12-06' && sh.start_time === '14:00')!;
+		expect(fullyBooked).toBeDefined();
+
+		const res = await s.run('shiftTime', {
+			shift: fullyBooked.source_key,
+			start: '15:00',
+			end: '17:00'
+		});
+		expect(res.ok).toBe(true);
+
+		// Read before drain: workbook still has 14:00-16:00.
+		await s.readAt(new Date(NOW.getTime() + 10_000));
+		const beforeDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === fullyBooked.place_key && sh.date === '2025-12-06'
+		);
+		expect(beforeDrain).toHaveLength(1);
+		expect(beforeDrain[0].start_time).toBe('15:00');
+		expect(beforeDrain[0].end_time).toBe('17:00');
+
+		// Drain, then read after drain: one shift at 15:00-17:00, booking still attached.
+		await s.drain(new Date(NOW.getTime() + 20_000));
+		await s.readAt(new Date(NOW.getTime() + 30_000));
+		const afterDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === fullyBooked.place_key && sh.date === '2025-12-06'
+		);
+		expect(afterDrain).toHaveLength(1);
+		expect(afterDrain[0].start_time).toBe('15:00');
+		expect(afterDrain[0].end_time).toBe('17:00');
+		const bookings = await s.scoped.select(schema.booking, eq(schema.booking.shift_key, afterDrain[0].source_key));
+		expect(bookings.filter((b) => b.state !== 'cancelled')).toHaveLength(1);
+	});
+
+	test('shiftSpots more spots and fewer spots survive a read before drain and leave one shift after drain', async () => {
+		const s = await setup();
+		const more = await s.run('shiftSpots', { shift: s.dec7Shift.source_key, spots: '4' });
+		expect(more.ok).toBe(true);
+
+		await s.readAt(new Date(NOW.getTime() + 10_000));
+		const afterMoreRead = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(afterMoreRead).toHaveLength(1);
+		expect(afterMoreRead[0].spots).toBe(4);
+
+		await s.drain(new Date(NOW.getTime() + 20_000));
+		await s.readAt(new Date(NOW.getTime() + 30_000));
+		const afterMoreDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(afterMoreDrain).toHaveLength(1);
+		expect(afterMoreDrain[0].spots).toBe(4);
+
+		const fewer = await s.run('shiftSpots', { shift: s.dec7Shift.source_key, spots: '1' }, new Date(NOW.getTime() + 40_000));
+		expect(fewer.ok).toBe(true);
+
+		await s.readAt(new Date(NOW.getTime() + 50_000));
+		const afterFewerRead = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(afterFewerRead).toHaveLength(1);
+		expect(afterFewerRead[0].spots).toBe(1);
+
+		await s.drain(new Date(NOW.getTime() + 60_000));
+		await s.readAt(new Date(NOW.getTime() + 70_000));
+		const afterFewerDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(afterFewerDrain).toHaveLength(1);
+		expect(afterFewerDrain[0].spots).toBe(1);
+	});
+
+	test('shiftPriority survives a read before drain and leaves one shift after drain', async () => {
+		const s = await setup();
+		const res = await s.run('shiftPriority', { shift: s.dec7Shift.source_key, on: '1' });
+		expect(res.ok).toBe(true);
+
+		await s.readAt(new Date(NOW.getTime() + 10_000));
+		const beforeDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(beforeDrain).toHaveLength(1);
+		expect(beforeDrain[0].priority).toBe(true);
+
+		await s.drain(new Date(NOW.getTime() + 20_000));
+		await s.readAt(new Date(NOW.getTime() + 30_000));
+		const afterDrain = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-07'
+		);
+		expect(afterDrain).toHaveLength(1);
+		expect(afterDrain[0].priority).toBe(true);
 	});
 });
