@@ -956,9 +956,13 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 				title: `Send “You’re booked” to ${plural(count, 'person', 'people')}`,
 				sub,
 				step: null,
-				action: 'Send',
+				action: 'See Who',
 				finishes: false,
-				facts: [],
+				facts: pendingBooked.map(({ pv, b }) => ({
+					label: `${shiftWhenWords(b.shift.date, b.shift.start_time, b.shift.end_time)}, ${b.placeName}`,
+					value: pv.who.name,
+					href: pv.who.href
+				})),
 				note: null,
 				handOff: null
 			}

@@ -40,6 +40,7 @@
 
 <style>
 	.step-filter {
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
@@ -52,7 +53,7 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--control-h);
-		font-weight: 700;
+		font-weight: 600;
 		white-space: nowrap;
 	}
 	select {
@@ -67,7 +68,7 @@
 	}
 	.step-filter.is-on select {
 		border: 2px solid var(--text-strong);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.show-all {
 		white-space: nowrap;

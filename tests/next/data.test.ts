@@ -126,11 +126,31 @@ describe('new look data: seeding and loaders', () => {
 			);
 		}
 
-		// External Messaging section: send_booked matches samples verbatim.
+		// External Messaging section: send_booked opens with "See Who" and lists each pending person.
 		const messages = bySec.get('messages')!;
 		const sampleMessages = sampleBySec.get('messages')!;
 		expect(messages.count).toBe(sampleMessages.count);
-		expect(messages.jobs).toEqual(sampleMessages.jobs);
+		expect(messages.jobs).toHaveLength(1);
+		expect(messages.jobs[0]).toMatchObject({
+			id: 'send_booked',
+			title: sampleMessages.jobs[0].title,
+			sub: sampleMessages.jobs[0].sub,
+			step: null,
+			button: 'See Who'
+		});
+		expect(messages.jobs[0].tasks[0].action).toBe('See Who');
+		expect(messages.jobs[0].tasks[0].facts).toEqual([
+			{
+				href: '/next/people/trial%3Aopal',
+				label: 'Saturday, Jan 16, 5 to 7 pm, Alder Commons',
+				value: 'Opal Stone'
+			},
+			{
+				href: '/next/people/trial%3Aquinn',
+				label: 'Sunday, Jan 17, 12 to 2 pm, North Gate Mall',
+				value: 'Quinn Vega'
+			}
+		]);
 
 		// Blank sheets: exact count (5), exact job, exact task words + HandOff state = nobody.
 		const blank = bySec.get('blank_sheets')!;
