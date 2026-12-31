@@ -740,14 +740,14 @@ describe('/next sheetSaves: all 11 saves', () => {
 			const mv = st.personByKey.get(morganB1.person_key)!;
 			return [...mv.past, ...mv.upcoming].find((b) => b.booking.source_key === bookingKey);
 		};
-		const state1 = await loadNextState(t.db, t.org, PAST_NOW);
+		const state1 = await loadNextState(t.db, t.org);
 		expect(findBooking(state1, morganB1.source_key)!.completedHandOff.held).toEqual({ by: 'Omar Runner', since: '2025-12-06' });
 		expect(findBooking(state1, morganB2.source_key)!.completedHandOff.held).toBeUndefined();
 
 		// Changing Who collects in the spreadsheet to another runner does NOT show the wrong runner on b1
 		t.setCell('Sheet log', 'S0002', WHO_COLLECTS_HEADER, 'Avery Example');
 		await t.readAt(new Date(PAST_NOW.getTime() + 2000));
-		const stateAfterWhoChange = await loadNextState(t.db, t.org, PAST_NOW);
+		const stateAfterWhoChange = await loadNextState(t.db, t.org);
 		expect(findBooking(stateAfterWhoChange, morganB1.source_key)!.completedHandOff.held).toEqual({
 			by: 'Omar Runner',
 			since: '2025-12-06'
@@ -756,7 +756,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		// Filling Collected on in the spreadsheet clears the runner-held state
 		t.setCell('Sheet log', 'S0002', COLLECTED_HEADER, '2025-12-07');
 		await t.readAt(new Date(PAST_NOW.getTime() + 3000));
-		const stateAfterCollected = await loadNextState(t.db, t.org, PAST_NOW);
+		const stateAfterCollected = await loadNextState(t.db, t.org);
 		const b1AfterCollected = findBooking(stateAfterCollected, morganB1.source_key)!;
 		expect(b1AfterCollected.completedHandOff.state).toBe('done');
 		expect(b1AfterCollected.completedHandOff.held).toBeUndefined();
@@ -765,7 +765,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		t.setCell('Sheet log', 'S0002', COLLECTED_HEADER, '');
 		t.setCell('Shifts', 'sh-morgan-1', 'Status', 'Cancelled');
 		await t.readAt(new Date(PAST_NOW.getTime() + 3200));
-		const stateAfterCancel = await loadNextState(t.db, t.org, PAST_NOW);
+		const stateAfterCancel = await loadNextState(t.db, t.org);
 		expect(findBooking(stateAfterCancel, morganB1.source_key)).toBeUndefined();
 		expect(findBooking(stateAfterCancel, morganB2.source_key)!.completedHandOff.held).toBeUndefined();
 
@@ -776,7 +776,7 @@ describe('/next sheetSaves: all 11 saves', () => {
 		expect(undone.ok).toBe(true);
 		const [runAfterUndo] = await t.scoped.select(schema.sheet_run, eq(schema.sheet_run.id, openRun.id));
 		expect(runAfterUndo.done_at).toBeNull();
-		const stateAfterUndo = await loadNextState(t.db, t.org, PAST_NOW);
+		const stateAfterUndo = await loadNextState(t.db, t.org);
 		expect(findBooking(stateAfterUndo, morganB1.source_key)!.completedHandOff.held).toBeUndefined();
 	});
 

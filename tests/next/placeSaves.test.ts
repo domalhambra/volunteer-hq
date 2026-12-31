@@ -255,7 +255,7 @@ describe('Places content matching (no hidden ID column)', () => {
 			ok: false,
 			why: 'Not saved. Test Plaza changed on the Places tab since the last check. Try again in a minute.'
 		});
-		assertCleanWords(refused.why);
+		if (!refused.ok) assertCleanWords(refused.why);
 		// Sheet was untouched.
 		expect(placeRows('Test Plaza')[0][placeCol('Address')]).toBe('100 Test Plaza NW');
 

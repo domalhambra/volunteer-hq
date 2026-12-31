@@ -745,7 +745,7 @@ describe('writePlaceRow (content-matched Places updates)', () => {
 				['  Central  Plaza ', 'location', 'Mon, Wed', '', 10 / 24, 12 / 24, 2, true, false, false, '100 Main St'],
 				['Central Plaza', 'Location', 'Sat', '', '1:00pm', '3:00pm', 3, true, false, false, '100 Main St'],
 				['Winter Fair', 'Event', '', 45998, '10:00am', '2:00pm', 3, true, false, false, '400 Union Ave']
-			]
+			] as unknown as string[][]
 		});
 
 		const res = await writePlaceRow(
@@ -815,7 +815,7 @@ describe('writePlaceRow (content-matched Places updates)', () => {
 				['Dup Plaza', 'Location', 'Fri', '', '4:00pm', '6:00pm', 2, true, false, false, '10 Main'],
 				['Dup Plaza', 'Location', 'Fri', '', '4:00pm', '6:00pm', 2, true, false, false, '10 Main'],
 				['Formula Plaza', 'Location', 'Mon', '', '9:00am', '11:00am', 2, true, false, '=TRUE()', '20 Main']
-			]
+			] as unknown as string[][]
 		});
 
 		// Zero match -> changed
@@ -912,7 +912,7 @@ describe('writePlaceRow (content-matched Places updates)', () => {
 				placesHeaders,
 				// Already updated from Mon, Wed 10:00am-12:00pm -> Tue, Thu 1:00pm-3:00pm with Display Shifts ticked
 				['Central Plaza', 'Location', 'Tue, Thu', '', '1:00pm', '3:00pm', 4, true, true, false, '100 Main St']
-			]
+			] as unknown as string[][]
 		});
 
 		const res = await writePlaceRow(

@@ -473,7 +473,7 @@ describe('no ID column on Places: content matching, multi-set add, chained write
 			ok: false,
 			why: 'Not saved. Test Plaza changed on the Places tab since the last check. Try again in a minute.'
 		});
-		assertCleanWords(refused.why);
+		if (!refused.ok) assertCleanWords(refused.why);
 	});
 });
 

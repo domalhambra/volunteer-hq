@@ -557,7 +557,7 @@ describe('stamping blank Sheet log IDs', () => {
 		expect(shiftStamped.some((id) => !/^[A-Z][A-Z0-9]{11}$/.test(id))).toBe(true);
 	});
 
-	test('a synced read stamps blank Places IDs and sets place.sheet_id and event.sheet_id at once, and changes nothing without a Places ID column', async () => {
+	test('a synced read never stamps Places IDs even if someone adds an ID column on Places', async () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 
 		// 1. Without a Places ID column, nothing is stamped and sheet_id stays null.
@@ -569,12 +569,11 @@ describe('stamping blank Sheet log IDs', () => {
 		expect((await noIdScoped.select(schema.place)).every((p) => p.sheet_id === null)).toBe(true);
 		expect((await noIdScoped.select(schema.event)).every((e) => e.sheet_id === null)).toBe(true);
 
-		// 2. With a Places ID column, blank Location and Event IDs are stamped and carried into place/event immediately.
+		// 2. Even if someone adds an ID column to Places later, nothing breaks and nothing is stamped.
 		const withIdOrg = await linkedOrg('With Places ID', 'synced');
 		const withIdWb = withExtraColumn(withPlaces(syncedWorkbook()), 'Places', 'ID', 99);
 		const placesGrid = withIdWb['Places'];
 		const idCol = placesGrid[0].indexOf('ID');
-		const typeCol = placesGrid[0].indexOf('Type');
 		const gWithId = sheetsHolding(withIdWb, syncedCompute);
 
 		expect(await runRead(withIdOrg.db, withIdOrg.orgId, NOW, gWithId.fetch, options)).toEqual({ ok: true });
@@ -585,15 +584,12 @@ describe('stamping blank Sheet log IDs', () => {
 		expect(places.length).toBeGreaterThan(0);
 		expect(events.length).toBeGreaterThan(0);
 		for (const p of places) {
-			const expected = String(gWithId.wb['Places'][p.source_row - 1][idCol] ?? '');
-			expect(expected).toMatch(/^[A-Za-z0-9_-]{12}$/);
-			expect(p.sheet_id).toBe(expected);
+			expect(String(gWithId.wb['Places'][p.source_row - 1][idCol] ?? '')).toBe('');
+			expect(p.sheet_id).toBeNull();
 		}
 		for (const e of events) {
-			const expected = String(gWithId.wb['Places'][e.source_row - 1][idCol] ?? '');
-			expect(expected).toMatch(/^[A-Za-z0-9_-]{12}$/);
-			expect(e.sheet_id).toBe(expected);
+			expect(String(gWithId.wb['Places'][e.source_row - 1][idCol] ?? '')).toBe('');
+			expect(e.sheet_id).toBeNull();
 		}
-		expect(gWithId.wb['Places'].slice(1).some((r) => r[typeCol] === 'Event')).toBe(true);
 	});
 });

@@ -62,7 +62,7 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 - Dom can't sign in to the campaign's Google account. A step that must run as that account waits for a call with the client.
 
 **Code**
-- The app writes only to its one connected workbook, only for a synced group, to rows found by their hidden ID, and never to a cell that holds a formula. Reading uses the read-only scope; `src/lib/server/sync/` asks for edit access.
+- The app writes only to its one connected workbook, only for a synced group, to rows found by their hidden ID (with two exceptions: Places rows are found by their contents, and Email templates rows by their column A key), and never to a cell that holds a formula. Reading uses the read-only scope; `src/lib/server/sync/` asks for edit access.
 - Every group table carries `org_id`, and its queries go through the scoped helper. `org` and `operator_session` are the exceptions.
 - Pages render on the server, and forms work without JavaScript.
 - The app sends no email and no text.
