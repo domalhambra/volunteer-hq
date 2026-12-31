@@ -21,13 +21,18 @@
 	let sigInput: HTMLInputElement | undefined = $state();
 
 	const name = $derived(task.who?.name ?? 'The Volunteer');
-	const sigNum = $derived(signatures.trim() === '' ? null : Number(signatures));
-	const sheetsNum = $derived(sheets.trim() === '' ? null : Number(sheets));
+	const parseWhole = (v: string | number | null | undefined): number | null => {
+		const s = v == null ? '' : String(v).trim();
+		if (s === '') return null;
+		const n = Number(s);
+		return Number.isInteger(n) ? n : null;
+	};
+	const sigNum = $derived(parseWhole(signatures));
+	const sheetsNum = $derived(parseWhole(sheets));
 	const needsConfirm = $derived(
 		sigNum !== null &&
-			Number.isInteger(sigNum) &&
 			sigNum > 0 &&
-			(sigNum < 10 || (sheetsNum !== null && Number.isInteger(sheetsNum) && sigNum === sheetsNum))
+			(sigNum < 10 || (sheetsNum !== null && sigNum === sheetsNum))
 	);
 	const uid = $derived(form.booking.replace(/[^a-zA-Z0-9_-]/g, '_'));
 
@@ -61,8 +66,9 @@
 					min="0"
 					max="999"
 					required
-					bind:value={signatures}
-					oninput={() => {
+					value={signatures}
+					oninput={(e) => {
+						signatures = e.currentTarget.value;
 						asking = false;
 					}}
 				/>
@@ -79,8 +85,9 @@
 					inputmode="numeric"
 					min="0"
 					max="99"
-					bind:value={sheets}
-					oninput={() => {
+					value={sheets}
+					oninput={(e) => {
+						sheets = e.currentTarget.value;
 						asking = false;
 					}}
 				/>

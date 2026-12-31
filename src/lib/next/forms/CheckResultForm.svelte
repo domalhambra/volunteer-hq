@@ -24,8 +24,8 @@
 
 	const checkedValue = $derived(checked !== '' ? checked : form.waiting > 0 ? String(form.waiting) : '');
 	const dayValue = $derived(day || choices.today);
-	const checkedNum = $derived(checkedValue.trim() === '' ? null : Number(checkedValue));
-	const verifiedNum = $derived(verified.trim() === '' ? null : Number(verified));
+	const checkedNum = $derived(String(checkedValue).trim() === '' ? null : Number(checkedValue));
+	const verifiedNum = $derived(String(verified).trim() === '' ? null : Number(verified));
 	const overChecked = $derived(
 		checkedNum !== null && verifiedNum !== null && Number.isFinite(checkedNum) && Number.isFinite(verifiedNum) && verifiedNum > checkedNum
 	);
@@ -67,7 +67,8 @@
 						min="0"
 						max={checkedNum !== null && Number.isFinite(checkedNum) ? checkedNum : undefined}
 						required
-						bind:value={verified}
+						value={verified}
+						oninput={(e) => (verified = e.currentTarget.value)}
 					/>
 					<span class="unit">verified</span>
 				</div>

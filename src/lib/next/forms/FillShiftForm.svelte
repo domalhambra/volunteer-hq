@@ -18,6 +18,7 @@
 	} = $props();
 
 	let rootEl: HTMLDivElement | undefined = $state();
+	let hydrated = $state(false);
 	let loaded = $state<ShiftVolunteersData | null>(null);
 	let loading = $state(false);
 	let loadError = $state('');
@@ -48,6 +49,7 @@
 	}
 
 	onMount(() => {
+		hydrated = true;
 		if (initialData) return;
 		const details = rootEl?.closest('details');
 		if (!details || details.open) {
@@ -82,7 +84,7 @@
 {/snippet}
 
 <div class="fill-shift" bind:this={rootEl}>
-	{#if loading}
+	{#if loading || (hydrated && !data && !loadError)}
 		<p class="quiet" role="status">Loading matching volunteers...</p>
 	{:else if loadError}
 		<p class="err" role="alert">{loadError}</p>

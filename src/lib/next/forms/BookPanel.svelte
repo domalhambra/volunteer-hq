@@ -103,8 +103,7 @@
 				<b>{sh.whenLabel}</b> · {sh.place}
 			</p>
 			<p class="shift-meta quiet">
-				{#if sh.wardLabel}{sh.wardLabel} · {/if}{sh.openSpots} {sh.openSpots === 1 ? 'spot' : 'spots'} open
-				{#if sh.reason} · {sh.reason}{/if}
+				{[sh.wardLabel, `${sh.openSpots} ${sh.openSpots === 1 ? 'spot' : 'spots'} open`].filter(Boolean).join(' · ')}
 			</p>
 			{#if sh.overlap}
 				<p class="overlap-warn" role="note">{sh.overlap}</p>
