@@ -2,13 +2,13 @@ import type * as schema from '../db/schema';
 import type { Db } from '../db/client';
 import { RESTING, STEPS, type Fact, type Part, type People, type PeopleFilters, type PersonRow, type Profile, type StepId } from '../../next/types';
 import { stepOf, stepWords } from '../../next/steps';
-import { blankSheetsFact, completedSheetsFact, loadNextState, profileWaitingLine, type PersonView } from './state';
-import { plural, possessive, shiftWhenWords, shortDayWords, signaturesCountWords } from './words';
+import { blankSheetsFact, completedSheetsFact, emailChips, loadNextState, profileWaitingLine, type PersonView } from './state';
+import { followUpNoteLabel, followUpVerb, plural, possessive, shiftWhenWords, shortDayWords, signaturesCountWords } from './words';
 
 type Group = typeof schema.org.$inferSelect;
 
 function matchesFilters(pv: PersonView, filters: PeopleFilters): boolean {
-	if (filters.stars) return false;
+	if (filters.stars && !pv.star) return false;
 	if (filters.step && pv.step !== filters.step) return false;
 	if (filters.ward) {
 		const want = filters.ward.replace(/^Ward\s*/i, '').trim();
@@ -51,31 +51,41 @@ export async function peoplePage(db: Db, org: Group, filters: PeopleFilters): Pr
 	const state = await loadNextState(db, org);
 	const matched = state.people.filter((pv) => matchesFilters(pv, filters));
 
-	const byStep = new Map<StepId, PersonRow[]>();
-	const views = new Map<StepId, PersonView[]>();
-	for (const pv of matched) views.set(pv.step, [...(views.get(pv.step) ?? []), pv]);
-	for (const pv of [...views].flatMap(([step, list]) => inOrder(step, list))) {
-		const row: PersonRow = {
-			who: pv.who,
-			quadrant: pv.person.home_quadrant ?? null,
-			star: false,
-			step: pv.step,
-			facts: pv.facts
-		};
-		const list = byStep.get(pv.step) ?? [];
-		list.push(row);
-		byStep.set(pv.step, list);
-	}
+	const toRow = (pv: PersonView): PersonRow => ({
+		who: pv.who,
+		quadrant: pv.person.home_quadrant ?? null,
+		star: pv.star,
+		step: pv.step,
+		facts: pv.facts
+	});
 
 	const groupOrder: { id: StepId; heading: string }[] = [
 		...STEPS.map((s) => ({ id: s.id, heading: s.heading })),
 		{ id: 'resting', heading: RESTING }
 	];
 
+	const starredByStep = new Map<StepId, PersonView[]>();
+	const restByStep = new Map<StepId, PersonView[]>();
+	for (const pv of matched) {
+		const bucket = pv.star ? starredByStep : restByStep;
+		bucket.set(pv.step, [...(bucket.get(pv.step) ?? []), pv]);
+	}
+
 	const groups: People['groups'] = [];
+	const starredRows: PersonRow[] = [];
 	for (const g of groupOrder) {
-		const rows = byStep.get(g.id);
-		if (!rows || rows.length === 0) continue;
+		const list = starredByStep.get(g.id);
+		if (!list || list.length === 0) continue;
+		for (const pv of inOrder(g.id, list)) starredRows.push(toRow(pv));
+	}
+	if (starredRows.length > 0) {
+		groups.push({ id: 'stars', heading: '★ Priority Volunteers', count: starredRows.length, people: starredRows });
+	}
+
+	for (const g of groupOrder) {
+		const list = restByStep.get(g.id);
+		if (!list || list.length === 0) continue;
+		const rows = inOrder(g.id, list).map(toRow);
 		groups.push({ id: g.id, heading: g.heading, count: rows.length, people: rows });
 	}
 
@@ -273,16 +283,51 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 
 	// 7. Emails
 	const welcome = pv.person.welcome_sent?.trim() || null;
+	const emailLines: Fact[] = [];
+	let sentCount = 0;
+	let waitingCount = 0;
+
+	if (welcome) {
+		const welcomeSent = /sent/i.test(welcome);
+		if (welcomeSent) sentCount++;
+		emailLines.push({ label: 'Welcome email', value: welcome, ...(welcomeSent ? {} : { open: true }) });
+	}
+
+	const allBookingsDesc = [...upcoming, ...past].sort(
+		(a, b) => b.shift.date.localeCompare(a.shift.date) || b.shift.start_time.localeCompare(a.shift.start_time)
+	);
+	for (const b of allBookingsDesc) {
+		const chips = emailChips(b.booking.emails_sent);
+		const shiftLabel = `${when(b)}, ${b.placeName}`;
+		if (chips.has('confirmation')) {
+			sentCount++;
+			emailLines.push({ label: `${shiftLabel}: You’re booked`, value: 'Sent' });
+		} else if (b.isUpcoming && who.email) {
+			waitingCount++;
+			emailLines.push({ label: `${shiftLabel}: You’re booked`, value: 'Waiting to be sent', open: true });
+		}
+		if (chips.has('day-before')) {
+			sentCount++;
+			emailLines.push({ label: `${shiftLabel}: Day-before reminder`, value: 'Sent' });
+		}
+		if (chips.has('after-shift')) {
+			sentCount++;
+			emailLines.push({ label: `${shiftLabel}: After-shift report email`, value: 'Sent' });
+		}
+	}
+
 	let emailSummary: string;
-	let emailLines: Fact[] = [];
-	if (!who.email && !welcome) {
+	if (!who.email && emailLines.length === 0) {
 		emailSummary = `${who.name} has no email address`;
-	} else if (welcome) {
-		emailSummary = welcome === 'Welcome Sent' ? '1 sent' : welcome;
-		emailLines = [{ label: 'Welcome email', value: welcome }];
+	} else if (sentCount === 0 && waitingCount === 0) {
+		emailSummary = welcome ?? 'Nothing sent yet';
 	} else {
-		// Which shift emails went out is on Shifts, in Emails sent. The app does not read that column yet.
-		emailSummary = 'The trial can’t see shift emails yet';
+		emailSummary = [
+			sentCount > 0 ? `${sentCount} sent` : '',
+			waitingCount > 0 ? `${waitingCount} waiting to be sent` : ''
+		]
+			.filter(Boolean)
+			.join(', ');
 	}
 	parts.push({
 		id: 'emails',
@@ -304,11 +349,12 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		];
 	} else if (followUp) {
 		const due = followUp.due <= today;
-		followUpSummary = `Call on ${shortDayWords(followUp.due)}`;
+		const verb = followUpVerb(followUp.how);
+		followUpSummary = `${verb} on ${shortDayWords(followUp.due)}`;
 		const noteText = followUp.text.trim().replace(/\.$/, '');
 		followUpLines = [
-			{ label: `Call ${due ? 'due' : 'on'}`, value: shortDayWords(followUp.due), ...(due ? { open: true } : {}) },
-			...(noteText ? [{ label: 'Note', value: noteText }] : [])
+			{ label: `${verb} ${due ? 'due' : 'on'}`, value: shortDayWords(followUp.due), ...(due ? { open: true } : {}) },
+			...(noteText ? [{ label: followUpNoteLabel(followUp.set_on), value: noteText }] : [])
 		];
 	} else {
 		followUpSummary = 'No date set';
@@ -339,7 +385,7 @@ export async function profilePage(db: Db, org: Group, key: string): Promise<Prof
 		who: pv.who,
 		quadrant: pv.person.home_quadrant ?? null,
 		address: pv.address,
-		star: false,
+		star: pv.star,
 		runner: pv.person.can_run_sheets,
 		step: pv.step,
 		wards: pv.wardsLine,

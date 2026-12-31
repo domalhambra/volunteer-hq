@@ -268,6 +268,8 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 			status: personStatus(p),
 			last_contact: lastContact,
 			next_step: followUp ? cleanSpaces(followUp.reason) : null,
+			priority: p.star ? '1 High' : null,
+			follow_up_on: followUp ? followUp.date : null,
 			away_until: resting && resting.kind === 'away' ? resting.until : null,
 			wants_to_petition_near: p.wards?.length ? p.wards.map((w) => `Ward ${w}`).join(', ') : null,
 			home_quadrant: p.home?.quadrant || null,
@@ -298,11 +300,17 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 		});
 
 		if (followUp) {
+			const how =
+				'how' in followUp && (followUp.how === 'call' || followUp.how === 'email' || followUp.how === 'text')
+					? followUp.how
+					: null;
 			followUpRows.push({
 				org_id: orgId,
 				person_key: key,
 				due: followUp.date,
 				text: cleanSpaces(followUp.reason),
+				how,
+				set_on: parseLabelDate(followUp.setOn),
 				done_at: null
 			});
 		}
@@ -367,6 +375,11 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 		const attendance: 'showed' | 'no-show' | null = b.noShow ? 'no-show' : hasReport ? 'showed' : null;
 		const bookingRowId = `SH${String(idx + 1).padStart(4, '0')}`;
 
+		const emailChipList: string[] = [];
+		if (b.bookedMsgSent) emailChipList.push('Confirmation');
+		if (b.reminderSent) emailChipList.push('Day-before');
+		if (b.howDidItGoSent) emailChipList.push('After-shift');
+
 		bookingRows.push({
 			org_id: orgId,
 			source_key: b.id,
@@ -378,6 +391,7 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 			with_circulator: hasReport ? b.report!.count : null,
 			attendance,
 			stack_sheet_id: stackSheetId,
+			emails_sent: emailChipList.length > 0 ? emailChipList.join(', ') : null,
 			source: 'workbook'
 		});
 

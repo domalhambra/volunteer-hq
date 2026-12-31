@@ -89,7 +89,9 @@ function otherSortKey(pv: PersonView, step: StepId): string {
 
 export async function todayPage(db: Db, org: Group, step: StepId | null): Promise<Today> {
 	const state = await loadNextState(db, org);
-	const relevant = step ? state.tasks.filter((e) => e.task.step === step) : state.tasks;
+	const relevant = step
+		? state.tasks.filter((e) => e.task.step === step || Boolean(e.people?.some((p) => p.step === step)))
+		: state.tasks;
 
 	const sections: Section[] = [];
 	for (const spec of SECTION_SPECS) {
@@ -107,7 +109,11 @@ export async function todayPage(db: Db, org: Group, step: StepId | null): Promis
 
 	let others: Today['others'] = null;
 	if (step) {
-		const covered = new Set(relevant.map((e) => e.task.who?.key).filter((k): k is string => Boolean(k)));
+		const covered = new Set<string>();
+		for (const e of relevant) {
+			if (e.task.who?.key) covered.add(e.task.who.key);
+			for (const p of e.people ?? []) covered.add(p.key);
+		}
 		const people: AtStep[] = state.people
 			.filter((pv) => pv.step === step && !covered.has(pv.who.key))
 			.sort((a, b) => otherSortKey(a, step).localeCompare(otherSortKey(b, step)) || a.who.name.localeCompare(b.who.name))

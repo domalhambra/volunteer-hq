@@ -8,7 +8,21 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { BUDDY_COLUMN, DROP_OFF_INSTRUCTIONS_HEADER, headerNames, ID_HEADER, LINK_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import {
+	BUDDY_COLUMN,
+	CAN_DELIVER_HEADER,
+	DROP_OFF_INSTRUCTIONS_HEADER,
+	FOLLOW_UP_ON_HEADER,
+	headerNames,
+	ID_HEADER,
+	INTERACTION_NOTES_HEADER,
+	LINK_HEADER,
+	PRIORITY_HEADER,
+	REPORT_NOTE_HEADER,
+	TABS,
+	WENT_INSTEAD_TO_HEADER,
+	WORTH_GOING_BACK_HEADER
+} from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
@@ -52,7 +66,24 @@ export const PEOPLE_FIELD: Record<string, string> = {
 	// People's Buddy column (moved from Shifts to People, 2026-12-10).
 	[BUDDY_COLUMN]: 'wants_buddy',
 	// People's Drop-off instructions filled from a volunteer's drop-off note (2026-12-14).
-	[DROP_OFF_INSTRUCTIONS_HEADER]: 'drop_off_instructions'
+	[DROP_OFF_INSTRUCTIONS_HEADER]: 'drop_off_instructions',
+	// Organizer edits on a person's row from /next (2026-12-30).
+	Name: 'name',
+	Phone: 'phone',
+	Email: 'email',
+	Status: 'status',
+	'Last contact': 'last_contact',
+	'Next step': 'next_step',
+	'Away until': 'away_until',
+	'Preferred areas to volunteer': 'wants_to_petition_near',
+	'Home quadrant': 'home_quadrant',
+	'Home address': 'home_address',
+	Unit: 'unit',
+	ZIP: 'zip',
+	[PRIORITY_HEADER]: 'priority',
+	[CAN_DELIVER_HEADER]: 'can_run_sheets',
+	[FOLLOW_UP_ON_HEADER]: 'follow_up_on',
+	[INTERACTION_NOTES_HEADER]: 'interaction_notes'
 };
 
 async function groupOf(db: Db, orgId: string) {
@@ -293,9 +324,9 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const old = mine.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
 	if (!old) return false;
 	if (old.kind === 'append') {
-		if (old.tab !== SHEET_LOG_TAB) return false;
-		// A Sheet log row still to be added takes the change into its own cells. It keeps its own
-		// condition: a Sheet log append has none, and a Shifts reopen waits on its cancelled row.
+		if (old.tab !== SHEET_LOG_TAB && old.tab !== 'People') return false;
+		// A Sheet log or People row still to be added takes the change into its own cells. It keeps its own
+		// condition: a Sheet log or People append has none, and a Shifts reopen waits on its cancelled row.
 		const done = await forOrg(t, orgId).updateReturning(
 			sw,
 			{ cells: { ...old.cells, ...w.cells }, record: (await recordOf(t, orgId, old.tab, old.record_key)) ?? old.record },
@@ -721,8 +752,22 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
 		if (w.tab === 'People') {
-			// A People write carries only its own cells back: the rest of the row is the workbook's, as just read.
-			if (!now) continue;
+			// A People update carries only its own cells back: the rest of the row is the workbook's, as just read.
+			// A pending People append that has not landed yet restores the whole newly added person row.
+			if (!now) {
+				if (w.kind !== 'append') continue;
+				const { id, source_key: _old, ...rest } = values;
+				const [sameId] = id ? await scoped.select(table, eq(table.id, String(id))) : [];
+				if (sameId) {
+					const kept = KEPT(table);
+					const set = Object.fromEntries(Object.entries(rest).filter(([k]) => !kept.includes(k)));
+					await scoped.update(table, { ...set, source_key: w.record_key } as never, eq(table.id, String(id)));
+				} else {
+					await scoped.insert(table, { ...rest, ...(id ? { id } : {}), source_key: w.record_key } as never);
+				}
+				count++;
+				continue;
+			}
 			const set = Object.fromEntries(
 				Object.keys(w.cells as Cells).flatMap((h) => (PEOPLE_FIELD[h] ? [[PEOPLE_FIELD[h], values[PEOPLE_FIELD[h]]]] : []))
 			);

@@ -150,8 +150,14 @@ export const STATUS_HEADER = 'Status';
 export const START_TIME_HEADER = 'Start time';
 export const END_TIME_HEADER = 'End time';
 
-/** Places' column for priority sites: TRUE makes the open shifts on that row's days and times a priority (◆). */
+/** Places' column for priority sites: TRUE makes the open shifts on that row's days and times a priority (◆). Also People's optional Priority column (1 High / 2 Medium). */
 export const PRIORITY_HEADER = 'Priority';
+/** People's optional Yes/No help column for volunteers who can deliver and pick up sheets. */
+export const CAN_DELIVER_HEADER = 'Can deliver';
+/** People's optional Follow up on date column. */
+export const FOLLOW_UP_ON_HEADER = 'Follow up on';
+/** People's optional Interaction notes column for dated conversation notes. */
+export const INTERACTION_NOTES_HEADER = 'Interaction notes';
 
 /**
  * Every tab the app reads. `headerRow` is 1-based.
@@ -184,7 +190,20 @@ export const TABS = {
 			'Usual times'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER, BUDDY_COLUMN, 'Away until']
+		optional: [
+			SETUP_HEADER,
+			SETUP_HEADER_OLD,
+			LINK_HEADER,
+			ID_HEADER,
+			EMAIL_STATUS_HEADER,
+			WELCOME_HEADER,
+			BUDDY_COLUMN,
+			'Away until',
+			PRIORITY_HEADER,
+			CAN_DELIVER_HEADER,
+			FOLLOW_UP_ON_HEADER,
+			INTERACTION_NOTES_HEADER
+		]
 	},
 	shifts: {
 		name: 'Shifts',

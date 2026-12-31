@@ -52,7 +52,9 @@ export const SAVES = {
 	count: { fields: ['booking', 'signatures'], emails: 'never', writes: 'Sheet log: Signatures counted' },
 	checkResult: { fields: ['checked', 'verified', 'day'], emails: 'never', writes: 'the app only' },
 
-	undo: { fields: ['change'], emails: 'may', writes: 'the cells the save wrote' }
+	// A save that could email was refused while emails are off, so there is nothing of its kind to undo.
+	// Undo never puts a sending Status back (`saves/personUndo.ts`).
+	undo: { fields: ['change'], emails: 'never', writes: 'the cells the save wrote' }
 } as const satisfies Record<string, SaveSpec>;
 
 export type SaveName = keyof typeof SAVES;
