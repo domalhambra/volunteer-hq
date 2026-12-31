@@ -3,6 +3,7 @@
 	import { settle } from '../settle';
 	import AddLocationForm from './AddLocationForm.svelte';
 	import EditLocationForm from './EditLocationForm.svelte';
+	import EditTimesForm from './EditTimesForm.svelte';
 	import LocationFind from './LocationFind.svelte';
 	import ScheduleTabs from './ScheduleTabs.svelte';
 	import VisibilityToggle from './VisibilityToggle.svelte';
@@ -42,7 +43,12 @@
 	<div class="loc-view-bar">
 		<p class="loc-view-desc">{descWords}</p>
 		{#if data.canEdit}
-			<AddLocationForm existingLocations={data.existingLocations} />
+			<AddLocationForm
+				existingLocations={data.existingLocations}
+				kind={data.tab === 'oneoff' ? 'event' : 'place'}
+				today={data.today}
+				upcomingDays={data.upcomingDays}
+			/>
 		{/if}
 	</div>
 
@@ -154,7 +160,17 @@
 								<div class="loc-actions">
 									<details class="row-fold" use:settle>
 										<summary class="key next-key row-action-btn">Edit</summary>
-										<div class="row-fold-body">
+										<div class="row-fold-body row-edit-stack">
+											<EditTimesForm
+												locationKey={item.key}
+												kind={item.kind}
+												name={item.name}
+												today={data.today}
+												timeLines={item.timeLines}
+												upcomingBookedShifts={item.upcomingBookedShifts}
+												timesStatus={item.timesStatus}
+												upcomingDays={data.upcomingDays}
+											/>
 											<EditLocationForm
 												locationKey={item.key}
 												kind={item.kind}
@@ -406,6 +422,11 @@
 	.row-fold-body {
 		margin-top: var(--space-2);
 		width: 100%;
+	}
+	.row-edit-stack {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
 	}
 	.more-panel {
 		padding: var(--space-3);
