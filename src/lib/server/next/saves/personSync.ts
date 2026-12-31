@@ -32,8 +32,13 @@ export const CAN_DELIVER_NO = 'No';
 export const STATUS_CALL_DONE_NO_WELCOME = "Onboard Call Done, Don't Welcome";
 export const STATUS_UNINTERESTED = 'Currently Uninterested';
 
-/** Status values that trigger an immediate Welcome email. Never written by any People save or Undo. */
-export const SENDING_STATUSES = ['Onboard Call Done, Send Welcome', 'Not Called, Send Welcome'] as const;
+/** Status values that start a Welcome email (send or personal draft). Never written by any People save or Undo. */
+export const SENDING_STATUSES = [
+	'Onboard Call Done, Send Welcome',
+	'Not Called, Send Welcome',
+	'Onboard Call Done, Draft Personal Welcome',
+	'Not Called, Draft Personal Welcome'
+] as const;
 const SENDING_STATUS_KEYS = new Set(SENDING_STATUSES.map(statusKey));
 
 /** People Home quadrant allowed values (blank for outside DC). */
@@ -60,7 +65,7 @@ export const isMediumPriority = (priority: string | null | undefined): boolean =
 /** Hard guard: no People save or Undo may ever queue a sending Status value. */
 export function assertSafePeopleCells(cells: Cells): void {
 	if ('Status' in cells && isSendingStatus(cells.Status)) {
-		throw new Error('Refused to queue a People Status value that sends an email');
+		throw new Error('Refused to queue a People Status value that starts a Welcome email');
 	}
 }
 

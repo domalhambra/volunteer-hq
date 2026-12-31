@@ -459,6 +459,35 @@ describe('People saves: every save, guards, and workbook dropdown values', () =>
 		expect(noHistP.status).toBe("Onboard Call Done, Don't Welcome");
 	});
 
+	it('treats both Draft Personal Welcome statuses as sending in interested and undo, with "would start a Welcome email"', async () => {
+		const wb = makeFullWorkbook({
+			extraPeople: [
+				{ Name: 'Draft Not Called', Email: 'dnc@example.org', Status: 'Not Called, Draft Personal Welcome', ID: 'P_DNC' },
+				{ Name: 'Draft Onboard Done', Email: 'dod@example.org', Status: 'Onboard Call Done, Draft Personal Welcome', ID: 'P_DOD' },
+				{ Name: 'Send Onboard Done', Email: 'sod@example.org', Status: 'Onboard Call Done, Send Welcome', ID: 'P_SOD' }
+			]
+		});
+		const { db, org, at } = await setupSynced(wb);
+		const scoped = forOrg(db, org.id);
+		const okWriter: Writer = { writeRow: async () => ({ ok: true }), appendRow: async () => ({ ok: true }) };
+
+		for (const person of ['email:dnc@example.org', 'email:dod@example.org', 'email:sod@example.org']) {
+			const un = await runSave(at, 'uninterested', { person });
+			expect(un.ok).toBe(true);
+			if (!un.ok || !un.change) throw new Error('expected uninterested change');
+			await drainWrites(db, org.id, new Date('2027-01-14T09:01:00-05:00'), okWriter, () => new Date('2027-01-14T09:01:01-05:00'));
+
+			const undone = await runSave(at, 'undo', { change: un.change });
+			expect(undone.ok).toBe(false);
+			if (!undone.ok) expect(undone.why).toContain('would start a Welcome email');
+
+			const back = await runSave(at, 'interested', { person });
+			expect(back.ok).toBe(true);
+			const [row] = await scoped.select(schema.person, eq(schema.person.source_key, person));
+			expect(row.status).toBe("Onboard Call Done, Don't Welcome");
+		}
+	});
+
 	it('walks EVERY People save and proves neither sending Status value is ever queued', async () => {
 		const wb = makeFullWorkbook({
 			extraPeople: [
