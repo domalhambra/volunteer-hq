@@ -433,9 +433,12 @@
 		.day-strip {
 			gap: var(--space-1);
 		}
-		.cal-day {
+		/* As strong as the rule above, or the wide layout wins on a phone. */
+		:global(.next) a.cal-day {
 			min-height: 0;
-			padding: var(--space-2) var(--space-1);
+			padding: var(--space-2) 0;
+			grid-template-rows: none;
+			align-content: start;
 			justify-items: center;
 			text-align: center;
 		}
@@ -446,6 +449,15 @@
 		}
 		.day-people {
 			display: none;
+		}
+		/* Seven columns: whole words, never a word cut in two. */
+		.day-going,
+		.cal-pri,
+		.cal-open {
+			font-size: calc(var(--fs-label) * 0.83);
+			line-height: 1.25;
+			overflow-wrap: normal;
+			word-break: normal;
 		}
 		.cal-day.is-past .cal-open {
 			display: none;
