@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import ScheduleTabs from '../../../../lib/next/locations/ScheduleTabs.svelte';
 	import AddShiftsForm from '../../../../lib/next/schedule/AddShiftsForm.svelte';
 	import CalendarView from '../../../../lib/next/schedule/CalendarView.svelte';
 	import ListView from '../../../../lib/next/schedule/ListView.svelte';
@@ -15,19 +16,22 @@
 
 <main class="wrap sched-main">
 	<div class="sched-top">
-		<div class="sched-views-bar">
-			<div class="sched-view-tab" aria-current="page">
-				<span class="tab-label">Shifts</span>
-				<span class="tab-count">{schedule.upcomingCount}</span>
-			</div>
-			{#if schedule.canEdit}
-				<AddShiftsForm
-					places={schedule.places}
-					upcomingDays={schedule.upcomingDays}
-					defaultDay={schedule.today}
-				/>
-			{/if}
-		</div>
+		<ScheduleTabs
+			active="shifts"
+			upcomingShiftsCount={schedule.upcomingCount}
+			recurringCount={data.recurringCount}
+			oneOffCount={data.oneOffCount}
+		>
+			{#snippet action()}
+				{#if schedule.canEdit}
+					<AddShiftsForm
+						places={schedule.places}
+						upcomingDays={schedule.upcomingDays}
+						defaultDay={schedule.today}
+					/>
+				{/if}
+			{/snippet}
+		</ScheduleTabs>
 
 		<div class="view-switch" role="group" aria-label="View Shifts As">
 			<span class="switch-lbl">View shifts as</span>
@@ -71,31 +75,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-	.sched-views-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-2) var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--next-row);
-	}
-	.sched-view-tab {
-		display: inline-flex;
-		align-items: baseline;
-		gap: var(--space-2);
-		min-height: var(--control-h);
-		padding: var(--space-1) 0;
-		border-bottom: 3px solid var(--text);
-	}
-	.tab-label {
-		font-weight: 600;
-		color: var(--text);
-	}
-	.tab-count {
-		font-size: var(--fs-label);
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
 	}
 	.view-switch {
 		display: flex;

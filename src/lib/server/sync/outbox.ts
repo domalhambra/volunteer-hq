@@ -26,7 +26,8 @@ import {
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
-import { appendRow, checkRow, IDENTITY, PLACES_MATCH_HEADERS, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
+import { appendRow, checkRow, IDENTITY, PLACES_MATCH_HEADERS, same, writeKeyedCells, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
 
@@ -39,24 +40,37 @@ const LEASE_MS = 2 * 60_000;
 /** Minutes before the next try after `tries` failures: 1, 2, 4, 8. */
 const backoffMs = (tries: number) => 2 ** (tries - 1) * 60_000;
 
-export type Writer = { writeRow: typeof writeRow; appendRow: typeof appendRow; checkRow?: typeof checkRow };
+export const EMAIL_TEMPLATES_TAB = EMAIL_TEMPLATES.name;
+
+export type Writer = {
+	writeRow: typeof writeRow;
+	appendRow: typeof appendRow;
+	checkRow?: typeof checkRow;
+	writeKeyedCells?: typeof writeKeyedCells;
+};
 
 /** The writer a scheduled run uses, with its Google options (token, fetch). */
 export const writerFor = (opts: SheetOptions = {}): Writer => ({
 	writeRow: (w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...opts, ...o }),
 	appendRow: (w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...opts, ...o }),
-	checkRow: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...opts, ...o })
+	checkRow: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...opts, ...o }),
+	writeKeyedCells: (w, t, c, o = {}) => writeKeyedCells(w, t, c, { ...opts, ...o })
 });
 
 /** The mirrored table each writable tab's rows live in. */
 const TABLE_FOR_TAB = {
 	Shifts: schema.booking,
 	People: schema.person,
+	Places: schema.place,
 	Locations: schema.place,
-	Events: schema.event
+	Events: schema.event,
+	[EMAIL_TEMPLATES_TAB]: schema.email_template
 } as const;
 type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
-const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
+const tableFor = (tab: string, recordKey?: string): TabTable | undefined =>
+	tab === TABS.places.name && recordKey && (recordKey.startsWith('event:') || recordKey.startsWith('app:event:'))
+		? schema.event
+		: TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
 
 /** The People headers the app writes, and the person field each one holds. */
 export const PEOPLE_FIELD: Record<string, string> = {
@@ -249,7 +263,7 @@ export async function lastAppValues(t: Db, orgId: string, tab: string, header: s
 
 /** The app's copy of the record a write is for, as it is now, without its org_id. Null when the tab has no table or the record is gone. */
 async function recordOf(t: Db, orgId: string, tab: string, recordKey: string): Promise<Record<string, unknown> | null> {
-	const table = tableFor(tab);
+	const table = tableFor(tab, recordKey);
 	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, recordKey)) : [];
 	return row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
 }
@@ -324,7 +338,7 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const old = mine.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
 	if (!old) return false;
 	if (old.kind === 'append') {
-		if (old.tab !== SHEET_LOG_TAB && old.tab !== 'People') return false;
+		if (old.tab !== SHEET_LOG_TAB && old.tab !== 'People' && old.tab !== TABS.places.name) return false;
 		// A Sheet log or People row still to be added takes the change into its own cells. It keeps its own
 		// condition: a Sheet log or People append has none, and a Shifts reopen waits on its cancelled row.
 		const done = await forOrg(t, orgId).updateReturning(
@@ -563,7 +577,7 @@ export async function drainWrites(
 	db: Db,
 	orgId: string,
 	now: Date,
-	writer: Writer = { writeRow, appendRow },
+	writer: Writer = { writeRow, appendRow, writeKeyedCells },
 	clock: () => Date = () => new Date()
 ): Promise<{ written: number; failed: number }> {
 	const group = await groupOf(db, orgId);
@@ -642,7 +656,15 @@ async function drainLeased(
 			// A retry: an earlier try failed, or was taken and never recorded (`w` was
 			// selected before this drain took it, so a first try has no next_try_at).
 			const retried = w.tries > 0 || w.next_try_at !== null;
-			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, cells, expect && Object.keys(expect).length ? { when: expect } : {}) : await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
+			result =
+				w.tab === EMAIL_TEMPLATES_TAB
+					? await (writer.writeKeyedCells ?? writeKeyedCells)(workbookId, w.tab, cells, {
+							...(expect ? { expect } : {}),
+							...(retried ? { retried } : {})
+						})
+					: w.kind === 'append'
+						? await writer.appendRow(workbookId, w.tab, w.sheet_id, cells, expect && Object.keys(expect).length ? { when: expect } : {})
+						: await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
 		} catch (error) {
 			if (!(error instanceof ServiceAccountConfigError)) throw error;
 			// Not a try: the app has no Google key. Leave every write as it was.
@@ -669,7 +691,8 @@ async function drainLeased(
 			result.why === 'duplicate' ||
 			result.why === 'no-row' ||
 			result.why === 'no-column' ||
-			result.why === 'formula';
+			result.why === 'formula' ||
+			result.why === 'refused';
 		if (hold) {
 			const rowNumber = 'row' in result && typeof result.row === 'number' ? result.row : null;
 			const inPlace = result.why === 'changed' && Boolean(result.inPlace);
@@ -685,7 +708,9 @@ async function drainLeased(
 							? 'no row has the ID'
 							: result.why === 'no-column'
 								? 'a column is missing'
-								: 'the cell holds a formula';
+								: result.why === 'refused'
+									? 'the cell cannot be written by the app'
+									: 'the cell holds a formula';
 			const where = rowNumber ? `, row ${rowNumber}` : '';
 			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}${where}, ${words}`);
 			if (sheetLog && (claim || result.why === 'duplicate' || result.why === 'no-row')) await releaseLink(db, orgId, w.sheet_id, now);
@@ -747,7 +772,7 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 	const scoped = forOrg(t, orgId);
 	let count = 0;
 	for (const w of writes) {
-		const table = tableFor(w.tab);
+		const table = tableFor(w.tab, w.record_key);
 		if (!table || !w.record) continue;
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
@@ -928,6 +953,7 @@ export const HELD_NO_ROW_WORDS = 'Held: the row is gone from the Sheet log';
 const MOVED_WORDS: Record<string, string> = {
 	Shifts: 'Row moved: ID beside a different shift',
 	People: 'Row moved: ID beside a different person',
+	Places: 'Row moved: ID beside a different location',
 	'Sheet log': 'Row moved: ID beside a different stack'
 };
 
@@ -948,14 +974,21 @@ function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: s
 		const cause = w.last_error && GIVEN_UP_CAUSE[w.last_error] ? `: ${GIVEN_UP_CAUSE[w.last_error](w.tab)}` : '';
 		return `${WRITE_PROBLEM_WORDS['not-written']}${cause}${dropped}`;
 	}
-	if (w.last_error === 'duplicate') return `${HELD_DUPLICATE_WORDS}${dropped}`;
+	if (w.last_error === 'duplicate') {
+		if (w.tab === EMAIL_TEMPLATES_TAB) return 'Held: two rows on Email templates share the same key';
+		return `${HELD_DUPLICATE_WORDS}${dropped}`;
+	}
+	if (w.last_error === 'refused') return `Held: only email subject and body cells on Email templates can be written${dropped}`;
 	if (w.last_error === 'no-row') {
 		if (w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
 		return `Held: the row is gone from ${w.tab}${dropped}`;
 	}
 	if (w.last_error === 'no-column') return `Held: a column is missing from ${w.tab}${dropped}`;
 	if (w.last_error === 'formula') return `Held: the cell holds a formula${dropped}`;
-	if (w.last_error === 'edited') return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
+	if (w.last_error === 'edited') {
+		if (w.tab === EMAIL_TEMPLATES_TAB) return 'Held: the words changed in the spreadsheet since';
+		return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
+	}
 	if (w.last_error === 'changed') return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
 	return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
 }

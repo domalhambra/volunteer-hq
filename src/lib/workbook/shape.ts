@@ -249,7 +249,8 @@ export const TABS = {
 		],
 		// Start time and End time (2026-12-09, L-46): an event's times when both are
 		// filled; Hours, now their joined formula, is read otherwise.
-		optional: [PRIORITY_HEADER, STATUS_HEADER, START_TIME_HEADER, END_TIME_HEADER]
+		// ID is optional: present workbooks do not have it yet, so nothing is stamped when absent.
+		optional: [PRIORITY_HEADER, STATUS_HEADER, START_TIME_HEADER, END_TIME_HEADER, ID_HEADER]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {

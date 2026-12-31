@@ -10,6 +10,8 @@ import { columnLetter, headerNames, ID_HEADER, TABS, type Cell } from '../../wor
 export { columnLetter };
 import { norm } from '../../workbook/keys';
 import { isBlank, parseDate, statusKey } from '../../workbook/cells';
+import { EMAILS } from '../../schedule/templates';
+import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
 
 /** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
 export const WRITE_SCOPES = [
@@ -23,7 +25,7 @@ export type WriteResult =
 	| { ok: true }
 	| {
 			ok: false;
-			why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting';
+			why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'refused' | 'google-error' | 'timeout' | 'waiting';
 			row?: number;
 			/** True when the row's identity cells still matched and a target or guard cell changed in place. */
 			inPlace?: boolean;
@@ -37,6 +39,7 @@ export type WriteResult =
 export const IDENTITY: Record<string, readonly string[]> = {
 	Shifts: ['Date', 'Location', 'Start', 'Volunteer'],
 	People: ['Name'],
+	Places: ['Name'],
 	'Sheet log': ['Circulator']
 };
 
@@ -453,8 +456,8 @@ export async function appendRow(
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
 		const headers = await readHeaders(g, sheet, tab);
-		const usesId = tab !== TABS.places.name;
-		const idCol = usesId ? columnOf(headers, ID_HEADER, tab) : -1;
+		const idCol = columnOf(headers, ID_HEADER, tab);
+		const usesId = tab !== TABS.places.name || idCol >= 0;
 		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name, tab), value }));
 		if ((usesId && idCol < 0) || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
 		if (usesId) idColumnCache.set(`${sheet}\0${tab}`, idCol);
@@ -551,6 +554,98 @@ export async function stampIds(
 		if (error instanceof Failure) return stamps.map(() => ({ ok: false, why: error.why }));
 		throw error;
 	}
+}
+
+/**
+ * Row keys on the `Email templates` tab that the app is allowed to write:
+ * strictly `<key> subject` and `<key> email` for keys known to `EMAILS`.
+ * Mode rows, `from address`, `Test draft`, `Send Email Blast`, and every other
+ * row or column are refused unconditionally.
+ */
+export const ALLOWED_EMAIL_TEMPLATE_KEYS: ReadonlySet<string> = new Set(
+	Object.keys(EMAILS).flatMap((k) => [`${k} subject`, `${k} email`])
+);
+
+export function isAllowedEmailTemplateKey(rowKey: string): boolean {
+	return ALLOWED_EMAIL_TEMPLATE_KEYS.has(norm(rowKey));
+}
+
+const EMAIL_WORDS_COL = 2; // Column C on `Email templates` (`readEmailTemplates` reads column C only).
+
+const templateCellText = (v: unknown): string =>
+	String(v ?? '')
+		.replace(/\r/g, '')
+		.split('\n')
+		.map((l) => l.trimEnd())
+		.join('\n');
+
+/**
+ * Writes subject/body cells on the `Email templates` tab, finding each row by
+ * its exact key in column A and writing only column C (never preview, check,
+ * mode, `from address`, `Test draft`, or `Send Email Blast`).
+ *
+ * Refuses and writes nothing if:
+ * - `tab` is not `Email templates`,
+ * - any target key is not an allowed `<known key> subject` or `<known key> email`,
+ * - any target key lacks an expected previous value in `opts.expect`,
+ * - any target key appears zero times (`no-row`) or more than once (`duplicate`),
+ * - any target column C cell holds a formula (`formula`),
+ * - any target column C cell no longer matches `opts.expect` (`changed`).
+ */
+export async function writeKeyedCells(
+	workbookId: string,
+	tab: string,
+	cells: Cells,
+	opts: SheetOptions & { expect?: Cells; retried?: boolean } = {}
+): Promise<WriteResult> {
+	if (norm(tab) !== norm(EMAIL_TEMPLATES.name)) return { ok: false, why: 'refused' };
+	const entries = Object.entries(cells);
+	if (entries.length === 0) return { ok: false, why: 'refused' };
+	const expect = opts.expect;
+	if (!expect) return { ok: false, why: 'refused' };
+
+	for (const [key] of entries) {
+		if (!isAllowedEmailTemplateKey(key)) return { ok: false, why: 'refused' };
+		if (!(key in expect)) return { ok: false, why: 'refused' };
+	}
+
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const range = `${quoteTab(EMAIL_TEMPLATES.name)}!A:C`;
+		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(range)}?valueRenderOption=FORMULA`);
+		const grid = (body.values ?? []) as unknown[][];
+
+		const targets: { key: string; rowNumber: number; current: unknown; desired: string; expected: string }[] = [];
+		for (const [key, desired] of entries) {
+			const wantKey = norm(key);
+			const matches = grid.flatMap((row, i) => (norm(String(row?.[0] ?? '')) === wantKey ? [i] : []));
+			if (matches.length === 0) return { ok: false, why: 'no-row' };
+			if (matches.length > 1) return { ok: false, why: 'duplicate' };
+			const rowIdx = matches[0];
+			const current = grid[rowIdx]?.[EMAIL_WORDS_COL];
+			if (isFormula(current)) return { ok: false, why: 'formula', row: rowIdx + 1 };
+			targets.push({ key, rowNumber: rowIdx + 1, current, desired, expected: expect[key] });
+		}
+
+		if (opts.retried && targets.every((t) => templateCellText(t.current) === templateCellText(t.desired))) {
+			return { ok: true };
+		}
+
+		const changed = targets.find((t) => templateCellText(t.current) !== templateCellText(t.expected));
+		if (changed) {
+			return { ok: false, why: 'changed', row: changed.rowNumber, inPlace: true };
+		}
+
+		await g.post(`${API}/${sheet}/values:batchUpdate`, {
+			valueInputOption: 'RAW',
+			data: targets.map((t) => ({
+				range: `${quoteTab(EMAIL_TEMPLATES.name)}!${columnLetter(EMAIL_WORDS_COL)}${t.rowNumber}`,
+				values: [[t.desired]]
+			}))
+		});
+		return { ok: true };
+	});
 }
 
 /** Drive's `modifiedTime` for the workbook, or null when it cannot be read. Asks for the Drive metadata scope only. */

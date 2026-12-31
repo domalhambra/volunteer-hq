@@ -22,6 +22,7 @@ import {
 	WHO_COLLECTS_HEADER
 } from '../workbook/shape';
 import { addDays, zonedInstant } from '../schedule/dates';
+import { checkTemplate, defaultTemplates, EMAILS, type TemplateKey } from '../schedule/templates';
 import { usualDaysCell, usualTimesCell } from '../schedule/usualDays';
 import { TRIAL_NOW } from './next/clock';
 import madeUp from './next/madeUp.json';
@@ -621,6 +622,26 @@ export async function seedNewLook(db: Db): Promise<{ org: typeof schema.org.$inf
 			}))
 		);
 	}
+
+	// Email templates: seed every known key from `defaultTemplates`.
+	const defaults = defaultTemplates(group.name);
+	const keys = Object.keys(EMAILS) as TemplateKey[];
+	await db.insert(schema.email_template).values(
+		keys.map((key, idx) => {
+			const t = defaults[key];
+			const c = checkTemplate(key, t);
+			return {
+				org_id: orgId,
+				source_key: key,
+				source_row: 2 + idx * 2,
+				sheet_id: null,
+				subject: t.subject,
+				body: t.body,
+				tone: c.tone,
+				check: c.kind
+			};
+		})
+	);
 
 	return { org: group, orgId };
 }
