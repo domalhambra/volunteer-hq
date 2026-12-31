@@ -2,8 +2,19 @@
 	import '@fontsource/encode-sans/400.css';
 	import '@fontsource/encode-sans/600.css';
 	import '../../lib/next/next.css';
+	import { onMount, tick } from 'svelte';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import SignupStrip from '../../lib/next/motion/SignupStrip.svelte';
+	import {
+		capturePageNames,
+		glidePageNames,
+		mountMotion,
+		settlePanel,
+		type PageNamesSnapshot
+	} from '../../lib/next/motion';
 	import type { LayoutProps } from './$types';
+
 	let { data, children }: LayoutProps = $props();
 
 	const PAGES = [
@@ -15,17 +26,119 @@
 		{ href: '/next/emails', label: 'Emails' },
 		{ href: '/next/overview', label: 'Overview' }
 	];
+
 	const on = (href: string) => (href === '/next' ? data.path === '/next' : data.path.startsWith(href));
+	const activePage = $derived(PAGES.find((p) => on(p.href)) ?? null);
+	const isUnder = $derived(Boolean(activePage && data.path !== activePage.href));
+	// Overview (candidate-facing) and See As a Volunteer hide volunteer names
+	const showSignups = $derived(!data.path.startsWith('/next/overview') && !data.path.startsWith('/next/as'));
+
+	let rootEl = $state<HTMLElement | null>(null);
+	let navEl = $state<HTMLElement | null>(null);
+	let moreBtnEl = $state<HTMLButtonElement | null>(null);
+	let listEl = $state<HTMLElement | null>(null);
+	let jsReady = $state(false);
+	let pagesOpen = $state(false);
+	let navSnap: PageNamesSnapshot | null = null;
+	let stopList: (() => void) | null = null;
+
+	onMount(() => {
+		jsReady = true;
+		if (!rootEl) return;
+		return mountMotion(rootEl);
+	});
+
+	beforeNavigate(() => {
+		navSnap = capturePageNames(navEl);
+	});
+
+	afterNavigate(async () => {
+		stopList?.();
+		stopList = null;
+		pagesOpen = false;
+		const snap = navSnap;
+		navSnap = null;
+		if (!snap) return;
+		await tick();
+		glidePageNames(navEl, snap);
+	});
+
+	async function togglePages() {
+		if (pagesOpen) {
+			stopList?.();
+			stopList = null;
+			pagesOpen = false;
+			moreBtnEl?.focus({ preventScroll: true });
+			return;
+		}
+		pagesOpen = true;
+		await tick();
+		stopList?.();
+		stopList = listEl ? settlePanel(listEl, moreBtnEl) : null;
+		const first = listEl?.querySelector<HTMLElement>('a');
+		first?.focus({ preventScroll: true });
+	}
+
+	function onKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && pagesOpen) {
+			e.preventDefault();
+			togglePages();
+		}
+	}
 </script>
 
-<div class="next">
+<svelte:window onkeydown={onKeyDown} />
+
+<div class="next" class:has-js={jsReady} bind:this={rootEl}>
 	<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
-	<nav class="wrap names" aria-label="Pages">
-		{#each PAGES as p (p.href)}
-			{#if data.path === p.href}<span class="name-on"><h1><a href={p.href} aria-current="page">{p.label}</a></h1>{#if page.data.sub}<span class="sub">{page.data.sub}</span>{/if}</span>
-			{:else}<a href={p.href} aria-current={on(p.href) ? 'true' : undefined}>{p.label}</a>{/if}
-		{/each}
-	</nav>
+
+	{#if showSignups && data.signups && data.signups.length > 0}
+		<SignupStrip items={data.signups} today={data.today} path={data.path} />
+	{/if}
+
+	<div class="wrap page-head">
+		<nav class="page-names" class:is-under={isUnder} aria-label="Pages" bind:this={navEl}>
+			{#each PAGES as p (p.href)}
+				{@const exact = data.path === p.href}
+				{@const current = on(p.href)}
+				<span class="page-name" class:is-on={current} data-page={p.href}>
+					{#if exact}
+						<h1><a class="page-word" href={p.href} aria-current="page">{p.label}</a></h1>
+						{#if page.data.sub}<span class="page-sub">{page.data.sub}</span>{/if}
+					{:else}
+						<a class="page-word" href={p.href} aria-current={current ? 'true' : undefined}>{p.label}</a>
+					{/if}
+				</span>
+			{/each}
+			{#if !activePage}
+				<span class="page-name is-on page-fallback"><span class="page-word">Pages</span></span>
+			{/if}
+			<button
+				type="button"
+				class="key next-key page-more"
+				aria-label="All Pages"
+				aria-expanded={pagesOpen ? 'true' : 'false'}
+				aria-controls="next-page-list"
+				bind:this={moreBtnEl}
+				onclick={togglePages}
+			>
+				<span class="page-more-mark" aria-hidden="true"></span>
+			</button>
+		</nav>
+	</div>
+
+	{#if pagesOpen}
+		<div class="wrap page-list-slot">
+			<div id="next-page-list" class="page-list" bind:this={listEl}>
+				{#each PAGES as p (p.href)}
+					{#if !activePage || p.href !== activePage.href || isUnder}
+						<a class="key next-key page-list-btn" href={p.href}>{p.label}</a>
+					{/if}
+				{/each}
+			</div>
+		</div>
+	{/if}
+
 	{#if data.flash}
 		<div class="wrap"><div class="flash" role="status">
 			<p>{data.flash.words}</p>
@@ -43,17 +156,163 @@
 </div>
 
 <style>
-	.trial { background: var(--next-sand); font-size: var(--fs-label); padding: var(--space-1) 0; }
+	.trial {
+		background: var(--next-sand);
+		font-size: var(--fs-label);
+		padding: var(--space-1) 0;
+		border-bottom: 1px solid var(--next-row);
+	}
 	.trial .wrap { display: block; }
-	.flash { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--next-sand); border-radius: var(--radius); font-weight: 700; }
-	.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding-top: var(--space-4); padding-bottom: var(--space-6); margin-top: var(--space-6); position: relative; }
-	.foot-links::before { content: ''; position: absolute; top: 0; left: var(--gutter); right: var(--gutter); border-top: 1px solid var(--next-row); }
-	.foot-links a { display: inline-flex; align-items: center; min-height: var(--control-h); }
-	.names { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); padding-top: var(--space-4); }
-	.names a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--text-muted); font-weight: 600; }
-	.name-on { display: inline-flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; margin-inline-end: var(--space-1); }
-	.names h1 { font-size: var(--fs-title); }
-	.names h1 a, .names a[aria-current] { color: var(--text); text-decoration: underline 3px var(--next-action); text-underline-offset: .16em; }
-	.sub { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-	@media (max-width: 1100px) { .sub { display: none; } }
+	.flash {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+		margin-top: var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		background: var(--next-sand);
+		border-radius: var(--radius);
+		font-weight: 600;
+	}
+	.foot-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-6);
+		padding-top: var(--space-4);
+		padding-bottom: var(--space-6);
+		margin-top: var(--space-6);
+		position: relative;
+	}
+	.foot-links::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: var(--gutter);
+		right: var(--gutter);
+		border-top: 1px solid var(--next-row);
+	}
+	.foot-links a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--control-h);
+	}
+	.page-head {
+		padding-top: var(--space-4);
+	}
+	.page-names {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-1) var(--space-4);
+	}
+	.page-name {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		white-space: nowrap;
+	}
+	.page-name.is-on {
+		margin-inline-end: var(--space-1);
+	}
+	.page-name h1 {
+		margin: 0;
+		font-size: inherit;
+		line-height: inherit;
+	}
+	.page-names a.page-word,
+	.page-word {
+		display: inline-block;
+		min-height: var(--control-h);
+		line-height: var(--control-h);
+		color: var(--text-muted);
+		font-size: var(--fs-body);
+		font-weight: 600;
+		transform-origin: 0 50%;
+		transition: color .16s;
+	}
+	.page-names a.page-word:hover,
+	.page-word:hover {
+		color: var(--text);
+	}
+	.page-names .page-name.is-on a.page-word,
+	.page-name.is-on .page-word {
+		color: var(--text);
+		text-decoration: underline 3px var(--next-action);
+		text-underline-offset: .16em;
+	}
+	.page-names:not(.is-under) .page-name.is-on .page-word {
+		font-size: var(--fs-title);
+	}
+	.page-sub {
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.page-fallback {
+		display: none;
+	}
+	.page-more,
+	.page-list-slot {
+		display: none;
+	}
+	.page-more-mark {
+		display: block;
+		width: 0;
+		height: 0;
+		border: 6px solid transparent;
+		border-top: 7px solid currentColor;
+		border-bottom: 0;
+	}
+	.page-more[aria-expanded='true'] .page-more-mark {
+		transform: rotate(180deg);
+	}
+	.page-list {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+		margin-bottom: var(--space-3);
+		padding: var(--space-3);
+		background: var(--surface);
+		border: 1px solid var(--next-row);
+		border-radius: var(--radius);
+	}
+	.page-list-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-start;
+		min-height: var(--control-h);
+		padding: var(--space-2) var(--space-3);
+		font-weight: 600;
+		text-align: start;
+		text-decoration: none;
+	}
+	@media (max-width: 1100px) {
+		.page-sub { display: none; }
+	}
+	@media (max-width: 699px) {
+		.has-js .page-names {
+			flex-wrap: nowrap;
+			align-items: center;
+			gap: var(--space-2);
+		}
+		.has-js .page-name:not(.is-on),
+		.has-js .page-sub {
+			display: none;
+		}
+		.has-js .page-fallback {
+			display: inline-flex;
+		}
+		.has-js .page-more {
+			display: inline-grid;
+			place-items: center;
+			flex: none;
+			width: var(--control-min);
+			min-height: var(--control-h);
+			padding: 0;
+		}
+		.has-js .page-list-slot {
+			display: block;
+		}
+	}
 </style>

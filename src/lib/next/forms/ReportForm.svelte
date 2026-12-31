@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Saved, TaskForm } from '../saves';
 	import type { Task } from '../types';
-	import { settle } from '../settle';
+	import { answers } from '../settle';
 	import SaveForm from '../SaveForm.svelte';
 	import { grow } from './motion';
 
@@ -124,11 +124,14 @@
 		</div>
 	{/if}
 
-	<details class="no-show" use:settle>
+	<details class="no-show" use:answers>
 		<summary class="key next-key">{name} Didn’t Go</summary>
 		<div class="no-show-body">
 			<p class="ask-note">Record that {name} did not go to the shift?</p>
-			<SaveForm save="noShow" fields={{ booking: form.booking }} label={`Record ${name} Didn’t Go`} finishes {onsaved} />
+			<div class="answers">
+				<SaveForm save="noShow" fields={{ booking: form.booking }} label={`Record ${name} Didn’t Go`} primary finishes {onsaved} />
+				<button type="button" class="key next-key">Not Yet</button>
+			</div>
 		</div>
 	</details>
 </div>
@@ -206,5 +209,11 @@
 	}
 	.ask-note {
 		color: var(--text);
+	}
+	.answers {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
 	}
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Saved } from '../saves';
 	import type { Part, Profile } from '../types';
-	import { settle } from '../settle';
+	import { answers, closeSettle, settle } from '../settle';
 	import { addDays } from '../../schedule/dates';
 	import Facts from '../Facts.svelte';
 	import Later from '../Later.svelte';
@@ -54,7 +54,7 @@
 
 	function closeDetails(e: MouseEvent) {
 		const el = (e.currentTarget as HTMLElement | null)?.closest('details');
-		if (el) el.open = false;
+		closeSettle(el);
 	}
 
 	let finishedIds = $state<Record<string, boolean>>({});
@@ -135,7 +135,7 @@
 											<span class="shift-when">{sh.when}</span>
 											<span class="shift-place">{sh.place}</span>
 										</div>
-										<details class="ask-box" use:settle>
+										<details class="ask-box" use:answers>
 											<summary class="key next-key">Cancel the Shift</summary>
 											<div class="ask-body">
 												<p>
@@ -303,7 +303,7 @@
 									</details>
 
 									{#if !isUninterested}
-										<details class="ask-box" use:settle>
+										<details class="ask-box" use:answers>
 											<summary class="key next-key">Currently Uninterested</summary>
 											<div class="ask-body">
 												<p>

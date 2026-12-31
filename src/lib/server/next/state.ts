@@ -3,6 +3,7 @@
  * facts, hand-offs, checklist tasks, and campaign totals for `/next`.
  * Uses `now()` from `./clock` everywhere; never calls `new Date()`.
  */
+import { getRequestEvent } from '$app/server';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -297,8 +298,33 @@ function isContactedStatus(status: string | null): boolean {
 	return true;
 }
 
+/** The state one page visit has already read: the page and the layout around it both ask. */
+const readFor = new WeakMap<object, Map<string, Promise<NextState>>>();
+
+/**
+ * The full `/next` state, read once per page visit. Only a GET shares it: a save
+ * changes the records, so what it reads is always fresh. Outside a request
+ * (tests, seeding) nothing is shared.
+ */
+export function loadNextState(db: Db, group: Group): Promise<NextState> {
+	let event: { request: Request } | null = null;
+	try {
+		event = getRequestEvent();
+	} catch {
+		// Not in a request.
+	}
+	if (!event || event.request.method !== 'GET') return readNextState(db, group);
+	const mine = readFor.get(event.request) ?? new Map<string, Promise<NextState>>();
+	readFor.set(event.request, mine);
+	const had = mine.get(group.id);
+	if (had) return had;
+	const reading = readNextState(db, group);
+	mine.set(group.id, reading);
+	return reading;
+}
+
 /** Reads every needed table once through `forOrg` and builds the full `/next` state. */
-export async function loadNextState(db: Db, group: Group): Promise<NextState> {
+async function readNextState(db: Db, group: Group): Promise<NextState> {
 	const currentNow = clockNow();
 	const zone = group.time_zone;
 	const today = todayIn(zone, currentNow);

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Section } from '../types';
+	import Figure from '../motion/Figure.svelte';
 
 	let { section }: { section: Section } = $props();
 </script>
 
 {#if section.sheets !== null}
 	<div class="sheet-head" class:is-out={section.sheets === 'blank'} class:is-in={section.sheets === 'completed'}>
-		<h2 class="sec-head">{section.title} <span class="sec-count">({section.count})</span></h2>
+		<h2 class="sec-head">{section.title} <span class="sec-count"><Figure value={section.count} prefix="(" suffix=")" /></span></h2>
 		{#if section.flow.length > 0}
 			<p class="lane-way">
 				{#each section.flow as part, i (i)}
@@ -17,7 +18,7 @@
 		{/if}
 	</div>
 {:else}
-	<h2 class="sec-head">{section.title} <span class="sec-count">({section.count})</span></h2>
+	<h2 class="sec-head">{section.title} <span class="sec-count"><Figure value={section.count} prefix="(" suffix=")" /></span></h2>
 {/if}
 
 <style>

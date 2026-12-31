@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { AtStep } from '../types';
+	import Figure from '../motion/Figure.svelte';
 	import Facts from '../Facts.svelte';
 	import MoreRows from './MoreRows.svelte';
 
@@ -12,7 +13,7 @@
 </script>
 
 <section class="sec-block" aria-label={title}>
-	<h2 class="sec-head">{title} <span class="sec-count">({people.length})</span></h2>
+	<h2 class="sec-head">{title} <span class="sec-count"><Figure value={people.length} prefix="(" suffix=")" /></span></h2>
 	<ul class="step-others">
 		{#each first as person (person.who.key)}
 			<li>
