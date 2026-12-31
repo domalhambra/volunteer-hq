@@ -658,14 +658,22 @@ async function drainLeased(
 	const due = and(pending(), or(isNull(sw.next_try_at), lte(sw.next_try_at, now)));
 	const list = await forOrg(db, orgId).select(sw, due);
 	list.sort((a, b) => writePriority(a) - writePriority(b) || a.created_at.getTime() - b.created_at.getTime());
+	// An update on a row whose append has not landed yet must wait for the append, not hold as no-row.
+	const pendingAppends = new Set(
+		(await forOrg(db, orgId).select(sw, and(eq(sw.kind, 'append'), pending()))).map((a) => `${a.tab}\n${a.sheet_id}`)
+	);
 
-	for (const w of list.slice(0, MAX_PER_DRAIN)) {
+	let attempted = 0;
+	for (const w of list) {
+		if (attempted >= MAX_PER_DRAIN) break;
+		if (w.kind === 'update' && pendingAppends.has(`${w.tab}\n${w.sheet_id}`)) continue;
 		// Take the write: only one drain moves its next try on. Saved before the
 		// call, so a run stopped mid-call leaves it leased until the lease ends.
 		// The cells sent are the ones taken: an untried write replaced since the
 		// list was read (`replaceUntried`) goes out as replaced.
 		const taken = await forOrg(db, orgId).updateReturning(sw, { next_try_at: new Date(now.getTime() + LEASE_MS) }, and(eq(sw.id, w.id), due));
 		if (taken.length === 0) continue;
+		attempted++;
 		const [{ cells, expect }] = taken;
 
 		let result: WriteResult;
@@ -698,6 +706,7 @@ async function drainLeased(
 		if (result.ok) {
 			// The time the write landed, read after the call: a read that began before it may not show it.
 			await forOrg(db, orgId).update(sw, { written_at: clock(), last_error: null }, eq(sw.id, w.id));
+			if (w.kind === 'append') pendingAppends.delete(`${w.tab}\n${w.sheet_id}`);
 			if (w.tab === 'Shifts' && w.kind === 'append') await advertiseReopenedRow(db, orgId, expect, w.sheet_id);
 			counts.written++;
 			continue;

@@ -219,7 +219,7 @@ async function setup(opts: { includePriority?: boolean; includeSource?: boolean;
 	const dec6Shift = shifts.find((s) => s.date === '2025-12-06' && s.place_key === testPlaza.source_key && s.start_time === '10:00')!;
 	const dec7Shift = shifts.find((s) => s.date === '2025-12-07' && s.place_key === testPlaza.source_key && s.start_time === '09:00')!;
 
-	return { db, org, orgId, scoped, g, run, writes, drain, readAt, setCell, sheetRowsById, testPlaza, dec6Shift, dec7Shift };
+	return { db, org, orgId, scoped, g, run, writes, drain, readAt, setCell, sheetRowsById, testPlaza, dec6Shift, dec7Shift, testWriter };
 }
 
 describe('addShift', () => {
@@ -694,5 +694,99 @@ describe('reapplyPending keeps waiting shift saves across a workbook read', () =
 		);
 		expect(afterDrain).toHaveLength(1);
 		expect(afterDrain[0].priority).toBe(true);
+	});
+});
+
+describe('update queued on a shift still being added', () => {
+	test('shiftTime waits when addShift append fails transiently on try 1 instead of holding as no-row', async () => {
+		const s = await setup();
+		const added = await s.run('addShift', {
+			place: s.testPlaza.source_key,
+			day: '2025-12-08',
+			start: '13:00',
+			end: '15:00',
+			spots: '1'
+		});
+		expect(added.ok).toBe(true);
+		const [newShift] = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-08'
+		);
+		const sheetId = newShift.open_sheet_ids![0];
+
+		const moved = await s.run('shiftTime', {
+			shift: newShift.source_key,
+			start: '14:00',
+			end: '16:00'
+		});
+		expect(moved.ok).toBe(true);
+
+		// First drain: append fails transiently with google-error.
+		let appendCalls = 0;
+		const flakyWriter = {
+			...s.testWriter,
+			appendRow: (async (...args: Parameters<typeof appendRow>) => {
+				appendCalls++;
+				if (appendCalls === 1) return { ok: false as const, why: 'google-error' as const };
+				return s.testWriter.appendRow(...args);
+			}) as typeof appendRow
+		};
+
+		await drainWrites(s.db, s.orgId, NOW, flakyWriter, () => NOW);
+		const afterTry1 = await s.writes();
+		expect(afterTry1.some((w) => w.held_at !== null)).toBe(false);
+		expect(afterTry1.some((w) => w.last_error === 'no-row')).toBe(false);
+
+		// After backoff (1 minute), second drain succeeds for both append and update.
+		const later = new Date(NOW.getTime() + 61_000);
+		await drainWrites(s.db, s.orgId, later, flakyWriter, () => later);
+		const afterTry2 = await s.writes();
+		expect(afterTry2.every((w) => w.written_at !== null)).toBe(true);
+		expect(s.sheetRowsById(sheetId)?.Start).toBe('2pm');
+		expect(s.sheetRowsById(sheetId)?.End).toBe('4pm');
+	});
+
+	test('shiftPriority queued while addShift append is backing off waits for the append instead of holding as no-row', async () => {
+		const s = await setup();
+		const added = await s.run('addShift', {
+			place: s.testPlaza.source_key,
+			day: '2025-12-08',
+			start: '13:00',
+			end: '15:00',
+			spots: '1'
+		});
+		expect(added.ok).toBe(true);
+		const [newShift] = (await s.scoped.select(schema.shift)).filter(
+			(sh) => sh.place_key === s.testPlaza.source_key && sh.date === '2025-12-08'
+		);
+		const sheetId = newShift.open_sheet_ids![0];
+
+		// First drain fails transiently on append.
+		let appendCalls = 0;
+		const flakyWriter = {
+			...s.testWriter,
+			appendRow: (async (...args: Parameters<typeof appendRow>) => {
+				appendCalls++;
+				if (appendCalls === 1) return { ok: false as const, why: 'timeout' as const };
+				return s.testWriter.appendRow(...args);
+			}) as typeof appendRow
+		};
+		await drainWrites(s.db, s.orgId, NOW, flakyWriter, () => NOW);
+
+		// Queue shiftPriority while append is backing off.
+		const starred = await s.run('shiftPriority', { shift: newShift.source_key, on: '1' }, new Date(NOW.getTime() + 10_000));
+		expect(starred.ok).toBe(true);
+
+		// Drain during backoff: append is not due yet, so update must wait rather than fail with no-row.
+		const mid = new Date(NOW.getTime() + 20_000);
+		await drainWrites(s.db, s.orgId, mid, flakyWriter, () => mid);
+		const duringBackoff = await s.writes();
+		expect(duringBackoff.some((w) => w.held_at !== null)).toBe(false);
+
+		// After backoff, append lands and update lands.
+		const later = new Date(NOW.getTime() + 61_000);
+		await drainWrites(s.db, s.orgId, later, flakyWriter, () => later);
+		const afterTry2 = await s.writes();
+		expect(afterTry2.every((w) => w.written_at !== null)).toBe(true);
+		expect(s.sheetRowsById(sheetId)?.[SHIFT_PRIORITY_HEADER]).toBe(true);
 	});
 });
