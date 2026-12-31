@@ -30,8 +30,21 @@
 	const on = (href: string) => (href === '/next' ? data.path === '/next' : data.path.startsWith(href));
 	const activePage = $derived(PAGES.find((p) => on(p.href)) ?? null);
 	const isUnder = $derived(Boolean(activePage && data.path !== activePage.href));
+	const isSeeAs = $derived(data.path.startsWith('/next/as'));
 	// Overview (candidate-facing) and See As a Volunteer hide volunteer names
-	const showSignups = $derived(!data.path.startsWith('/next/overview') && !data.path.startsWith('/next/as'));
+	const showSignups = $derived(!data.path.startsWith('/next/overview') && !isSeeAs);
+	const colorsAttr = $derived(data.display?.colors && data.display.colors !== 'computer' ? data.display.colors : undefined);
+	const movementAttr = $derived(data.display?.movement && data.display.movement !== 'computer' ? data.display.movement : undefined);
+
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const root = document.documentElement;
+		if (movementAttr) root.dataset.movement = movementAttr;
+		else delete root.dataset.movement;
+		return () => {
+			delete root.dataset.movement;
+		};
+	});
 
 	let rootEl = $state<HTMLElement | null>(null);
 	let navEl = $state<HTMLElement | null>(null);
@@ -89,13 +102,16 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
-<div class="next" class:has-js={jsReady} bind:this={rootEl}>
-	<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
+<div class="next" class:has-js={jsReady} data-colors={colorsAttr} data-movement={movementAttr} bind:this={rootEl}>
+	{#if !isSeeAs}
+		<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
+	{/if}
 
 	{#if showSignups && data.signups && data.signups.length > 0}
 		<SignupStrip items={data.signups} today={data.today} path={data.path} />
 	{/if}
 
+	{#if !isSeeAs}
 	<div class="wrap page-head">
 		<nav class="page-names" class:is-under={isUnder} aria-label="Pages" bind:this={navEl}>
 			{#each PAGES as p (p.href)}
@@ -127,7 +143,7 @@
 		</nav>
 	</div>
 
-	{#if pagesOpen}
+	{#if pagesOpen && !isSeeAs}
 		<div class="wrap page-list-slot">
 			<div id="next-page-list" class="page-list" bind:this={listEl}>
 				{#each PAGES as p (p.href)}
@@ -138,8 +154,9 @@
 			</div>
 		</div>
 	{/if}
+	{/if}
 
-	{#if data.flash}
+	{#if data.flash && !isSeeAs}
 		<div class="wrap"><div class="flash" role="status">
 			<p>{data.flash.words}</p>
 			{#if data.flash.undo}
@@ -152,12 +169,18 @@
 		</div></div>
 	{/if}
 	{@render children()}
-	<footer class="wrap foot-links"><a href="/next/settings" aria-current={on('/next/settings') ? 'true' : undefined}>Settings</a> <a href="/next/as" aria-current={on('/next/as') ? 'true' : undefined}>See As a Volunteer</a></footer>
+	{#if !isSeeAs}
+		<footer class="wrap foot-links">
+			<a class="key next-key foot-btn" href="/next/as" aria-current={on('/next/as') ? 'true' : undefined}>See As a Volunteer</a>
+			<a class="key next-key foot-btn" href="/next/settings" aria-current={on('/next/settings') ? 'true' : undefined}>Settings</a>
+		</footer>
+	{/if}
 </div>
 
 <style>
 	.trial {
 		background: var(--next-sand);
+		color: var(--next-on-sand);
 		font-size: var(--fs-label);
 		padding: var(--space-1) 0;
 		border-bottom: 1px solid var(--next-row);
@@ -171,13 +194,15 @@
 		margin-top: var(--space-3);
 		padding: var(--space-2) var(--space-3);
 		background: var(--next-sand);
+		color: var(--next-on-sand);
 		border-radius: var(--radius);
 		font-weight: 600;
 	}
 	.foot-links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-6);
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
 		padding-top: var(--space-4);
 		padding-bottom: var(--space-6);
 		margin-top: var(--space-6);
@@ -191,10 +216,16 @@
 		right: var(--gutter);
 		border-top: 1px solid var(--next-row);
 	}
-	.foot-links a {
+	.foot-btn {
 		display: inline-flex;
 		align-items: center;
-		min-height: var(--control-h);
+		min-height: var(--control-min);
+		padding: var(--space-1) var(--space-3);
+		font-size: var(--fs-label);
+		background: var(--surface);
+	}
+	.foot-btn[aria-current='true'] {
+		border-color: var(--text);
 	}
 	.page-head {
 		padding-top: var(--space-4);

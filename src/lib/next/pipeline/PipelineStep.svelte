@@ -495,7 +495,7 @@
 		padding: 0 var(--space-2);
 		border-radius: var(--radius-key);
 		background: var(--next-gold);
-		color: var(--text);
+		color: var(--next-on-gold);
 		font-size: var(--fs-label);
 		font-weight: 600;
 		line-height: 1.4;

@@ -230,14 +230,14 @@
 		max-width: 100%;
 		white-space: normal;
 		background: var(--next-gold);
-		color: var(--text-strong);
+		color: var(--next-on-gold);
 		border: 1px solid var(--border-strong);
 		box-shadow: none;
 		background-image: none;
 	}
 	.star-toggle:hover {
 		background: var(--next-gold);
-		color: var(--text-strong);
+		color: var(--next-on-gold);
 		border-color: var(--text-strong);
 	}
 	.star-toggle[aria-pressed='true'] {

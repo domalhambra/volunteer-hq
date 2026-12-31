@@ -249,7 +249,7 @@
 	}
 	.row-star.is-starred :global(.key) {
 		background: var(--next-gold);
-		color: var(--text-strong);
+		color: var(--next-on-gold);
 		border-color: var(--border-strong);
 		font-weight: 600;
 	}

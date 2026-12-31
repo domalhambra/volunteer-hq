@@ -293,7 +293,7 @@
 		gap: var(--space-1);
 		padding: 0 var(--space-2);
 		background: var(--next-gold);
-		color: var(--text);
+		color: var(--next-on-gold);
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-key);
 		font-size: var(--fs-label);

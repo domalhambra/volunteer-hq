@@ -301,19 +301,19 @@
 
 	/* Four teal steps from tokens.css + neutral muted step, distinct lightness across 2px gaps */
 	.seg-tone-s4 {
-		background: var(--next-action-deep);
+		background: var(--next-s4);
 	}
 	.seg-tone-s3 {
-		background: var(--next-action);
+		background: var(--next-s3);
 	}
 	.seg-tone-s2 {
-		background: color-mix(in srgb, var(--next-action) 65%, var(--surface-raised));
+		background: var(--next-s2);
 	}
 	.seg-tone-s1 {
-		background: color-mix(in srgb, var(--next-action) 42%, var(--surface-raised));
+		background: var(--next-s1);
 	}
 	.seg-tone-muted {
-		background: var(--next-row);
+		background: var(--next-gone);
 		box-shadow: inset 0 0 0 1px var(--border);
 	}
 

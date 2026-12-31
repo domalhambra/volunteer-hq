@@ -548,7 +548,7 @@
 	}
 	.star-toggle.is-on {
 		background: var(--next-gold);
-		color: var(--text-strong);
+		color: var(--next-on-gold);
 		border: 2px solid var(--text-strong);
 	}
 	.apply-btn {
@@ -678,7 +678,7 @@
 	.shift-star.is-pri {
 		padding: 0 var(--space-2);
 		background: var(--next-gold);
-		color: var(--text-strong);
+		color: var(--next-on-gold);
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-key);
 		font-weight: 600;

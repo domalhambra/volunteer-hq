@@ -6,6 +6,7 @@ import { choices } from '../../lib/server/next/choices';
 import { nextOpen } from '../../lib/server/next/gate';
 import { loadNextState } from '../../lib/server/next/state';
 import { SIGNUPS_COOKIE, newSignupsFrom } from '../../lib/next/motion/signups';
+import { DISPLAY_COOKIE, parseDisplayCookie } from '../../lib/next/settings/display';
 
 /** The new look is a trial: a site shows it only once its switch is on (`gate.ts`). Otherwise it answers 404. */
 export const load: LayoutServerLoad = async (event) => {
@@ -28,6 +29,7 @@ export const load: LayoutServerLoad = async (event) => {
 
 	const closedDay = event.cookies.get(SIGNUPS_COOKIE) ?? null;
 	const signups = newSignupsFrom(state.people, state.today, closedDay);
+	const display = parseDisplayCookie(event.cookies.get(DISPLAY_COOKIE));
 
 	return {
 		path: event.url.pathname,
@@ -35,6 +37,7 @@ export const load: LayoutServerLoad = async (event) => {
 		flash: takeFlash(event.cookies),
 		local: import.meta.env.DEV,
 		today: state.today,
-		signups
+		signups,
+		display
 	};
 };

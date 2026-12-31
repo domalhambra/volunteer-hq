@@ -569,7 +569,7 @@
 	}
 	.star-toggle.is-on {
 		background: var(--next-gold);
-		color: var(--text-strong);
+		color: var(--next-on-gold);
 		border: 2px solid var(--text-strong);
 	}
 	.sc-apply-btn {
