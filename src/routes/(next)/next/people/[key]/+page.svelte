@@ -24,7 +24,7 @@
 					save="star"
 					quick
 					fields={{ person: data.profile.who.key, on: data.profile.star ? '0' : '1' }}
-					label={data.profile.star ? '★ Priority Volunteer' : 'Make a Priority'}
+					label={data.profile.star ? '★ Priority Volunteer' : '☆ Make a Priority'}
 				/>
 			</div>
 			<div class="name-toggle" class:is-runner={data.profile.runner}>
@@ -63,19 +63,24 @@
 	.name-row {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-2) var(--space-4);
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
 	}
 	.name-row h1 {
 		font-size: var(--fs-title);
 		line-height: var(--lh-tight);
 		color: var(--text-strong);
+		margin-inline-end: var(--space-2);
 	}
 	.name-actions {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-start;
+		align-items: center;
 		gap: var(--space-2);
+	}
+	.name-toggle :global(.key) {
+		min-height: var(--control-min);
+		font-size: var(--fs-label);
 	}
 	.name-toggle.is-star :global(.key) {
 		background: var(--next-gold);
@@ -100,7 +105,11 @@
 
 	@media (min-width: 1000px) {
 		.profile-grid {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+			grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr);
+		}
+		.profile-about {
+			position: sticky;
+			top: var(--space-4);
 		}
 	}
 </style>

@@ -92,7 +92,10 @@
 		box-shadow: none;
 		color: var(--text);
 		font-size: var(--fs-body);
-		font-weight: 700;
+		font-weight: 600;
+		text-decoration: underline 1px;
+		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+		text-underline-offset: .22em;
 	}
 	details.more-group > summary.more-toggle::after {
 		content: none;

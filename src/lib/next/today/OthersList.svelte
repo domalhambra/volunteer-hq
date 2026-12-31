@@ -72,7 +72,7 @@
 		border-bottom: 1px solid var(--next-row);
 	}
 	.step-other-name a {
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	@container tasks (min-width: 560px) {

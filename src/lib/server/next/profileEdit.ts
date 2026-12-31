@@ -76,12 +76,18 @@ export async function loadProfileEdit(
 		notes.push({ text: p.notes.trim(), from: 'People notes' });
 	}
 
-	if (pv.signupNote) {
-		const from = pv.signedUpOn
-			? `${pv.signupNote.from}, ${shortDayWords(pv.signedUpOn)}`
-			: pv.signupNote.from;
-		notes.push({ text: pv.signupNote.text, from });
-	}
+	const signedUpDay = pv.signedUpOn ? shortDayWords(pv.signedUpOn) : null;
+	const signupWords: ProfileNote | null = pv.signupNote
+		? {
+				text: pv.signupNote.text,
+				from:
+					pv.signupNote.from === 'Written on the signup form' && signedUpDay
+						? `${pv.who.name} wrote at signup, ${signedUpDay}`
+						: signedUpDay
+							? `${pv.signupNote.from}, ${signedUpDay}`
+							: pv.signupNote.from
+			}
+		: null;
 
 	const upcoming = pv.upcoming.map((b) => ({
 		booking: b.booking.source_key,
@@ -110,6 +116,9 @@ export async function loadProfileEdit(
 		awayUntil: pv.awayUntil,
 		uninterested: pv.uninterested,
 		upcoming,
-		notes
+		notes,
+		signedUpOn: pv.signedUpOn,
+		signedUpDay,
+		signupWords
 	};
 }

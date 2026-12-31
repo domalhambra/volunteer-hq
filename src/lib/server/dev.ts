@@ -40,6 +40,18 @@ async function seed() {
 	await migrate(db as never, { migrationsFolder: 'drizzle' });
 	if (process.env.VHQ_DEV === 'newlook') {
 		const { orgId } = await seedNewLook(db);
+		// The workbook's own goal, as Home's Settings would give it: the same as the mockup's.
+		await db.insert(schema.home_setting).values({
+			org_id: orgId,
+			source_key: 'home:settings',
+			source_row: 2,
+			goal: 2500,
+			deadline: '2027-02-12',
+			weekly_goal: 400,
+			campaign_start: '2026-12-28',
+			campaign_end: '2027-02-12',
+			overdue_days: 7
+		});
 		setDb(db);
 		return { db, orgId };
 	}
