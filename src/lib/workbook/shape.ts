@@ -343,6 +343,17 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	sheetLog: ['ID', 'Status', 'Reported on shifts']
 };
 
+/**
+ * Optional read columns that never make an otherwise blank row count as a row.
+ * Keeps blank rows with stray values in these columns from becoming `no-name`
+ * or `unknown-type` problems, matching `main`.
+ */
+export const NOT_COUNTED: Partial<Record<TabKey, readonly string[]>> = {
+	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER],
+	places: [ID_HEADER],
+	sheetLog: [RUNNER_HAS_HEADER]
+};
+
 /** Tabs in the workbook that the app never reads. */
 export const NOT_READ = [
 	'How to use',
