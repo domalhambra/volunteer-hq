@@ -779,7 +779,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 					finishes: false,
 					facts,
 					note: null,
-					handOff: null
+					handOff: null,
+					form: { kind: 'report', booking: noReport.booking.source_key }
 				}
 			});
 			return;
@@ -803,7 +804,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 					finishes: false,
 					facts,
 					note: signupNote,
-					handOff: null
+					handOff: null,
+					form: { kind: 'contact', person: who.key, first: false }
 				}
 			});
 			return;
@@ -827,7 +829,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 					finishes: false,
 					facts,
 					note: signupNote,
-					handOff: null
+					handOff: null,
+					form: { kind: 'contact', person: who.key, first: false }
 				}
 			});
 			return;
@@ -851,7 +854,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 					finishes: false,
 					facts,
 					note: signupNote,
-					handOff: null
+					handOff: null,
+					form: { kind: 'contact', person: who.key, first: true }
 				}
 			});
 			return;
@@ -876,7 +880,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 					finishes: false,
 					facts,
 					note: signupNote,
-					handOff: null
+					handOff: null,
+					form: { kind: 'contact', person: who.key, first: false }
 				}
 			});
 		}
@@ -956,7 +961,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 						finishes: false,
 						facts: pv.facts,
 						note: null,
-						handOff: h
+						handOff: h,
+						form: { kind: 'planBlank', booking: b.booking.source_key, dueDay: b.shift.date, sheets: b.blankCount }
 					}
 				});
 			} else if (isVolunteerPickup(b.whoDelivers)) {
@@ -974,7 +980,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 						finishes: true,
 						facts: pv.facts,
 						note: null,
-						handOff: h
+						handOff: h,
+						form: { kind: 'blankReceived', booking: b.booking.source_key }
 					}
 				});
 			} else if (h.state === 'unconfirmed') {
@@ -992,7 +999,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 						finishes: true,
 						facts: pv.facts,
 						note: null,
-						handOff: h
+						handOff: h,
+						form: { kind: 'blankReceived', booking: b.booking.source_key }
 					}
 				});
 			}
@@ -1029,7 +1037,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 							finishes: false,
 							facts: pv.facts,
 							note: null,
-							handOff: h
+							handOff: h,
+							form: { kind: 'planCompleted', booking: b.booking.source_key }
 						}
 					});
 				} else if (h.held) {
@@ -1048,7 +1057,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 							finishes: true,
 							facts: pv.facts,
 							note: null,
-							handOff: h
+							handOff: h,
+							form: { kind: 'completedReceived', booking: b.booking.source_key }
 						}
 					});
 				} else if (isVolunteerDropoff(b.whoCollects)) {
@@ -1068,7 +1078,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 							finishes: true,
 							facts: pv.facts,
 							note: null,
-							handOff: h
+							handOff: h,
+							form: { kind: 'completedReceived', booking: b.booking.source_key }
 						}
 					});
 				} else if (h.state === 'unconfirmed') {
@@ -1087,7 +1098,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 							finishes: true,
 							facts: pv.facts,
 							note: null,
-							handOff: h
+							handOff: h,
+							form: { kind: 'completedReceived', booking: b.booking.source_key }
 						}
 					});
 				}
@@ -1107,7 +1119,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 						finishes: false,
 						facts: pv.facts,
 						note: null,
-						handOff: null
+						handOff: null,
+						form: { kind: 'count', booking: b.booking.source_key, reported: b.reportedCount }
 					}
 				});
 			}
@@ -1131,7 +1144,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 				finishes: false,
 				facts: [],
 				note: null,
-				handOff: null
+				handOff: null,
+				form: { kind: 'checkResult', waiting: unchecked }
 			}
 		});
 	}
@@ -1173,7 +1187,8 @@ export async function loadNextState(db: Db, group: Group): Promise<NextState> {
 				finishes: false,
 				facts: [],
 				note: null,
-				handOff: null
+				handOff: null,
+				form: { kind: 'fillShift', shift: sh.source_key }
 			}
 		});
 	}

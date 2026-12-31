@@ -1,18 +1,22 @@
 <script lang="ts">
+	import type { Saved } from '../saves';
 	import type { HandOff, Task } from '../types';
 	import Facts from '../Facts.svelte';
 	import Later from '../Later.svelte';
+	import TaskFormView from '../forms/TaskFormView.svelte';
 
 	let {
 		task,
 		jobTitle = '',
 		jobSub = '',
-		showWhoLink = false
+		showWhoLink = false,
+		onsaved
 	}: {
 		task: Task;
 		jobTitle?: string;
 		jobSub?: string;
 		showWhoLink?: boolean;
+		onsaved?: (done: Saved) => void;
 	} = $props();
 
 	const HANDOFF_STATE: Record<HandOff['state'], string> = {
@@ -74,7 +78,11 @@
 	{/if}
 
 	<div class="detail-act">
-		<Later label={task.action} finishes={task.finishes} />
+		{#if task.form}
+			<TaskFormView {task} {onsaved} />
+		{:else}
+			<Later label={task.action} finishes={task.finishes} />
+		{/if}
 	</div>
 </div>
 
@@ -152,6 +160,15 @@
 		color: var(--text-muted);
 	}
 	.detail-act {
-		align-self: flex-start;
+		width: 100%;
+	}
+	.detail-box:has(:global(.saved)) {
+		padding: var(--space-2) 0;
+		margin: 0;
+		background: transparent;
+		border: 0;
+	}
+	.detail-box:has(:global(.saved)) > :not(.detail-act) {
+		display: none;
 	}
 </style>
