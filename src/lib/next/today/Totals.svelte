@@ -1,0 +1,76 @@
+<script lang="ts">
+	import type { Today } from '../types';
+
+	let { totals }: { totals: Today['totals'] } = $props();
+</script>
+
+<aside class="counts-section" aria-labelledby="signatures-head">
+	<h2 id="signatures-head" class="sec-head">Signatures</h2>
+	<ul class="counts-grid">
+		{#each totals as item (item.label)}
+			<li class="stat-box">
+				<span class="stat-label">{item.label}</span>
+				{#if item.n !== null}
+					<span class="stat-num">{item.n.toLocaleString('en-US')}</span>
+				{:else}
+					<span class="stat-missing">Not in the workbook yet</span>
+				{/if}
+				<span class="stat-desc">{item.note}</span>
+			</li>
+		{/each}
+	</ul>
+</aside>
+
+<style>
+	.counts-section {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+	.sec-head {
+		margin: 0;
+		font-size: var(--fs-h2);
+		line-height: var(--lh-tight);
+		color: var(--text-strong);
+	}
+	.counts-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-3);
+	}
+	@media (min-width: 640px) and (max-width: 999px) {
+		.counts-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	.stat-box {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--space-4);
+		background: var(--surface);
+		border: 1px solid var(--next-row);
+		border-radius: var(--radius);
+	}
+	.stat-label {
+		font-size: var(--fs-label);
+		font-weight: 700;
+		color: var(--text-strong);
+	}
+	.stat-num {
+		font-size: var(--fs-title);
+		font-weight: 700;
+		line-height: var(--lh-tight);
+		font-variant-numeric: tabular-nums;
+		color: var(--text-strong);
+	}
+	.stat-missing {
+		font-size: var(--fs-body);
+		color: var(--text-muted);
+	}
+	.stat-desc {
+		font-size: var(--fs-label);
+		color: var(--text-muted);
+	}
+</style>
