@@ -760,23 +760,23 @@
 
 	/* Six distinct tones from tokens.css with clear lightness steps across gaps */
 	.bar-tone-s4 {
-		background: var(--next-action-deep);
+		background: var(--next-s4);
 	}
 	.bar-tone-gone {
-		background: color-mix(in srgb, var(--border) 72%, var(--section-300));
+		background: var(--next-gone);
 	}
 	.bar-tone-s3 {
-		background: var(--next-action);
+		background: var(--next-s3);
 	}
 	.bar-tone-muted {
 		background: var(--next-row);
 		box-shadow: inset 0 0 0 1px var(--border);
 	}
 	.bar-tone-s2 {
-		background: color-mix(in srgb, var(--next-action) 65%, var(--surface-raised));
+		background: var(--next-s2);
 	}
 	.bar-tone-s1 {
-		background: color-mix(in srgb, var(--next-action) 42%, var(--surface-raised));
+		background: var(--next-s1);
 	}
 
 	.sigs-hint {

@@ -85,8 +85,7 @@ function volunteerSummary(pv: PersonView): string {
 	const nextShift = pv.upcoming[0];
 	const stepLabel = stepWords(pv.step);
 	if (nextShift) {
-		const when = `${weekdayWords(nextShift.shift.date)}, ${dayMonthWords(nextShift.shift.date)}`;
-		return `${stepLabel} · ${when} at ${nextShift.placeName}`;
+		return `${stepLabel} · ${dateWords(nextShift.shift.date)} at ${nextShift.placeName}`;
 	}
 	return stepLabel;
 }

@@ -204,7 +204,7 @@
 	}
 	.lp-star-wrap.is-star :global(.key) {
 		background: var(--next-gold);
-		color: var(--text);
+		color: var(--next-on-gold);
 		border-color: var(--border-strong);
 	}
 	.lp-star-badge {
@@ -213,6 +213,7 @@
 		min-height: var(--control-h);
 		padding: 0 var(--space-3);
 		background: var(--next-gold);
+		color: var(--next-on-gold);
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-key);
 		font-weight: 600;

@@ -3,10 +3,12 @@
 	 * Always-dark top band for See As a Volunteer (`/next/as/[key]`), plainly
 	 * separate from the volunteer's own light page below. Announces who is
 	 * being previewed, that nothing pressed is saved, and provides "See Someone
-	 * Else" (with shared `settle` motion) and "Back to Volunteer HQ".
+	 * Else" (shared `settlePanel` with JS; direct link to `/next/as` without JS)
+	 * and "Back to Volunteer HQ".
 	 */
+	import { onMount, tick } from 'svelte';
 	import type { PickerItem } from '../../server/next/as';
-	import { settle } from '../settle';
+	import { settlePanel } from '../motion';
 	import VolunteerPicker from './VolunteerPicker.svelte';
 
 	let {
@@ -20,22 +22,75 @@
 		picker: PickerItem[];
 		notice?: string | null;
 	} = $props();
+
+	let jsReady = $state(false);
+	let open = $state(false);
+	let btnEl = $state<HTMLButtonElement | null>(null);
+	let panelEl = $state<HTMLElement | null>(null);
+	let stopPanel: (() => void) | null = null;
+
+	onMount(() => {
+		jsReady = true;
+		return () => {
+			stopPanel?.();
+		};
+	});
+
+	async function togglePicker() {
+		if (open) {
+			stopPanel?.();
+			stopPanel = null;
+			open = false;
+			btnEl?.focus({ preventScroll: true });
+			return;
+		}
+		open = true;
+		await tick();
+		stopPanel?.();
+		stopPanel = panelEl ? settlePanel(panelEl, btnEl) : null;
+		const inp = panelEl?.querySelector<HTMLInputElement>('input[type="search"]');
+		inp?.focus({ preventScroll: true });
+	}
+
+	function onKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			togglePicker();
+		}
+	}
 </script>
+
+<svelte:window onkeydown={onKeyDown} />
 
 <aside class="role-band" aria-label="Volunteer Preview Controls">
 	<div class="wrap role-band-inner">
 		<div class="role-band-top">
 			<p class="role-band-copy">{bandText}</p>
 			<div class="role-band-actions">
-				<details class="band-pick" use:settle>
-					<summary class="band-btn">See Someone Else</summary>
-					<div class="band-pick-panel">
-						<VolunteerPicker items={picker} searchId="see-as-band-search" inBand />
-					</div>
-				</details>
-				<a class="band-btn band-primary" href={backHref}>Back to Volunteer HQ</a>
+				{#if jsReady}
+					<button
+						type="button"
+						class="key band-btn"
+						aria-expanded={open ? 'true' : 'false'}
+						aria-controls="band-picker-panel"
+						bind:this={btnEl}
+						onclick={togglePicker}
+					>
+						See Someone Else
+					</button>
+				{:else}
+					<a class="key band-btn" href="/next/as">See Someone Else</a>
+				{/if}
+				<a class="key band-btn band-primary" href={backHref}>Back to Volunteer HQ</a>
 			</div>
 		</div>
+
+		{#if open}
+			<div id="band-picker-panel" class="band-pick-panel" bind:this={panelEl}>
+				<VolunteerPicker items={picker} searchId="see-as-band-search" inBand />
+			</div>
+		{/if}
+
 		{#if notice}
 			<p class="role-band-notice" role="status">{notice}</p>
 		{/if}
@@ -70,14 +125,6 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	.band-pick {
-		display: contents;
-	}
-	.band-pick[open] {
-		display: block;
-		flex: 1 0 100%;
-		order: 2;
-	}
 	.band-btn {
 		display: inline-flex;
 		align-items: center;
@@ -95,15 +142,6 @@
 		box-shadow: none;
 		text-decoration: none;
 		cursor: pointer;
-		list-style: none;
-		width: fit-content;
-	}
-	.band-btn::-webkit-details-marker {
-		display: none;
-	}
-	.band-btn::after {
-		content: none;
-		display: none;
 	}
 	.band-btn:hover {
 		background: var(--next-band-surface);
@@ -125,7 +163,7 @@
 		outline-offset: 1px;
 	}
 	.band-pick-panel {
-		padding-top: var(--space-2);
+		padding-top: var(--space-1);
 	}
 	.role-band-notice {
 		padding: var(--space-2) var(--space-3);

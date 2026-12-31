@@ -274,7 +274,7 @@
 	}
 	.place-star-wrap.is-star :global(.key) {
 		background: var(--next-gold);
-		color: var(--text);
+		color: var(--next-on-gold);
 		border-color: var(--border-strong);
 	}
 	.star-static {

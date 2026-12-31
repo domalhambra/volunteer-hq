@@ -260,6 +260,11 @@
 		list-style: none;
 		width: fit-content;
 	}
+	.set-edit[open] > .set-edit-btn {
+		background: var(--surface);
+		border-color: var(--text);
+		box-shadow: none;
+	}
 	.set-edit-btn::-webkit-details-marker {
 		display: none;
 	}

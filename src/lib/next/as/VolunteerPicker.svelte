@@ -52,7 +52,7 @@
 	<ul class="see-as-list">
 		{#each filtered as it (it.key)}
 			<li>
-				<a class="see-as-item-btn" href={it.href}>
+				<a class="key see-as-item-btn" href={it.href}>
 					<span class="see-as-item-name">{it.name}</span>
 					<span class="see-as-item-sub">{it.sub}</span>
 				</a>
@@ -103,12 +103,21 @@
 	}
 	.see-as-item-btn {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-content: start;
+		justify-items: start;
 		gap: var(--space-1);
 		width: 100%;
 		padding: var(--space-3) var(--space-2);
 		color: var(--text);
-		text-decoration: none;
+		background: transparent;
+		border: 0;
 		border-bottom: 1px solid var(--next-row);
+		border-radius: 0;
+		box-shadow: none;
+		font-weight: 400;
+		text-align: start;
+		text-decoration: none;
 	}
 	.see-as-item-btn:hover {
 		background: var(--surface-raised);
