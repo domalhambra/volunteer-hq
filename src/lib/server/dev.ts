@@ -40,6 +40,11 @@ async function seed() {
 	await migrate(db as never, { migrationsFolder: 'drizzle' });
 	if (process.env.VHQ_DEV === 'newlook') {
 		const { orgId } = await seedNewLook(db);
+		// A made-up contact, so the preview never falls back to the app's own.
+		await db
+			.update(schema.org)
+			.set({ contact_name: 'Maya Ellison', contact_phone: '(303) 555-0100', contact_email: 'maya@example.org' })
+			.where(eq(schema.org.id, orgId));
 		// The workbook's own goal, as Home's Settings would give it: the same as the mockup's.
 		await db.insert(schema.home_setting).values({
 			org_id: orgId,
