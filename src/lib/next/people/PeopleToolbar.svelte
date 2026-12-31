@@ -152,6 +152,9 @@
 		min-width: 0;
 		max-width: 100%;
 	}
+	.filters-box[open] {
+		flex: 1 1 100%;
+	}
 	.filters-box > summary.filter-trigger {
 		list-style: none;
 		width: max-content;

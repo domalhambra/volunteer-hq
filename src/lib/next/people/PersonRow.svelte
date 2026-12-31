@@ -152,7 +152,7 @@
 	/* Wide desktop: every person is one single line with separate columns */
 	@media (min-width: 1280px) {
 		.person-row {
-			grid-template-columns: 36px minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, 10.5rem) 2.5rem 150px minmax(0, 1.9fr);
+			grid-template-columns: 36px minmax(0, 0.9fr) minmax(0, 1.05fr) minmax(0, 9.75rem) 2.25rem 150px minmax(0, 2.55fr);
 			align-items: center;
 		}
 		.col-contact {
