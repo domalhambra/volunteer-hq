@@ -1,6 +1,8 @@
 <script lang="ts">
+	import type { Saved } from '../saves';
 	import type { Job } from '../types';
 	import { settle } from '../settle';
+	import { collapseLine } from '../forms/motion';
 	import StepTrack from '../StepTrack.svelte';
 	import TaskDetail from './TaskDetail.svelte';
 	import TaskRow from './TaskRow.svelte';
@@ -10,12 +12,17 @@
 
 	let { job }: { job: Job } = $props();
 
+	let finished = $state(false);
 	const single = $derived(job.tasks.length === 1 ? job.tasks[0] : null);
 	const firstTasks = $derived(job.tasks.slice(0, SHOW_FIRST));
 	const moreTasks = $derived(job.tasks.slice(SHOW_FIRST));
+
+	function handleSaved(done: Saved) {
+		if (done.ok) finished = true;
+	}
 </script>
 
-<details class="job-row" use:settle>
+<details class="job-row" class:is-single={Boolean(single)} use:settle out:collapseLine|global={{ active: Boolean(single && finished) }}>
 	<summary class="job-summary">
 		<span class="line-text">
 			<b class="job-title">{job.title}</b>
@@ -33,7 +40,7 @@
 	<div class="job-body">
 		{#if single}
 			<div class="single-task">
-				<TaskDetail task={single} jobTitle={job.title} jobSub={job.sub} showWhoLink />
+				<TaskDetail task={single} jobTitle={job.title} jobSub={job.sub} showWhoLink onsaved={handleSaved} />
 			</div>
 		{:else if job.tasks.length > 0}
 			<div class="job-lines">
@@ -217,5 +224,8 @@
 		details.job-row[open]:not([data-shutting='yes']) .job-lines > .task-list > li {
 			animation: none;
 		}
+	}
+	details.job-row.is-single:has(:global(.saved)) > summary.job-summary {
+		display: none;
 	}
 </style>
