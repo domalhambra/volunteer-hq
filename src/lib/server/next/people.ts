@@ -57,7 +57,14 @@ export async function peoplePage(db: Db, org: Group, filters: PeopleFilters): Pr
 		quadrant: pv.person.home_quadrant ?? null,
 		star: pv.star,
 		step: pv.step,
-		facts: pv.facts
+		facts: pv.facts,
+		followUp: pv.followUp
+			? {
+					due: pv.followUp.due,
+					how: pv.followUp.how ?? 'call',
+					text: pv.followUp.text
+				}
+			: null
 	});
 
 	const groupOrder: { id: StepId; heading: string }[] = [
@@ -153,7 +160,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 			? `Booked for ${upcoming.map((b) => `${when(b)} at ${b.placeName}`).join(', and ')}`
 			: pv.person.welcome_sent && past.length === 0
 				? `No shift booked. Welcome email sent. Waiting for ${who.name} to pick a shift`
-				: 'No shift booked';
+				: 'No shift booked. Open to book one';
 	parts.push({
 		id: 'shift',
 		title: 'Shift',

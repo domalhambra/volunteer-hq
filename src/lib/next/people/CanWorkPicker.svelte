@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SaveForm from '../SaveForm.svelte';
+	import { settle } from '../settle';
 
 	let {
 		person,
@@ -124,54 +125,59 @@
 
 <div class="canwork-wrap">
 	<p class="canwork-summary">{liveSummary}</p>
-	<SaveForm save="canWork" fields={{ person }} label="Save When {name} Can Work">
-		<div class="week-grid" role="group" aria-label="Times of the week when {name} can work">
-			<span class="week-corner" aria-hidden="true"></span>
-			{#each DAYS as d (d.full)}
-				{@const on = daySet.has(d.full)}
-				<label class="week-day" class:is-on={on}>
-					<input
-						type="checkbox"
-						class="sr"
-						name="day"
-						value={d.full}
-						checked={on}
-						onchange={() => toggleDay(d.full)}
-					/>
-					<span class="day-short" aria-hidden="true">{d.short}</span>
-					<span class="day-narrow" aria-hidden="true">{d.narrow}</span>
-					<span class="sr">{d.full}</span>
-				</label>
-			{/each}
+	<details class="canwork-fold" use:settle>
+		<summary class="next-link edit-days">Edit the Days and Times</summary>
+		<div class="canwork-body">
+			<SaveForm save="canWork" fields={{ person }} label="Save When {name} Can Work">
+				<div class="week-grid" role="group" aria-label="Times of the week when {name} can work">
+					<span class="week-corner" aria-hidden="true"></span>
+					{#each DAYS as d (d.full)}
+						{@const on = daySet.has(d.full)}
+						<label class="week-day" class:is-on={on}>
+							<input
+								type="checkbox"
+								class="sr"
+								name="day"
+								value={d.full}
+								checked={on}
+								onchange={() => toggleDay(d.full)}
+							/>
+							<span class="day-short" aria-hidden="true">{d.short}</span>
+							<span class="day-narrow" aria-hidden="true">{d.narrow}</span>
+							<span class="sr">{d.full}</span>
+						</label>
+					{/each}
 
-			{#each TIMES as t (t.value)}
-				{@const rowOn = timeSet.has(t.value)}
-				<label class="week-part" class:is-on={rowOn}>
-					<input
-						type="checkbox"
-						class="sr"
-						name="time"
-						value={t.value}
-						checked={rowOn}
-						onchange={() => toggleTime(t.value)}
-					/>
-					<span>{t.label}</span>
-				</label>
-				{#each DAYS as d (d.full)}
-					{@const on = cellOn(d.full, t.value)}
-					<button
-						type="button"
-						class="week-cell"
-						aria-pressed={on ? 'true' : 'false'}
-						aria-label="{d.full} {t.label.toLowerCase()}"
-						onclick={() => toggleCell(d.full, t.value)}
-					>
-						{#if on}<span aria-hidden="true">✓</span>{/if}
-					</button>
-				{/each}
-			{/each}
+					{#each TIMES as t (t.value)}
+						{@const rowOn = timeSet.has(t.value)}
+						<label class="week-part" class:is-on={rowOn}>
+							<input
+								type="checkbox"
+								class="sr"
+								name="time"
+								value={t.value}
+								checked={rowOn}
+								onchange={() => toggleTime(t.value)}
+							/>
+							<span>{t.label}</span>
+						</label>
+						{#each DAYS as d (d.full)}
+							{@const on = cellOn(d.full, t.value)}
+							<button
+								type="button"
+								class="week-cell"
+								aria-pressed={on ? 'true' : 'false'}
+								aria-label="{d.full} {t.label.toLowerCase()}"
+								onclick={() => toggleCell(d.full, t.value)}
+							>
+								{#if on}<span aria-hidden="true">✓</span>{/if}
+							</button>
+						{/each}
+					{/each}
+				</div>
+			</SaveForm>
 		</div>
-	</SaveForm>
+	</details>
 </div>
 
 <style>
@@ -185,6 +191,39 @@
 	.canwork-summary {
 		font-size: var(--fs-body);
 		color: var(--text);
+	}
+	details.canwork-fold {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	details.canwork-fold > summary.edit-days {
+		display: inline-flex;
+		align-items: center;
+		width: fit-content;
+		min-height: var(--control-min);
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		background-image: none;
+		box-shadow: none;
+		font-size: var(--fs-label);
+		font-weight: 600;
+		color: var(--text-muted);
+		list-style: none;
+	}
+	details.canwork-fold > summary.edit-days::-webkit-details-marker {
+		display: none;
+	}
+	details.canwork-fold > summary.edit-days::after {
+		content: none;
+	}
+	details.canwork-fold > summary.edit-days:hover {
+		color: var(--text);
+	}
+	.canwork-body {
+		padding-top: var(--space-1);
 	}
 	.week-grid {
 		display: grid;
@@ -222,7 +261,7 @@
 	.week-day,
 	.week-part {
 		background: var(--section-100);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.week-part {
 		justify-content: flex-start;
@@ -256,7 +295,7 @@
 	.week-cell {
 		border-radius: 0;
 		cursor: pointer;
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.week-cell:hover {
 		background: var(--section-050);

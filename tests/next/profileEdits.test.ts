@@ -61,7 +61,7 @@ describe('profile editing and Add a Person', () => {
 		expect(offHtml).toContain('action="/next/save?/star"');
 		expect(offHtml).toContain('action="/next/save?/runner"');
 		expect(offHtml).toContain('<input type="hidden" name="on" value="1"');
-		expect(flat(offHtml)).toContain('Make a Priority');
+		expect(flat(offHtml)).toContain('☆ Make a Priority');
 		expect(flat(offHtml)).toContain('Make a Runner');
 
 		const onHtml = renderProfile({ ...NELL_PROFILE, star: true, runner: true });
@@ -84,7 +84,9 @@ describe('profile editing and Add a Person', () => {
 		});
 		expect(html).toContain('action="/next/save?/phone"');
 		expect(html).toContain('action="/next/save?/email"');
-		expect(flat(html)).toContain('Edit');
+		expect(flat(html)).toContain('Edit the Phone Number');
+		expect(flat(html)).toContain('Edit the Email Address');
+		expect(flat(html)).toContain('Edit the Home Area');
 		expect(flat(html)).not.toContain('A Welcome email that is waiting can go out once the address is saved.');
 
 		const waitingMissingHtml = renderProfile(
@@ -146,7 +148,7 @@ describe('profile editing and Add a Person', () => {
 		for (const q of ['NW', 'NE', 'SW', 'SE']) {
 			expect(html).toContain(`value="${q}"`);
 		}
-		expect(flat(html)).toContain('214 Example Street NW, Unit 2B, 00012');
+		expect(flat(html)).toContain('Lives at 214 Example Street NW, Unit 2B, 00012');
 		expect(flat(html)).not.toContain('NW NW');
 	});
 
@@ -183,16 +185,25 @@ describe('profile editing and Add a Person', () => {
 		expect(flat(html)).toContain('Save When Milo Oduya Can Work');
 	});
 
-	test('6. Notes form has a field and Add the Note, and loadProfileEdit returns notes newest first with day and author', async () => {
+	test('6. Notes form has an sr-only label and Add the Note, signup words appear in the left card, and organizer notes are newest first', async () => {
 		const db = await testDb();
 		const { org } = await seedNewLook(db);
-		await db.insert(schema.note).values({
-			org_id: org.id,
-			person_key: 'trial:nell',
-			at: new Date('2027-01-14T15:00:00Z'),
-			by: 'maya@example.org',
-			text: 'Called and left a voicemail about Friday shifts.'
-		});
+		await db.insert(schema.note).values([
+			{
+				org_id: org.id,
+				person_key: 'trial:nell',
+				at: new Date('2027-01-13T15:00:00Z'),
+				by: 'maya@example.org',
+				text: 'Earlier note about Friday availability.'
+			},
+			{
+				org_id: org.id,
+				person_key: 'trial:nell',
+				at: new Date('2027-01-14T15:00:00Z'),
+				by: 'maya@example.org',
+				text: 'Called and left a voicemail about Friday shifts.'
+			}
+		]);
 
 		const [profile, edit] = await Promise.all([
 			profilePage(db, org, 'trial:nell'),
@@ -204,16 +215,19 @@ describe('profile editing and Add a Person', () => {
 		expect(edit!.notes[0].text).toBe('Called and left a voicemail about Friday shifts.');
 		expect(edit!.notes[0].from).toContain('Maya Ellison');
 		expect(edit!.notes[0].from).toContain('Thursday, Jan 14');
-		// Earlier signup note sits after newer organizer note
-		expect(edit!.notes[edit!.notes.length - 1].text).toContain('Fridays are best');
-		expect(edit!.notes[edit!.notes.length - 1].from).toContain('Written on the signup form');
+		expect(edit!.notes[1].text).toBe('Earlier note about Friday availability.');
+		expect(edit!.signupWords?.text).toContain('Fridays are best');
+		expect(edit!.signupWords?.from).toContain('Nell Avery wrote at signup, Wednesday, Jan 13');
 
 		const html = renderProfile(profile!, edit!);
 		expect(html).toContain('action="/next/save?/note"');
 		expect(html).toContain('name="text"');
+		expect(html).toMatch(/<label class="sr[^"]*" for="profile-note-text">Notes about Nell Avery<\/label>/);
 		expect(flat(html)).toContain('Add the Note');
+		expect(flat(html)).toContain('Given at signup, Wednesday, Jan 13.');
+		expect(flat(html)).toContain('“I can do weekdays after 4 pm. Fridays are best.”');
 		expect(flat(html).indexOf('Called and left a voicemail')).toBeLessThan(
-			flat(html).indexOf('Fridays are best')
+			flat(html).indexOf('Earlier note about Friday availability.')
 		);
 	});
 
@@ -280,17 +294,24 @@ describe('profile editing and Add a Person', () => {
 		expect(restingHtml).toContain('action="/next/save?/interested"');
 		expect(flat(restingHtml)).toContain('Interested Again');
 
-		// Blank planBlank, After-Shift Report, and Completed Sheets Part.form values from buildParts
+		// Blank planBlank, After-Shift Report, and Completed Sheets draw real TaskFormView forms
 		const mabel = (await profilePage(db, org, 'trial:mabel'))!;
 		expect(mabel.parts.find((p) => p.id === 'blank')?.form).toMatchObject({ kind: 'planBlank' });
+		const mabelHtml = renderProfile(mabel);
+		expect(mabelHtml).toContain('data-part-form="planBlank"');
+		expect(mabelHtml).toContain('action="/next/save?/planBlank"');
 
 		const bram = (await profilePage(db, org, 'trial:bram'))!;
 		expect(bram.parts.find((p) => p.id === 'report')?.form).toMatchObject({ kind: 'report' });
-		expect(renderProfile(bram)).toContain('data-part-form="report"');
+		const bramHtml = renderProfile(bram);
+		expect(bramHtml).toContain('data-part-form="report"');
+		expect(bramHtml).toContain('action="/next/save?/report"');
 
 		const yusuf = (await profilePage(db, org, 'trial:yusuf'))!;
 		expect(yusuf.parts.find((p) => p.id === 'completed')?.form).toMatchObject({ kind: 'completedReceived' });
-		expect(renderProfile(yusuf)).toContain('data-part-form="completedReceived"');
+		const yusufHtml = renderProfile(yusuf);
+		expect(yusufHtml).toContain('data-part-form="completedReceived"');
+		expect(yusufHtml).toContain('action="/next/save?/completedReceived"');
 	});
 
 	test('8. People rows have pressable stars, inline missing phone/email forms, and priority group first', async () => {

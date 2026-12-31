@@ -39,4 +39,10 @@ export type ProfileEdit = {
 	upcoming: UpcomingShiftEdit[];
 	/** Notes newest first, each with its day and who wrote the words. */
 	notes: ProfileNote[];
+	/** ISO day when the volunteer signed up, if known. */
+	signedUpOn?: string | null;
+	/** Readable day when the volunteer signed up (e.g. "Wednesday, Jan 13"). */
+	signedUpDay?: string | null;
+	/** What the volunteer wrote or said at signup, shown in quotation marks in the left card. */
+	signupWords?: ProfileNote | null;
 };

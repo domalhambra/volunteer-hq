@@ -210,7 +210,7 @@
 	}
 	.filter-field label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text);
 	}
 	.filter-field select {
@@ -250,6 +250,11 @@
 		align-items: flex-start;
 		max-width: 100%;
 	}
+	@media (min-width: 700px) {
+		.add-wrap {
+			margin-inline-start: auto;
+		}
+	}
 	.active-line {
 		display: flex;
 		flex-wrap: wrap;
@@ -258,12 +263,17 @@
 	}
 	.active-words {
 		font-size: var(--fs-body);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text);
 	}
 	@media (max-width: 699px) {
 		.search-wrap {
 			flex: 1 1 100%;
+		}
+		.filter-trigger,
+		.star-toggle {
+			font-size: var(--fs-label);
+			padding: var(--space-1) var(--space-2);
 		}
 		.filters-box[open] {
 			flex: 1 1 100%;

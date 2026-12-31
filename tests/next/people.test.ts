@@ -62,6 +62,8 @@ describe('/next/people server rendering', () => {
 		expect(text).toContain('No phone number');
 		expect(text).toContain('Rory Yates');
 		expect(text).toContain('No email address');
+		// Follow-up dates are interactive triggers with an arrow pointing to the follow-up editor
+		expect(html).toMatch(/class="fu-trigger\b[^"]*"[^>]*href="\/next\/people\/trial%3Ajune#part-follow_up"/);
 	});
 
 	test('renders search, filters, priority toggle, and Add a Person in one GET form that works without script', () => {
@@ -130,22 +132,26 @@ describe('/next/people/[key] server rendering', () => {
 		expect(html).toContain('href="/next/people"');
 		expect(text).toContain('Back to People');
 		expect(html).toMatch(/<h1[^>]*>Milo Oduya<\/h1>/);
-		expect(text).toContain('Make a Priority');
+		expect(text).toContain('☆ Make a Priority');
 		expect(text).toContain('Make a Runner');
 		expect(html).toContain('href="tel:3035550140"');
 		expect(html).toContain('href="mailto:milo@example.com"');
+		expect(text).toContain('Edit the Phone Number');
+		expect(text).toContain('Edit the Email Address');
 		expect(text).toContain('No home area yet.');
 		expect(text).toContain('Step 3 of 8: Booked, But Needs Sheets');
 		expect(text).toContain('Wards Where Milo Oduya Collects Signatures');
 		expect(text).toContain('Ward 4, chosen');
-		expect(html).toMatch(/class="ward-box[^"]*\bchosen\b[^"]*"[^>]*>[\s\S]*?✓[\s\S]*?4/);
+		expect(html).toMatch(/class="ward-box[^"]*\bchosen\b[^"]*"[^>]*>[\s\S]*?✓ 4/);
 		expect(text).toContain('Monday and Wednesday afternoons and evenings');
+		expect(text).toContain('Edit the Days and Times');
 		expect(text).toContain('No notes yet.');
-		expect(text).toContain('Add a Note');
+		expect(html).toMatch(/<label class="sr[^"]*" for="profile-note-text">Notes about Milo Oduya<\/label>/);
+		expect(text).toContain('Add the Note');
 		expect(text).toContain('What’s Next');
 		expect(text).toContain(MILO_PROFILE.waiting!);
 
-		// Parts with lines or Follow-Up Date use <details> (5 parts on Milo); remaining 3 parts are plain text
+		// Parts with lines, Shift, Emails (when email present), or Follow-Up Date use <details> (5 parts on Milo); remaining 3 parts are plain text
 		const detailsParts = html.match(/<details[^>]*class="[^"]*\bpart\b[^"]*"/g) ?? [];
 		const plainParts = html.match(/class="[^"]*\bpart-plain\b[^"]*"/g) ?? [];
 		expect(detailsParts).toHaveLength(5);
@@ -156,20 +162,28 @@ describe('/next/people/[key] server rendering', () => {
 		expect(text).toContain('No signatures reported yet');
 	});
 
-	test('renders Nell Avery with address + quadrant (no comma before quadrant), Wards 3 and 6, open task, and notes', () => {
+	test('renders Nell Avery with Lives at address, Wards 3 and 6 with space, TaskRow in What’s Next, signup quote in left card, and Shift/Emails openable', () => {
 		const html = renderProfile(NELL_PROFILE);
 		const text = flat(html);
 
 		expect(html).toMatch(/<h1[^>]*>Nell Avery<\/h1>/);
-		expect(text).toContain('214 Example Street, 00012 NW');
+		expect(text).toContain('Lives at 214 Example Street, 00012 NW');
+		expect(text).toContain('Edit the Home Area');
 		expect(text).not.toContain('00012, NW');
 		expect(text).toContain('Step 1 of 8: New VHQ Signup');
 		expect(text).toContain('Ward 3, chosen');
 		expect(text).toContain('Ward 6, chosen');
+		expect(html).toContain('✓ 3');
+		expect(html).toContain('✓ 6');
+		// What's Next uses TaskRow (<details class="task-row">)
+		expect(html).toMatch(/<details[^>]*class="[^"]*\btask-row\b[^"]*"/);
 		expect(text).toContain('New VHQ signup: Nell Avery');
 		expect(text).toContain('Email or Book');
-		expect(text).toContain('I can do weekdays after 4 pm. Fridays are best.');
+		expect(text).toContain('“I can do weekdays after 4 pm. Fridays are best.”');
 		expect(text).toContain('Written on the signup form, Wednesday, Jan 13');
+		// Shift and Emails both open on Nell even before any shift or email is sent
+		expect(text).toContain('Book a Shift for Nell Avery');
+		expect(text).toContain('No emails have been sent to nell@example.com yet.');
 	});
 
 	test('renders Tova Adler with hand-off words, finishing task tick box, and missing-contact fallback when phone is null', () => {
