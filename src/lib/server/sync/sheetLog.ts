@@ -2140,16 +2140,31 @@ export async function undoNextWithSheetLog(
 						if (why) return why;
 						clearingOn.add(`${sheetId}\nDelivered on`);
 						plannedPress.push({ stack, header: 'Delivered on', value: '', opts: { clear: true } });
+					} else if (kind === 'out' && l.before && l.after && l.before.date !== l.after.date) {
+						const prev = typeof l.before.date === 'string' ? l.before.date : '';
+						const why = await checkSheetLogCell(sheetId, 'Delivered on', prev);
+						if (why) return why;
+						if (prev === '') clearingOn.add(`${sheetId}\nDelivered on`);
+						plannedPress.push({ stack, header: 'Delivered on', value: prev, opts: { clear: prev === '' } });
 					} else if (kind === 'back' && !l.before && l.after) {
 						const why = await checkSheetLogCell(sheetId, COLLECTED_HEADER, '');
 						if (why) return why;
 						clearingOn.add(`${sheetId}\n${COLLECTED_HEADER}`);
 						plannedPress.push({ stack, header: COLLECTED_HEADER, value: '', opts: { clear: true } });
-					} else if (kind === 'back' && l.before && l.after && l.before.signatures !== l.after.signatures) {
-						const prev = l.before.signatures !== null && l.before.signatures !== undefined ? String(l.before.signatures) : '';
-						const why = await checkSheetLogCell(sheetId, 'Signatures counted', prev);
-						if (why) return why;
-						plannedPress.push({ stack, header: 'Signatures counted', value: prev, opts: { clear: prev === '', allowCount: true } });
+					} else if (kind === 'back' && l.before && l.after) {
+						if (l.before.date !== l.after.date) {
+							const prev = typeof l.before.date === 'string' ? l.before.date : '';
+							const why = await checkSheetLogCell(sheetId, COLLECTED_HEADER, prev);
+							if (why) return why;
+							if (prev === '') clearingOn.add(`${sheetId}\n${COLLECTED_HEADER}`);
+							plannedPress.push({ stack, header: COLLECTED_HEADER, value: prev, opts: { clear: prev === '' } });
+						}
+						if (l.before.signatures !== l.after.signatures) {
+							const prev = l.before.signatures !== null && l.before.signatures !== undefined ? String(l.before.signatures) : '';
+							const why = await checkSheetLogCell(sheetId, 'Signatures counted', prev);
+							if (why) return why;
+							plannedPress.push({ stack, header: 'Signatures counted', value: prev, opts: { clear: prev === '', allowCount: true } });
+						}
 					}
 				}
 			}

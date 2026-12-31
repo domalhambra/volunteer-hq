@@ -1077,3 +1077,73 @@ describe('book Undo when Emails sent holds a value', () => {
 		expect(t2.cell('Shifts', 'sh-open-dec7', 'Status') ?? '').toBe('');
 	});
 });
+
+describe('Undo of a changed date on blankReceived and completedReceived', () => {
+	test('blankReceived date edit Undo puts the old date back in Delivered on', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const first = await sheetSaves.blankReceived!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, day: '2025-12-04' })
+		);
+		expect(first.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const edited = await sheetSaves.blankReceived!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key, day: '2025-12-05' })
+		);
+		expect(edited.ok).toBe(true);
+		if (!edited.ok) throw new Error(edited.why);
+		await t.drain(new Date(NOW.getTime() + 20_000));
+
+		const [st] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, b.person_key));
+		const sheetLogId = st.sheet_log_id!;
+		expect(t.cell('Sheet log', sheetLogId, 'Delivered on')).toBe(45996); // 2025-12-05
+
+		const undone = await t.undoChange(edited.change!, new Date(NOW.getTime() + 30_000));
+		expect(undone.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 40_000));
+		expect(t.cell('Sheet log', sheetLogId, 'Delivered on')).toBe(45995); // 2025-12-04
+	});
+
+	test('completedReceived date edit Undo puts the old date back in Collected on', async () => {
+		const t = await setup();
+		const casey = await t.personByEmail('casey@example.org');
+		const dec7 = await t.shiftByDate('2025-12-07');
+		const booked = await sheetSaves.book!(t.at(), formOf({ person: casey.source_key, shift: dec7.source_key, hasSheets: '0' }));
+		expect(booked.ok).toBe(true);
+		await t.drain(NOW);
+		const [b] = await t.scoped.select(schema.booking, eq(schema.booking.shift_key, dec7.source_key));
+
+		const first = await sheetSaves.completedReceived!(
+			t.at(new Date(NOW.getTime() + 1000)),
+			formOf({ booking: b.source_key, day: '2025-12-06' })
+		);
+		expect(first.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 2000));
+
+		const edited = await sheetSaves.completedReceived!(
+			t.at(new Date(NOW.getTime() + 10_000)),
+			formOf({ booking: b.source_key, day: '2025-12-07' })
+		);
+		expect(edited.ok).toBe(true);
+		if (!edited.ok) throw new Error(edited.why);
+		await t.drain(new Date(NOW.getTime() + 20_000));
+
+		const [st] = await t.scoped.select(schema.sheet_stack, eq(schema.sheet_stack.person_key, b.person_key));
+		const sheetLogId = st.sheet_log_id!;
+		expect(t.cell('Sheet log', sheetLogId, COLLECTED_HEADER)).toBe(45998); // 2025-12-07
+
+		const undone = await t.undoChange(edited.change!, new Date(NOW.getTime() + 30_000));
+		expect(undone.ok).toBe(true);
+		await t.drain(new Date(NOW.getTime() + 40_000));
+		expect(t.cell('Sheet log', sheetLogId, COLLECTED_HEADER)).toBe(45997); // 2025-12-06
+	});
+});
