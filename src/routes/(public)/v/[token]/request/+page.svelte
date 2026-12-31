@@ -25,7 +25,8 @@
 				}
 	);
 	const errors = $derived(form && 'errors' in form && form.errors ? form.errors : {});
-	const backHref = $derived(`/v/${data.token}`);
+	const backHref = $derived('basePath' in data && typeof data.basePath === 'string' ? data.basePath : `/v/${data.token}`);
+	const formAction = $derived('formAction' in data && typeof data.formAction === 'string' ? data.formAction : undefined);
 </script>
 
 <svelte:head>
@@ -42,7 +43,7 @@
 		<p>{SHEETS_INTRO}</p>
 		{#if errors.form}<p class="err" role="alert">{errors.form}</p>{/if}
 
-		<form method="POST" class="paper panel" novalidate>
+		<form method="POST" action={formAction} class="paper panel" novalidate>
 			<SheetsQuestions
 				{typed}
 				addressOnFile={data.addressOnFile}

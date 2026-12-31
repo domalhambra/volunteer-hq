@@ -20,6 +20,7 @@
 	const back = $derived(form?.filtered ? form : null);
 	const spots = $derived((back?.spots as typeof data.spots | undefined) ?? data.spots);
 	const typed = $derived(form && 'name' in form ? form : null);
+	const formAction = $derived('formAction' in data && typeof data.formAction === 'string' ? data.formAction : '');
 </script>
 
 <svelte:head>
@@ -94,7 +95,7 @@
 				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" form="join-form" tabindex="-1" autocomplete="off" /></div>
 			</div>
 		</section>
-		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} wards={back?.wards ?? data.wards} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick shifts" hint="You can skip this" />
+		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} wards={back?.wards ?? data.wards} picked={typed?.picked ?? []} action={formAction} formId="join-form" title="Pick shifts" hint="You can skip this" />
 		<section class="paper panel buddy">
 			<div class="plate"><h2>A buddy (if you picked a shift)</h2><span class="label">You can skip this</span></div>
 			<BuddyQuestion form="join-form" answer={typed?.buddy ?? null} />

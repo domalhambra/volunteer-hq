@@ -25,7 +25,7 @@
 	const stateWord = bookingStateWord;
 	const fill = (filled: number, spots: number) => `${filled} of ${spots} volunteers booked here.`;
 	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Finish your booking' } as const;
-	const own = $derived(data.off ? '' : `/v/${data.token}`);
+	const own = $derived(data.off ? '' : ('basePath' in data && typeof data.basePath === 'string' ? data.basePath : `/v/${data.token}`));
 	const calLink = (extra: string) => (data.off ? '' : `${own}?${[data.calQuery, extra].filter(Boolean).join('&')}`);
 	const runner = $derived(data.off ? null : data.runner);
 	const runs = $derived(runner?.shown ? runner : null);
@@ -218,7 +218,7 @@
 		{@const showPriFilter = data.hasPriority || data.priOnly}
 		{@const showPriLegend = data.priOnly}
 		{@const hasPickableKey = data.rows.some((r) => r.kind === 'open' && !r.lastHour)}
-		{@const suggestDayHref = `/v/${data.token}/suggest${data.selected ? `?date=${encodeURIComponent(data.selected)}` : ''}`}
+		{@const suggestDayHref = `${own}/suggest${data.selected ? `?date=${encodeURIComponent(data.selected)}` : ''}`}
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`}>
 			{#if showPriFilter || showPriLegend}
 				<div class="day-pri">
@@ -582,7 +582,7 @@
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.report}
-		{@const reportHref = `/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}
+		{@const reportHref = `${own}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}
 		{#if data.petitionOn}
 			<!-- C3, mockup 5B (2026-12-12): the heading is the job; the ended shift in a small card; the key; then why. -->
 			<section class="fu-band" aria-label="Return your signed sheets">
@@ -698,15 +698,15 @@
 										</form>
 									{/if}
 									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to a different shift</Button>{/if}
-									{#if m.canCancel}<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>{/if}
+									{#if m.canCancel}<Button variant="row" href={`${own}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>{/if}
 									<!-- The sheets button follows the booking's answer: have opens the count and the way; no answer opens the two choices.
 									     A need answer has none (B9, 2026-12-12): Lea or Dennis put 0 sheets in the workbook if needs change. -->
 									{#if data.petitionOn}
 										{@const sheetsQs = `booking=${encodeURIComponent(m.bookingKey)}`}
 										{#if m.sheetsAnswer === 'have'}
-											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}&want=need`}>I actually need sheets</Button>
+											<Button variant="row" href={`${own}/sheets?${sheetsQs}&want=need`}>I actually need sheets</Button>
 										{:else if m.sheetsAnswer === null}
-											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
+											<Button variant="row" href={`${own}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
 										{/if}
 									{/if}
 								</div>
@@ -758,7 +758,7 @@
 									: 'No open shifts right now',
 								headingId: 'suggest-none-h',
 								empty: true,
-								href: `/v/${data.token}/suggest`,
+								href: `${own}/suggest`,
 								primary: suggestPrimary
 							})}
 						</section>

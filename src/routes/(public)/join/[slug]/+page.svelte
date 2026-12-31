@@ -11,6 +11,7 @@
 	const screen = $derived(form?.screen ?? 'find');
 	const problem = $derived(form && 'error' in form ? form.error : null);
 	const typed = $derived(form && 'who' in form ? (form.who ?? '') : '');
+	const formAction = $derived('formAction' in data && typeof data.formAction === 'string' ? data.formAction : `/join/${data.slug}`);
 </script>
 
 <svelte:head>
@@ -90,7 +91,7 @@
 		{#if problem}<p class="attention" role="alert">{problem}</p>{/if}
 		<!-- The form names its address: without it, the browser carries an email link's #before-you-collect
 		     through Continue, and the person's page opens at its foot. -->
-		<form method="POST" action={`/join/${data.slug}`} class="find">
+		<form method="POST" action={formAction} class="find">
 			<label for="who"><strong>Your phone number or email</strong></label>
 			<input id="who" type="text" name="who" autocomplete="email" value={typed} required />
 			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>

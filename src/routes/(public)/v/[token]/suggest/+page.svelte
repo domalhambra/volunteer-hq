@@ -30,6 +30,8 @@
 		const [all, ...days] = [...(set?.querySelectorAll<HTMLInputElement>('input[name="days"]') ?? [])];
 		if (all) all.checked = days.every((d) => d.checked);
 	}
+	const own = $derived(data.off ? '' : ('basePath' in data && typeof data.basePath === 'string' ? data.basePath : `/v/${data.token}`));
+	const formAction = $derived('formAction' in data && typeof data.formAction === 'string' ? data.formAction : undefined);
 	const errors = $derived(form && 'errors' in form && form.errors ? form.errors : {});
 	const noWorkbookMessage = $derived(
 		form && 'noWorkbookNotice' in form && form.noWorkbookNotice
@@ -54,20 +56,20 @@
 			<div class="card stack">
 				<p>Thanks. Dennis will look at it and get back to you.</p>
 				<div class="row">
-					<Button variant="action" href={`/v/${data.token}`}>Back to your shifts</Button>
-					<a class="back" href={`/v/${data.token}/suggest`}>Suggest another place</a>
+					<Button variant="action" href={own}>Back to your shifts</Button>
+					<a class="back" href={`${own}/suggest`}>Suggest another place</a>
 				</div>
 			</div>
 		</section>
 	</main>
 {:else}
 	<main class="wrap">
-		<p><a class="back" href={`/v/${data.token}`}>Back to your shifts</a></p>
+		<p><a class="back" href={own}>Back to your shifts</a></p>
 		<h1>Suggest a place and time</h1>
 		{#if noWorkbookMessage}
 			<p class="well notice" role="status">{noWorkbookMessage}</p>
 		{/if}
-		<form method="POST" class="paper panel" novalidate>
+		<form method="POST" action={formAction} class="paper panel" novalidate>
 			<div class="rq field">
 				<label for="name">Place name <span class="quiet">(required)</span></label>
 				<input
@@ -190,7 +192,7 @@
 
 			<div class="rq end">
 				<Button variant="primary">Send</Button>
-				<a class="back" href={`/v/${data.token}`}>Back</a>
+				<a class="back" href={own}>Back</a>
 			</div>
 		</form>
 	</main>

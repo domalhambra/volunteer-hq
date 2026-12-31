@@ -35,6 +35,10 @@
 					label={data.profile.runner ? '✓ Runner' : 'Make a Runner'}
 				/>
 			</div>
+			<a
+				class="key next-key see-as-profile"
+				href={`/next/as/${encodeURIComponent(data.profile.who.key)}?from=${encodeURIComponent(`/next/people/${encodeURIComponent(data.profile.who.key)}`)}`}
+			>See As {data.profile.who.name}</a>
 		</div>
 	</header>
 
@@ -89,8 +93,12 @@
 	}
 	.name-toggle.is-runner :global(.key) {
 		background: var(--next-sand);
-		color: var(--text-strong);
+		color: var(--next-on-sand);
 		border-color: var(--border-strong);
+	}
+	.see-as-profile {
+		min-height: var(--control-min);
+		font-size: var(--fs-label);
 	}
 	.profile-grid {
 		display: grid;

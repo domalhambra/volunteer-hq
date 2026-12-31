@@ -20,7 +20,8 @@
 		thanks: 'Thanks',
 		locked: 'Shift report'
 	};
-	const self = $derived(data.off ? '' : `/v/${data.token}/report`);
+	const own = $derived(data.off ? '' : ('basePath' in data && typeof data.basePath === 'string' ? data.basePath : `/v/${data.token}`));
+	const self = $derived(data.off ? '' : `${own}/report`);
 	const thanksAction = (name: string) => (data.off ? '' : `?/${name}&booking=${encodeURIComponent(data.bookingKey)}`);
 	const PLACE = [
 		['good', 'Busy. Worth going back.'],
@@ -78,7 +79,7 @@
 		{#if data.step === 'locked'}
 			<h1>{data.locked}</h1>
 			<p>{data.when}</p>
-			<p><a class="back" href={`/v/${data.token}`}>Back to your page</a></p>
+			<p><a class="back" href={own}>Back to your page</a></p>
 		{:else if data.step === 'thanks'}
 			<h1>Thanks, {data.first}</h1>
 			{#each data.lines as line (line)}<p>{line}</p>{/each}
@@ -97,7 +98,7 @@
 				</ul>
 			</section>
 			<div class="row">
-				<Button variant="primary" href={`/v/${data.token}`}>Book your next shift</Button>
+				<Button variant="primary" href={own}>Book your next shift</Button>
 			</div>
 			<form method="POST" action={thanksAction('places')} class="field more-place">
 				<label for="places">Know a good place to petition? <span class="quiet">(you can skip this)</span></label>
