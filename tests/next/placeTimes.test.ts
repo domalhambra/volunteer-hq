@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
+import { addDays, todayIn, weekday } from '../../src/lib/schedule/dates';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { appendRow, checkRow, writePlaceRow, writeRow } from '../../src/lib/server/sync/sheets';
@@ -759,5 +760,22 @@ describe('local preview shift generation (VHQ_DEV === newlook ONLY)', () => {
 			eq(schema.shift.place_key, 'place:elm_street_library')
 		);
 		expect(restoredShifts.map((s) => s.source_key).sort()).toEqual(beforeShifts.map((s) => s.source_key).sort());
+	});
+});
+
+describe('times after the campaign’s last day', () => {
+	test('says no shifts are added instead of promising five minutes, and still promises when a day is left', async () => {
+		const { db, orgId, run } = await setup();
+		const scoped = forOrg(db, orgId);
+		await scoped.delete(schema.home_setting);
+		const tomorrow = addDays(todayIn('America/New_York', NOW), 1);
+		await scoped.insert(schema.home_setting, { source_key: 'home:settings', source_row: 2, deadline: tomorrow });
+		const day = (iso: string) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekday(iso) - 1];
+		const set = (days: string) => run('placeTimes', { place: 'place:test plaza', days: [days], start: ['09:00'], end: ['11:00'], spots: ['2'] });
+		const none = await set(day(addDays(tomorrow, 2)));
+		expect(none.ok && none.words).toContain('adds no shifts for Test Plaza');
+		expect(none.ok && none.words).not.toContain('five minutes');
+		const some = await set(day(tomorrow));
+		expect(some.ok && some.words).toContain('within about five minutes');
 	});
 });

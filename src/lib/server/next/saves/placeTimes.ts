@@ -41,6 +41,7 @@ import {
 	updateTracked,
 	type ChangeRow
 } from '../../app/history';
+import { groupSettings } from '../../app/homeNumbers';
 import { canChange, writesWorkbook } from '../../app/mode';
 import { latestGoodRun } from '../../mirror/latestRun';
 import { columnOf, queueWrite, same, type Writer } from '../../sync/outbox';
@@ -61,7 +62,7 @@ import {
 	type Cell
 } from '../../../workbook/shape';
 import { clockOf } from '../../../workbook/tabs/places';
-import { weekday, zonedInstant } from '../../../schedule/dates';
+import { addDays, weekday, zonedInstant } from '../../../schedule/dates';
 import { readUsualDays, type UsualDay } from '../../../schedule/usualDays';
 import { wardOf } from '../../../schedule/wards';
 import {
@@ -270,6 +271,29 @@ function overlayTimeWrites(
 		}
 	}
 	row.isRemoved = row.spotsPerShift === 0 && !row.shown;
+}
+
+/**
+ * When the spreadsheet adds the shifts. Its script makes none after the campaign's last
+ * day, so times with no day left before then are said plainly and nothing is promised.
+ */
+async function addsTail(
+	t: Db,
+	org: SaveContext['org'],
+	now: Date,
+	name: string,
+	lines: readonly { weekdays: readonly number[]; date: string | null }[]
+): Promise<string> {
+	const { deadline } = await groupSettings(t, org);
+	const from = addDays(todayFor(org, now), 1);
+	const left = new Set<string>();
+	if (deadline) for (let d = from; d <= deadline && left.size < 7; d = addDays(d, 1)) left.add(d);
+	const days = [...left];
+	const fits = (l: (typeof lines)[number]) =>
+		l.date ? l.date >= from && l.date <= deadline! : days.some((d) => l.weekdays.includes(weekday(d)));
+	return deadline && !lines.some(fits)
+		? ` The campaign’s last day is ${shortDayWords(deadline)}, so the spreadsheet adds no shifts for ${name}.`
+		: ' The spreadsheet adds the shifts within about five minutes.';
 }
 
 /**
@@ -1015,7 +1039,7 @@ export async function runPlaceTimes({ db, org, by, now }: SaveContext, form: For
 		} else if (lines.length === 0) {
 			tail = ' The spreadsheet takes open shifts off within about five minutes.';
 		} else {
-			tail = ' The spreadsheet adds the shifts within about five minutes.';
+			tail = await addsTail(t, org, now, name, lines);
 		}
 
 		return {
@@ -1237,7 +1261,7 @@ const addPlaceWithTimes: SaveRun = async ({ db, org, by, now }, form): Promise<S
 			? previewAdded > 0
 				? ` Added ${plural(previewAdded, 'shift', 'shifts')} in the preview.`
 				: ''
-			: ' The spreadsheet adds the shifts within about five minutes.';
+			: await addsTail(t, org, now, name, lines);
 		return {
 			ok: true,
 			words: `Saved. Added ${name} (${lineWords}).${tail}`,
