@@ -43,7 +43,10 @@ import { zonedInstant } from '../../../schedule/dates';
 import { wardOf } from '../../../schedule/wards';
 import { joinNames, plural, possessive } from '../words';
 import type { SaveContext, SaveRun } from './index';
-import { isLocalPreview, flushIfReady, text } from './sheetHelpers';
+import { isLocalPreview, flushIfReady, text, todayFor } from './sheetHelpers';
+import { addsWords } from '../spotScript';
+import { groupSettings } from '../../app/homeNumbers';
+import { readUsualDays, USUAL_DAY_TOKENS } from '../../../schedule/usualDays';
 import { undoShiftSave } from './shifts';
 
 const READ_ONLY_WHY = 'Not saved. Make changes directly in the spreadsheet while the group is read-only.';
@@ -246,6 +249,18 @@ function parseQuadrantField(raw: string | null): { ok: true; quadrant: string | 
 	const up = raw.trim().toUpperCase();
 	if ((QUADRANTS as readonly string[]).includes(up)) return { ok: true, quadrant: up };
 	return { ok: false, why: 'Not saved. Choose NW, NE, SE, SW, or leave the quadrant blank.' };
+}
+
+/** After a location goes back on the schedule: what the spreadsheet's script will add for its rows with spots. */
+async function backTail(t: Db, org: SaveContext['org'], now: Date, name: string, rows: readonly PlaceSheetRow[]): Promise<string> {
+	const lines = rows
+		.filter((r) => r.spotsPerShift !== 0)
+		.map((r) =>
+			norm(r.type) === 'event'
+				? { weekdays: [], date: /^\d{4}-\d{2}-\d{2}$/.test(r.eventDateRaw) ? r.eventDateRaw : null }
+				: { weekdays: readUsualDays(r.days).map((d) => USUAL_DAY_TOKENS.indexOf(d) + 1), date: null }
+		);
+	return addsWords(name, todayFor(org, now), lines, (await groupSettings(t, org)).deadline);
 }
 
 function isUntried(w: typeof schema.sheet_write.$inferSelect): boolean {
@@ -926,7 +941,7 @@ export async function runShowPlace({ db, org, by, now }: SaveContext, form: Form
 		let words: string;
 		if (on) {
 			words = synced
-				? `${name} is back on the schedule. The spreadsheet adds the open shifts within about five minutes.`
+				? `${name} is back on the schedule.${await backTail(t, org, now, name, snap.rows)}`
 				: `${name} is back on the schedule.`;
 		} else {
 			const stayNote =
@@ -1077,6 +1092,7 @@ export async function undoPlaceSave(
 	const deleteWriteIds: string[] = [];
 	const plannedUpdates: PlannedPlaceRestore[] = [];
 	let landedHidePlaceName: string | null = null;
+	let landedTail = '';
 	let queued = false;
 
 	const res = await undo(
@@ -1176,6 +1192,7 @@ export async function undoPlaceSave(
 						expectNow[h] = currentVal;
 						if (h === SEND_HEADER && same(writtenVal, 'FALSE') && same(prevVal, 'TRUE')) {
 							landedHidePlaceName = placeName;
+							landedTail = snap ? await backTail(t, org, now, placeName, snap.rows) : '';
 							restoringShowOn = true;
 						}
 					}
@@ -1214,7 +1231,7 @@ export async function undoPlaceSave(
 	if (landedHidePlaceName) {
 		return {
 			ok: true,
-			words: `${landedHidePlaceName} is back on the schedule. The spreadsheet adds the open shifts within about five minutes.`
+			words: `${landedHidePlaceName} is back on the schedule.${landedTail}`
 		};
 	}
 	return { ok: true, words: UNDONE };

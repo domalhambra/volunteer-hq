@@ -11,7 +11,7 @@
 const SCALE = 4;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Every pressable underlined word inside `.next`. */
+/** Every pressable underlined word inside `.new-look`. */
 export const INK_SELECTOR = [
 	'a:not(.key)',
 	'.next-link',

@@ -377,7 +377,7 @@
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: var(--space-2);
 	}
-	:global(.next) a.cal-day {
+	:global(.new-look) a.cal-day {
 		width: 100%;
 		height: 100%;
 		min-height: 9rem;
@@ -396,18 +396,18 @@
 		text-decoration: none;
 		box-sizing: border-box;
 	}
-	:global(.next) a.cal-day:hover {
+	:global(.new-look) a.cal-day:hover {
 		border-color: var(--border);
 		text-decoration: none;
 	}
-	:global(.next) a.cal-day.is-past {
+	:global(.new-look) a.cal-day.is-past {
 		background: var(--section-150);
 		color: var(--text-muted);
 	}
-	:global(.next) a.cal-day.is-current {
+	:global(.new-look) a.cal-day.is-current {
 		border-top: 2px solid var(--next-action);
 	}
-	:global(.next) a.cal-day.is-picked {
+	:global(.new-look) a.cal-day.is-picked {
 		border: 2px solid var(--text);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -453,7 +453,7 @@
 			gap: var(--space-1);
 		}
 		/* As strong as the rule above, or the wide layout wins on a phone. */
-		:global(.next) a.cal-day {
+		:global(.new-look) a.cal-day {
 			min-height: 0;
 			padding: var(--space-2) 0;
 			grid-template-rows: none;
@@ -599,7 +599,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	:global(.next) a.else-link {
+	:global(.new-look) a.else-link {
 		display: inline-flex;
 		flex-direction: column;
 		padding: var(--space-1) var(--space-3);

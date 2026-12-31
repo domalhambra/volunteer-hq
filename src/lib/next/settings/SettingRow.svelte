@@ -297,7 +297,7 @@
 		padding: var(--space-1) var(--space-3);
 		font-size: var(--fs-label);
 	}
-	:global(.next:not(.has-js)) .set-keep {
+	:global(.new-look:not(.has-js)) .set-keep {
 		display: none;
 	}
 	.set-note {

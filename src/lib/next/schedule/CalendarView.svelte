@@ -570,7 +570,7 @@
 		min-width: 0;
 		width: 100%;
 	}
-	:global(.next.has-js) .sc-apply-btn {
+	:global(.new-look.has-js) .sc-apply-btn {
 		display: none;
 	}
 	.sc-apply-btn {
@@ -613,7 +613,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	:global(.next) a.sc-else-link {
+	:global(.new-look) a.sc-else-link {
 		display: inline-flex;
 		flex-direction: column;
 		padding: var(--space-1) var(--space-3);
@@ -623,7 +623,7 @@
 		font-size: var(--fs-label);
 		text-decoration: none;
 	}
-	:global(.next) a.sc-else-link:hover {
+	:global(.new-look) a.sc-else-link:hover {
 		border-color: var(--text);
 		text-decoration: none;
 	}
@@ -710,7 +710,7 @@
 	.sc-day-th.is-current {
 		border-bottom: 2px solid var(--next-action);
 	}
-	:global(.next) a.sc-day-hd-btn {
+	:global(.new-look) a.sc-day-hd-btn {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
@@ -721,7 +721,7 @@
 		padding: var(--space-2) var(--space-2);
 		text-decoration: none;
 	}
-	:global(.next) a.sc-day-hd-btn:hover {
+	:global(.new-look) a.sc-day-hd-btn:hover {
 		background: var(--surface-raised);
 		text-decoration: none;
 	}
@@ -888,7 +888,7 @@
 	}
 
 	/* Compact shift chip */
-	:global(.next) a.sc-shift-btn,
+	:global(.new-look) a.sc-shift-btn,
 	.sc-shift-btn {
 		display: grid;
 		gap: 0;
@@ -908,26 +908,26 @@
 		overflow: hidden;
 		box-sizing: border-box;
 	}
-	:global(.next) a.sc-shift-btn:hover,
+	:global(.new-look) a.sc-shift-btn:hover,
 	.sc-shift-btn:hover {
 		border-color: var(--text);
 		text-decoration: none;
 	}
-	:global(.next) a.sc-shift-btn.is-empty,
+	:global(.new-look) a.sc-shift-btn.is-empty,
 	.sc-shift-btn.is-empty {
 		background: var(--section-100);
 		border: 1px dashed var(--border);
 	}
-	:global(.next) a.sc-shift-btn.is-full,
+	:global(.new-look) a.sc-shift-btn.is-full,
 	.sc-shift-btn.is-full {
 		background: var(--section-150);
 		border: 1px solid var(--border);
 	}
-	:global(.next) a.sc-shift-btn.is-priority,
+	:global(.new-look) a.sc-shift-btn.is-priority,
 	.sc-shift-btn.is-priority {
 		border-left: 3px solid var(--next-action);
 	}
-	:global(.next) a.sc-shift-btn.is-past,
+	:global(.new-look) a.sc-shift-btn.is-past,
 	.sc-shift-btn.is-past {
 		background: var(--surface);
 		border: 1px solid var(--next-row);
@@ -937,7 +937,7 @@
 		background: var(--text-muted);
 		border-color: var(--text-muted);
 	}
-	:global(.next) a.sc-shift-btn.is-open,
+	:global(.new-look) a.sc-shift-btn.is-open,
 	.sc-shift-btn.is-open {
 		border-color: var(--next-action);
 		outline: 2px solid var(--focus-ring);
@@ -1099,7 +1099,7 @@
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: var(--space-1);
 	}
-	:global(.next) a.sc-phone-day-btn {
+	:global(.new-look) a.sc-phone-day-btn {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -1112,14 +1112,14 @@
 		color: var(--text);
 		text-decoration: none;
 	}
-	:global(.next) a.sc-phone-day-btn:hover {
+	:global(.new-look) a.sc-phone-day-btn:hover {
 		border-color: var(--text);
 		text-decoration: none;
 	}
-	:global(.next) a.sc-phone-day-btn.is-current {
+	:global(.new-look) a.sc-phone-day-btn.is-current {
 		border-color: var(--next-action);
 	}
-	:global(.next) a.sc-phone-day-btn.is-picked {
+	:global(.new-look) a.sc-phone-day-btn.is-picked {
 		background: var(--text);
 		color: var(--section-100);
 		border-color: var(--text);

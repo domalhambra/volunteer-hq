@@ -115,7 +115,7 @@
 								<summary class="key next-key cancel-trigger">Cancel the Shift</summary>
 								<div class="confirm-box">
 									<p class="confirm-words">
-										No email goes out, so tell {b.name} yourself.
+										No email says the shift is cancelled, so tell {b.name} yourself.
 									</p>
 									<SaveForm
 										save="cancelBooking"

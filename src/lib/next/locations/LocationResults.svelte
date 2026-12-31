@@ -138,7 +138,7 @@
 		width: auto;
 		min-width: 14rem;
 	}
-	:global(.next.has-js) .lp-sort-apply {
+	:global(.new-look.has-js) .lp-sort-apply {
 		display: none;
 	}
 	.empty-words {

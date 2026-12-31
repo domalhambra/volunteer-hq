@@ -173,11 +173,11 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 .bank.toggles > [aria-pressed="false"] .tick { display: none; }
 
 /* A stepper is marked class="bank stepper": the same tray, keys that never latch. */
-.stepper .prev::before, .stepper .next::after {
+.stepper .prev::before, .stepper .new-look::after {
   content: ""; width: 8px; height: 8px; border: solid var(--text-strong); border-width: 0 0 2px 2px;
 }
 .stepper .prev::before { transform: rotate(45deg); margin-left: 2px; }
-.stepper .next::after { transform: rotate(-135deg); margin-right: 2px; }
+.stepper .new-look::after { transform: rotate(-135deg); margin-right: 2px; }
 
 /* Quiet key: a dismiss or a low-weight action. Raised metal like the row key, smaller than an action key. */
 .key-quiet {

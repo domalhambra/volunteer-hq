@@ -149,7 +149,7 @@ function createEdgeSignpost(
 	const left = Math.max(8, Math.round(targetLeft));
 	box.style.left = `${left}px`;
 	box.style.maxWidth = `calc(100vw - ${left * 2}px)`;
-	(document.querySelector('.next') ?? document.body).append(box);
+	(document.querySelector('.new-look') ?? document.body).append(box);
 
 	let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 	let dropTimer: ReturnType<typeof setTimeout> | undefined;
@@ -221,7 +221,7 @@ export function runFlights(targets: readonly FlightTarget[]): () => void {
 		chip.className = 'pipe-fly-chip';
 		chip.setAttribute('aria-hidden', 'true');
 		chip.textContent = t.flight.name;
-		(document.querySelector('.next') ?? document.body).append(chip);
+		(document.querySelector('.new-look') ?? document.body).append(chip);
 
 		const chipRect = chip.getBoundingClientRect();
 		const x0 = fromRect.left + 16;

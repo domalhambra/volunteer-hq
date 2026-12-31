@@ -407,7 +407,7 @@ const shiftTime: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		const oldEndCell = shift.end_time ? clockCell(shift.end_time) : '';
 
 		const tellNote =
-			bookedNames.length > 0 ? ` No email goes out, so tell ${joinNames(bookedNames)} about the new time.` : '';
+			bookedNames.length > 0 ? ` No email says the time changed, so tell ${joinNames(bookedNames)} about the new time.` : '';
 		const words = `Changed ${locName} on ${dayLabel} from ${oldRange} to ${newRange}.${tellNote}`;
 		const batch = newBatch();
 

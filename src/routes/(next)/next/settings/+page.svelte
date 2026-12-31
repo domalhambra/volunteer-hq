@@ -110,7 +110,7 @@
 			: !s.canEdit
 				? 'Only organizers can change campaign settings.'
 				: s.readsWorkbook
-					? 'Change the signature goal and deadline in the spreadsheet while the group is read-only.'
+					? 'Edit the signature goal and deadline in the spreadsheet while the group is read-only.'
 					: null
 	);
 </script>

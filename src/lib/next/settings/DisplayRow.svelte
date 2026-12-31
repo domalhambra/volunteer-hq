@@ -3,7 +3,7 @@
 	 * One Display choice row (Light or Dark; Movement) on `/next/settings`.
 	 * Choice buttons sit side by side with a reserved checkmark slot so nothing
 	 * shifts when pressed. Saves to the `/next` display cookie with or without
-	 * JavaScript, and applies immediately on `.next` with JavaScript.
+	 * JavaScript, and applies immediately on `.new-look` with JavaScript.
 	 */
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -38,7 +38,7 @@
 
 	function applyNow(next: DisplayPrefs) {
 		if (typeof document === 'undefined') return;
-		const nextEl = document.querySelector<HTMLElement>('.next');
+		const nextEl = document.querySelector<HTMLElement>('.new-look');
 		if (nextEl) {
 			if (next.colors === 'computer') delete nextEl.dataset.colors;
 			else nextEl.dataset.colors = next.colors;

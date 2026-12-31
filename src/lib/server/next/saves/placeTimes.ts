@@ -62,7 +62,7 @@ import {
 	type Cell
 } from '../../../workbook/shape';
 import { clockOf } from '../../../workbook/tabs/places';
-import { addDays, weekday, zonedInstant } from '../../../schedule/dates';
+import { weekday, zonedInstant } from '../../../schedule/dates';
 import { readUsualDays, type UsualDay } from '../../../schedule/usualDays';
 import { wardOf } from '../../../schedule/wards';
 import {
@@ -77,6 +77,7 @@ import {
 	type ValidTimeLine
 } from '../../../next/locations/times';
 import { joinNames, plural, shiftRangeWords, shortDayWords } from '../words';
+import { addsWords, type ShiftLine } from '../spotScript';
 import type { SaveContext, SaveRun } from './index';
 import {
 	flushAndCheckPlaceHold,
@@ -273,27 +274,9 @@ function overlayTimeWrites(
 	row.isRemoved = row.spotsPerShift === 0 && !row.shown;
 }
 
-/**
- * When the spreadsheet adds the shifts. Its script makes none after the campaign's last
- * day, so times with no day left before then are said plainly and nothing is promised.
- */
-async function addsTail(
-	t: Db,
-	org: SaveContext['org'],
-	now: Date,
-	name: string,
-	lines: readonly { weekdays: readonly number[]; date: string | null }[]
-): Promise<string> {
-	const { deadline } = await groupSettings(t, org);
-	const from = addDays(todayFor(org, now), 1);
-	const left = new Set<string>();
-	if (deadline) for (let d = from; d <= deadline && left.size < 7; d = addDays(d, 1)) left.add(d);
-	const days = [...left];
-	const fits = (l: (typeof lines)[number]) =>
-		l.date ? l.date >= from && l.date <= deadline! : days.some((d) => l.weekdays.includes(weekday(d)));
-	return deadline && !lines.some(fits)
-		? ` The campaign’s last day is ${shortDayWords(deadline)}, so the spreadsheet adds no shifts for ${name}.`
-		: ' The spreadsheet adds the shifts within about five minutes.';
+/** `addsWords` with the group's own last day. */
+async function addsTail(t: Db, org: SaveContext['org'], now: Date, name: string, lines: readonly ShiftLine[]): Promise<string> {
+	return addsWords(name, todayFor(org, now), lines, (await groupSettings(t, org)).deadline);
 }
 
 /**
@@ -1376,6 +1359,9 @@ function currentTimeCell(row: PlaceTimeSheetRow, header: string): string {
 
 const DATA_RESTORE_SKIP = new Set([DISPLAY_SHIFTS_HEADER, 'Create Shifts', DISPLAYED_THROUGH_HEADER]);
 
+/** The fields a priority star or a hide changes on a location. */
+const STAR_OR_HIDE = ['priority', 'send_volunteers', 'bookable'];
+
 /**
  * Undoes a `placeTimes` (or `addPlace` with times) batch, restoring prior
  * `Places` cells and ticking `Display Shifts (in Shifts tab)` again. Delegates
@@ -1412,10 +1398,18 @@ export async function undoPlaceTimes(
 			)
 		: [];
 
+	// A star or a hide also touches the location and its shifts, and is undone in `places.ts`.
+	const starOrHide = batchLines.some(
+		(l) =>
+			(l.table_name === 'place' || l.table_name === 'event') &&
+			l.before &&
+			l.after &&
+			Object.keys(l.after).some((k) => STAR_OR_HIDE.includes(k) && l.before![k] !== l.after![k])
+	);
 	const isOurBatch =
 		batchLines.some((l) => l.table_name === 'shift_rule') ||
 		batchWritesCheck.length > 0 ||
-		(batchLines.some((l) => l.table_name === 'place' || l.table_name === 'event') &&
+		(!starOrHide && batchLines.some((l) => l.table_name === 'place' || l.table_name === 'event') &&
 			batchLines.some((l) => l.table_name === 'shift'));
 
 	if (!isOurBatch) {
@@ -1432,6 +1426,7 @@ export async function undoPlaceTimes(
 	const plannedUpdates: PlannedTimesRestore[] = [];
 	let queued = false;
 	let scriptRanInBetween = false;
+	let tickedAgain = false;
 	let hadLandedAppend = false;
 	let hadLandedWrite = false;
 	let locationName = 'the location';
@@ -1573,6 +1568,7 @@ export async function undoPlaceTimes(
 
 				if (hasDisplayShiftsCol && restoredShown && restoredSpots > 0) {
 					restoreCells[DISPLAY_SHIFTS_HEADER] = 'TRUE';
+					tickedAgain = true;
 				}
 
 				plannedUpdates.push({
@@ -1606,7 +1602,9 @@ export async function undoPlaceTimes(
 	}
 
 	const parts = [
-		`Undone. Put the previous times for ${locationName} back on the Places tab and ticked Display Shifts so the spreadsheet restores open shifts within about five minutes.`
+		tickedAgain
+			? `Undone. Put the previous times for ${locationName} back on the Places tab and ticked Display Shifts so the spreadsheet restores open shifts within about five minutes.`
+			: `Undone. Put the previous times for ${locationName} back on the Places tab.`
 	];
 	if (scriptRanInBetween) {
 		parts.push(

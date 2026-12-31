@@ -364,7 +364,7 @@
 		flex-direction: column;
 		gap: 0;
 	}
-	:global(.next:not(.has-js)) .js-only {
+	:global(.new-look:not(.has-js)) .js-only {
 		display: none;
 	}
 	.cal-hint {

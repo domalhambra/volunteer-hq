@@ -2,7 +2,7 @@
  * Browser-local Display preferences for `/next`: colors (light, dark, or match
  * the computer) and movement (match the computer, or less movement). Stored in
  * one cookie scoped to `/next` so the server renders `data-colors` and
- * `data-movement` on `.next` before the first paint with zero flash.
+ * `data-movement` on `.new-look` before the first paint with zero flash.
  */
 
 export const DISPLAY_COOKIE = 'vhq_next_display';

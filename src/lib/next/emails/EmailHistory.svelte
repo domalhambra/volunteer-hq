@@ -254,7 +254,7 @@
 		box-shadow: inset 0 0 0 1px var(--text);
 		font-weight: 600;
 	}
-	:global(.next.has-js) .nojs-submit {
+	:global(.new-look.has-js) .nojs-submit {
 		display: none;
 	}
 	.nojs-submit {

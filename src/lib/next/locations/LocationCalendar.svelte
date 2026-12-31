@@ -209,10 +209,10 @@
 {/if}
 
 <style>
-	:global(.next.has-js) .is-far {
+	:global(.new-look.has-js) .is-far {
 		display: none;
 	}
-	:global(.next:not(.has-js)) .lp-more-weeks {
+	:global(.new-look:not(.has-js)) .lp-more-weeks {
 		display: none;
 	}
 	.lp-more-weeks {
@@ -355,7 +355,7 @@
 		outline-offset: 1px;
 	}
 
-	:global(.next) a.lp-shift-time {
+	:global(.new-look) a.lp-shift-time {
 		width: 100%;
 		padding: var(--space-1) 0;
 		color: var(--text);
@@ -368,7 +368,7 @@
 		justify-content: space-between;
 		gap: var(--space-1);
 	}
-	:global(.next) a.lp-shift-time:hover {
+	:global(.new-look) a.lp-shift-time:hover {
 		color: var(--next-action);
 	}
 	.lp-shift.is-past :global(a.lp-shift-time) {
@@ -445,7 +445,7 @@
 	.lp-nojs-fold {
 		display: none;
 	}
-	:global(.next:not(.has-js)) .lp-nojs-fold {
+	:global(.new-look:not(.has-js)) .lp-nojs-fold {
 		display: block;
 	}
 	details.lp-nojs-fold > summary.lp-open-shift-btn {

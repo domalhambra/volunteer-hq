@@ -196,7 +196,7 @@
 		gap: var(--space-1);
 		font-size: var(--fs-label);
 	}
-	:global(.next.has-js) .booked-nojs-note {
+	:global(.new-look.has-js) .booked-nojs-note {
 		display: none;
 	}
 	.booked-warn-title {

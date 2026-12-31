@@ -51,7 +51,7 @@ export {
 	type SettleOptions
 };
 
-/** Activates press give, gliding focus ring, and on-screen ink underlines inside `.next`. */
+/** Activates press give, gliding focus ring, and on-screen ink underlines inside `.new-look`. */
 export function mountMotion(root: HTMLElement): () => void {
 	const stopPress = mountPress(root);
 	const stopRing = mountFocusRing(root);

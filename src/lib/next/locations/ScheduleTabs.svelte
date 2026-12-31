@@ -92,14 +92,14 @@
 		text-decoration: none;
 		white-space: nowrap;
 	}
-	:global(.next) a.sched-view-tab {
+	:global(.new-look) a.sched-view-tab {
 		text-decoration: none;
 		color: var(--text-muted);
 	}
-	:global(.next) a.sched-view-tab:hover {
+	:global(.new-look) a.sched-view-tab:hover {
 		color: var(--text);
 	}
-	:global(.next) a.sched-view-tab.is-on {
+	:global(.new-look) a.sched-view-tab.is-on {
 		color: var(--text);
 		font-weight: 600;
 		border-bottom-color: var(--text);

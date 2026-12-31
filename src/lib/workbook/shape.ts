@@ -361,7 +361,8 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
  * or `unknown-type` problems, matching `main`.
  */
 export const NOT_COUNTED: Partial<Record<TabKey, readonly string[]>> = {
-	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER]
+	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER],
+	places: [SPOTS_PER_SHIFT_HEADER, DISPLAY_SHIFTS_HEADER]
 };
 
 /** Tabs in the workbook that the app never reads. */

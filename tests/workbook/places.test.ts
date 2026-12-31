@@ -455,3 +455,15 @@ function locatedPlaces(workbook: Workbook) {
 	if (!located.ok || !located.columns.places) throw new Error('Places must locate');
 	return located.columns.places;
 }
+
+describe('the spot builder’s columns on empty rows', () => {
+	test('a number or an unticked box filled down an empty row is not a location to fix', () => {
+		const base = withPlaces();
+		const wide = base['Places'].map((r, i) => [...r, i === 0 ? 'Spots per shift' : 2, i === 0 ? 'Display Shifts (in Shifts tab)' : false]);
+		const empty: Cell[] = [...PLACES_HEADERS.map(() => null), 2, false];
+		const before = read({ ...base, Places: wide });
+		const after = read({ ...base, Places: [...wide, empty, empty] });
+		expect(after.problems).toEqual(before.problems);
+		expect(placesAndEvents(after)).toEqual(placesAndEvents(before));
+	});
+});

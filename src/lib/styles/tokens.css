@@ -87,7 +87,7 @@
 
 /* 3. The new look (the trial under /next) --------------------------------------
    The mockup's own few colors, over the same neutral ramp. Light defaults on :root
-   keep non-/next pages untouched; inside .next, light-dark() carries the mockup's
+   keep non-/next pages untouched; inside .new-look, light-dark() carries the mockup's
    own light and dark values (style.css) and honors Display preferences. */
 :root {
   --next-action: #1F6E7A;
@@ -119,23 +119,23 @@
    margins, and as polished as the mockup. The type is Atkinson Hyperlegible Next
    in two weights, 400 and 600. The steps between sizes are the mockup's too
    (page 1.87, heading 1.25, small .88 of the body), so a heading reads as one.
-   Only pages inside .next. Phones keep 16px text, because Safari zooms in on a
+   Only pages inside .new-look. Phones keep 16px text, because Safari zooms in on a
    smaller field, and 44px controls, because a finger needs them. */
-html:has(.next) {
+html:has(.new-look) {
   color-scheme: light dark;
 }
-html:has(.next[data-colors='light']) {
+html:has(.new-look[data-colors='light']) {
   color-scheme: light;
 }
-html:has(.next[data-colors='dark']) {
+html:has(.new-look[data-colors='dark']) {
   color-scheme: dark;
 }
-body:has(.next) {
+body:has(.new-look) {
   background: light-dark(#EAEEE9, #101319);
   color: light-dark(#1B1E26, #EFF3EE);
 }
 
-.next {
+.new-look {
   color-scheme: light dark;
   /* Dual light/dark neutral and surface tokens (mockup style.css) */
   --section-050: light-dark(#EFF3EE, #232732);
@@ -218,21 +218,21 @@ body:has(.next) {
   --mark-h: 6px;
   --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23565B67'/%3E%3C/svg%3E");
 }
-.next[data-colors='light'] {
+.new-look[data-colors='light'] {
   color-scheme: light;
 }
-.next[data-colors='dark'] {
+.new-look[data-colors='dark'] {
   color-scheme: dark;
   --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23C9CED8'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme: dark) {
-  .next:not([data-colors='light']) {
+  .new-look:not([data-colors='light']) {
     --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23C9CED8'/%3E%3C/svg%3E");
   }
 }
 
 /* Framed preview of VHQ 1.0's own light volunteer pages inside See As a Volunteer */
-.next .as-light-canvas {
+.new-look .as-light-canvas {
   color-scheme: light;
   --section-050: #EFF3EE;
   --section-100: #EAEEE9;
@@ -296,12 +296,12 @@ body:has(.next) {
   line-height: var(--lh-body);
 }
 @media (min-width: 768px) {
-  .next .as-light-canvas {
+  .new-look .as-light-canvas {
     --gutter: 24px;
   }
 }
 @media (min-width: 700px) {
-  .next {
+  .new-look {
     --gutter: clamp(28px, 6vw, 112px);
     --space-1: 3px;
     --space-2: 7px;
@@ -322,7 +322,7 @@ body:has(.next) {
 }
 /* A mouse needs less room than a finger: a tablet keeps the larger buttons */
 @media (min-width: 700px) and (pointer: fine) {
-  .next {
+  .new-look {
     --control-h: 30px;
     --control-min: 28px;
   }

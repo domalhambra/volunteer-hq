@@ -217,13 +217,13 @@
 		text-decoration: none;
 		font-size: var(--fs-label);
 	}
-	:global(.next) a.sort-link {
+	:global(.new-look) a.sort-link {
 		text-decoration: none;
 	}
-	:global(.next) a.sort-link:hover {
+	:global(.new-look) a.sort-link:hover {
 		border-color: var(--text);
 	}
-	:global(.next) a.sort-link.is-on {
+	:global(.new-look) a.sort-link.is-on {
 		background: var(--text);
 		color: var(--section-100);
 		border-color: var(--text);

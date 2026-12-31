@@ -1,6 +1,7 @@
+import { checkEmail } from '../../../next/emails/check';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { SaveName, Saved } from '../../../next/saves';
-import { checkTemplate, EMAILS, usable, type Check, type TemplateKey } from '../../../schedule/templates';
+import { EMAILS, usable, type Check, type TemplateKey } from '../../../schedule/templates';
 import { inGroup } from '../../app/history';
 import { canChange, writesWorkbook } from '../../app/mode';
 import * as schema from '../../db/schema';
@@ -103,7 +104,7 @@ export async function runEmailWordsSave(at: SaveContext, form: FormData, writer?
 	const subject = cleanSubject(String(form.get('subject') ?? ''));
 	const body = cleanLines(String(form.get('body') ?? ''));
 
-	const check = checkTemplate(key, { subject, body });
+	const check = checkEmail(key, { subject, body });
 	if (!usable(check)) {
 		return { ok: false, why: templateCheckWords(key, check) };
 	}
@@ -329,7 +330,7 @@ export async function runEmailUndo(at: SaveContext, changeId: string, writer?: W
 
 		const oldSubject = String(before.subject ?? '');
 		const oldBody = String(before.body ?? '');
-		const oldCheck = checkTemplate(key, { subject: oldSubject, body: oldBody });
+		const oldCheck = checkEmail(key, { subject: oldSubject, body: oldBody });
 
 		afterRowBeforeUndo = current;
 		keyForFlush = key;

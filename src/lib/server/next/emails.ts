@@ -1,11 +1,11 @@
+import { checkEmail, fillInsOf } from '../../next/emails/check';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { canChange } from '../app/mode';
 import {
-	checkTemplate,
-	defaultTemplates,
+		defaultTemplates,
 	EMAILS,
 	MANY_LINE,
 	type Check,
@@ -479,7 +479,7 @@ function buildEmailSummary(
 	const row = dbMap.get(key);
 	const subject = row ? row.subject : defaults[key].subject;
 	const body = row ? row.body : defaults[key].body;
-	const check = checkTemplate(key, { subject, body });
+	const check = checkEmail(key, { subject, body });
 	const modeInfo = modeDetails(meta, row?.mode);
 
 	const sentCount = history.filter((h) => {
@@ -610,7 +610,7 @@ export async function emailDetailPage(db: Db, org: Group, rawKey: string): Promi
 	const email = buildEmailSummary(key, dbMap, defaults, history);
 
 	const spec = EMAILS[key];
-	const fillIns: FillInChoice[] = spec.may.map((f) => ({
+	const fillIns: FillInChoice[] = fillInsOf(key).map((f) => ({
 		key: f,
 		label: FILL_IN_LABELS[f].label,
 		required: spec.must.includes(f),

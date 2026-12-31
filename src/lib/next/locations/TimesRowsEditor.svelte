@@ -358,7 +358,7 @@
 		gap: var(--space-2);
 		padding: var(--space-1) 0 var(--space-3);
 	}
-	:global(.next.has-js) .time-line-wrap:not(.is-open) .line-fields {
+	:global(.new-look.has-js) .time-line-wrap:not(.is-open) .line-fields {
 		display: none;
 	}
 	.time-line {
@@ -477,10 +477,10 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
-	:global(.next.has-js) .nojs-remove {
+	:global(.new-look.has-js) .nojs-remove {
 		display: none;
 	}
-	:global(.next:not(.has-js)) .js-only {
+	:global(.new-look:not(.has-js)) .js-only {
 		display: none;
 	}
 	@media (max-width: 520px) {

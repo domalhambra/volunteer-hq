@@ -557,6 +557,27 @@ describe('showPlace', () => {
 	});
 });
 
+describe('Undo of a star or a hide that also cleared a shift’s own setting', () => {
+	test.each([
+		['placePriority', '1', PRIORITY_HEADER, false],
+		['showPlace', '0', SEND_HEADER, true]
+	] as const)('%s: the spreadsheet cells go back too', async (save, on, header, was) => {
+		const { db, orgId, run, drain, placeCol, placeRows } = await setup({ includeIdCol: false });
+		// A shift that said something else than its location, as after a read of rows that disagreed.
+		await forOrg(db, orgId).update(schema.shift, { place_priority: false, offered: true }, eq(schema.shift.place_key, 'place:test plaza'));
+		const res = await run(save, { place: 'place:test plaza', on });
+		expect(res.ok).toBe(true);
+		if (!res.ok) return;
+		await drain();
+		expect(placeRows('Test Plaza')[0][placeCol(header)]).toBe(!was);
+		const undone = await run('undo', { change: res.change! });
+		expect(undone.ok).toBe(true);
+		if (undone.ok) expect(undone.words).not.toContain('times');
+		await drain();
+		expect(placeRows('Test Plaza')[0][placeCol(header)]).toBe(was);
+	});
+});
+
 describe('local preview and read-only mode', () => {
 	test('in VHQ_DEV=newlook local preview, all four saves and Undo work cleanly', async () => {
 		process.env.VHQ_DEV = 'newlook';

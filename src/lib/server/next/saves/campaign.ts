@@ -21,7 +21,7 @@ import type { SaveRun } from './index';
 const MAX_GOAL = 1_000_000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const READ_ONLY_WHY = 'Not saved. Change the signature goal and deadline in the spreadsheet while the group is read-only.';
+const READ_ONLY_WHY = 'Not saved. Edit the signature goal and deadline in the spreadsheet while the group is read-only.';
 const SPREADSHEET_GOAL_WHY = 'Not saved. The goal and deadline come from the Home tab of the spreadsheet.';
 
 function parseGoalNumber(raw: FormDataEntryValue | null): number | null {

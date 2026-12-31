@@ -102,7 +102,7 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
-<div class="next" class:has-js={jsReady} data-colors={colorsAttr} data-movement={movementAttr} bind:this={rootEl}>
+<div class="new-look" class:has-js={jsReady} data-colors={colorsAttr} data-movement={movementAttr} bind:this={rootEl}>
 	{#if !isSeeAs}
 		<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
 	{/if}

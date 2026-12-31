@@ -272,7 +272,7 @@ describe('Emails page, detail loader, and Email History', () => {
 		for (const key of Object.keys(EMAILS) as TemplateKey[]) {
 			const detail = await emailDetailPage(db, org, key);
 			expect(detail, key).not.toBeNull();
-			expect(detail!.fillIns.map((f) => f.key)).toEqual(EMAILS[key].may);
+			expect(detail!.fillIns.map((f) => f.key)).toEqual([...EMAILS[key].may, ...(key === 'generic-link' ? ['your link'] : [])]);
 			expect(detail!.fillIns.filter((f) => f.required).map((f) => f.key)).toEqual(EMAILS[key].must);
 		}
 	});

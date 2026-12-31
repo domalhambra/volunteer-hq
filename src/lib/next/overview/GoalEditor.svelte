@@ -183,7 +183,7 @@
 {:else if goalFromSpreadsheet}
 	<p class="goal-readonly quiet">The goal and deadline come from the Home tab of the spreadsheet.</p>
 {:else if readsWorkbook}
-	<p class="goal-readonly quiet">Change the signature goal and deadline in the spreadsheet while the group is read-only.</p>
+	<p class="goal-readonly quiet">Edit the signature goal and deadline in the spreadsheet while the group is read-only.</p>
 {/if}
 
 <style>
@@ -282,7 +282,7 @@
 	.goal-readonly {
 		margin-top: var(--space-2);
 	}
-	:global(.next:not(.has-js)) .goal-close {
+	:global(.new-look:not(.has-js)) .goal-close {
 		display: none;
 	}
 </style>

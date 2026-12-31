@@ -5,9 +5,10 @@
 	 * volunteer gets the email. Without JavaScript, falls back to plain Subject
 	 * and Body fields with a clear explanation of the workbook marks.
 	 */
+	import { checkEmail } from './check';
 	import { onMount, tick, untrack } from 'svelte';
 	import SaveForm from '../SaveForm.svelte';
-	import { checkTemplate, usable } from '../../schedule/templates';
+	import { usable } from '../../schedule/templates';
 	import {
 		docToMarks,
 		marksToDoc,
@@ -98,7 +99,7 @@
 	const linkFillChoices = $derived(fillIns.filter((f) => f.key.endsWith('link')));
 
 	const isDirty = $derived(subjectMarks !== savedSubject || bodyMarks !== savedBody);
-	const liveCheck = $derived(checkTemplate(email.key, { subject: subjectMarks, body: bodyMarks }));
+	const liveCheck = $derived(checkEmail(email.key, { subject: subjectMarks, body: bodyMarks }));
 	const canSave = $derived(!saveRefusal && isDirty && usable(liveCheck));
 
 	const checkProblemText = $derived.by(() => {

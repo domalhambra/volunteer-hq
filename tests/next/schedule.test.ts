@@ -238,7 +238,7 @@ describe('schedulePage data loader', () => {
 			props: { shift: bookedShift, canEdit: true, choices: formChoices }
 		}).body;
 		expect(detailHtml).toContain('Cancel the Shift');
-		expect(detailHtml).toContain('No email goes out');
+		expect(detailHtml).toContain('No email says the shift is cancelled');
 		expect(detailHtml).toContain('Edit the Time');
 		expect(detailHtml).toContain('− Spot');
 		expect(detailHtml).toContain('+ Spot');
