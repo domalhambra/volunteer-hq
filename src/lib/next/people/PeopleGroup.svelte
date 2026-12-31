@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { People } from '../types';
 	import { settle } from '../settle';
+	import Figure from '../motion/Figure.svelte';
 	import PersonRow from './PersonRow.svelte';
 	import { SHOW_FIRST, groupHeading } from './filter';
 
@@ -20,7 +21,7 @@
 <section class="stage-block" class:is-pinned={group.id === 'stars'}>
 	<h2 class="stage-head">
 		{title}
-		<span class="stage-count">({group.count})</span>
+		<span class="stage-count"><Figure value={group.count} prefix="(" suffix=")" /></span>
 	</h2>
 
 	<ul class="people-list">

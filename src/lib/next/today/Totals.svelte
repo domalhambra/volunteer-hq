@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Today } from '../types';
+	import Figure from '../motion/Figure.svelte';
 
 	let { totals }: { totals: Today['totals'] } = $props();
 </script>
@@ -11,7 +12,7 @@
 			<li class="stat-box">
 				<span class="stat-label">{item.label}</span>
 				{#if item.n !== null}
-					<span class="stat-num">{item.n.toLocaleString('en-US')}</span>
+					<span class="stat-num"><Figure value={item.n} /></span>
 				{:else}
 					<span class="stat-missing">Not in the workbook yet</span>
 				{/if}
@@ -57,12 +58,12 @@
 	}
 	.stat-label {
 		font-size: var(--fs-label);
-		font-weight: 700;
+		font-weight: 600;
 		color: var(--text-strong);
 	}
 	.stat-num {
 		font-size: var(--fs-stat);
-		font-weight: 700;
+		font-weight: 600;
 		line-height: var(--lh-tight);
 		font-variant-numeric: tabular-nums;
 		color: var(--text-strong);

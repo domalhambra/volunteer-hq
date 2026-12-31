@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Job } from '../types';
 	import { settle } from '../settle';
+	import { collapseOut, watchNewRows } from '../motion';
 	import StepTrack from '../StepTrack.svelte';
 	import TaskDetail from './TaskDetail.svelte';
 	import TaskRow from './TaskRow.svelte';
@@ -37,16 +38,16 @@
 			</div>
 		{:else if job.tasks.length > 0}
 			<div class="job-lines">
-				<ul class="task-list">
+				<ul class="task-list" use:watchNewRows>
 					{#each firstTasks as task (task.id)}
-						<li><TaskRow {task} jobTitle={job.title} /></li>
+						<li out:collapseOut><TaskRow {task} jobTitle={job.title} /></li>
 					{/each}
 				</ul>
 				{#if moreTasks.length > 0}
 					<MoreRows count={moreTasks.length}>
-						<ul class="task-list more-list">
+						<ul class="task-list more-list" use:watchNewRows>
 							{#each moreTasks as task (task.id)}
-								<li><TaskRow {task} jobTitle={job.title} /></li>
+								<li out:collapseOut><TaskRow {task} jobTitle={job.title} /></li>
 							{/each}
 						</ul>
 					</MoreRows>
