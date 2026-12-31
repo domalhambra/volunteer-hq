@@ -4,12 +4,21 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
-import { appendRow, checkRow, writeRow } from '../../src/lib/server/sync/sheets';
+import { appendRow, checkRow, writePlaceRow, writeRow } from '../../src/lib/server/sync/sheets';
 import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
+import { runEditPlace, runShowPlace } from '../../src/lib/server/next/saves/places';
 import { seedNewLook } from '../../src/lib/server/devNewLook';
 import type { SaveName, Saved } from '../../src/lib/next/saves';
 import { readWorkbook } from '../../src/lib/workbook/read';
-import { ID_HEADER, PRIORITY_HEADER, SEND_HEADER, STATUS_HEADER, type Cell, type Workbook } from '../../src/lib/workbook/shape';
+import {
+	DISPLAY_SHIFTS_HEADER,
+	ID_HEADER,
+	PRIORITY_HEADER,
+	SEND_HEADER,
+	STATUS_HEADER,
+	type Cell,
+	type Workbook
+} from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -42,11 +51,12 @@ function assertCleanWords(words: string) {
 function buildPlacesWorkbook(opts: {
 	includeIdCol?: boolean;
 	sendHeader?: string;
+	displayShiftsHeader?: string;
 	multiRowConflict?: boolean;
-	missingSecondRowId?: boolean;
 } = {}): Workbook {
 	const base = syncedWorkbook();
 	const sendHeader = opts.sendHeader ?? SEND_HEADER;
+	const displayShiftsHeader = opts.displayShiftsHeader ?? DISPLAY_SHIFTS_HEADER;
 	const headers = [
 		'Name',
 		'Type',
@@ -59,6 +69,7 @@ function buildPlacesWorkbook(opts: {
 		'Hours',
 		'Notes',
 		sendHeader,
+		displayShiftsHeader,
 		PRIORITY_HEADER,
 		...(opts.includeIdCol ? [ID_HEADER] : [])
 	];
@@ -77,8 +88,8 @@ function buildPlacesWorkbook(opts: {
 			Hours: '4–6pm',
 			Notes: 'Meet by the north steps.',
 			[sendHeader]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-test-plaza' } : {})
+			[displayShiftsHeader]: false,
+			[PRIORITY_HEADER]: false
 		}),
 		row({
 			Name: 'Example Market',
@@ -91,8 +102,8 @@ function buildPlacesWorkbook(opts: {
 			Hours: '10am–12pm',
 			Notes: opts.multiRowConflict ? 'Morning entrance.' : 'South corner.',
 			[sendHeader]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-example-mkt-1' } : {})
+			[displayShiftsHeader]: false,
+			[PRIORITY_HEADER]: false
 		}),
 		row({
 			Name: 'Example Market',
@@ -105,8 +116,8 @@ function buildPlacesWorkbook(opts: {
 			Hours: '1–3pm',
 			Notes: opts.multiRowConflict ? 'Afternoon booth.' : 'South corner.',
 			[sendHeader]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: opts.missingSecondRowId ? null : 'pl-example-mkt-2' } : {})
+			[displayShiftsHeader]: false,
+			[PRIORITY_HEADER]: false
 		}),
 		row({
 			Name: 'Winter Street Fair',
@@ -119,8 +130,8 @@ function buildPlacesWorkbook(opts: {
 			Hours: '10am–2pm',
 			Notes: 'South tent.',
 			[sendHeader]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-winter-fair' } : {})
+			[displayShiftsHeader]: false,
+			[PRIORITY_HEADER]: false
 		})
 	];
 
@@ -133,8 +144,8 @@ function buildPlacesWorkbook(opts: {
 async function setup(opts: {
 	includeIdCol?: boolean;
 	sendHeader?: string;
+	displayShiftsHeader?: string;
 	multiRowConflict?: boolean;
-	missingSecondRowId?: boolean;
 	mode?: 'synced' | 'mirror' | 'moved';
 	skipInitialRead?: boolean;
 } = {}) {
@@ -171,7 +182,8 @@ async function setup(opts: {
 	const testWriter = {
 		writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: testFetch })) as typeof writeRow,
 		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: testFetch })) as typeof appendRow,
-		checkRow: ((w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...o, token, fetch: testFetch })) as typeof checkRow
+		checkRow: ((w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...o, token, fetch: testFetch })) as typeof checkRow,
+		writePlaceRow: ((w, t, c, o = {}) => writePlaceRow(w, t, c, { ...o, token, fetch: testFetch })) as typeof writePlaceRow
 	};
 
 	const orgId = await seededGroup(db, shown(g.wb, syncedCompute));
@@ -186,26 +198,30 @@ async function setup(opts: {
 	const drain = (now = NOW) => drainWrites(db, orgId, now, testWriter, () => now);
 	const reread = (now = NOW) => runRead(db, orgId, now, testFetch, { token });
 	const placeCol = (header: string) => (g.wb.Places[0] as string[]).indexOf(header);
-	const placeRowById = (id: string) => {
-		const idCol = placeCol(ID_HEADER);
-		return g.wb.Places.slice(1).find((r) => String(r[idCol] ?? '') === id);
-	};
+	const placeRows = (name: string) => g.wb.Places.slice(1).filter((r) => String(r[placeCol('Name')] ?? '') === name);
 
-	return { db, org, orgId, g, ctx, run, drain, reread, placeCol, placeRowById };
+	return { db, org, orgId, g, ctx, run, drain, reread, placeCol, placeRows, testWriter };
 }
 
-describe('Places optional ID column behavior when absent vs present', () => {
-	test('without an ID column on Places: nothing is stamped, addPlace appends without ID, updates refuse without changing app or sheet', async () => {
-		const wb = buildPlacesWorkbook({ includeIdCol: false });
-		const parsed = readWorkbook(wb);
-		expect(parsed.ok).toBe(true);
-		if (parsed.ok) {
-			expect(parsed.missingIds.filter((m) => m.tab === 'Places')).toEqual([]);
+describe('Places content matching (no hidden ID column)', () => {
+	test('without an ID column: nothing is stamped, addPlace/editPlace/placePriority/showPlace all work; adding an ID column later stamps nothing and breaks nothing', async () => {
+		const wbNoId = buildPlacesWorkbook({ includeIdCol: false });
+		const parsedNoId = readWorkbook(wbNoId);
+		expect(parsedNoId.ok).toBe(true);
+		if (parsedNoId.ok) {
+			expect(parsedNoId.missingIds.filter((m) => m.tab === 'Places')).toEqual([]);
 		}
 
-		const { db, orgId, g, run, drain } = await setup({ includeIdCol: false });
+		// Even if someone adds an ID column to Places later, nothing is in missingIds and nothing is stamped.
+		const wbWithId = buildPlacesWorkbook({ includeIdCol: true });
+		const parsedWithId = readWorkbook(wbWithId);
+		expect(parsedWithId.ok).toBe(true);
+		if (parsedWithId.ok) {
+			expect(parsedWithId.missingIds.filter((m) => m.tab === 'Places')).toEqual([]);
+			expect(parsedWithId.problems.filter((p) => p.tab === 'Places' && p.kind === 'same-id-twice')).toEqual([]);
+		}
 
-		// addPlace still works without an ID column (appends using PLACES_MATCH_HEADERS).
+		const { g, run, drain, placeCol, placeRows } = await setup({ includeIdCol: true });
 		const added = await run('addPlace', {
 			name: 'Cedar Park',
 			address: '10 Cedar Ave NW',
@@ -216,48 +232,48 @@ describe('Places optional ID column behavior when absent vs present', () => {
 		expect(added.ok).toBe(true);
 		if (added.ok) assertCleanWords(added.words);
 
-		const drained = await drain();
-		expect(drained).toEqual({ written: 1, failed: 0 });
-		const appendedRow = g.wb.Places.slice(1).find((r) => r[0] === 'Cedar Park');
-		expect(appendedRow).toBeDefined();
+		expect(await drain()).toEqual({ written: 1, failed: 0 });
+		const cedar = placeRows('Cedar Park')[0];
+		expect(cedar).toBeDefined();
+		// Even with an ID column present on Places, nothing is stamped into it.
+		expect(cedar[placeCol(ID_HEADER)] ?? '').toBe('');
 
-		// editPlace, placePriority, and showPlace refuse and leave both DB and sheet_write untouched.
-		const beforePlaces = await forOrg(db, orgId).select(schema.place);
-		const beforeWrites = await forOrg(db, orgId).select(schema.sheet_write);
-
+		// Updates work without IDs by content match.
 		const eRes = await run('editPlace', { place: 'place:test plaza', address: '999 New St' });
-		expect(eRes).toEqual({ ok: false, why: 'Not saved. Edit Test Plaza on the Places tab of the spreadsheet for now.' });
-
-		const pRes = await run('placePriority', { place: 'place:test plaza', on: '1' });
-		expect(pRes).toEqual({ ok: false, why: 'Not saved. Edit Test Plaza on the Places tab of the spreadsheet for now.' });
-
-		const sRes = await run('showPlace', { place: 'place:test plaza', on: '0' });
-		expect(sRes).toEqual({ ok: false, why: 'Not saved. Edit Test Plaza on the Places tab of the spreadsheet for now.' });
-
-		expect(await forOrg(db, orgId).select(schema.place)).toEqual(beforePlaces);
-		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual(beforeWrites);
+		expect(eRes.ok).toBe(true);
+		expect(await drain()).toEqual({ written: 1, failed: 0 });
+		expect(placeRows('Test Plaza')[0][placeCol('Address')]).toBe('999 New St');
 	});
 
-	test('with an ID column on Places: blank IDs are listed in missingIds, and missing ID on any row refuses all-or-nothing', async () => {
-		const wb = buildPlacesWorkbook({ includeIdCol: true, missingSecondRowId: true });
-		const parsed = readWorkbook(wb);
-		expect(parsed.ok).toBe(true);
-		if (parsed.ok) {
-			expect(parsed.missingIds.filter((m) => m.tab === 'Places')).toEqual([{ tab: 'Places', sourceRow: 4 }]);
-		}
+	test('when a person edits a Places row in the spreadsheet before the next read, save refuses in plain words; after reread, next save succeeds', async () => {
+		const { ctx, g, reread, placeCol, placeRows, testWriter } = await setup({ includeIdCol: false });
+		// Person edits Test Plaza's Days directly in Google Sheets before the minute read runs.
+		placeRows('Test Plaza')[0][placeCol('Days (locations)')] = 'Sat';
 
-		const { db, orgId, run } = await setup({ includeIdCol: true, missingSecondRowId: true });
-		const res = await run('placePriority', { place: 'place:example market', on: '1' });
-		expect(res).toEqual({ ok: false, why: 'Not saved. Edit Example Market on the Places tab of the spreadsheet for now.' });
-		const [mkt] = await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:example market'));
-		expect(mkt.priority).toBe(false);
-		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(0);
+		const refused = await runEditPlace(ctx(), fd({ place: 'place:test plaza', address: '555 Changed St' }), testWriter);
+		expect(refused).toEqual({
+			ok: false,
+			why: 'Not saved. Test Plaza changed on the Places tab since the last check. Try again in a minute.'
+		});
+		assertCleanWords(refused.why);
+		// Sheet was untouched.
+		expect(placeRows('Test Plaza')[0][placeCol('Address')]).toBe('100 Test Plaza NW');
+
+		// After the app reads the spreadsheet again, the next save finds the new contents and succeeds.
+		await reread(new Date(NOW.getTime() + 60_000));
+		const afterRead = await runEditPlace(
+			ctx(new Date(NOW.getTime() + 65_000)),
+			fd({ place: 'place:test plaza', address: '555 Changed St' }),
+			testWriter
+		);
+		expect(afterRead.ok).toBe(true);
+		expect(placeRows('Test Plaza')[0][placeCol('Address')]).toBe('555 Changed St');
 	});
 });
 
 describe('addPlace', () => {
-	test('adds a place, writes its ID when Places has an ID column, refuses exact duplicate, and supports Undo while untried', async () => {
-		const { db, orgId, g, run, drain, placeCol } = await setup({ includeIdCol: true });
+	test('adds a place without stamping an ID, refuses exact duplicate, and supports Undo while untried', async () => {
+		const { db, orgId, g, run, drain, placeCol } = await setup({ includeIdCol: false });
 
 		const added = await run('addPlace', {
 			name: 'Oak Library',
@@ -278,9 +294,9 @@ describe('addPlace', () => {
 			area: 'Ward 5',
 			quadrant: 'NE',
 			send_volunteers: true,
-			priority: false
+			priority: false,
+			sheet_id: null
 		});
-		expect(row.sheet_id).toBeTruthy();
 
 		// Duplicate name refused (case- and space-insensitive)
 		const dup = await run('addPlace', { name: '  oak   library ', address: 'Other St' });
@@ -296,7 +312,7 @@ describe('addPlace', () => {
 		expect(await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:oak library'))).toHaveLength(0);
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(0);
 
-		// Add again and drain to the workbook: ID is stamped in the ID column
+		// Add again and drain to the workbook
 		const added2 = await run('addPlace', {
 			name: 'Oak Library',
 			address: '55 Oak St NE',
@@ -309,7 +325,6 @@ describe('addPlace', () => {
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
 		const wbRow = g.wb.Places.slice(1).find((r) => r[placeCol('Name')] === 'Oak Library');
 		expect(wbRow).toBeDefined();
-		expect(wbRow![placeCol(ID_HEADER)]).toBeTruthy();
 		expect(wbRow![placeCol('Area')]).toBe('Ward 5');
 		expect(wbRow![placeCol('Quadrant')]).toBe('NE');
 		expect(wbRow![placeCol(SEND_HEADER)]).toBe(true);
@@ -325,8 +340,8 @@ describe('addPlace', () => {
 });
 
 describe('editPlace', () => {
-	test('updates Address, Area, Quadrant, Notes across all rows of a multi-row place with exact expect, preserves hand edits, and supports Undo', async () => {
-		const { db, orgId, g, run, drain, reread, placeCol, placeRowById } = await setup({ includeIdCol: true });
+	test('updates Address, Area, Quadrant, Notes across all rows of a multi-row place by content match, preserves hand edits, and supports Undo', async () => {
+		const { db, orgId, run, drain, reread, placeCol, placeRows } = await setup({ includeIdCol: false });
 
 		// Rename is refused when upcoming shifts exist or ever
 		const renameRes = await run('editPlace', {
@@ -341,7 +356,7 @@ describe('editPlace', () => {
 			assertCleanWords(renameRes.why);
 		}
 
-		// Edit Example Market (which has 2 rows: pl-example-mkt-1 and pl-example-mkt-2)
+		// Edit Example Market (which has 2 rows told apart by Days: Mon, Wed vs Sat)
 		const editRes = await run('editPlace', {
 			place: 'place:example market',
 			name: 'Example Market',
@@ -365,8 +380,9 @@ describe('editPlace', () => {
 				Quadrant: 'NE',
 				Notes: 'By the east arch.'
 			});
-			expect(w.expect).toEqual({
+			expect(w.expect).toMatchObject({
 				Name: 'Example Market',
+				Type: 'Location',
 				Address: '200 Example Ave SE',
 				Area: 'Ward 6',
 				Quadrant: 'SE',
@@ -375,8 +391,7 @@ describe('editPlace', () => {
 		}
 
 		expect(await drain()).toEqual({ written: 2, failed: 0 });
-		for (const id of ['pl-example-mkt-1', 'pl-example-mkt-2']) {
-			const r = placeRowById(id)!;
+		for (const r of placeRows('Example Market')) {
 			expect(r[placeCol('Address')]).toBe('202 Example Ave SE');
 			expect(r[placeCol('Area')]).toBe('Ward 7');
 			expect(r[placeCol('Quadrant')]).toBe('NE');
@@ -387,8 +402,7 @@ describe('editPlace', () => {
 		const undone = await run('undo', { change: editRes.change! });
 		expect(undone.ok).toBe(true);
 		expect(await drain()).toEqual({ written: 2, failed: 0 });
-		for (const id of ['pl-example-mkt-1', 'pl-example-mkt-2']) {
-			const r = placeRowById(id)!;
+		for (const r of placeRows('Example Market')) {
 			expect(r[placeCol('Address')]).toBe('200 Example Ave SE');
 			expect(r[placeCol('Area')]).toBe('Ward 6');
 			expect(r[placeCol('Quadrant')]).toBe('SE');
@@ -396,7 +410,7 @@ describe('editPlace', () => {
 		}
 
 		// Hand edit in spreadsheet is left alone (write is held, not overwritten)
-		const r1 = placeRowById('pl-example-mkt-1')!;
+		const r1 = placeRows('Example Market')[0];
 		r1[placeCol('Address')] = 'Typed By Hand St';
 		const editHand = await run('editPlace', {
 			place: 'place:example market',
@@ -405,14 +419,13 @@ describe('editPlace', () => {
 		expect(editHand.ok).toBe(true);
 		const drainedHand = await drain();
 		expect(drainedHand.failed).toBe(1);
-		expect(placeRowById('pl-example-mkt-1')![placeCol('Address')]).toBe('Typed By Hand St');
+		expect(placeRows('Example Market')[0][placeCol('Address')]).toBe('Typed By Hand St');
 
-		// Re-read sees the hand edit and refuses Undo if anything changed since
 		await reread(new Date(NOW.getTime() + 60_000));
 	});
 
 	test('refuses editing a field when multi-row Places rows disagree, while allowing agreeing fields', async () => {
-		const { run } = await setup({ includeIdCol: true, multiRowConflict: true });
+		const { run } = await setup({ includeIdCol: false, multiRowConflict: true });
 
 		const badNotes = await run('editPlace', {
 			place: 'place:example market',
@@ -424,7 +437,6 @@ describe('editPlace', () => {
 			assertCleanWords(badNotes.why);
 		}
 
-		// Address still agrees across both rows, so editing Address succeeds
 		const okAddr = await run('editPlace', {
 			place: 'place:example market',
 			address: '250 Example Ave SE'
@@ -434,8 +446,8 @@ describe('editPlace', () => {
 });
 
 describe('placePriority', () => {
-	test('toggles Priority TRUE/FALSE across every row of a place, leaves hand edits alone, and supports Undo', async () => {
-		const { db, orgId, run, drain, placeCol, placeRowById } = await setup({ includeIdCol: true });
+	test('toggles Priority TRUE/FALSE across every row of a place by content match, leaves hand edits alone, and supports Undo', async () => {
+		const { db, orgId, run, drain, placeCol, placeRows } = await setup({ includeIdCol: false });
 
 		const onRes = await run('placePriority', { place: 'place:example market', on: '1' });
 		expect(onRes.ok).toBe(true);
@@ -446,12 +458,11 @@ describe('placePriority', () => {
 		expect(writes).toHaveLength(2);
 		for (const w of writes) {
 			expect(w.cells).toEqual({ [PRIORITY_HEADER]: 'TRUE' });
-			expect(w.expect).toEqual({ Name: 'Example Market', [PRIORITY_HEADER]: 'FALSE' });
+			expect(w.expect).toMatchObject({ Name: 'Example Market', Type: 'Location', [PRIORITY_HEADER]: 'FALSE' });
 		}
 
 		expect(await drain()).toEqual({ written: 2, failed: 0 });
-		expect(placeRowById('pl-example-mkt-1')![placeCol(PRIORITY_HEADER)]).toBe(true);
-		expect(placeRowById('pl-example-mkt-2')![placeCol(PRIORITY_HEADER)]).toBe(true);
+		for (const r of placeRows('Example Market')) expect(r[placeCol(PRIORITY_HEADER)]).toBe(true);
 
 		const [mkt] = await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:example market'));
 		expect(mkt.priority).toBe(true);
@@ -460,63 +471,61 @@ describe('placePriority', () => {
 		const undone = await run('undo', { change: onRes.change! });
 		expect(undone.ok).toBe(true);
 		expect(await drain()).toEqual({ written: 2, failed: 0 });
-		expect(placeRowById('pl-example-mkt-1')![placeCol(PRIORITY_HEADER)]).toBe(false);
-		expect(placeRowById('pl-example-mkt-2')![placeCol(PRIORITY_HEADER)]).toBe(false);
+		for (const r of placeRows('Example Market')) expect(r[placeCol(PRIORITY_HEADER)]).toBe(false);
 
 		// Hand edit on row 1 leaves row 1 untouched when drain runs
-		placeRowById('pl-example-mkt-1')![placeCol(PRIORITY_HEADER)] = true;
+		placeRows('Example Market')[0][placeCol(PRIORITY_HEADER)] = true;
 		const onAgain = await run('placePriority', { place: 'place:example market', on: '1' });
 		expect(onAgain.ok).toBe(true);
 		const drainedHand = await drain();
 		expect(drainedHand.failed).toBe(1);
-		expect(placeRowById('pl-example-mkt-1')![placeCol(PRIORITY_HEADER)]).toBe(true);
+		expect(placeRows('Example Market')[0][placeCol(PRIORITY_HEADER)]).toBe(true);
 	});
 });
 
 describe('showPlace', () => {
-	test('toggles Info is in Order (and legacy Send volunteers alias), explains automatic shift removal and Display Shifts, and keeps Undo honest', async () => {
-		const { db, orgId, run, drain, placeCol, placeRowById } = await setup({
-			includeIdCol: true,
-			sendHeader: 'Send volunteers'
+	test('toggles Info is in Order (with old Sandbox Ready for Shifts and Create Shifts aliases), ticks Display Shifts on turn-on and Undo of hide, and uses new wording', async () => {
+		const { db, orgId, ctx, run, drain, placeCol, placeRows } = await setup({
+			includeIdCol: false,
+			sendHeader: 'Ready for Shifts',
+			displayShiftsHeader: 'Create Shifts'
 		});
 
 		const offRes = await run('showPlace', { place: 'place:test plaza', on: '0' });
 		expect(offRes.ok).toBe(true);
 		if (!offRes.ok) return;
 		assertCleanWords(offRes.words);
-		expect(offRes.words).toContain('stop seeing');
-		expect(offRes.words).toContain('booked');
-		expect(offRes.words).toContain('five minutes');
-		expect(offRes.words).toContain('unbooked automatic shifts');
-		expect(offRes.words).toContain('Display Shifts (in Shifts tab)');
-		expect(offRes.words).toContain('Places tab of the spreadsheet');
+		expect(offRes.words).toContain('Within about five minutes, the spreadsheet removes the open shifts at Test Plaza.');
+		expect(offRes.words).toContain('booked.');
+		expect(offRes.words).not.toContain('Display Shifts');
+		expect(offRes.words).not.toContain('Priority stars on single shifts');
 
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		expect(writes).toHaveLength(1);
 		expect(writes[0].cells).toEqual({ [SEND_HEADER]: 'FALSE' });
-		expect(writes[0].expect).toEqual({ Name: 'Test Plaza', [SEND_HEADER]: 'TRUE' });
+		expect(writes[0].expect).toMatchObject({ Name: 'Test Plaza', Type: 'Location', [SEND_HEADER]: 'TRUE' });
 
-		// Draining writes boolean false into the aliased `Send volunteers` column!
+		// Draining writes boolean false into the aliased `Ready for Shifts` column!
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
-		expect(placeRowById('pl-test-plaza')![placeCol('Send volunteers')]).toBe(false);
+		expect(placeRows('Test Plaza')[0][placeCol('Ready for Shifts')]).toBe(false);
 
 		const [plaza] = await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:test plaza'));
 		expect(plaza.send_volunteers).toBe(false);
 
-		// Undo after drain restores TRUE but does NOT promise removed automatic shifts come back
+		// Undo after drain restores Ready for Shifts TRUE AND ticks Create Shifts TRUE!
 		const undone = await run('undo', { change: offRes.change! });
 		expect(undone.ok).toBe(true);
 		if (!undone.ok) return;
 		assertCleanWords(undone.words);
-		expect(undone.words).not.toContain('taken back');
-		expect(undone.words).toContain('unbooked automatic shifts');
-		expect(undone.words).toContain('Display Shifts (in Shifts tab)');
+		expect(undone.words).toBe('Test Plaza is back on the schedule. The spreadsheet adds the open shifts within about five minutes.');
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
-		expect(placeRowById('pl-test-plaza')![placeCol('Send volunteers')]).toBe(true);
+		expect(placeRows('Test Plaza')[0][placeCol('Ready for Shifts')]).toBe(true);
+		expect(placeRows('Test Plaza')[0][placeCol('Create Shifts')]).toBe(true);
 		const [plazaBack] = await forOrg(db, orgId).select(schema.place, eq(schema.place.source_key, 'place:test plaza'));
 		expect(plazaBack.send_volunteers).toBe(true);
 
-		// Turning back on after hiding also states removed automatic shifts do not return on their own
+		// Reset Create Shifts as script would, then hide and turn back on via showPlace: ticks Create Shifts!
+		placeRows('Test Plaza')[0][placeCol('Create Shifts')] = false;
 		const off2 = await run('showPlace', { place: 'place:test plaza', on: '0' });
 		expect(off2.ok).toBe(true);
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
@@ -524,8 +533,10 @@ describe('showPlace', () => {
 		expect(onRes.ok).toBe(true);
 		if (!onRes.ok) return;
 		assertCleanWords(onRes.words);
-		expect(onRes.words).toContain('Display Shifts (in Shifts tab)');
+		expect(onRes.words).toBe('Test Plaza is back on the schedule. The spreadsheet adds the open shifts within about five minutes.');
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
+		expect(placeRows('Test Plaza')[0][placeCol('Ready for Shifts')]).toBe(true);
+		expect(placeRows('Test Plaza')[0][placeCol('Create Shifts')]).toBe(true);
 
 		// Untried hide never reached the spreadsheet, so Undo still cleanly takes the change back
 		const offUntried = await run('showPlace', { place: 'place:test plaza', on: '0' });
@@ -535,6 +546,14 @@ describe('showPlace', () => {
 		expect(undoneUntried.ok).toBe(true);
 		if (!undoneUntried.ok) return;
 		expect(undoneUntried.words).toBe('Undone. The change was taken back.');
+
+		// If the location has a single-shift priority star on an upcoming open shift, hiding mentions it
+		await forOrg(db, orgId).update(schema.shift, { priority: true }, eq(schema.shift.place_key, 'place:test plaza'));
+		const offPinned = await runShowPlace(ctx(), fd({ place: 'place:test plaza', on: '0' }));
+		expect(offPinned.ok).toBe(true);
+		if (offPinned.ok) {
+			expect(offPinned.words).toContain('Priority stars on single shifts that are removed do not come back.');
+		}
 	});
 });
 

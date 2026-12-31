@@ -252,7 +252,7 @@ export const TABS = {
 		],
 		// Start time and End time (2026-12-09, L-46): an event's times when both are
 		// filled; Hours, now their joined formula, is read otherwise.
-		// ID is optional: present workbooks do not have it yet, so nothing is stamped when absent.
+		// Places has no hidden ID column: rows are found by their contents.
 		optional: [
 			PRIORITY_HEADER,
 			STATUS_HEADER,
@@ -260,8 +260,7 @@ export const TABS = {
 			END_TIME_HEADER,
 			SPOTS_PER_SHIFT_HEADER,
 			DISPLAY_SHIFTS_HEADER,
-			DISPLAYED_THROUGH_HEADER,
-			ID_HEADER
+			DISPLAYED_THROUGH_HEADER
 		]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
@@ -362,8 +361,7 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
  * or `unknown-type` problems, matching `main`.
  */
 export const NOT_COUNTED: Partial<Record<TabKey, readonly string[]>> = {
-	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER],
-	places: [ID_HEADER]
+	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER]
 };
 
 /** Tabs in the workbook that the app never reads. */

@@ -193,6 +193,7 @@
 												name={item.name}
 												shown={item.shown}
 												upcomingOpenShiftsCount={item.upcomingOpenShiftsCount}
+												hasPinnedPriorityShift={item.hasPinnedPriorityShift}
 												upcomingBookedNames={item.upcomingBookedNames}
 												canSyncUpdate={item.canSyncUpdate}
 											/>

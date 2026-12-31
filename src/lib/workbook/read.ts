@@ -406,7 +406,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
 	// The app writes to neither of them (`writeRow` answers duplicate); each is listed.
-	for (const key of ['shifts', 'people', 'sheetLog', 'places'] as TabKey[]) {
+	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
 		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		const rows = new Map<string, number[]>();
@@ -477,7 +477,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	// Only the tabs the app writes by its own IDs. A tab with no ID column lists none.
 	const missingIds: { tab: string; sourceRow: number }[] = [];
-	for (const key of ['shifts', 'people', 'sheetLog', 'places'] as TabKey[]) {
+	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
 		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		for (const o of originals) {

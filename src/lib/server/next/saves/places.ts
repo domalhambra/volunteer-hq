@@ -4,18 +4,17 @@
  *   - `editPlace`: update Address, Area, Quadrant, Notes across every row of the location
  *   - `placePriority`: toggle Priority (`TRUE`/`FALSE`) across every row of the location
  *   - `showPlace`: toggle Info is in Order (`TRUE`/`FALSE`) across every row of the location
+ *     (and tick Display Shifts when turning on so open shifts come back)
  *   - `undoPlaceSave`: all-or-nothing Undo for place/event saves, delegating other saves to `undoShiftSave`
  *
  * Rules:
- *   - Never update a Places row by Name: updates go only through hidden IDs (`ID_HEADER`).
- *   - When a synced group's Places tab has no ID column, or any row of the location lacks an ID,
- *     `editPlace`, `placePriority`, and `showPlace` save nothing (in the app either) and direct the
- *     organizer to edit the location on the Places tab of the spreadsheet.
+ *   - Places has no hidden ID column: rows are found by their six content cells
+ *     (Name, Type, Days (locations), Date (events), Start time, End time).
  *   - Renaming is refused here: Shifts rows reference locations by Name.
  *   - Never overwrite a field whose multi-row Places rows disagree.
  *   - Never write to a formula cell, never log a cell value, never send email.
  */
-import { and, eq, gte, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { SaveName, Saved } from '../../../next/saves';
 import type { Db } from '../../db/client';
 import * as schema from '../../db/schema';
@@ -24,16 +23,27 @@ import { forOrg } from '../../db/scope';
 import { inGroup, insertTracked, newBatch, undo, updateTracked, type ChangeRow } from '../../app/history';
 import { canChange, writesWorkbook } from '../../app/mode';
 import { latestGoodRun } from '../../mirror/latestRun';
-import { columnOf, knownCells, queueWrite, replaceUntried, same } from '../../sync/outbox';
-import { newSheetId, type Cells } from '../../sync/sheets';
-import { parseYes } from '../../../workbook/cells';
+import { columnOf, drainWrites, queueWrite, same, type Writer } from '../../sync/outbox';
+import { newSheetId, PLACES_ROW_MATCH_HEADERS, samePlaceCell, type Cells } from '../../sync/sheets';
+import { parseDate, parseFullYearTextDate, parseYes } from '../../../workbook/cells';
 import { norm, placeKey } from '../../../workbook/keys';
-import { ID_HEADER, PRIORITY_HEADER, SEND_HEADER, SPOTS_PER_SHIFT_HEADER, STATUS_HEADER, TABS } from '../../../workbook/shape';
+import {
+	DISPLAY_SHIFTS_HEADER,
+	END_TIME_HEADER,
+	PRIORITY_HEADER,
+	SEND_HEADER,
+	SPOTS_PER_SHIFT_HEADER,
+	START_TIME_HEADER,
+	STATUS_HEADER,
+	TABS,
+	type Cell
+} from '../../../workbook/shape';
+import { clockOf } from '../../../workbook/tabs/places';
 import { zonedInstant } from '../../../schedule/dates';
 import { wardOf } from '../../../schedule/wards';
 import { joinNames, plural, possessive } from '../words';
 import type { SaveContext, SaveRun } from './index';
-import { isLocalPreview, flushIfReady, text, todayFor } from './sheetHelpers';
+import { isLocalPreview, flushIfReady, text } from './sheetHelpers';
 import { undoShiftSave } from './shifts';
 
 const READ_ONLY_WHY = 'Not saved. Make changes directly in the spreadsheet while the group is read-only.';
@@ -45,10 +55,18 @@ const PLACES_TAB = TABS.places.name;
 type PlaceRow = typeof schema.place.$inferSelect;
 type EventRow = typeof schema.event.$inferSelect;
 
-export type PlaceSheetRow = {
-	rowNumber: number;
-	sheetId: string | null;
+export type PlaceMatchFields = {
 	name: string;
+	type: string;
+	days: string;
+	eventDateRaw: string;
+	startRaw: string;
+	endRaw: string;
+};
+
+export type PlaceSheetRow = PlaceMatchFields & {
+	rowNumber: number;
+	rowKey: string;
 	address: string;
 	area: string;
 	quadrant: string;
@@ -58,6 +76,8 @@ export type PlaceSheetRow = {
 	shown: boolean;
 	shownRaw: string;
 	spotsPerShift: number | null;
+	displayShifts: boolean;
+	displayShiftsRaw: string;
 };
 
 export type PlaceFieldConflicts = {
@@ -68,12 +88,12 @@ export type PlaceFieldConflicts = {
 };
 
 export type PlaceSheetSnapshot = {
-	hasIdColumn: boolean;
 	hasPriorityColumn: boolean;
 	hasSendColumn: boolean;
 	hasStatusColumn: boolean;
+	hasDisplayShiftsColumn: boolean;
 	rows: PlaceSheetRow[];
-	allRowsHaveIds: boolean;
+	hasDuplicateMatchRows: boolean;
 	canSyncUpdate: boolean;
 	notes: string | null;
 	conflicts: PlaceFieldConflicts;
@@ -81,7 +101,7 @@ export type PlaceSheetSnapshot = {
 
 const cellStr = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
 
-/** Formats a raw checkbox cell into the exact `expect` string `writeRow` checks against Sheets. */
+/** Formats a raw checkbox cell into the exact `expect` string `writePlaceRow` checks against Sheets. */
 function checkboxExpect(raw: unknown): string {
 	if (typeof raw === 'boolean') return raw ? 'TRUE' : 'FALSE';
 	const s = cellStr(raw);
@@ -89,6 +109,119 @@ function checkboxExpect(raw: unknown): string {
 	const upper = s.toUpperCase();
 	if (upper === 'TRUE' || upper === 'FALSE') return upper;
 	return s;
+}
+
+function parseDateRaw(cell: unknown): string {
+	if (cell === null || cell === undefined || cell === '') return '';
+	if (typeof cell === 'number') {
+		const d = parseDate(cell);
+		return d.ok ? d.iso : String(cell);
+	}
+	const s = cellStr(cell);
+	return parseFullYearTextDate(s) ?? s;
+}
+
+/** The six content-match cells of one Places row, for `writePlaceRow`. */
+export function placeRowMatch(row: PlaceMatchFields): Cells {
+	return {
+		Name: row.name,
+		Type: row.type,
+		'Days (locations)': row.days,
+		'Date (events)': row.eventDateRaw,
+		[START_TIME_HEADER]: row.startRaw,
+		[END_TIME_HEADER]: row.endRaw
+	};
+}
+
+/** Stable logical key for one Places row derived from its six match cells. */
+export function placeRowContentKey(row: PlaceMatchFields): string {
+	const d = parseDateRaw(row.eventDateRaw);
+	const st = clockOf(row.startRaw) ?? norm(row.startRaw);
+	const en = clockOf(row.endRaw) ?? norm(row.endRaw);
+	return [norm(row.name), norm(row.type), norm(row.days), d, st, en].join('|');
+}
+
+/** True when `row`'s six match cells match `expected` under `samePlaceCell`. */
+export function matchesPlaceRow(row: PlaceMatchFields, expected: Cells | null | undefined): boolean {
+	if (!expected) return false;
+	const cur = placeRowMatch(row);
+	return PLACES_ROW_MATCH_HEADERS.every((h) => samePlaceCell(cur[h], expected[h] ?? ''));
+}
+
+/** The six match cells that a Places write leaves on the row after landing. */
+export function postWritePlaceMatch(w: { kind: string; cells: Cells; expect: Cells | null }): Cells {
+	const base: Cells = w.kind === 'append' ? {} : { ...(w.expect ?? {}) };
+	const out: Cells = {};
+	for (const h of PLACES_ROW_MATCH_HEADERS) {
+		out[h] = h in w.cells ? w.cells[h] : (base[h] ?? '');
+	}
+	return out;
+}
+
+/** True when any two rows in `rows` share the exact same six match cells. */
+export function hasDuplicatePlaceMatch(rows: readonly PlaceMatchFields[]): boolean {
+	for (let i = 0; i < rows.length; i++) {
+		const m = placeRowMatch(rows[i]);
+		for (let j = i + 1; j < rows.length; j++) {
+			if (matchesPlaceRow(rows[j], m)) return true;
+		}
+	}
+	return false;
+}
+
+export function placeHoldWords(name: string, lastError: string | null): string {
+	if (lastError === 'duplicate') {
+		return `Not saved. Two rows on the Places tab say the same for ${name}.`;
+	}
+	if (lastError === 'formula') {
+		return `Not saved. A cell for ${name} on the Places tab holds a formula.`;
+	}
+	if (lastError === 'no-column') {
+		return `Not saved. A column is missing from the Places tab of the spreadsheet.`;
+	}
+	return `Not saved. ${name} changed on the Places tab since the last check. Try again in a minute.`;
+}
+
+/**
+ * Drains queued Places writes (using `writer` in tests or `flushIfReady` in
+ * production) and checks whether any write in `batch` was immediately held. If
+ * so, drops remaining untried writes of the batch, undoes the local DB change,
+ * and returns the plain-language refusal.
+ */
+export async function flushAndCheckPlaceHold(
+	db: Db,
+	org: SaveContext['org'],
+	now: Date,
+	batch: string,
+	name: string,
+	changeId: string | undefined,
+	by: string,
+	writer?: Writer
+): Promise<Saved | null> {
+	if (writer) {
+		await drainWrites(db, org.id, now, writer);
+	} else {
+		await flushIfReady(db, org, now);
+	}
+	const sw = schema.sheet_write;
+	const writes = await forOrg(db, org.id).select(sw, eq(sw.tab, PLACES_TAB));
+	const inBatch = writes.filter((w) => {
+		const rec = w.record as Record<string, unknown> | null;
+		return rec?._place_batch === batch || rec?._place_times_batch === batch;
+	});
+	const held = inBatch.find((w) => w.held_at !== null);
+	if (!held) return null;
+
+	const untriedIds = inBatch
+		.filter((w) => w.held_at === null && w.written_at === null && w.tries === 0)
+		.map((w) => w.id);
+	if (untriedIds.length > 0) {
+		await forOrg(db, org.id).delete(sw, inArray(sw.id, untriedIds));
+	}
+	if (changeId) {
+		await undo(db, org.id, changeId, by);
+	}
+	return { ok: false, why: placeHoldWords(name, held.last_error) };
 }
 
 function parseBoolField(raw: FormDataEntryValue | null): boolean | null {
@@ -127,9 +260,8 @@ function distinctValues(values: readonly string[], normalize = (s: string) => s.
 
 /**
  * Reads every workbook Places row matching `targetName` from the latest good
- * read's `import_row` plus any active `sheet_write` rows overlaid in order.
- * Works for both single-row and multi-row places, and synthesizes one row in
- * the local preview (`VHQ_DEV=newlook`) where `Places` is seeded in memory.
+ * read's `import_row`, replaying active `sheet_write` rows in creation order by
+ * content match so chained writes and Undo see what earlier writes left.
  */
 export async function readPlaceSheetState(
 	t: Db,
@@ -144,10 +276,11 @@ export async function readPlaceSheetState(
 
 	const latest = await latestGoodRun(t, org.id);
 	const cols = latest?.columns?.[PLACES_TAB];
-	const hasIdColumn = local || Boolean(cols && columnOf(cols, ID_HEADER, PLACES_TAB) !== undefined);
 	const hasPriorityColumn = local || Boolean(cols && columnOf(cols, PRIORITY_HEADER, PLACES_TAB) !== undefined);
 	const hasSendColumn = local || Boolean(cols && columnOf(cols, SEND_HEADER, PLACES_TAB) !== undefined);
 	const hasStatusColumn = local || Boolean(cols && columnOf(cols, STATUS_HEADER, PLACES_TAB) !== undefined);
+	const hasDisplayShiftsColumn =
+		local || Boolean(cols && columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB) !== undefined);
 
 	const sw = schema.sheet_write;
 	const since = latest?.started_at;
@@ -170,7 +303,11 @@ export async function readPlaceSheetState(
 	if (latest && cols) {
 		const nameCol = columnOf(cols, 'Name', PLACES_TAB);
 		if (nameCol !== undefined) {
-			const idCol = columnOf(cols, ID_HEADER, PLACES_TAB);
+			const typeCol = columnOf(cols, 'Type', PLACES_TAB);
+			const daysCol = columnOf(cols, 'Days (locations)', PLACES_TAB);
+			const dateCol = columnOf(cols, 'Date (events)', PLACES_TAB);
+			const startCol = columnOf(cols, START_TIME_HEADER, PLACES_TAB);
+			const endCol = columnOf(cols, END_TIME_HEADER, PLACES_TAB);
 			const addrCol = columnOf(cols, 'Address', PLACES_TAB);
 			const areaCol = columnOf(cols, 'Area', PLACES_TAB);
 			const quadCol = columnOf(cols, 'Quadrant', PLACES_TAB);
@@ -178,6 +315,7 @@ export async function readPlaceSheetState(
 			const priCol = columnOf(cols, PRIORITY_HEADER, PLACES_TAB);
 			const sendCol = columnOf(cols, SEND_HEADER, PLACES_TAB);
 			const spotsCol = columnOf(cols, SPOTS_PER_SHIFT_HEADER, PLACES_TAB);
+			const fillCol = columnOf(cols, DISPLAY_SHIFTS_HEADER, PLACES_TAB);
 
 			const importRows = await scoped.select(
 				schema.import_row,
@@ -187,11 +325,15 @@ export async function readPlaceSheetState(
 			for (const r of importRows) {
 				const rowName = cellStr(r.cells[nameCol]);
 				if (!rowName || norm(rowName) !== norm(targetName)) continue;
-				const sheetId = idCol !== undefined ? cellStr(r.cells[idCol]) || null : null;
 				const base: PlaceSheetRow = {
 					rowNumber: r.row_number,
-					sheetId,
+					rowKey: `places:row:${r.row_number}`,
 					name: rowName,
+					type: typeCol !== undefined ? cellStr(r.cells[typeCol]) : target.kind === 'event' ? 'Event' : 'Location',
+					days: daysCol !== undefined ? cellStr(r.cells[daysCol]) : '',
+					eventDateRaw: dateCol !== undefined ? parseDateRaw(r.cells[dateCol]) : '',
+					startRaw: startCol !== undefined ? cellStr(r.cells[startCol]) : '',
+					endRaw: endCol !== undefined ? cellStr(r.cells[endCol]) : '',
 					address: addrCol !== undefined ? cellStr(r.cells[addrCol]) : '',
 					area: areaCol !== undefined ? cellStr(r.cells[areaCol]) : '',
 					quadrant: quadCol !== undefined ? cellStr(r.cells[quadCol]) : '',
@@ -203,28 +345,35 @@ export async function readPlaceSheetState(
 					spotsPerShift:
 						spotsCol !== undefined && /^\d+$/.test(cellStr(r.cells[spotsCol]))
 							? Number(cellStr(r.cells[spotsCol]))
-							: null
+							: null,
+					displayShifts: fillCol !== undefined ? parseYes(r.cells[fillCol]) === true : false,
+					displayShiftsRaw: fillCol !== undefined ? checkboxExpect(r.cells[fillCol]) : ''
 				};
-				if (sheetId) {
-					overlayWritesOnPlaceRow(base, activeWrites.filter((w) => w.sheet_id === sheetId));
-				}
 				rows.push(base);
 			}
 		}
 	}
 
-	// Brand-new place added by `addPlace` before the next read, or local preview seeded in memory.
-	if (rows.length === 0) {
-		const rowWrites = activeWrites.filter(
-			(w) => w.record_key === recordKey || (target.row.sheet_id && w.sheet_id === target.row.sheet_id)
-		);
-		const appendWrite = rowWrites.find((w) => w.kind === 'append');
-		if (local || (hasIdColumn && target.row.sheet_id && appendWrite)) {
-			const sheetId = target.row.sheet_id ?? (local ? recordKey : null);
+	// Replay active writes in creation order: appends add rows not yet in `latest`,
+	// updates overlay onto the row matching `w.expect`.
+	let synthRowNum = rows.length > 0 ? Math.max(...rows.map((r) => r.rowNumber)) + 1 : 2;
+	for (const w of activeWrites) {
+		const c = w.cells as Cells;
+		if (w.kind === 'append') {
+			const belongs =
+				w.record_key === recordKey || (Boolean(c.Name) && norm(c.Name) === norm(targetName));
+			if (!belongs) continue;
+			const afterMatch = postWritePlaceMatch(w);
+			if (rows.some((r) => matchesPlaceRow(r, afterMatch))) continue;
 			const synth: PlaceSheetRow = {
-				rowNumber: target.row.source_row || 0,
-				sheetId,
-				name: targetName,
+				rowNumber: synthRowNum++,
+				rowKey: w.sheet_id,
+				name: c.Name ?? targetName,
+				type: c.Type ?? (target.kind === 'event' ? 'Event' : 'Location'),
+				days: '',
+				eventDateRaw: '',
+				startRaw: '',
+				endRaw: '',
 				address: target.row.address ?? '',
 				area: target.row.area ?? '',
 				quadrant: target.kind === 'place' ? (target.row.quadrant ?? '') : '',
@@ -233,17 +382,50 @@ export async function readPlaceSheetState(
 				priorityRaw: target.row.priority ? 'TRUE' : 'FALSE',
 				shown: target.kind === 'place' ? target.row.send_volunteers : target.row.bookable,
 				shownRaw: (target.kind === 'place' ? target.row.send_volunteers : target.row.bookable) ? 'TRUE' : 'FALSE',
-				spotsPerShift: null
+				spotsPerShift: null,
+				displayShifts: false,
+				displayShiftsRaw: 'FALSE'
 			};
-			overlayWritesOnPlaceRow(synth, rowWrites);
+			overlayWriteOnPlaceRow(synth, w);
 			rows.push(synth);
+		} else if (w.kind === 'update' && w.expect) {
+			const matched = rows.filter((r) => matchesPlaceRow(r, w.expect));
+			if (matched.length === 1) {
+				overlayWriteOnPlaceRow(matched[0], w);
+				matched[0].rowKey = w.sheet_id;
+			}
 		}
+	}
+
+	// Local preview seeded in memory (no import_row).
+	if (rows.length === 0 && local) {
+		rows.push({
+			rowNumber: target.row.source_row || 0,
+			rowKey: recordKey,
+			name: targetName,
+			type: target.kind === 'event' ? 'Event' : 'Location',
+			days: target.kind === 'place' ? (target.row.days ?? '') : '',
+			eventDateRaw: target.kind === 'event' ? target.row.date : '',
+			startRaw: target.kind === 'event' ? (target.row.start_time ?? '') : '',
+			endRaw: target.kind === 'event' ? (target.row.end_time ?? '') : '',
+			address: target.row.address ?? '',
+			area: target.row.area ?? '',
+			quadrant: target.kind === 'place' ? (target.row.quadrant ?? '') : '',
+			notes: target.kind === 'event' ? (target.row.notes ?? '') : '',
+			priority: Boolean(target.row.priority),
+			priorityRaw: target.row.priority ? 'TRUE' : 'FALSE',
+			shown: target.kind === 'place' ? target.row.send_volunteers : target.row.bookable,
+			shownRaw: (target.kind === 'place' ? target.row.send_volunteers : target.row.bookable) ? 'TRUE' : 'FALSE',
+			spotsPerShift: null,
+			displayShifts: false,
+			displayShiftsRaw: 'FALSE'
+		});
 	}
 
 	rows.sort((a, b) => a.rowNumber - b.rowNumber);
 
-	const allRowsHaveIds = rows.length > 0 && rows.every((r) => Boolean(r.sheetId));
-	const canSyncUpdate = !synced || local || (hasIdColumn && allRowsHaveIds);
+	const hasDuplicateMatchRows = hasDuplicatePlaceMatch(rows);
+	const canSyncUpdate = true;
 
 	const conflicts: PlaceFieldConflicts = {
 		address: distinctValues(rows.map((r) => r.address)),
@@ -260,39 +442,48 @@ export async function readPlaceSheetState(
 	}
 
 	return {
-		hasIdColumn,
 		hasPriorityColumn,
 		hasSendColumn,
 		hasStatusColumn,
+		hasDisplayShiftsColumn,
 		rows,
-		allRowsHaveIds,
+		hasDuplicateMatchRows,
 		canSyncUpdate,
 		notes,
 		conflicts
 	};
 }
 
-function overlayWritesOnPlaceRow(row: PlaceSheetRow, writes: readonly (typeof schema.sheet_write.$inferSelect)[]): void {
-	for (const w of writes) {
-		const c = w.cells as Cells;
-		if ('Name' in c) row.name = cellStr(c.Name);
-		if ('Address' in c) row.address = cellStr(c.Address);
-		if ('Area' in c) row.area = cellStr(c.Area);
-		if ('Quadrant' in c) row.quadrant = cellStr(c.Quadrant);
-		if ('Notes' in c) row.notes = cellStr(c.Notes);
-		if (PRIORITY_HEADER in c) {
-			row.priority = parseYes(c[PRIORITY_HEADER]) === true;
-			row.priorityRaw = checkboxExpect(c[PRIORITY_HEADER]);
+function overlayWriteOnPlaceRow(row: PlaceSheetRow, w: typeof schema.sheet_write.$inferSelect): void {
+	const c = w.cells as Cells;
+	if ('Name' in c) row.name = cellStr(c.Name);
+	if ('Type' in c) row.type = cellStr(c.Type);
+	if ('Days (locations)' in c) row.days = cellStr(c['Days (locations)']);
+	if ('Date (events)' in c) row.eventDateRaw = parseDateRaw(c['Date (events)']);
+	if (START_TIME_HEADER in c) row.startRaw = cellStr(c[START_TIME_HEADER]);
+	if (END_TIME_HEADER in c) row.endRaw = cellStr(c[END_TIME_HEADER]);
+	if ('Address' in c) row.address = cellStr(c.Address);
+	if ('Area' in c) row.area = cellStr(c.Area);
+	if ('Quadrant' in c) row.quadrant = cellStr(c.Quadrant);
+	if ('Notes' in c) row.notes = cellStr(c.Notes);
+	if (PRIORITY_HEADER in c) {
+		row.priority = parseYes(c[PRIORITY_HEADER]) === true;
+		row.priorityRaw = checkboxExpect(c[PRIORITY_HEADER]);
+	}
+	for (const alias of [SEND_HEADER, 'Ready for Shifts', 'Send volunteers']) {
+		if (alias in c) {
+			row.shown = parseYes(c[alias]) === true;
+			row.shownRaw = checkboxExpect(c[alias]);
 		}
-		for (const alias of [SEND_HEADER, 'Ready for Shifts', 'Send volunteers']) {
-			if (alias in c) {
-				row.shown = parseYes(c[alias]) === true;
-				row.shownRaw = checkboxExpect(c[alias]);
-			}
-		}
-		if (SPOTS_PER_SHIFT_HEADER in c) {
-			const sp = cellStr(c[SPOTS_PER_SHIFT_HEADER]);
-			row.spotsPerShift = /^\d+$/.test(sp) ? Number(sp) : null;
+	}
+	if (SPOTS_PER_SHIFT_HEADER in c) {
+		const sp = cellStr(c[SPOTS_PER_SHIFT_HEADER]);
+		row.spotsPerShift = /^\d+$/.test(sp) ? Number(sp) : null;
+	}
+	for (const alias of [DISPLAY_SHIFTS_HEADER, 'Create Shifts']) {
+		if (alias in c) {
+			row.displayShifts = parseYes(c[alias]) === true;
+			row.displayShiftsRaw = checkboxExpect(c[alias]);
 		}
 	}
 }
@@ -315,10 +506,6 @@ async function loadEditableLocation(
 		return { ok: true, kind: 'event', row: ev, name: ev.event.trim() };
 	}
 	return { ok: false, why: 'Not saved. The location could not be found.' };
-}
-
-function editInSpreadsheetWhy(name: string): string {
-	return `Not saved. Edit ${name} on the Places tab of the spreadsheet for now.`;
 }
 
 const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
@@ -361,17 +548,16 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 		const local = isLocalPreview(org);
 		const latest = synced ? await latestGoodRun(t, org.id) : null;
 		const cols = latest?.columns?.[PLACES_TAB];
-		const hasIdColumn = local || Boolean(cols && columnOf(cols, ID_HEADER, PLACES_TAB) !== undefined);
 		const hasStatusColumn = local || Boolean(cols && columnOf(cols, STATUS_HEADER, PLACES_TAB) !== undefined);
 		const hasSendColumn = local || !cols || columnOf(cols, SEND_HEADER, PLACES_TAB) !== undefined;
-		const sheetId = synced ? newSheetId() : null;
+		const rowToken = synced ? newSheetId() : null;
 
 		const batch = newBatch();
 		const words = `Added ${name}.`;
 		const { row: inserted, change } = await insertTracked(t, org.id, { by, batch, words }, 'place', {
 			source_key: key,
 			source_row: 0,
-			sheet_id: hasIdColumn ? sheetId : null,
+			sheet_id: null,
 			name,
 			address: address ?? null,
 			area: wardParsed.area,
@@ -382,7 +568,7 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 			archived: false
 		});
 
-		if (synced && sheetId) {
+		if (synced && rowToken) {
 			const cells: Cells = {
 				Name: name,
 				Type: 'Location'
@@ -396,7 +582,7 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 
 			await queueWrite(t, org.id, {
 				tab: PLACES_TAB,
-				sheetId,
+				sheetId: rowToken,
 				kind: 'append',
 				cells,
 				recordKey: key,
@@ -413,7 +599,7 @@ const addPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => 
 	return result;
 };
 
-const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
+export async function runEditPlace({ db, org, by, now }: SaveContext, form: FormData, writer?: Writer): Promise<Saved> {
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
 
 	const key = text(form.get('place')) ?? '';
@@ -431,11 +617,14 @@ const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 	const hasNotes = form.has('notes');
 
 	let queued = false;
+	let batchForHold = '';
+	let nameForHold = '';
 	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
 		const loaded = await loadEditableLocation(t, org.id, key);
 		if (!loaded.ok) return loaded;
 
 		const { name } = loaded;
+		nameForHold = name;
 		const scoped = forOrg(t, org.id);
 
 		// Renaming is refused here: Shifts rows reference locations by Name.
@@ -459,8 +648,8 @@ const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 
 		const synced = writesWorkbook(org.mode);
 		const snap = await readPlaceSheetState(t, org, loaded);
-		if (synced && !snap.canSyncUpdate) {
-			return { ok: false, why: editInSpreadsheetWhy(name) };
+		if (synced && snap.hasDuplicateMatchRows) {
+			return { ok: false, why: `Not saved. Two rows on the Places tab say the same for ${name}.` };
 		}
 
 		const nextAddress = hasAddress ? (address ?? null) : loaded.row.address;
@@ -507,6 +696,7 @@ const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		}
 
 		const batch = newBatch();
+		batchForHold = batch;
 		const words = `Saved changes to ${name}.`;
 		let changeId: string | undefined;
 
@@ -533,9 +723,8 @@ const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 					: await scoped.select(schema.event, eq(schema.event.source_key, key));
 
 			for (const row of snap.rows) {
-				if (!row.sheetId) continue;
 				const cells: Cells = {};
-				const expect: Cells = { Name: row.name };
+				const expect: Cells = placeRowMatch(row);
 				if (addressChanged) {
 					cells.Address = nextAddress ?? '';
 					expect.Address = row.address;
@@ -556,7 +745,7 @@ const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 
 				await queueWrite(t, org.id, {
 					tab: PLACES_TAB,
-					sheetId: row.sheetId,
+					sheetId: row.rowKey,
 					kind: 'update',
 					cells,
 					expect,
@@ -571,11 +760,16 @@ const editPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		return { ok: true, words, change: changeId };
 	});
 
-	if (result.ok && queued) await flushIfReady(db, org, now);
+	if (result.ok && queued) {
+		const held = await flushAndCheckPlaceHold(db, org, now, batchForHold, nameForHold, result.change, by, writer);
+		if (held) return held;
+	}
 	return result;
-};
+}
 
-const placePriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
+const editPlace: SaveRun = (at, form) => runEditPlace(at, form);
+
+export async function runPlacePriority({ db, org, by, now }: SaveContext, form: FormData, writer?: Writer): Promise<Saved> {
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
 
 	const key = text(form.get('place')) ?? '';
@@ -583,15 +777,18 @@ const placePriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 	if (on === null) return { ok: false, why: 'Not saved. Choose whether the priority star is on or off.' };
 
 	let queued = false;
+	let batchForHold = '';
+	let nameForHold = '';
 	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
 		const loaded = await loadEditableLocation(t, org.id, key);
 		if (!loaded.ok) return loaded;
 
 		const { name } = loaded;
+		nameForHold = name;
 		const synced = writesWorkbook(org.mode);
 		const snap = await readPlaceSheetState(t, org, loaded);
-		if (synced && !snap.canSyncUpdate) {
-			return { ok: false, why: editInSpreadsheetWhy(name) };
+		if (synced && snap.hasDuplicateMatchRows) {
+			return { ok: false, why: `Not saved. Two rows on the Places tab say the same for ${name}.` };
 		}
 		if (synced && !snap.hasPriorityColumn) {
 			return { ok: false, why: 'Not saved. The Places tab in the spreadsheet does not have a Priority column yet.' };
@@ -606,6 +803,7 @@ const placePriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 		}
 
 		const batch = newBatch();
+		batchForHold = batch;
 		const words = on ? `${name} is now a priority location.` : `${name} is no longer a priority location.`;
 		const scoped = forOrg(t, org.id);
 
@@ -636,14 +834,13 @@ const placePriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 					: await scoped.select(schema.event, eq(schema.event.source_key, key));
 			const want = on ? 'TRUE' : 'FALSE';
 			for (const row of snap.rows) {
-				if (!row.sheetId) continue;
 				if (same(row.priorityRaw, want)) continue;
 				await queueWrite(t, org.id, {
 					tab: PLACES_TAB,
-					sheetId: row.sheetId,
+					sheetId: row.rowKey,
 					kind: 'update',
 					cells: { [PRIORITY_HEADER]: want },
-					expect: { Name: row.name, [PRIORITY_HEADER]: row.priorityRaw },
+					expect: { ...placeRowMatch(row), [PRIORITY_HEADER]: row.priorityRaw },
 					recordKey: key,
 					about: `${name}: Priority`,
 					record: { ...(updatedRow ?? loaded.row), _place_batch: batch }
@@ -655,11 +852,16 @@ const placePriority: SaveRun = async ({ db, org, by, now }, form): Promise<Saved
 		return { ok: true, words: `Saved. ${words}`, change: done?.change };
 	});
 
-	if (result.ok && queued) await flushIfReady(db, org, now);
+	if (result.ok && queued) {
+		const held = await flushAndCheckPlaceHold(db, org, now, batchForHold, nameForHold, result.change, by, writer);
+		if (held) return held;
+	}
 	return result;
-};
+}
 
-const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> => {
+const placePriority: SaveRun = (at, form) => runPlacePriority(at, form);
+
+export async function runShowPlace({ db, org, by, now }: SaveContext, form: FormData, writer?: Writer): Promise<Saved> {
 	if (!canChange(org.mode)) return { ok: false, why: READ_ONLY_WHY };
 
 	const key = text(form.get('place')) ?? '';
@@ -667,22 +869,25 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 	if (on === null) return { ok: false, why: 'Not saved. Choose whether volunteers can see the location.' };
 
 	let queued = false;
+	let batchForHold = '';
+	let nameForHold = '';
 	const result = await inGroup(db, org.id, async (t): Promise<Saved> => {
 		const loaded = await loadEditableLocation(t, org.id, key);
 		if (!loaded.ok) return loaded;
 
 		const { name } = loaded;
+		nameForHold = name;
 		const synced = writesWorkbook(org.mode);
 		const snap = await readPlaceSheetState(t, org, loaded);
-		if (synced && !snap.canSyncUpdate) {
-			return { ok: false, why: editInSpreadsheetWhy(name) };
+		if (synced && snap.hasDuplicateMatchRows) {
+			return { ok: false, why: `Not saved. Two rows on the Places tab say the same for ${name}.` };
 		}
 		if (synced && !snap.hasSendColumn) {
 			return { ok: false, why: 'Not saved. The Places tab in the spreadsheet does not have an Info is in Order column yet.' };
 		}
 
 		const currentlyShown = loaded.kind === 'place' ? loaded.row.send_volunteers : loaded.row.bookable;
-		const rowsNeedWrite = snap.rows.some((r) => r.shown !== on);
+		const rowsNeedWrite = snap.rows.some((r) => !(on && r.spotsPerShift === 0 && !r.shown) && r.shown !== on);
 		if (currentlyShown === on && !rowsNeedWrite) {
 			return {
 				ok: true,
@@ -713,32 +918,31 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 
 		const bookedByShift = new Map<string, number>();
 		for (const b of bookings) bookedByShift.set(b.shift_key, (bookedByShift.get(b.shift_key) ?? 0) + 1);
-		const openUpcomingShifts = upcomingShifts.filter((s) => s.spots - (bookedByShift.get(s.source_key) ?? 0) > 0).length;
+		const openUpcomingShifts = upcomingShifts.filter((s) => s.spots - (bookedByShift.get(s.source_key) ?? 0) > 0);
+		const hasPinnedPriorityShift = openUpcomingShifts.some((s) => s.priority);
 
 		const batch = newBatch();
+		batchForHold = batch;
 		let words: string;
 		if (on) {
-			const backLead =
-				openUpcomingShifts > 0
-					? `${name} is back on the schedule. Volunteers can see ${plural(openUpcomingShifts, 'open shift', 'open shifts')} at ${name}.`
-					: `${name} is back on the schedule, with no open shifts yet.`;
-			const backNote = synced
-				? ` Any unbooked automatic shifts the spreadsheet removed while ${name} was off do not come back by turning ${name} back on; tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
-				: '';
-			words = `${backLead}${backNote}`;
+			words = synced
+				? `${name} is back on the schedule. The spreadsheet adds the open shifts within about five minutes.`
+				: `${name} is back on the schedule.`;
 		} else {
-			const hideLead =
-				openUpcomingShifts > 0
-					? `Volunteers will stop seeing ${plural(openUpcomingShifts, 'open shift', 'open shifts')} at ${name}.`
-					: `Volunteers will stop seeing ${possessive(name)} open shifts.`;
 			const stayNote =
 				bookedNames.length > 0
-					? ` ${joinNames(bookedNames)} ${bookedNames.length === 1 ? 'stays' : 'stay'} booked.`
-					: ' Everyone booked stays booked.';
-			const scriptWarning = synced
-				? ` Within about five minutes, the spreadsheet removes unbooked automatic shifts at ${name}, and putting ${name} back on the schedule will not bring removed automatic shifts back. Tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+					? `${joinNames(bookedNames)} ${bookedNames.length === 1 ? 'stays' : 'stay'} booked.`
+					: 'Everyone booked stays booked.';
+			const pinnedNote = hasPinnedPriorityShift
+				? ' Priority stars on single shifts that are removed do not come back.'
 				: '';
-			words = `${hideLead}${stayNote}${scriptWarning}`;
+			words = synced
+				? `Within about five minutes, the spreadsheet removes the open shifts at ${name}. ${stayNote}${pinnedNote}`
+				: `${
+						openUpcomingShifts.length > 0
+							? `Volunteers will stop seeing ${plural(openUpcomingShifts.length, 'open shift', 'open shifts')} at ${name}.`
+							: `Volunteers will stop seeing ${possessive(name)} open shifts.`
+					} ${stayNote}`;
 		}
 
 		const done =
@@ -760,16 +964,19 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 					: await scoped.select(schema.event, eq(schema.event.source_key, key));
 			const want = on ? 'TRUE' : 'FALSE';
 			for (const row of snap.rows) {
-				if (!row.sheetId) continue;
 				// A removed time row holds Info is in Order off with Spots per shift 0: keep it off when showing the location again.
 				if (on && row.spotsPerShift === 0 && !row.shown) continue;
 				if (same(row.shownRaw, want)) continue;
+				const cells: Cells = { [SEND_HEADER]: want };
+				if (on && snap.hasDisplayShiftsColumn) {
+					cells[DISPLAY_SHIFTS_HEADER] = 'TRUE';
+				}
 				await queueWrite(t, org.id, {
 					tab: PLACES_TAB,
-					sheetId: row.sheetId,
+					sheetId: row.rowKey,
 					kind: 'update',
-					cells: { [SEND_HEADER]: want },
-					expect: { Name: row.name, [SEND_HEADER]: row.shownRaw },
+					cells,
+					expect: { ...placeRowMatch(row), [SEND_HEADER]: row.shownRaw },
 					recordKey: key,
 					about: `${name}: ${SEND_HEADER}`,
 					record: { ...(updatedRow ?? loaded.row), _place_batch: batch }
@@ -781,9 +988,14 @@ const showPlace: SaveRun = async ({ db, org, by, now }, form): Promise<Saved> =>
 		return { ok: true, words, change: done?.change };
 	});
 
-	if (result.ok && queued) await flushIfReady(db, org, now);
+	if (result.ok && queued) {
+		const held = await flushAndCheckPlaceHold(db, org, now, batchForHold, nameForHold, result.change, by, writer);
+		if (held) return held;
+	}
 	return result;
-};
+}
+
+const showPlace: SaveRun = (at, form) => runShowPlace(at, form);
 
 type PlannedPlaceRestore = {
 	sheetId: string;
@@ -792,6 +1004,46 @@ type PlannedPlaceRestore = {
 	expect: Cells;
 	about: string;
 };
+
+function currentPlaceCell(row: PlaceSheetRow, header: string): string {
+	switch (header) {
+		case 'Name':
+			return row.name;
+		case 'Type':
+			return row.type;
+		case 'Days (locations)':
+			return row.days;
+		case 'Date (events)':
+			return row.eventDateRaw;
+		case START_TIME_HEADER:
+			return row.startRaw;
+		case END_TIME_HEADER:
+			return row.endRaw;
+		case 'Address':
+			return row.address;
+		case 'Area':
+			return row.area;
+		case 'Quadrant':
+			return row.quadrant;
+		case 'Notes':
+			return row.notes;
+		case PRIORITY_HEADER:
+			return row.priorityRaw;
+		case SEND_HEADER:
+		case 'Ready for Shifts':
+		case 'Send volunteers':
+			return row.shownRaw;
+		case SPOTS_PER_SHIFT_HEADER:
+			return row.spotsPerShift !== null ? String(row.spotsPerShift) : '';
+		case DISPLAY_SHIFTS_HEADER:
+		case 'Create Shifts':
+			return row.displayShiftsRaw;
+		default:
+			return '';
+	}
+}
+
+const SKIP_RESTORE_HEADERS = new Set<string>([DISPLAY_SHIFTS_HEADER, 'Create Shifts']);
 
 /**
  * Undoes any batch touching `place` or `event` (all-or-nothing while every
@@ -839,17 +1091,15 @@ export async function undoPlaceSave(
 				await txScoped.delete(schema.sheet_write, inArray(schema.sheet_write.id, [...new Set(deleteWriteIds)]));
 			}
 			for (const u of plannedUpdates) {
-				if (!(await replaceUntried(t, org.id, { tab: PLACES_TAB, sheetId: u.sheetId, cells: u.cells, expect: u.expect }))) {
-					await queueWrite(t, org.id, {
-						tab: PLACES_TAB,
-						sheetId: u.sheetId,
-						kind: 'update',
-						cells: u.cells,
-						expect: u.expect,
-						recordKey: u.recordKey,
-						about: u.about
-					});
-				}
+				await queueWrite(t, org.id, {
+					tab: PLACES_TAB,
+					sheetId: u.sheetId,
+					kind: 'update',
+					cells: u.cells,
+					expect: u.expect,
+					recordKey: u.recordKey,
+					about: u.about
+				});
 				queued = true;
 			}
 		},
@@ -869,7 +1119,7 @@ export async function undoPlaceSave(
 			for (const l of lines) {
 				if (l.table_name !== 'place' && l.table_name !== 'event') continue;
 				const placeName = String(
-					(l.after?.name ?? l.before?.name ?? l.after?.event ?? l.before?.event ?? 'The location')
+					l.after?.name ?? l.before?.name ?? l.after?.event ?? l.before?.event ?? 'The location'
 				).trim();
 
 				const batchWrites = allPlaceWrites.filter(
@@ -891,6 +1141,9 @@ export async function undoPlaceSave(
 
 				if (!l.before || !l.after) continue;
 
+				const loaded = await loadEditableLocation(t, org.id, l.record_key);
+				const snap = loaded.ok ? await readPlaceSheetState(t, org, loaded) : null;
+
 				// 2. Undoing editPlace / placePriority / showPlace across every row written in this batch.
 				const updates = batchWrites.filter((w) => w.kind === 'update');
 				for (const w of updates) {
@@ -898,29 +1151,43 @@ export async function undoPlaceSave(
 						deleteWriteIds.push(w.id);
 						continue;
 					}
-					const headers = Object.keys(w.cells as Cells);
+					const headers = Object.keys(w.cells as Cells).filter((h) => !SKIP_RESTORE_HEADERS.has(h));
 					if (headers.length === 0) continue;
-					const known = await knownCells(t, org.id, PLACES_TAB, w.sheet_id, ['Name', ...headers]);
+
+					const afterMatch = postWritePlaceMatch(w);
+					const matchedRows = snap ? snap.rows.filter((r) => matchesPlaceRow(r, afterMatch)) : [];
+					if (matchedRows.length !== 1) {
+						return `Not undone. ${placeName} changed on the Places tab since, so the app cannot put the old value back.`;
+					}
+					const currentRow = matchedRows[0];
+
 					const restoreCells: Cells = {};
-					const expectNow: Cells = {};
-					if (known.Name) expectNow.Name = known.Name;
-					else if (w.expect?.Name) expectNow.Name = w.expect.Name;
+					const expectNow: Cells = placeRowMatch(currentRow);
+					let restoringShowOn = false;
 
 					for (const h of headers) {
 						const writtenVal = (w.cells as Cells)[h];
-						const currentKnown = h in known ? known[h] : writtenVal;
-						if (!same(currentKnown, writtenVal)) {
+						const currentVal = currentPlaceCell(currentRow, h);
+						if (!samePlaceCell(currentVal, writtenVal)) {
 							return `Not undone. ${h} for ${placeName} changed in the spreadsheet since, so the app cannot put the old value back.`;
 						}
 						const prevVal = w.expect && h in w.expect ? w.expect[h] : '';
 						restoreCells[h] = prevVal;
-						expectNow[h] = currentKnown;
+						expectNow[h] = currentVal;
 						if (h === SEND_HEADER && same(writtenVal, 'FALSE') && same(prevVal, 'TRUE')) {
 							landedHidePlaceName = placeName;
+							restoringShowOn = true;
 						}
 					}
+
+					// Undoing a hide ticks Display Shifts last on every row that is not a removed time.
+					const isRemovedRow = currentRow.spotsPerShift === 0 && !currentRow.shown && !restoringShowOn;
+					if (restoringShowOn && !isRemovedRow && snap?.hasDisplayShiftsColumn) {
+						restoreCells[DISPLAY_SHIFTS_HEADER] = 'TRUE';
+					}
+
 					plannedUpdates.push({
-						sheetId: w.sheet_id,
+						sheetId: currentRow.rowKey,
 						recordKey: l.record_key,
 						cells: restoreCells,
 						expect: expectNow,
@@ -947,11 +1214,11 @@ export async function undoPlaceSave(
 	if (landedHidePlaceName) {
 		return {
 			ok: true,
-			words: `Put ${landedHidePlaceName} back on the schedule. Any unbooked automatic shifts the spreadsheet already removed do not come back with Undo; tick Display Shifts (in Shifts tab) on the Places tab of the spreadsheet to add automatic shifts back.`
+			words: `${landedHidePlaceName} is back on the schedule. The spreadsheet adds the open shifts within about five minutes.`
 		};
 	}
 	return { ok: true, words: UNDONE };
-};
+}
 
 const undoSave: SaveRun = (at, form) => undoPlaceSave(at.db, at.org, at.by, at.now, text(form.get('change')) ?? '');
 

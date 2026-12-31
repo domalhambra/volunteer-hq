@@ -219,22 +219,6 @@ async function carryStampedIds(
 			return;
 		}
 
-		if (tab === TABS.places.name) {
-			for (const s of stamped) {
-				const orig = result.originals.find((o) => o.tab === tab && o.row === s.row);
-				if (orig?.targetTable === 'places' && orig.targetKey) {
-					await scoped.update(schema.place, { sheet_id: s.id }, eq(schema.place.source_key, orig.targetKey));
-					const place = result.places.find((p) => p.key === orig.targetKey);
-					if (place) place.sheetId = s.id;
-				} else if (orig?.targetTable === 'events' && orig.targetKey) {
-					await scoped.update(schema.event, { sheet_id: s.id }, eq(schema.event.source_key, orig.targetKey));
-					const event = result.events.find((e) => e.key === orig.targetKey);
-					if (event) event.sheetId = s.id;
-				}
-			}
-			return;
-		}
-
 		if (tab === TABS.sheetLog.name) {
 			await scoped.delete(
 				schema.problem,

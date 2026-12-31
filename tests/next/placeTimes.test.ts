@@ -4,16 +4,15 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
-import { appendRow, checkRow, writeRow } from '../../src/lib/server/sync/sheets';
+import { appendRow, checkRow, writePlaceRow, writeRow } from '../../src/lib/server/sync/sheets';
 import { RUNS, type SaveContext } from '../../src/lib/server/next/saves';
-import { readPlaceTimeState } from '../../src/lib/server/next/saves/placeTimes';
+import { readPlaceTimeState, runPlaceTimes } from '../../src/lib/server/next/saves/placeTimes';
 import { seedNewLook } from '../../src/lib/server/devNewLook';
 import { SAVES, type SaveName, type Saved } from '../../src/lib/next/saves';
 import {
 	DISPLAY_SHIFTS_HEADER,
 	DISPLAYED_THROUGH_HEADER,
 	END_TIME_HEADER,
-	ID_HEADER,
 	PRIORITY_HEADER,
 	SEND_HEADER,
 	SPOTS_PER_SHIFT_HEADER,
@@ -56,8 +55,14 @@ type BatchCall = {
 	data: { range: string; values: unknown[][] }[];
 };
 
-function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: string } = {}): Workbook {
+function buildTimesWorkbook(opts: {
+	displayedThrough?: string;
+	sendHeader?: string;
+	displayShiftsHeader?: string;
+} = {}): Workbook {
 	const base = syncedWorkbook();
+	const sendHeader = opts.sendHeader ?? SEND_HEADER;
+	const displayShiftsHeader = opts.displayShiftsHeader ?? DISPLAY_SHIFTS_HEADER;
 	const headers = [
 		'Name',
 		'Type',
@@ -71,12 +76,11 @@ function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: s
 		END_TIME_HEADER,
 		'Hours',
 		SPOTS_PER_SHIFT_HEADER,
-		DISPLAY_SHIFTS_HEADER,
+		displayShiftsHeader,
 		DISPLAYED_THROUGH_HEADER,
 		'Notes',
-		SEND_HEADER,
-		PRIORITY_HEADER,
-		...(opts.includeIdCol ? [ID_HEADER] : [])
+		sendHeader,
+		PRIORITY_HEADER
 	];
 	const row = (r: Record<string, Cell>) => headers.map((h) => r[h] ?? null);
 
@@ -94,12 +98,11 @@ function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: s
 			[END_TIME_HEADER]: '6pm',
 			Hours: '4–6pm',
 			[SPOTS_PER_SHIFT_HEADER]: 2,
-			[DISPLAY_SHIFTS_HEADER]: false,
+			[displayShiftsHeader]: false,
 			[DISPLAYED_THROUGH_HEADER]: opts.displayedThrough ?? 'Thu, Dec 18',
 			Notes: 'Meet by the north steps.',
-			[SEND_HEADER]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-test-plaza' } : {})
+			[sendHeader]: true,
+			[PRIORITY_HEADER]: false
 		}),
 		row({
 			Name: 'Example Market',
@@ -113,12 +116,11 @@ function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: s
 			[END_TIME_HEADER]: '12pm',
 			Hours: '10am–12pm',
 			[SPOTS_PER_SHIFT_HEADER]: 2,
-			[DISPLAY_SHIFTS_HEADER]: false,
+			[displayShiftsHeader]: false,
 			[DISPLAYED_THROUGH_HEADER]: 'Thu, Dec 18',
 			Notes: 'South corner.',
-			[SEND_HEADER]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-example-mkt-1' } : {})
+			[sendHeader]: true,
+			[PRIORITY_HEADER]: false
 		}),
 		row({
 			Name: 'Example Market',
@@ -132,12 +134,11 @@ function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: s
 			[END_TIME_HEADER]: '3pm',
 			Hours: '1–3pm',
 			[SPOTS_PER_SHIFT_HEADER]: 3,
-			[DISPLAY_SHIFTS_HEADER]: false,
+			[displayShiftsHeader]: false,
 			[DISPLAYED_THROUGH_HEADER]: 'Thu, Dec 18',
 			Notes: 'South corner.',
-			[SEND_HEADER]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-example-mkt-2' } : {})
+			[sendHeader]: true,
+			[PRIORITY_HEADER]: false
 		}),
 		row({
 			Name: 'Winter Street Fair',
@@ -151,12 +152,11 @@ function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: s
 			[END_TIME_HEADER]: '2pm',
 			Hours: '10am–2pm',
 			[SPOTS_PER_SHIFT_HEADER]: 3,
-			[DISPLAY_SHIFTS_HEADER]: false,
+			[displayShiftsHeader]: false,
 			[DISPLAYED_THROUGH_HEADER]: 'Sun, Dec 7',
 			Notes: 'South tent.',
-			[SEND_HEADER]: true,
-			[PRIORITY_HEADER]: false,
-			...(opts.includeIdCol ? { [ID_HEADER]: 'pl-winter-fair' } : {})
+			[sendHeader]: true,
+			[PRIORITY_HEADER]: false
 		})
 	];
 
@@ -166,7 +166,12 @@ function buildTimesWorkbook(opts: { includeIdCol?: boolean; displayedThrough?: s
 	return wb;
 }
 
-async function setup(opts: { includeIdCol?: boolean; displayedThrough?: string; failNextRaw?: boolean } = {}) {
+async function setup(opts: {
+	displayedThrough?: string;
+	sendHeader?: string;
+	displayShiftsHeader?: string;
+	failNextRaw?: boolean;
+} = {}) {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const db = await testDb();
@@ -208,7 +213,8 @@ async function setup(opts: { includeIdCol?: boolean; displayedThrough?: string; 
 	const testWriter = {
 		writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: testFetch })) as typeof writeRow,
 		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: testFetch })) as typeof appendRow,
-		checkRow: ((w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...o, token, fetch: testFetch })) as typeof checkRow
+		checkRow: ((w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...o, token, fetch: testFetch })) as typeof checkRow,
+		writePlaceRow: ((w, t, c, o = {}) => writePlaceRow(w, t, c, { ...o, token, fetch: testFetch })) as typeof writePlaceRow
 	};
 
 	const orgId = await seededGroup(db, shown(g.wb, syncedCompute));
@@ -220,16 +226,15 @@ async function setup(opts: { includeIdCol?: boolean; displayedThrough?: string; 
 	const drain = (now = NOW) => drainWrites(db, orgId, now, testWriter, () => now);
 	const reread = (now = NOW) => runRead(db, orgId, now, testFetch, { token });
 	const placeCol = (header: string) => (g.wb.Places[0] as string[]).indexOf(header);
-	const placeRowById = (id: string) => {
-		const idCol = placeCol(ID_HEADER);
-		return g.wb.Places.slice(1).find((r) => String(r[idCol] ?? '') === id);
-	};
+	const placeRows = (name: string) => g.wb.Places.slice(1).filter((r) => String(r[placeCol('Name')] ?? '') === name);
 
 	return {
 		db,
 		org,
 		orgId,
 		g,
+		ctx,
+		testWriter,
 		batchCalls,
 		setFailRaw: (v: boolean) => {
 			failRaw = v;
@@ -238,7 +243,7 @@ async function setup(opts: { includeIdCol?: boolean; displayedThrough?: string; 
 		drain,
 		reread,
 		placeCol,
-		placeRowById
+		placeRows
 	};
 }
 
@@ -251,12 +256,11 @@ describe('SAVES contract and email safety', () => {
 
 describe('tick ordering guarantee (the tick comes last)', () => {
 	test('on update and append, RAW days and times always land before USER_ENTERED spots, Info is in Order, and Display Shifts', async () => {
-		const { batchCalls, g, run, drain, placeCol } = await setup({ includeIdCol: true });
+		const { batchCalls, g, run, drain, placeCol } = await setup();
 
 		// Update row 1 AND add row 2 on Test Plaza.
 		const res = await run('placeTimes', {
 			place: 'place:test plaza',
-			rowId: ['pl-test-plaza', ''],
 			days: ['Mon, Wed', 'Sat'],
 			start: ['09:00', '10:00'],
 			end: ['15:00', '14:00'],
@@ -338,11 +342,10 @@ describe('tick ordering guarantee (the tick comes last)', () => {
 	});
 
 	test('when the RAW batch fails, Display Shifts is never sent and stays unticked', async () => {
-		const { g, run, drain, setFailRaw, placeCol, placeRowById } = await setup({ includeIdCol: true });
+		const { g, run, drain, setFailRaw, placeCol, placeRows } = await setup();
 
 		const res = await run('placeTimes', {
 			place: 'place:test plaza',
-			rowId: ['pl-test-plaza'],
 			days: ['Tue, Thu'],
 			start: ['10:00'],
 			end: ['14:00'],
@@ -354,81 +357,135 @@ describe('tick ordering guarantee (the tick comes last)', () => {
 		const drained = await drain();
 		expect(drained).toEqual({ written: 0, failed: 1 });
 		// Tick NEVER landed in the sheet because the RAW half failed first.
-		expect(placeRowById('pl-test-plaza')![placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(false);
+		expect(placeRows('Test Plaza')[0][placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(false);
 		expect(g.wb.Places[1][placeCol(START_TIME_HEADER)]).toBe('4pm');
 	});
 });
 
-describe('no ID column on Places', () => {
-	test('placeTimes refuses in plain words; addPlace with one set of times still works; addPlace with two sets refuses', async () => {
-		const { db, orgId, g, run, drain, placeCol } = await setup({ includeIdCol: false });
-
-		const editRefused = await run('placeTimes', {
-			place: 'place:test plaza',
-			days: ['Mon'],
-			start: ['09:00'],
-			end: ['12:00'],
-			spots: ['2']
+describe('no ID column on Places: content matching, multi-set add, chained writes, and old Sandbox column names', () => {
+	test('addPlace with two sets of times works without an ID column and retries find each row by its own times', async () => {
+		const { g, run, drain, placeCol, placeRows } = await setup({
+			sendHeader: 'Ready for Shifts',
+			displayShiftsHeader: 'Create Shifts'
 		});
-		expect(editRefused.ok).toBe(false);
-		if (!editRefused.ok) {
-			expect(editRefused.why).toContain('ID column');
-			assertCleanWords(editRefused.why);
-		}
-		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(0);
 
-		// Adding a location with ONE set of times still works without an ID column.
-		const addOne = await run('addPlace', {
-			name: 'Pine Square',
-			address: '12 Pine St NW',
-			ward: '3',
-			quadrant: 'NW',
-			days: ['Tue, Thu'],
-			start: ['09:30'],
-			end: ['13:30'],
-			spots: ['2']
-		});
-		expect(addOne.ok).toBe(true);
-		if (!addOne.ok) return;
-		assertCleanWords(addOne.words);
-		expect(addOne.words).toContain('within about five minutes');
-
-		expect(await drain()).toEqual({ written: 1, failed: 0 });
-		const pine = g.wb.Places.slice(1).find((r) => r[placeCol('Name')] === 'Pine Square');
-		expect(pine).toBeDefined();
-		expect(pine![placeCol('Days (locations)')]).toBe('Tue, Thu');
-		expect(pine![placeCol(START_TIME_HEADER)]).toBe('9:30am');
-		expect(pine![placeCol(END_TIME_HEADER)]).toBe('1:30pm');
-		expect(pine![placeCol(SPOTS_PER_SHIFT_HEADER)]).toBe(2);
-		expect(pine![placeCol(SEND_HEADER)]).toBe(true);
-		expect(pine![placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
-
-		// Adding a location with TWO sets of times without an ID column is refused cleanly.
 		const addTwo = await run('addPlace', {
 			name: 'Birch Park',
-			days: ['Mon', 'Sat'],
+			address: '12 Birch St NW',
+			ward: '3',
+			quadrant: 'NW',
+			days: ['Mon, Wed', 'Sat'],
 			start: ['09:00', '10:00'],
 			end: ['12:00', '14:00'],
-			spots: ['2', '2']
+			spots: ['2', '3']
 		});
-		expect(addTwo.ok).toBe(false);
-		if (!addTwo.ok) {
-			expect(addTwo.why).toContain('ID column');
-			assertCleanWords(addTwo.why);
-		}
+		expect(addTwo.ok).toBe(true);
+		if (!addTwo.ok) return;
+		assertCleanWords(addTwo.words);
+		expect(addTwo.words).toContain('within about five minutes');
+
+		expect(await drain()).toEqual({ written: 2, failed: 0 });
+		const birchRows = placeRows('Birch Park');
+		expect(birchRows).toHaveLength(2);
+		expect(birchRows[0][placeCol('Days (locations)')]).toBe('Mon, Wed');
+		expect(birchRows[0][placeCol(START_TIME_HEADER)]).toBe('9am');
+		expect(birchRows[0][placeCol('Ready for Shifts')]).toBe(true);
+		expect(birchRows[0][placeCol('Create Shifts')]).toBe(true);
+		expect(birchRows[1][placeCol('Days (locations)')]).toBe('Sat');
+		expect(birchRows[1][placeCol(START_TIME_HEADER)]).toBe('10am');
+		expect(birchRows[1][placeCol('Ready for Shifts')]).toBe(true);
+		expect(birchRows[1][placeCol('Create Shifts')]).toBe(true);
+
+		// Retrying either append finds its own row by times and does not add a duplicate row
+		const retryRow1 = await appendRow(
+			'wb-times-1',
+			'Places',
+			'ignored',
+			{
+				Name: 'Birch Park',
+				Type: 'Location',
+				'Days (locations)': 'Mon, Wed',
+				[START_TIME_HEADER]: '9am',
+				[END_TIME_HEADER]: '12pm',
+				[SPOTS_PER_SHIFT_HEADER]: '2',
+				[SEND_HEADER]: 'TRUE',
+				[DISPLAY_SHIFTS_HEADER]: 'TRUE'
+			},
+			{ token, fetch: g.fetch }
+		);
+		expect(retryRow1).toEqual({ ok: true });
+		expect(placeRows('Birch Park')).toHaveLength(2);
+	});
+
+	test('two queued writes to one row where the first changes match cells: second looks for what the first left, and works with old Sandbox column names', async () => {
+		const { run, drain, placeCol, placeRows } = await setup({
+			sendHeader: 'Ready for Shifts',
+			displayShiftsHeader: 'Create Shifts'
+		});
+
+		// Write 1 changes Days, Start time, End time (match cells!) without draining yet
+		const w1 = await run(
+			'placeTimes',
+			{
+				place: 'place:test plaza',
+				days: ['Tue, Thu'],
+				start: ['10:00'],
+				end: ['14:00'],
+				spots: ['3']
+			},
+			NOW
+		);
+		expect(w1.ok).toBe(true);
+
+		// Write 2 (queued BEFORE Write 1 drains!) sets Priority TRUE on the same row: must look for Tue, Thu 10am-2pm!
+		const w2 = await run(
+			'placePriority',
+			{ place: 'place:test plaza', on: '1' },
+			new Date(NOW.getTime() + 1000)
+		);
+		expect(w2.ok).toBe(true);
+
+		expect(await drain(new Date(NOW.getTime() + 2000))).toEqual({ written: 2, failed: 0 });
+		const plaza = placeRows('Test Plaza')[0];
+		expect(plaza[placeCol('Days (locations)')]).toBe('Tue, Thu');
+		expect(plaza[placeCol(START_TIME_HEADER)]).toBe('10am');
+		expect(plaza[placeCol(END_TIME_HEADER)]).toBe('2pm');
+		expect(plaza[placeCol('Create Shifts')]).toBe(true);
+		expect(plaza[placeCol(PRIORITY_HEADER)]).toBe(true);
+	});
+
+	test('placeTimes refuses immediately in plain words when the Places row changed before the next check', async () => {
+		const { ctx, testWriter, placeCol, placeRows } = await setup();
+		placeRows('Test Plaza')[0][placeCol('Days (locations)')] = 'Sun';
+
+		const refused = await runPlaceTimes(
+			ctx(),
+			fd({
+				place: 'place:test plaza',
+				days: ['Mon'],
+				start: ['09:00'],
+				end: ['12:00'],
+				spots: ['2']
+			}),
+			testWriter
+		);
+		expect(refused).toEqual({
+			ok: false,
+			why: 'Not saved. Test Plaza changed on the Places tab since the last check. Try again in a minute.'
+		});
+		assertCleanWords(refused.why);
 	});
 });
 
 describe('removing a time, hide/show interaction, and never making shifts on synced groups', () => {
-	test('removing a time sets Info is in Order FALSE and Spots per shift 0, keeps row, and showPlace skips it after hide and show', async () => {
-		const { db, orgId, g, run, drain, reread, placeCol, placeRowById } = await setup({ includeIdCol: true });
+	test('removing a time sets Info is in Order FALSE and Spots per shift 0, keeps row, and showPlace skips it after hide and show (while ticking Display Shifts on active row)', async () => {
+		const { db, orgId, g, run, drain, reread, placeCol, placeRows } = await setup();
 		const initialRowCount = g.wb.Places.length;
 		const shiftsBefore = await forOrg(db, orgId).select(schema.shift);
 
 		// Remove the Sat row on Example Market, keeping Mon, Wed (updated to 3 spots).
 		const res = await run('placeTimes', {
 			place: 'place:example market',
-			rowId: ['pl-example-mkt-1'],
 			days: ['Mon, Wed'],
 			start: ['10:00'],
 			end: ['12:00'],
@@ -445,8 +502,7 @@ describe('removing a time, hide/show interaction, and never making shifts on syn
 		// Row was NEVER deleted.
 		expect(g.wb.Places.length).toBe(initialRowCount);
 
-		const row1 = placeRowById('pl-example-mkt-1')!;
-		const row2 = placeRowById('pl-example-mkt-2')!;
+		const [row1, row2] = placeRows('Example Market');
 		expect(row1[placeCol(SPOTS_PER_SHIFT_HEADER)]).toBe(3);
 		expect(row1[placeCol(SEND_HEADER)]).toBe(true);
 		expect(row1[placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
@@ -459,7 +515,7 @@ describe('removing a time, hide/show interaction, and never making shifts on syn
 		row1[placeCol(DISPLAY_SHIFTS_HEADER)] = false;
 		await reread(new Date(NOW.getTime() + 60_000));
 
-		// Hide the location, then show it again: row1 turns back on, removed row2 STAYS off with 0 spots!
+		// Hide the location, then show it again: row1 turns back on AND ticks Display Shifts; removed row2 STAYS off with 0 spots!
 		const hideRes = await run('showPlace', { place: 'place:example market', on: '0' }, new Date(NOW.getTime() + 120_000));
 		expect(hideRes.ok).toBe(true);
 		expect(await drain(new Date(NOW.getTime() + 120_000))).toEqual({ written: 1, failed: 0 });
@@ -470,17 +526,18 @@ describe('removing a time, hide/show interaction, and never making shifts on syn
 		expect(showRes.ok).toBe(true);
 		expect(await drain(new Date(NOW.getTime() + 180_000))).toEqual({ written: 1, failed: 0 });
 		expect(row1[placeCol(SEND_HEADER)]).toBe(true);
+		expect(row1[placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
 		expect(row2[placeCol(SEND_HEADER)]).toBe(false);
 		expect(row2[placeCol(SPOTS_PER_SHIFT_HEADER)]).toBe(0);
+		expect(row2[placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(false);
 	});
 
-	test('removing the first row of a multi-row place keeps the first sheet row active with the remaining time', async () => {
-		const { run, drain, placeCol, placeRowById } = await setup({ includeIdCol: true });
+	test('removing the first row of a multi-row place keeps the first sheet row active with the remaining time and avoids duplicate match cells', async () => {
+		const { run, drain, placeCol, placeRows } = await setup();
 
 		// Remove Mon/Wed (row 1) and keep only Sat 1-3pm (row 2).
 		const res = await run('placeTimes', {
 			place: 'place:example market',
-			rowId: ['pl-example-mkt-2'],
 			days: ['Sat'],
 			start: ['13:00'],
 			end: ['15:00'],
@@ -489,8 +546,7 @@ describe('removing a time, hide/show interaction, and never making shifts on syn
 		expect(res.ok).toBe(true);
 		expect(await drain()).toEqual({ written: 2, failed: 0 });
 
-		const row1 = placeRowById('pl-example-mkt-1')!;
-		const row2 = placeRowById('pl-example-mkt-2')!;
+		const [row1, row2] = placeRows('Example Market');
 		expect(row1[placeCol('Days (locations)')]).toBe('Sat');
 		expect(row1[placeCol(START_TIME_HEADER)]).toBe('1pm');
 		expect(row1[placeCol(END_TIME_HEADER)]).toBe('3pm');
@@ -498,13 +554,13 @@ describe('removing a time, hide/show interaction, and never making shifts on syn
 		expect(row1[placeCol(SEND_HEADER)]).toBe(true);
 		expect(row2[placeCol(SEND_HEADER)]).toBe(false);
 		expect(row2[placeCol(SPOTS_PER_SHIFT_HEADER)]).toBe(0);
+		expect(row2[placeCol('Days (locations)')]).toBe('');
 	});
 });
 
 describe('booked shifts warning, pending status, script reason, and Undo', () => {
 	test('names displaced booked volunteers with full names and dates, tracks pending tick, reads script refusal reason, and handles Undo before and after a script run', async () => {
-		const { db, org, orgId, g, run, drain, reread, placeCol, placeRowById } = await setup({
-			includeIdCol: true,
+		const { db, org, orgId, g, run, drain, reread, placeCol, placeRows } = await setup({
 			displayedThrough: 'Not displayed: Start time is missing.'
 		});
 
@@ -514,10 +570,9 @@ describe('booked shifts warning, pending status, script reason, and Undo', () =>
 		expect(initialSnap.scriptIssues).toHaveLength(1);
 		expect(initialSnap.scriptIssues[0].reason).toBe('Not displayed: Start time is missing.');
 
-		// Change Test Plaza from Fri 4-6pm to Mon 9am-1pm (displacing existing booked shift on Fri Dec 5 if booked).
+		// Change Test Plaza from Fri 4-6pm to Mon 9am-1pm (changing match cells!).
 		const res = await run('placeTimes', {
 			place: 'place:test plaza',
-			rowId: ['pl-test-plaza'],
 			days: ['Mon'],
 			start: ['09:00'],
 			end: ['13:00'],
@@ -534,18 +589,18 @@ describe('booked shifts warning, pending status, script reason, and Undo', () =>
 
 		// Drain to the sheet: still pending until a read shows Display Shifts cleared!
 		expect(await drain()).toEqual({ written: 1, failed: 0 });
-		expect(placeRowById('pl-test-plaza')![placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
+		expect(placeRows('Test Plaza')[0][placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
 
 		// Simulate the script running: clears Display Shifts and sets a plain date in Shifts displayed through.
-		placeRowById('pl-test-plaza')![placeCol(DISPLAY_SHIFTS_HEADER)] = false;
-		placeRowById('pl-test-plaza')![placeCol(DISPLAYED_THROUGH_HEADER)] = 'Thu, Dec 18';
+		placeRows('Test Plaza')[0][placeCol(DISPLAY_SHIFTS_HEADER)] = false;
+		placeRows('Test Plaza')[0][placeCol(DISPLAYED_THROUGH_HEADER)] = 'Thu, Dec 18';
 		await reread(new Date(NOW.getTime() + 60_000));
 
 		const settledSnap = await readPlaceTimeState(db, org, { kind: 'place', row: plaza });
 		expect(settledSnap.tickPending).toBe(false);
 		expect(settledSnap.scriptIssues).toEqual([]);
 
-		// Undo AFTER the script ran: puts old cells back, ticks Display Shifts again, and truthfully explains limits.
+		// Undo AFTER the script ran: looks for Mon 9am-1pm, puts Fri 4pm-6pm back, ticks Display Shifts again.
 		const undone = await run('undo', { change: res.change! }, new Date(NOW.getTime() + 120_000));
 		expect(undone.ok).toBe(true);
 		if (!undone.ok) return;
@@ -554,17 +609,16 @@ describe('booked shifts warning, pending status, script reason, and Undo', () =>
 		expect(undone.words).toContain('stays booked');
 
 		expect(await drain(new Date(NOW.getTime() + 120_000))).toEqual({ written: 1, failed: 0 });
-		expect(placeRowById('pl-test-plaza')![placeCol('Days (locations)')]).toBe('Fri');
-		expect(placeRowById('pl-test-plaza')![placeCol(START_TIME_HEADER)]).toBe('4pm');
-		expect(placeRowById('pl-test-plaza')![placeCol(END_TIME_HEADER)]).toBe('6pm');
-		expect(placeRowById('pl-test-plaza')![placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
+		expect(placeRows('Test Plaza')[0][placeCol('Days (locations)')]).toBe('Fri');
+		expect(placeRows('Test Plaza')[0][placeCol(START_TIME_HEADER)]).toBe('4pm');
+		expect(placeRows('Test Plaza')[0][placeCol(END_TIME_HEADER)]).toBe('6pm');
+		expect(placeRows('Test Plaza')[0][placeCol(DISPLAY_SHIFTS_HEADER)]).toBe(true);
 
 		// Check one-off event update too.
 		const evRes = await run(
 			'placeTimes',
 			{
 				place: 'event:2025-12-07:winter street fair',
-				rowId: ['pl-winter-fair'],
 				date: ['2025-12-08'],
 				start: ['11:00'],
 				end: ['15:00'],
@@ -574,7 +628,7 @@ describe('booked shifts warning, pending status, script reason, and Undo', () =>
 		);
 		expect(evRes.ok).toBe(true);
 		expect(await drain(new Date(NOW.getTime() + 180_000))).toEqual({ written: 1, failed: 0 });
-		const fairRow = placeRowById('pl-winter-fair')!;
+		const fairRow = placeRows('Winter Street Fair')[0];
 		expect(fairRow[placeCol(START_TIME_HEADER)]).toBe('11am');
 		expect(fairRow[placeCol(END_TIME_HEADER)]).toBe('3pm');
 		expect(fairRow[placeCol(SPOTS_PER_SHIFT_HEADER)]).toBe(4);
@@ -583,13 +637,12 @@ describe('booked shifts warning, pending status, script reason, and Undo', () =>
 	});
 
 	test('undoing a landed append deactivates the extra row with 0 spots and Info is in Order off without deleting it, and displaced booked volunteers are named', async () => {
-		const { db, orgId, g, run, drain, placeCol } = await setup({ includeIdCol: true });
+		const { db, orgId, g, run, drain, placeCol } = await setup();
 		const initialRows = g.wb.Places.length;
 
 		// Add a second set of times on Test Plaza and drain to Places.
 		const addSecond = await run('placeTimes', {
 			place: 'place:test plaza',
-			rowId: ['pl-test-plaza', ''],
 			days: ['Fri', 'Mon'],
 			start: ['16:00', '09:00'],
 			end: ['18:00', '12:00'],

@@ -96,6 +96,7 @@
 					name={loc.name}
 					shown={loc.shown}
 					upcomingOpenShiftsCount={loc.upcomingOpenShiftsCount}
+					hasPinnedPriorityShift={loc.hasPinnedPriorityShift}
 					upcomingBookedNames={loc.upcomingBookedNames}
 					canSyncUpdate={loc.canSyncUpdate}
 				/>

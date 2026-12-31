@@ -18,6 +18,7 @@ import {
 	same,
 	stampIds,
 	workbookChangedAt,
+	writePlaceRow,
 	writeRow
 } from '../../src/lib/server/sync/sheets';
 import { SHEET_ID, token } from '../mirror/google';
@@ -718,5 +719,228 @@ describe('logging', () => {
 		spies.forEach((s) => s.mockRestore());
 		expect(logged).not.toContain('Zelda-Private-Name');
 		expect(logged).not.toContain('SECRET-CELL-TEXT');
+	});
+});
+
+describe('writePlaceRow (content-matched Places updates)', () => {
+	const placesHeaders = [
+		'Name',
+		'Type',
+		'Days (locations)',
+		'Date (events)',
+		'Start time',
+		'End time',
+		'Spots per shift',
+		'Ready for Shifts',
+		'Create Shifts',
+		'Priority',
+		'Address'
+	];
+
+	test('finds the one matching row by content (case, spaces, serial times/dates, old Sandbox column aliases) and writes RAW before USER_ENTERED', async () => {
+		const g = fake({
+			Places: [
+				placesHeaders,
+				// Row 2: serial time fraction 10:00am (10/24) and 12:00pm (12/24), extra spaces in Name
+				['  Central  Plaza ', 'location', 'Mon, Wed', '', 10 / 24, 12 / 24, 2, true, false, false, '100 Main St'],
+				['Central Plaza', 'Location', 'Sat', '', '1:00pm', '3:00pm', 3, true, false, false, '100 Main St'],
+				['Winter Fair', 'Event', '', 45998, '10:00am', '2:00pm', 3, true, false, false, '400 Union Ave']
+			]
+		});
+
+		const res = await writePlaceRow(
+			SHEET_ID,
+			'Places',
+			{
+				'Days (locations)': 'Tue, Thu',
+				'Spots per shift': '4',
+				'Info is in Order': 'TRUE',
+				'Display Shifts (in Shifts tab)': 'TRUE'
+			},
+			{
+				token,
+				fetch: g.fetch,
+				expect: {
+					Name: 'Central Plaza',
+					Type: 'Location',
+					'Days (locations)': 'Mon, Wed',
+					'Date (events)': '',
+					'Start time': '10:00am',
+					'End time': '12:00pm',
+					'Spots per shift': '2'
+				}
+			}
+		);
+		expect(res).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(2);
+		expect(g.writes()[0].body).toEqual({
+			valueInputOption: 'RAW',
+			data: [{ range: "'Places'!C2", values: [['Tue, Thu']] }]
+		});
+		expect(g.writes()[1].body).toEqual({
+			valueInputOption: 'USER_ENTERED',
+			data: [
+				{ range: "'Places'!G2", values: [['4']] },
+				{ range: "'Places'!H2", values: [[true]] },
+				{ range: "'Places'!I2", values: [[true]] }
+			]
+		});
+
+		// Event row matched by ISO date against serial number 45998 (2025-12-07)
+		const evRes = await writePlaceRow(
+			SHEET_ID,
+			'Places',
+			{ Priority: 'TRUE' },
+			{
+				token,
+				fetch: g.fetch,
+				expect: {
+					Name: 'Winter Fair',
+					Type: 'Event',
+					'Days (locations)': '',
+					'Date (events)': '2025-12-07',
+					'Start time': '10:00am',
+					'End time': '2:00pm',
+					Priority: 'FALSE'
+				}
+			}
+		);
+		expect(evRes).toEqual({ ok: true });
+	});
+
+	test('returns changed when zero rows match, duplicate when two rows match, formula on formula cell, and inPlace changed on edited target', async () => {
+		const g = fake({
+			Places: [
+				placesHeaders,
+				['Dup Plaza', 'Location', 'Fri', '', '4:00pm', '6:00pm', 2, true, false, false, '10 Main'],
+				['Dup Plaza', 'Location', 'Fri', '', '4:00pm', '6:00pm', 2, true, false, false, '10 Main'],
+				['Formula Plaza', 'Location', 'Mon', '', '9:00am', '11:00am', 2, true, false, '=TRUE()', '20 Main']
+			]
+		});
+
+		// Zero match -> changed
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Address: '99 New' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Missing Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Fri',
+						'Date (events)': '',
+						'Start time': '4:00pm',
+						'End time': '6:00pm'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'changed' });
+
+		// Two identical rows -> duplicate
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Address: '99 New' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Dup Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Fri',
+						'Date (events)': '',
+						'Start time': '4:00pm',
+						'End time': '6:00pm'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'duplicate' });
+
+		// Formula target cell -> formula
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Priority: 'FALSE' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Formula Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Mon',
+						'Date (events)': '',
+						'Start time': '9:00am',
+						'End time': '11:00am'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'formula', row: 4 });
+
+		// Edited non-match target cell -> changed inPlace
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Address: '30 Main' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Formula Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Mon',
+						'Date (events)': '',
+						'Start time': '9:00am',
+						'End time': '11:00am',
+						Address: '10 Main'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'changed', row: 4, inPlace: true });
+
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('retry after lost answer succeeds when the row already holds new values (including changed match cells)', async () => {
+		const g = fake({
+			Places: [
+				placesHeaders,
+				// Already updated from Mon, Wed 10:00am-12:00pm -> Tue, Thu 1:00pm-3:00pm with Display Shifts ticked
+				['Central Plaza', 'Location', 'Tue, Thu', '', '1:00pm', '3:00pm', 4, true, true, false, '100 Main St']
+			]
+		});
+
+		const res = await writePlaceRow(
+			SHEET_ID,
+			'Places',
+			{
+				'Days (locations)': 'Tue, Thu',
+				'Start time': '1:00pm',
+				'End time': '3:00pm',
+				'Spots per shift': '4',
+				'Display Shifts (in Shifts tab)': 'TRUE'
+			},
+			{
+				token,
+				fetch: g.fetch,
+				retried: true,
+				expect: {
+					Name: 'Central Plaza',
+					Type: 'Location',
+					'Days (locations)': 'Mon, Wed',
+					'Date (events)': '',
+					'Start time': '10:00am',
+					'End time': '12:00pm',
+					'Spots per shift': '2'
+				}
+			}
+		);
+		expect(res).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
 	});
 });
