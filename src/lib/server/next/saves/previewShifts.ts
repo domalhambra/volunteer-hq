@@ -41,11 +41,14 @@ export async function materializePreviewShifts(
 	}
 
 	const scoped = forOrg(t, org.id);
+	const horizonEnd = addDays(today, PREVIEW_LOOKAHEAD_DAYS);
 	const existing = await scoped.select(
 		schema.shift,
 		target.kind === 'place' ? eq(schema.shift.place_key, target.key) : eq(schema.shift.event_key, target.key)
 	);
-	const upcoming = existing.filter((s) => s.date > today);
+	const upcoming = existing.filter((s) =>
+		target.kind === 'event' ? s.date > today : s.date > today && s.date <= horizonEnd
+	);
 	const upcomingKeys = upcoming.map((s) => s.source_key);
 	const bookings =
 		upcomingKeys.length > 0

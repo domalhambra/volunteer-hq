@@ -11,6 +11,15 @@
 
 	let { data }: PageProps = $props();
 	const loc = $derived(data.location);
+	const openTimesOnLoad = $derived(data.initialOpen === 'times');
+	let timesFoldOpen = $state(false);
+	let syncedInitial = false;
+	$effect.pre(() => {
+		if (!syncedInitial) {
+			syncedInitial = true;
+			if (openTimesOnLoad) timesFoldOpen = true;
+		}
+	});
 </script>
 
 <svelte:head>
@@ -196,7 +205,7 @@
 
 		{#if loc.canEdit}
 			<div class="lp-times-actions">
-				<details class="lp-edit-fold" open={data.initialOpen === 'times'} use:settle>
+				<details class="lp-edit-fold" open={timesFoldOpen || openTimesOnLoad} ontoggle={(e) => (timesFoldOpen = e.currentTarget.open)} use:settle>
 					<summary class="key next-key lp-fold-btn">
 						{loc.kind === 'event' ? 'Edit the Date and Times' : 'Edit the Weekly Times'}
 					</summary>

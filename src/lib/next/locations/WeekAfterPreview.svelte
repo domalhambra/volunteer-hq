@@ -255,9 +255,7 @@
 	}
 	.cal-btime {
 		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: break-word;
 	}
 	.cal-bspots {
 		font-weight: 400;

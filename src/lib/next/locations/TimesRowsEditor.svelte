@@ -396,4 +396,15 @@
 	:global(.next:not(.has-js)) .js-only {
 		display: none;
 	}
+	@media (max-width: 520px) {
+		.time-days {
+			display: grid;
+			grid-template-columns: repeat(7, minmax(0, 1fr));
+			width: 100%;
+		}
+		.day-pill {
+			min-width: 0;
+			padding: var(--space-1) 0;
+		}
+	}
 </style>
