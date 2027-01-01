@@ -166,6 +166,9 @@ export const person = pgTable(
 		status: text('status'),
 		last_contact: date('last_contact', { mode: 'string' }),
 		next_step: text('next_step'),
+		priority: text('priority'),
+		follow_up_on: date('follow_up_on', { mode: 'string' }),
+		interaction_notes: text('interaction_notes'),
 		ankits_category: text('ankits_category'),
 		volunteer_prospect: boolean('volunteer_prospect'),
 		away_until: date('away_until', { mode: 'string' }),
@@ -311,6 +314,8 @@ export const booking = pgTable(
 		going_with_friend: boolean('going_with_friend'),
 		// Shifts' hidden Stack ID (2026-12-08): the Sheet log ID (column A) of the stack this shift's signatures go on.
 		stack_sheet_id: text('stack_sheet_id'),
+		// Shifts' optional Emails sent chips (Confirmation, Day-before, After-shift, No report).
+		emails_sent: text('emails_sent'),
 		// Bringing one more person, who takes no spot.
 		plus_one: boolean('plus_one').notNull().default(false),
 		// After the shift: showed, late or no-show.
@@ -471,7 +476,8 @@ export const email_template = pgTable(
 		subject: text('subject').notNull(),
 		body: text('body').notNull(),
 		tone: text('tone').notNull(),
-		check: text('check').notNull()
+		check: text('check').notNull(),
+		mode: text('mode', { enum: ['off', 'draft', 'send'] })
 	},
 	(t) => [uniqueIndex('email_template_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -640,6 +646,8 @@ export const follow_up = pgTable('follow_up', {
 	person_key: text('person_key').notNull(),
 	due: date('due', { mode: 'string' }).notNull(),
 	text: text('text').notNull(),
+	how: text('how', { enum: ['call', 'email', 'text'] }),
+	set_on: date('set_on', { mode: 'string' }),
 	done_at: timestamp('done_at', { withTimezone: true })
 });
 

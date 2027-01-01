@@ -21,7 +21,7 @@ The aim is the way contact tools do it (VAN, NationBuilder, HubSpot): a dated fo
 - No new Home lists. No dropdown or picker on Home (Dennis doesn't use them there).
 - No settings section on People. The category view is People's existing column filter.
 - No change to the Sheet log Status word "Drop-off/pickup scheduled". It drives the stage logic in the app and Home; changing it is a bigger job.
-- No new organizer-page features in the app (they are the product seed and stay as they are), beyond the app reading the new away date.
+- No new organizer-page features in the app (they are the product seed and stay as they are), beyond the app reading the new away date. Retired on 2026-12-30: the organizer pages may change (`docs/decisions.md`, "a new look for the organizer pages").
 - No script types N into Volunteer prospect.
 
 ## Anti-goals

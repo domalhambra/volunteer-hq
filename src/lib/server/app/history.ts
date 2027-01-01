@@ -137,8 +137,21 @@ type Line = ChangeRow;
 /** Thrown inside the Undo transaction to roll back every reversal made so far. */
 class Refused extends Error {}
 
-/** Why one line cannot be undone now, or null when its record is still as the line left it. */
-async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> {
+/** The fields an edit's line changed. Null for a line that added or removed the record, or changed nothing. */
+function changedFields(line: Line): string[] | null {
+	const { before, after } = line;
+	if (!before || !after) return null;
+	const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !same(before[k], after[k]));
+	return keys.length ? keys : null;
+}
+
+const pick = (row: Row, keys: string[] | null): Row => (keys ? Object.fromEntries(keys.map((k) => [k, row[k] ?? null])) : row);
+
+/**
+ * Why one line cannot be undone now, or null when its record is still as the line left it.
+ * With `only`, just those fields have to be as the line left them.
+ */
+async function whyNot(t: Db, orgId: string, line: Line, only: string[] | null = null): Promise<string | null> {
 	if (line.undone_at) return 'That change was already undone.';
 	if (line.undoes) return 'An Undo cannot itself be undone. Make the change again.';
 	if (!line.before && !line.after) return 'This change was a whole list at once, so it cannot be undone in one step.';
@@ -149,7 +162,7 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
 	if (after && current) {
 		// An insert's line written before its system columns were left out may still carry them (PF10).
 		const system = line.before ? [] : (SYSTEM_COLUMNS[table] ?? []);
-		for (const k of Object.keys(after)) {
+		for (const k of only ?? Object.keys(after)) {
 			if (system.includes(k)) continue;
 			if (!same(current[k], after[k])) return 'It has changed again since, so the app cannot put it back.';
 		}
@@ -172,6 +185,9 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
  * line is reversed, with the lines it reversed, newest first. The synced Undo
  * step passes them in (`undoWithSheetLog`), so this module imports nothing from
  * sync (PF21).
+ *
+ * `onlyChanged` compares and restores just the fields each edit changed, so a later
+ * change to something else on the same record neither blocks the Undo nor is lost by it.
  */
 export async function undo(
 	db: Db,
@@ -179,7 +195,8 @@ export async function undo(
 	changeId: string,
 	by: string,
 	afterUndo?: (t: Db, lines: ChangeRow[]) => Promise<void>,
-	beforeUndo?: (t: Db, lines: ChangeRow[]) => Promise<string | null>
+	beforeUndo?: (t: Db, lines: ChangeRow[]) => Promise<string | null>,
+	{ onlyChanged = false }: { onlyChanged?: boolean } = {}
 ): Promise<UndoResult> {
 	try {
 		return await db.transaction(async (tx) => {
@@ -202,9 +219,11 @@ export async function undo(
 			}
 			const undoBatch = lines.length > 1 ? newBatch() : null;
 			for (const l of lines) {
-				const why = await whyNot(t, orgId, l);
+				const only = onlyChanged ? changedFields(l) : null;
+				const why = await whyNot(t, orgId, l, only);
 				if (why) throw new Refused(why);
-				const { before, after } = l;
+				const before = l.before && pick(l.before, only);
+				const after = l.after && pick(l.after, only);
 				if (l.table_name === 'org') {
 					const { id: _id, ...fields } = revive('org', before!);
 					await t.update(schema.org).set(fields as never).where(eq(schema.org.id, orgId));

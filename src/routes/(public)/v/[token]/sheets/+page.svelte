@@ -19,7 +19,7 @@
 	const want = $derived(data.off || lastHour !== null ? null : sent ? 'need' : data.want);
 	const countError = $derived(form && 'countError' in form ? (form.countError as string) : null);
 	const typed = $derived<{ n: string; how: string; deliverTo?: string; instructions?: string }>(sent ?? (data.off ? { n: '', how: '', instructions: '' } : data.typed));
-	const backHref = $derived(`/v/${data.token}`);
+	const backHref = $derived('basePath' in data && typeof data.basePath === 'string' ? data.basePath : `/v/${data.token}`);
 </script>
 
 <svelte:head>

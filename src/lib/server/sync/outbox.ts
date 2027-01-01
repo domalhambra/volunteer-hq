@@ -6,13 +6,41 @@ import { forOrg } from '../db/scope';
 import { latestGoodRun, latestGoodRuns } from '../mirror/latestRun';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
-import { norm } from '../../workbook/keys';
+import { norm, shiftKey } from '../../workbook/keys';
 import { statusKey } from '../../workbook/cells';
-import { BUDDY_COLUMN, DROP_OFF_INSTRUCTIONS_HEADER, headerNames, ID_HEADER, LINK_HEADER, REPORT_NOTE_HEADER, TABS, WENT_INSTEAD_TO_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
+import {
+	BUDDY_COLUMN,
+	CAN_DELIVER_HEADER,
+	DROP_OFF_INSTRUCTIONS_HEADER,
+	FOLLOW_UP_ON_HEADER,
+	headerNames,
+	ID_HEADER,
+	INTERACTION_NOTES_HEADER,
+	LINK_HEADER,
+	PRIORITY_HEADER,
+	REPORT_NOTE_HEADER,
+	TABS,
+	WENT_INSTEAD_TO_HEADER,
+	WORTH_GOING_BACK_HEADER
+} from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { parseReadError } from '../../words';
 import { isAnySortHeld } from '../mirror/peopleSortGuard';
-import { appendRow, checkRow, IDENTITY, PLACES_MATCH_HEADERS, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
+import {
+	appendRow,
+	checkRow,
+	IDENTITY,
+	PLACES_ROW_MATCH_HEADERS,
+	same,
+	samePlaceCell,
+	writeKeyedCells,
+	writePlaceRow,
+	writeRow,
+	type Cells,
+	type SheetOptions,
+	type WriteResult
+} from './sheets';
 import { rowIdOf } from './shiftCells';
 import { firstOf } from '../app/signupNote';
 
@@ -25,24 +53,41 @@ const LEASE_MS = 2 * 60_000;
 /** Minutes before the next try after `tries` failures: 1, 2, 4, 8. */
 const backoffMs = (tries: number) => 2 ** (tries - 1) * 60_000;
 
-export type Writer = { writeRow: typeof writeRow; appendRow: typeof appendRow; checkRow?: typeof checkRow };
+export const EMAIL_TEMPLATES_TAB = EMAIL_TEMPLATES.name;
+
+export type Writer = {
+	writeRow: typeof writeRow;
+	appendRow: typeof appendRow;
+	checkRow?: typeof checkRow;
+	writeKeyedCells?: typeof writeKeyedCells;
+	writePlaceRow?: typeof writePlaceRow;
+};
 
 /** The writer a scheduled run uses, with its Google options (token, fetch). */
 export const writerFor = (opts: SheetOptions = {}): Writer => ({
 	writeRow: (w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...opts, ...o }),
 	appendRow: (w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...opts, ...o }),
-	checkRow: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...opts, ...o })
+	checkRow: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...opts, ...o }),
+	writeKeyedCells: (w, t, c, o = {}) => writeKeyedCells(w, t, c, { ...opts, ...o }),
+	writePlaceRow: (w, t, c, o = {}) => writePlaceRow(w, t, c, { ...opts, ...o })
 });
 
 /** The mirrored table each writable tab's rows live in. */
 const TABLE_FOR_TAB = {
 	Shifts: schema.booking,
 	People: schema.person,
+	Places: schema.place,
 	Locations: schema.place,
-	Events: schema.event
+	Events: schema.event,
+	[EMAIL_TEMPLATES_TAB]: schema.email_template
 } as const;
-type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
-const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
+type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB] | typeof schema.shift;
+const tableFor = (tab: string, recordKey?: string): TabTable | undefined =>
+	tab === 'Shifts' && recordKey?.startsWith('shift:')
+		? schema.shift
+		: tab === TABS.places.name && recordKey && (recordKey.startsWith('event:') || recordKey.startsWith('app:event:'))
+			? schema.event
+			: TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
 
 /** The People headers the app writes, and the person field each one holds. */
 export const PEOPLE_FIELD: Record<string, string> = {
@@ -52,7 +97,24 @@ export const PEOPLE_FIELD: Record<string, string> = {
 	// People's Buddy column (moved from Shifts to People, 2026-12-10).
 	[BUDDY_COLUMN]: 'wants_buddy',
 	// People's Drop-off instructions filled from a volunteer's drop-off note (2026-12-14).
-	[DROP_OFF_INSTRUCTIONS_HEADER]: 'drop_off_instructions'
+	[DROP_OFF_INSTRUCTIONS_HEADER]: 'drop_off_instructions',
+	// Organizer edits on a person's row from /next (2026-12-30).
+	Name: 'name',
+	Phone: 'phone',
+	Email: 'email',
+	Status: 'status',
+	'Last contact': 'last_contact',
+	'Next step': 'next_step',
+	'Away until': 'away_until',
+	'Preferred areas to volunteer': 'wants_to_petition_near',
+	'Home quadrant': 'home_quadrant',
+	'Home address': 'home_address',
+	Unit: 'unit',
+	ZIP: 'zip',
+	[PRIORITY_HEADER]: 'priority',
+	[CAN_DELIVER_HEADER]: 'can_run_sheets',
+	[FOLLOW_UP_ON_HEADER]: 'follow_up_on',
+	[INTERACTION_NOTES_HEADER]: 'interaction_notes'
 };
 
 async function groupOf(db: Db, orgId: string) {
@@ -218,7 +280,7 @@ export async function lastAppValues(t: Db, orgId: string, tab: string, header: s
 
 /** The app's copy of the record a write is for, as it is now, without its org_id. Null when the tab has no table or the record is gone. */
 async function recordOf(t: Db, orgId: string, tab: string, recordKey: string): Promise<Record<string, unknown> | null> {
-	const table = tableFor(tab);
+	const table = tableFor(tab, recordKey);
 	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, recordKey)) : [];
 	return row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
 }
@@ -259,7 +321,7 @@ export async function queueWrite(
 	if (!group || !writesWorkbook(group.mode)) return;
 	const baseRecord = w.record ?? (await recordOf(t, orgId, w.tab, w.recordKey));
 	const record = baseRecord && w.priorStatus !== undefined ? { ...baseRecord, prior_status: w.priorStatus } : baseRecord;
-	const about = w.about ?? (record && tableFor(w.tab) === schema.booking ? await bookingAbout(t, orgId, record) : null);
+	const about = w.about ?? (record && tableFor(w.tab, w.recordKey) === schema.booking ? await bookingAbout(t, orgId, record) : null);
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {
 		tab: w.tab,
@@ -293,9 +355,9 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const old = mine.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
 	if (!old) return false;
 	if (old.kind === 'append') {
-		if (old.tab !== SHEET_LOG_TAB) return false;
-		// A Sheet log row still to be added takes the change into its own cells. It keeps its own
-		// condition: a Sheet log append has none, and a Shifts reopen waits on its cancelled row.
+		if (old.tab !== SHEET_LOG_TAB && old.tab !== 'People' && old.tab !== TABS.places.name) return false;
+		// A Sheet log or People row still to be added takes the change into its own cells. It keeps its own
+		// condition: a Sheet log or People append has none, and a Shifts reopen waits on its cancelled row.
 		const done = await forOrg(t, orgId).updateReturning(
 			sw,
 			{ cells: { ...old.cells, ...w.cells }, record: (await recordOf(t, orgId, old.tab, old.record_key)) ?? old.record },
@@ -532,7 +594,7 @@ export async function drainWrites(
 	db: Db,
 	orgId: string,
 	now: Date,
-	writer: Writer = { writeRow, appendRow },
+	writer: Writer = { writeRow, appendRow, writeKeyedCells, writePlaceRow },
 	clock: () => Date = () => new Date()
 ): Promise<{ written: number; failed: number }> {
 	const group = await groupOf(db, orgId);
@@ -596,14 +658,22 @@ async function drainLeased(
 	const due = and(pending(), or(isNull(sw.next_try_at), lte(sw.next_try_at, now)));
 	const list = await forOrg(db, orgId).select(sw, due);
 	list.sort((a, b) => writePriority(a) - writePriority(b) || a.created_at.getTime() - b.created_at.getTime());
+	// An update on a row whose append has not landed yet must wait for the append, not hold as no-row.
+	const pendingAppends = new Set(
+		(await forOrg(db, orgId).select(sw, and(eq(sw.kind, 'append'), pending()))).map((a) => `${a.tab}\n${a.sheet_id}`)
+	);
 
-	for (const w of list.slice(0, MAX_PER_DRAIN)) {
+	let attempted = 0;
+	for (const w of list) {
+		if (attempted >= MAX_PER_DRAIN) break;
+		if (w.kind === 'update' && pendingAppends.has(`${w.tab}\n${w.sheet_id}`)) continue;
 		// Take the write: only one drain moves its next try on. Saved before the
 		// call, so a run stopped mid-call leaves it leased until the lease ends.
 		// The cells sent are the ones taken: an untried write replaced since the
 		// list was read (`replaceUntried`) goes out as replaced.
 		const taken = await forOrg(db, orgId).updateReturning(sw, { next_try_at: new Date(now.getTime() + LEASE_MS) }, and(eq(sw.id, w.id), due));
 		if (taken.length === 0) continue;
+		attempted++;
 		const [{ cells, expect }] = taken;
 
 		let result: WriteResult;
@@ -611,7 +681,20 @@ async function drainLeased(
 			// A retry: an earlier try failed, or was taken and never recorded (`w` was
 			// selected before this drain took it, so a first try has no next_try_at).
 			const retried = w.tries > 0 || w.next_try_at !== null;
-			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, cells, expect && Object.keys(expect).length ? { when: expect } : {}) : await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
+			result =
+				w.tab === EMAIL_TEMPLATES_TAB
+					? await (writer.writeKeyedCells ?? writeKeyedCells)(workbookId, w.tab, cells, {
+							...(expect ? { expect } : {}),
+							...(retried ? { retried } : {})
+						})
+					: w.kind === 'append'
+						? await writer.appendRow(workbookId, w.tab, w.sheet_id, cells, expect && Object.keys(expect).length ? { when: expect } : {})
+						: w.tab === TABS.places.name
+							? await (writer.writePlaceRow ?? writePlaceRow)(workbookId, w.tab, cells, {
+									...(expect ? { expect } : {}),
+									...(retried ? { retried } : {})
+								})
+							: await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
 		} catch (error) {
 			if (!(error instanceof ServiceAccountConfigError)) throw error;
 			// Not a try: the app has no Google key. Leave every write as it was.
@@ -623,6 +706,7 @@ async function drainLeased(
 		if (result.ok) {
 			// The time the write landed, read after the call: a read that began before it may not show it.
 			await forOrg(db, orgId).update(sw, { written_at: clock(), last_error: null }, eq(sw.id, w.id));
+			if (w.kind === 'append') pendingAppends.delete(`${w.tab}\n${w.sheet_id}`);
 			if (w.tab === 'Shifts' && w.kind === 'append') await advertiseReopenedRow(db, orgId, expect, w.sheet_id);
 			counts.written++;
 			continue;
@@ -638,7 +722,8 @@ async function drainLeased(
 			result.why === 'duplicate' ||
 			result.why === 'no-row' ||
 			result.why === 'no-column' ||
-			result.why === 'formula';
+			result.why === 'formula' ||
+			result.why === 'refused';
 		if (hold) {
 			const rowNumber = 'row' in result && typeof result.row === 'number' ? result.row : null;
 			const inPlace = result.why === 'changed' && Boolean(result.inPlace);
@@ -654,7 +739,9 @@ async function drainLeased(
 							? 'no row has the ID'
 							: result.why === 'no-column'
 								? 'a column is missing'
-								: 'the cell holds a formula';
+								: result.why === 'refused'
+									? 'the cell cannot be written by the app'
+									: 'the cell holds a formula';
 			const where = rowNumber ? `, row ${rowNumber}` : '';
 			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}${where}, ${words}`);
 			if (sheetLog && (claim || result.why === 'duplicate' || result.why === 'no-row')) await releaseLink(db, orgId, w.sheet_id, now);
@@ -679,12 +766,15 @@ async function drainLeased(
 	return counts;
 }
 
-/** Timestamp columns come back from jsonb as text. */
+/**
+ * Timestamp columns come back from jsonb as text. `org_id` is left out: a scoped write sets its own, and
+ * refuses a copy that carries one, which would stop the whole read while such a write waits.
+ */
 function revive(table: TabTable, record: Record<string, unknown>): Record<string, unknown> {
 	const columns = getTableColumns(table) as Record<string, PgColumn>;
 	return Object.fromEntries(
 		Object.entries(record)
-			.filter(([k]) => k in columns)
+			.filter(([k]) => k in columns && k !== 'org_id')
 			.map(([k, v]) => [k, columns[k].columnType === 'PgTimestamp' && typeof v === 'string' ? new Date(v) : v])
 	);
 }
@@ -716,13 +806,51 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 	const scoped = forOrg(t, orgId);
 	let count = 0;
 	for (const w of writes) {
-		const table = tableFor(w.tab);
+		const table = tableFor(w.tab, w.record_key);
 		if (!table || !w.record) continue;
+		// Only a whole copy of a record is put back. A suggested place keeps just who suggested it
+		// (`suggestPlace.ts`), so the read's own row stands.
+		if (!('source_key' in w.record)) continue;
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
+		if (table === schema.shift) {
+			const locKey = (values.place_key as string | null | undefined) ?? (values.event_key as string | null | undefined);
+			const targetKey =
+				locKey && typeof values.date === 'string' && typeof values.start_time === 'string'
+					? shiftKey(locKey, values.date, values.start_time, typeof values.end_time === 'string' ? values.end_time : '')
+					: w.record_key;
+			if (targetKey !== w.record_key) {
+				const [atTarget] = await scoped.select(schema.shift, eq(schema.shift.source_key, targetKey));
+				if (atTarget) {
+					const kept = KEPT(table);
+					const set = Object.fromEntries(Object.entries(values).filter(([k]) => !['id', 'source_key', ...kept].includes(k)));
+					await scoped.update(schema.shift, set as never, eq(schema.shift.source_key, targetKey));
+					if (now) {
+						await scoped.update(schema.booking, { shift_key: targetKey }, eq(schema.booking.shift_key, now.source_key));
+						await scoped.delete(schema.shift, eq(schema.shift.source_key, now.source_key));
+					}
+					count++;
+					continue;
+				}
+			}
+		}
 		if (w.tab === 'People') {
-			// A People write carries only its own cells back: the rest of the row is the workbook's, as just read.
-			if (!now) continue;
+			// A People update carries only its own cells back: the rest of the row is the workbook's, as just read.
+			// A pending People append that has not landed yet restores the whole newly added person row.
+			if (!now) {
+				if (w.kind !== 'append') continue;
+				const { id, source_key: _old, ...rest } = values;
+				const [sameId] = id ? await scoped.select(table, eq(table.id, String(id))) : [];
+				if (sameId) {
+					const kept = KEPT(table);
+					const set = Object.fromEntries(Object.entries(rest).filter(([k]) => !kept.includes(k)));
+					await scoped.update(table, { ...set, source_key: w.record_key } as never, eq(table.id, String(id)));
+				} else {
+					await scoped.insert(table, { ...rest, ...(id ? { id } : {}), source_key: w.record_key } as never);
+				}
+				count++;
+				continue;
+			}
 			const set = Object.fromEntries(
 				Object.keys(w.cells as Cells).flatMap((h) => (PEOPLE_FIELD[h] ? [[PEOPLE_FIELD[h], values[PEOPLE_FIELD[h]]]] : []))
 			);
@@ -816,18 +944,22 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 		const idCol = columnOf(columns, ID_HEADER);
 		let row: (typeof rows)[number] | undefined;
 		let missingCol = ID_HEADER;
-		if (idCol !== undefined) {
+		if (c.tab !== TABS.places.name && idCol !== undefined) {
 			row = rows.find((r) => r.tab === c.tab && textOf(r.cells[idCol]) === c.sheetId);
 		} else if (c.tab === TABS.places.name) {
 			missingCol = 'Name';
 			const writtenCells = byWrite.get(`${c.tab}\n${c.sheetId}`);
-			const matchers = PLACES_MATCH_HEADERS.flatMap((h) => {
+			const placeWrite = written
+				.filter((w) => w.tab === TABS.places.name && w.sheet_id === c.sheetId)
+				.at(-1);
+			const matchSource: Cells = { ...(placeWrite?.expect ?? {}), ...(placeWrite?.cells ?? {}) };
+			const matchers = PLACES_ROW_MATCH_HEADERS.flatMap((h) => {
 				const col = columnOf(columns, h, c.tab);
-				const val = writtenCells?.get(h);
+				const val = matchSource[h] ?? writtenCells?.get(h);
 				return col !== undefined && val !== undefined ? [{ col, val }] : [];
 			});
 			if (matchers.length === 0) continue;
-			row = rows.find((r) => r.tab === c.tab && matchers.every(({ col, val }) => same(r.cells[col], val)));
+			row = rows.find((r) => r.tab === c.tab && matchers.every(({ col, val }) => samePlaceCell(r.cells[col], val)));
 		} else {
 			continue;
 		}
@@ -903,15 +1035,27 @@ function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: s
 		const cause = w.last_error && GIVEN_UP_CAUSE[w.last_error] ? `: ${GIVEN_UP_CAUSE[w.last_error](w.tab)}` : '';
 		return `${WRITE_PROBLEM_WORDS['not-written']}${cause}${dropped}`;
 	}
-	if (w.last_error === 'duplicate') return `${HELD_DUPLICATE_WORDS}${dropped}`;
+	if (w.last_error === 'duplicate') {
+		if (w.tab === EMAIL_TEMPLATES_TAB) return 'Held: two rows on Email templates share the same key';
+		if (w.tab === TABS.places.name) return 'Held: two rows on Places say the same';
+		return `${HELD_DUPLICATE_WORDS}${dropped}`;
+	}
+	if (w.last_error === 'refused') return `Held: only email subject and body cells on Email templates can be written${dropped}`;
 	if (w.last_error === 'no-row') {
 		if (w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
 		return `Held: the row is gone from ${w.tab}${dropped}`;
 	}
 	if (w.last_error === 'no-column') return `Held: a column is missing from ${w.tab}${dropped}`;
 	if (w.last_error === 'formula') return `Held: the cell holds a formula${dropped}`;
-	if (w.last_error === 'edited') return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
-	if (w.last_error === 'changed') return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
+	if (w.last_error === 'edited') {
+		if (w.tab === EMAIL_TEMPLATES_TAB) return 'Held: the words changed in the spreadsheet since';
+		if (w.tab === TABS.places.name) return 'Held: the row changed on the Places tab since the last check';
+		return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
+	}
+	if (w.last_error === 'changed') {
+		if (w.tab === TABS.places.name) return 'Held: the row changed on the Places tab since the last check';
+		return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
+	}
 	return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
 }
 

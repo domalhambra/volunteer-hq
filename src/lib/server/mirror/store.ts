@@ -13,6 +13,7 @@ import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
 import { BUDDY_COLUMN, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
+import { nextOpen } from '../next/gate';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
 import { captureStuckBookings, markDroppedBookings, queueWrite, reapplyPending } from '../sync/outbox';
@@ -850,7 +851,16 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 		schema.email_template,
 		(r.emailTemplates ?? []).map((e) => {
 			const c = checkTemplate(e.key, { subject: e.subject, body: e.body });
-			return { source_key: e.key, source_row: e.row, sheet_id: null, subject: e.subject, body: e.body, tone: c.tone, check: c.kind };
+			return {
+				source_key: e.key,
+				source_row: e.row,
+				sheet_id: null,
+				subject: e.subject,
+				body: e.body,
+				tone: c.tone,
+				check: c.kind,
+				mode: e.mode
+			};
 		})
 	);
 	return [
@@ -867,6 +877,9 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				status: p.status,
 				last_contact: p.lastContact,
 				next_step: p.nextStep,
+				priority: p.priority,
+				follow_up_on: p.followUpOn,
+				interaction_notes: p.interactionNotes,
 				ankits_category: p.ankitsCategory,
 				volunteer_prospect: p.volunteerProspect,
 				away_until: p.awayUntil,
@@ -883,6 +896,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				drop_off_instructions: p.dropOffInstructions,
 				usual_days: p.usualDays,
 				usual_times: p.usualTimes,
+				can_run_sheets: nextOpen() && p.canDeliver === true,
 				setup_on_file: p.setupOnFile,
 				requested_buddy: null,
 				wants_buddy: p.wantsBuddy,
@@ -966,7 +980,8 @@ function mirrorBatches(r: ReadOk, now: Date = new Date(), excludedOpenIds: Reado
 				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				notes: b.notes,
 				wants_buddy: b.wantsBuddy,
-				stack_sheet_id: b.stackId
+				stack_sheet_id: b.stackId,
+				emails_sent: b.emailsSent
 			}))
 		),
 		batch(

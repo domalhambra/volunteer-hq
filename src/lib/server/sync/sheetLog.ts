@@ -17,13 +17,17 @@ import {
 	COLLECTION_HEADER,
 	COMPUTED,
 	DELIVERY_INSTRUCTIONS_HEADER,
+	EMAILS_SENT_HEADER,
 	FOR_SHIFT_HEADER,
 	HANDOFF_HEADER,
 	ID_HEADER,
+	SCHEDULED_HEADER,
 	TABS,
 	WHO_COLLECTS_HEADER
 } from '../../workbook/shape';
-import { shortWeekdayDateWords, todayIn } from '../../schedule/dates';
+import { daysBetween, shortWeekdayDateWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { beforeReportsFrom } from '../../schedule/followUp';
+import { mayEmail } from '../next/gate';
 import {
 	columnOf,
 	knownCell,
@@ -67,29 +71,47 @@ export const SHEET_LOG_WRITES = [
 ] as const;
 export type SheetLogHeader = (typeof SHEET_LOG_WRITES)[number];
 
+/** Sheet log's new canonical header for Drop-off/pickup scheduled (resolved via HEADER_ALIASES). */
+export const BLANK_HANDOFF_DATE_HEADER = 'Blank sheets handoff date';
+/** Extra Sheet log headers allowed only when a caller opts in explicitly. */
+export type SheetLogExtraHeader = typeof SCHEDULED_HEADER | typeof BLANK_HANDOFF_DATE_HEADER | 'Signatures counted';
+export type QueueSheetLogHeader = SheetLogHeader | SheetLogExtraHeader;
+
 /** The "on" columns: facts, written only on a press, never from a plan. */
 export const SHEET_LOG_ON = ['Delivered on', COLLECTED_HEADER] as const;
 type OnHeader = (typeof SHEET_LOG_ON)[number];
+/** Headers written only by explicit presses, never auto-cleared by `syncStack` or `clearGone`. */
+const PRESS_ONLY = new Set<string>(SHEET_LOG_ON);
 
 /** The "on" column each planned column freezes at once filled; null for a column that never freezes. */
-export const FREEZES: Record<SheetLogHeader, OnHeader | null> = {
+export const FREEZES: Record<QueueSheetLogHeader, OnHeader | null> = {
 	Circulator: null,
 	Sheets: null,
 	'Who delivers': 'Delivered on',
 	[HANDOFF_HEADER]: 'Delivered on',
 	[DELIVERY_INSTRUCTIONS_HEADER]: 'Delivered on',
+	[SCHEDULED_HEADER]: 'Delivered on',
+	[BLANK_HANDOFF_DATE_HEADER]: 'Delivered on',
 	'Delivered on': null,
 	[COLLECTION_HEADER]: COLLECTED_HEADER,
 	[WHO_COLLECTS_HEADER]: COLLECTED_HEADER,
 	[COLLECT_AT_HEADER]: COLLECTED_HEADER,
 	[COLLECTED_HEADER]: null,
+	'Signatures counted': null,
 	Notes: null,
 	[FOR_SHIFT_HEADER]: null
 };
 
 export type SheetLogSkip = {
-	header: SheetLogHeader | null;
+	header: QueueSheetLogHeader | null;
 	why: 'not-synced' | 'unlinked' | 'no-circulator' | 'typed-by-hand' | 'frozen' | 'on-filled';
+};
+
+export type QueueSheetLogOpts = {
+	clear?: boolean;
+	allowBlankSheets?: boolean;
+	allowCount?: boolean;
+	allowScheduled?: boolean;
 };
 
 const WRITABLE = new Set<string>(SHEET_LOG_WRITES);
@@ -180,10 +202,14 @@ export async function queueSheetLog(
 	t: Db,
 	orgId: string,
 	stackId: string,
-	cells: Partial<Record<SheetLogHeader, string>>,
-	opts: { clear?: boolean; allowBlankSheets?: boolean } = {}
-): Promise<{ sheetId: string | null; queued: SheetLogHeader[]; skipped: SheetLogSkip[] }> {
-	const refused = Object.keys(cells).filter((h) => !WRITABLE.has(h));
+	cells: Partial<Record<QueueSheetLogHeader, string>>,
+	opts: QueueSheetLogOpts = {}
+): Promise<{ sheetId: string | null; queued: QueueSheetLogHeader[]; skipped: SheetLogSkip[] }> {
+	const allowed = (h: string) =>
+		WRITABLE.has(h) ||
+		(Boolean(opts.allowCount) && h === 'Signatures counted') ||
+		(Boolean(opts.allowScheduled) && (h === SCHEDULED_HEADER || h === BLANK_HANDOFF_DATE_HEADER));
+	const refused = Object.keys(cells).filter((h) => !allowed(h));
 	if (refused.length > 0) throw new Error(`the app does not write ${refused.length === 1 ? 'that Sheet log column' : 'those Sheet log columns'}`);
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
 	if (!group || !writesWorkbook(group.mode)) return { sheetId: null, queued: [], skipped: [{ header: null, why: 'not-synced' }] };
@@ -202,9 +228,9 @@ async function queueRow(
 	t: Db,
 	orgId: string,
 	stack: typeof schema.sheet_stack.$inferSelect,
-	cells: Partial<Record<SheetLogHeader, string>>,
-	opts: { clear?: boolean; allowBlankSheets?: boolean }
-): Promise<{ sheetId: string | null; queued: SheetLogHeader[]; skipped: SheetLogSkip[] }> {
+	cells: Partial<Record<QueueSheetLogHeader, string>>,
+	opts: QueueSheetLogOpts
+): Promise<{ sheetId: string | null; queued: QueueSheetLogHeader[]; skipped: SheetLogSkip[] }> {
 	const none = (why: SheetLogSkip['why'], sheetId: string | null = null) => ({ sheetId, queued: [], skipped: [{ header: null, why }] });
 	const stackId = stack.id;
 	const scoped = forOrg(t, orgId);
@@ -232,7 +258,7 @@ async function queueRow(
 		await scoped.update(st, { sheet_log_id: sheetId }, eq(st.id, stackId));
 	}
 
-	const headers = Object.keys(cells) as SheetLogHeader[];
+	const headers = Object.keys(cells) as QueueSheetLogHeader[];
 	const known = await knownCells(t, orgId, SHEET_LOG_TAB, sheetId, [...new Set(['Circulator', ...SHEET_LOG_ON, ...headers])]);
 	const at = (h: string) => known[h] ?? '';
 	const onFilled = SHEET_LOG_ON.some((h) => filled(at(h)));
@@ -265,7 +291,7 @@ async function queueRow(
 		send[header] = value;
 	}
 
-	const queued = Object.keys(send) as SheetLogHeader[];
+	const queued = Object.keys(send) as QueueSheetLogHeader[];
 	if (queued.length > 0) {
 		// Dennis may type the name in other case or spacing: the row is still the person's (W5).
 		const circulator = names(at('Circulator'), name) ? at('Circulator') : name;
@@ -772,7 +798,7 @@ async function namer(t: Db, orgId: string) {
 		const text = who!.trim();
 		const member = team.find((m) => m.email === text.toLowerCase());
 		if (member) return teamName(member);
-		if (/^(email|phone|name):/.test(text)) return personName(text);
+		if (/^(email|phone|name|trial):/.test(text)) return personName(text);
 		return text.includes('@') ? text.split('@')[0] : text;
 	};
 	const keeperOf = (place: string | null): string | null => {
@@ -1042,7 +1068,7 @@ export async function syncStack(
 	let clear = false;
 	if (stack.sheet_log_id) {
 		for (const h of SHEET_LOG_WRITES) {
-			if ((SHEET_LOG_ON as readonly string[]).includes(h) || h in cells) continue;
+			if (PRESS_ONLY.has(h) || h in cells) continue;
 			if (filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, h))) {
 				cells[h] = '';
 				clear = true;
@@ -1341,7 +1367,7 @@ export async function sheetLogDiffers(
 	const where = only.personKey ? and(isNotNull(st.sheet_log_id), eq(st.person_key, only.personKey)) : isNotNull(st.sheet_log_id);
 	const stacks = (await forOrg(db, orgId).select(st, where)).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
 	const headers = SHEET_LOG_WRITES.filter(
-		(h) => h !== 'Circulator' && !(SHEET_LOG_ON as readonly string[]).includes(h) && (only.headers ? only.headers.includes(h) : h !== 'Sheets')
+		(h) => h !== 'Circulator' && !PRESS_ONLY.has(h) && (only.headers ? only.headers.includes(h) : h !== 'Sheets')
 	);
 	const out: { stackId: string; personKey: string; header: SheetLogHeader; app: string; workbook: string }[] = [];
 	for (const s of stacks) {
@@ -1547,7 +1573,7 @@ async function linkedStacks(db: Db, orgId: string, changeId: string): Promise<Ma
 async function clearGone(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect) {
 	const cells: SheetLogCells = {};
 	for (const h of SHEET_LOG_WRITES) {
-		if ((SHEET_LOG_ON as readonly string[]).includes(h)) continue;
+		if (PRESS_ONLY.has(h)) continue;
 		if (filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id!, h))) cells[h] = '';
 	}
 	if (Object.keys(cells).length === 0) return null;
@@ -1674,6 +1700,542 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 		}
 	);
 	return result.ok && kept ? { ok: true, words: KEPT_WORDS } : result;
+}
+
+/** Captures booking keys for shift_report lines in a batch before Undo deletes them. */
+async function reportBookingsOf(db: Db, orgId: string, changeId: string): Promise<Map<string, string>> {
+	const out = new Map<string, string>();
+	if (!UUID.test(changeId)) return out;
+	const scoped = forOrg(db, orgId);
+	const [line] = await scoped.select(schema.change, eq(schema.change.id, changeId));
+	if (!line) return out;
+	const lines = line.batch ? await scoped.select(schema.change, eq(schema.change.batch, line.batch)) : [line];
+	const ids = lines.filter((l) => l.table_name === 'shift_report' && !l.undoes).map((l) => l.record_key).filter((k) => UUID.test(k));
+	if (ids.length === 0) return out;
+	for (const r of await scoped.select(schema.shift_report, inArray(schema.shift_report.id, ids))) {
+		out.set(r.id, r.booking_key);
+	}
+	return out;
+}
+
+/** Finds a stack row holding `sheetId`, either live in DB or from `linkedBefore`. */
+async function findStackBySheetId(
+	t: Db,
+	orgId: string,
+	sheetId: string,
+	linkedBefore: Map<string, LinkedBefore>
+): Promise<typeof schema.sheet_stack.$inferSelect | null> {
+	const [live] = await forOrg(t, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.sheet_log_id, sheetId));
+	if (live) return live;
+	for (const item of linkedBefore.values()) {
+		if (item.stack.sheet_log_id === sheetId) return item.stack;
+	}
+	return null;
+}
+
+type PlannedPressRestore = {
+	stack: typeof schema.sheet_stack.$inferSelect;
+	header: QueueSheetLogHeader;
+	value: string;
+	opts: QueueSheetLogOpts;
+};
+
+type PlannedShiftRestore = {
+	sheetId: string;
+	bookingKey: string;
+	cells: Cells;
+	expect: Cells;
+};
+
+/**
+ * Undo for `/next` saves (bookings, reports, and Sheet log cells): reverses
+ * (a) Sheet log press and plan cells (`Delivered on`, `Collected on`, `Runner
+ * has sheets on`, `Signatures counted`, `Blank sheets handoff date`, plus
+ * planned columns), (b) Shifts report cells (`Status`, `Signatures reported`),
+ * and (c) `book` / `cancelBooking` — each ONLY while the workbook cell still
+ * holds the app's last value, refusing in plain words otherwise, all or
+ * nothing. Refuses undoing `cancelBooking` when another volunteer took the spot
+ * since, and refuses undoing `book` once the volunteer confirmed or reported on
+ * the shift. Leaves `undoWithSheetLog` untouched for existing callers.
+ */
+const EMAILS_REPORT_DAYS = 5;
+const HELD_SHIFT_STATUSES = new Set(['tentative', 'confirmed, sheets scheduled', 'confirmed with sheets']);
+
+function hasEmailChip(cell: string, chip: string): boolean {
+	const want = norm(chip);
+	return cell
+		.split(',')
+		.map((part) => norm(part))
+		.some((part) => part === want);
+}
+
+/**
+ * Matches `emailsReportDue` / `emailsPlan` in `apps-script/emails/Core.js`.
+ * True when putting a held Status back on Shifts could cause the workbook's
+ * script to email "How did it go?" (or another shift email on a shift that has
+ * not started yet). Returns true whenever unsure.
+ */
+async function couldStartAfterShiftEmail(
+	t: Db,
+	orgId: string,
+	timeZone: string,
+	shiftKey: string,
+	sheetId: string,
+	targetStatus: string,
+	now: Date
+): Promise<boolean> {
+	if (!HELD_SHIFT_STATUSES.has(norm(targetStatus))) return false;
+	const [shift] = await forOrg(t, orgId).select(schema.shift, eq(schema.shift.source_key, shiftKey));
+	if (!shift?.date) return true;
+	const today = todayIn(timeZone, now);
+	if (beforeReportsFrom(shift.date, today)) return false;
+	const ago = daysBetween(shift.date, today);
+	if (ago > EMAILS_REPORT_DAYS) return false;
+	if (ago < 0) return true;
+	const sent = await knownCell(t, orgId, 'Shifts', sheetId, EMAILS_SENT_HEADER);
+	if (!hasEmailChip(sent, 'After-shift')) return true;
+	if (ago > 0) return false;
+	if (hasEmailChip(sent, 'Confirmation')) return false;
+	if (!shift.start_time) return true;
+	return zonedInstant(shift.date, shift.start_time, timeZone) > now;
+}
+
+export async function undoNextWithSheetLog(
+	db: Db,
+	orgId: string,
+	changeId: string,
+	by: string,
+	now: Date = new Date()
+): Promise<UndoResult> {
+	const fromReports = await reportStacks(db, orgId, changeId);
+	const reportBookings = await reportBookingsOf(db, orgId, changeId);
+	const linkedBefore = await linkedStacks(db, orgId, changeId);
+
+	const plannedPress: PlannedPressRestore[] = [];
+	const deleteWriteIds: string[] = [];
+	const plannedShifts: PlannedShiftRestore[] = [];
+	const reportRestoreKeys: string[] = [];
+
+	return undo(
+		db,
+		orgId,
+		changeId,
+		by,
+		async (t, lines) => {
+			const scoped = forOrg(t, orgId);
+			const sw = schema.sheet_write;
+
+			// Restore booking report fields updated untracked alongside shift_report.
+			for (const bookingKey of reportRestoreKeys) {
+				const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+				if (!b) continue;
+				const [rep] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, bookingKey));
+				if (!rep) {
+					await scoped.update(
+						schema.booking,
+						{ attendance: null, after_done: false, with_circulator: null },
+						eq(schema.booking.source_key, bookingKey)
+					);
+				} else {
+					await scoped.update(
+						schema.booking,
+						{
+							attendance: rep.went === 'no' ? 'no-show' : 'showed',
+							after_done: rep.finished_at !== null,
+							with_circulator: rep.w2_skipped ? b.with_circulator : (rep.signatures ?? null)
+						},
+						eq(schema.booking.source_key, bookingKey)
+					);
+				}
+			}
+
+			if (!(await synced(t, orgId))) return;
+
+			if (deleteWriteIds.length > 0) {
+				await scoped.delete(sw, inArray(sw.id, [...new Set(deleteWriteIds)]));
+			}
+			for (const s of plannedShifts) {
+				if (!(await replaceUntried(t, orgId, { tab: 'Shifts', sheetId: s.sheetId, cells: s.cells, expect: s.expect }))) {
+					await queueWrite(t, orgId, {
+						tab: 'Shifts',
+						sheetId: s.sheetId,
+						kind: 'update',
+						cells: s.cells,
+						expect: s.expect,
+						recordKey: s.bookingKey
+					});
+				}
+			}
+
+			// Clear press-only Sheet log cells first so freezing "on" columns unfreeze before stack sync/clearGone.
+			for (const p of plannedPress) {
+				await queueRow(t, orgId, p.stack, { [p.header]: p.value }, p.opts);
+			}
+
+			const st = schema.sheet_stack;
+			for (const id of new Set([...(await stacksOf(t, orgId, lines)), ...fromReports])) {
+				const [stack] = await scoped.select(st, eq(st.id, id));
+				if (!stack) {
+					const gone = linkedBefore.get(id);
+					if (!gone) continue;
+					await clearGone(t, orgId, gone.stack);
+					const sheetId = gone.stack.sheet_log_id!;
+					if (await holdsNothingElse(t, orgId, sheetId)) {
+						for (const key of gone.bookingKeys) await clearStackId(t, orgId, key, sheetId);
+					}
+					continue;
+				}
+				await syncStack(t, orgId, id);
+			}
+
+			const planBookings = new Set<string>();
+			for (const l of lines) {
+				if (l.table_name !== 'sheet_plan') continue;
+				for (const row of [l.before, l.after]) if (typeof row?.booking_key === 'string') planBookings.add(row.booking_key);
+			}
+			for (const key of planBookings) await queuePlanCells(t, orgId, key);
+		},
+		async (t, lines): Promise<string | null> => {
+			plannedPress.length = 0;
+			deleteWriteIds.length = 0;
+			plannedShifts.length = 0;
+			reportRestoreKeys.length = 0;
+
+			const scoped = forOrg(t, orgId);
+			const sw = schema.sheet_write;
+			const [group] = await t
+				.select({ mode: schema.org.mode, time_zone: schema.org.time_zone })
+				.from(schema.org)
+				.where(eq(schema.org.id, orgId));
+			const isSynced = !!group && writesWorkbook(group.mode);
+			const orgTimeZone = group?.time_zone || 'America/New_York';
+
+			if (isSynced && lines.some((l) => !l.undone_at && l.table_name === 'person')) {
+				return 'Not undone. Undo person changes through the people undo handler.';
+			}
+
+			// ---- (c) Booking guards (both moved and synced) ----
+			for (const l of lines) {
+				if (l.table_name !== 'booking') continue;
+				if (!l.before && l.after) {
+					// Undoing `book`: never remove a booking the volunteer has since confirmed or reported on.
+					const [current] = await scoped.select(schema.booking, eq(schema.booking.source_key, l.record_key));
+					if (current) {
+						if (current.state === 'confirmed' && l.after.state !== 'confirmed') {
+							return 'Not undone. The volunteer confirmed that shift since booking.';
+						}
+						const [rep] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, l.record_key));
+						if (current.attendance !== null || current.after_done || current.with_circulator !== null || rep) {
+							return 'Not undone. A Signature Report has already been entered for that shift.';
+						}
+					}
+					if (!isSynced) continue;
+					const sheetId =
+						(typeof l.after.sheet_id === 'string' && l.after.sheet_id) ||
+						(l.record_key.startsWith('row:') ? l.record_key.slice('row:'.length) : null);
+					if (!sheetId) continue;
+					const mine = await scoped.select(
+						sw,
+						and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, sheetId), eq(sw.record_key, l.record_key), isNull(sw.held_at), isNull(sw.given_up_at))
+					);
+					if (mine.length > 0 && mine.every((w) => !w.written_at && w.tries === 0 && !w.next_try_at)) {
+						for (const w of mine) deleteWriteIds.push(w.id);
+					} else {
+						const known = await knownCells(t, orgId, 'Shifts', sheetId, ['Volunteer', 'Status', EMAILS_SENT_HEADER]);
+						const lastVol = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Volunteer');
+						const lastStat = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Status');
+						if (lastVol === null || !same(known.Volunteer ?? '', lastVol) || lastStat === null || !same(known.Status ?? '', lastStat)) {
+							return 'Not undone. The Shifts row changed in the workbook since, so the app cannot clear the booking.';
+						}
+						if (filled(known[EMAILS_SENT_HEADER]) || filled(current?.emails_sent)) {
+							return 'Not undone. An email already went out for the booking, so cancel the shift instead.';
+						}
+						plannedShifts.push({
+							sheetId,
+							bookingKey: l.record_key,
+							cells: { Volunteer: '', Status: '' },
+							expect: {
+								Volunteer: known.Volunteer ?? '',
+								Status: known.Status ?? '',
+								...(EMAILS_SENT_HEADER in known ? { [EMAILS_SENT_HEADER]: '' } : {})
+							}
+						});
+					}
+				} else if (l.before && l.after && l.before.state !== 'cancelled' && l.after.state === 'cancelled') {
+					// Undoing `cancelBooking`: refuse when someone else has taken the spot since.
+					const [current] = await scoped.select(schema.booking, eq(schema.booking.source_key, l.record_key));
+					const shiftKey =
+						current?.shift_key ||
+						(typeof l.before.shift_key === 'string' && l.before.shift_key) ||
+						(typeof l.after.shift_key === 'string' && l.after.shift_key) ||
+						'';
+					const personKey =
+						current?.person_key ||
+						(typeof l.before.person_key === 'string' && l.before.person_key) ||
+						(typeof l.after.person_key === 'string' && l.after.person_key) ||
+						'';
+					const sheetId =
+						(current ? rowIdOf(current) : null) ||
+						(typeof l.after.sheet_id === 'string' && l.after.sheet_id) ||
+						(typeof l.before.sheet_id === 'string' && l.before.sheet_id) ||
+						(l.record_key.startsWith('row:') ? l.record_key.slice('row:'.length) : null);
+					const [shift] = shiftKey ? await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey)) : [];
+					if (shift) {
+						const onShift = (await scoped.select(schema.booking, eq(schema.booking.shift_key, shiftKey))).filter(
+							(b) => HOLDS_SPOT.includes(b.state) && b.source_key !== l.record_key
+						);
+						if (onShift.some((b) => b.person_key === personKey)) {
+							return 'Not undone. The volunteer is already booked on that shift again.';
+						}
+						if (onShift.length >= shift.spots || (sheetId && onShift.some((b) => rowIdOf(b) === sheetId))) {
+							return 'Not undone. Another volunteer already took that spot.';
+						}
+					}
+					if (!isSynced) continue;
+					if (!sheetId) continue;
+					const allShiftWrites = await scoped.select(
+						sw,
+						and(eq(sw.tab, 'Shifts'), isNull(sw.held_at), isNull(sw.given_up_at))
+					);
+					const matchingCancel = allShiftWrites.filter(
+						(w) =>
+							(w.kind === 'update' && w.sheet_id === sheetId && w.cells.Status === 'Cancelled') ||
+							(w.kind === 'append' && w.expect?.[ID_HEADER] === sheetId && w.expect?.Status === 'Cancelled')
+					);
+					if (matchingCancel.length === 0 || matchingCancel.some((w) => w.written_at !== null)) {
+						return 'Not undone. The cancellation already reached the workbook, so book the open shift again instead.';
+					}
+					const knownStatus = await knownCell(t, orgId, 'Shifts', sheetId, 'Status');
+					const lastStatus = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Status');
+					if (lastStatus === null || !same(knownStatus, lastStatus)) {
+						return 'Not undone. Status on Shifts changed in the workbook since, so the app cannot put the booking back.';
+					}
+					for (const w of matchingCancel) deleteWriteIds.push(w.id);
+				}
+			}
+
+			// ---- (b) Shift report guards ----
+			const reportKeys = new Set<string>();
+			for (const l of lines) {
+				if (l.table_name !== 'shift_report') continue;
+				const key =
+					(typeof l.before?.booking_key === 'string' && l.before.booking_key) ||
+					(typeof l.after?.booking_key === 'string' && l.after.booking_key) ||
+					reportBookings.get(l.record_key) ||
+					null;
+				if (key) reportKeys.add(key);
+			}
+			for (const bookingKey of reportKeys) {
+				reportRestoreKeys.push(bookingKey);
+				if (!isSynced) continue;
+				const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+				const sheetId = b ? rowIdOf(b) : null;
+				if (!b || !sheetId) continue;
+				const repLine = lines.find(
+					(l) =>
+						l.table_name === 'shift_report' &&
+						((l.before?.booking_key ?? l.after?.booking_key ?? reportBookings.get(l.record_key)) === bookingKey)
+				);
+				const prevBefore = repLine?.before ?? null;
+				const prevStatus = prevBefore ? (prevBefore.went === 'no' ? 'No-show' : 'Went') : null;
+				const prevCount =
+					prevBefore && prevBefore.signatures !== null && prevBefore.signatures !== undefined
+						? String(prevBefore.signatures)
+						: '';
+
+				const writes = (
+					await scoped.select(
+						sw,
+						and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, sheetId), isNull(sw.held_at), isNull(sw.given_up_at))
+					)
+				).sort((a, b2) => b2.created_at.getTime() - a.created_at.getTime());
+				const statusWrite = writes.find((w) => w.cells.Status === 'Went' || w.cells.Status === 'No-show');
+				const countWrite = writes.find((w) => 'Signatures reported' in w.cells);
+				if (!statusWrite && !countWrite) continue;
+
+				if (
+					statusWrite &&
+					(!countWrite || countWrite.id === statusWrite.id) &&
+					!statusWrite.written_at &&
+					statusWrite.tries === 0 &&
+					!statusWrite.next_try_at &&
+					Object.keys(statusWrite.cells).every((h) => h === 'Status' || h === 'Signatures reported')
+				) {
+					deleteWriteIds.push(statusWrite.id);
+					continue;
+				}
+				const send: Cells = {};
+				const expect: Cells = {};
+				if (statusWrite) {
+					const known = await knownCell(t, orgId, 'Shifts', sheetId, 'Status');
+					const last = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Status');
+					const target = prevStatus ?? statusWrite.expect?.Status ?? 'Tentative';
+					if (last === null || !same(known, last)) {
+						return 'Not undone. Status on Shifts changed in the workbook since, so the app cannot put the old value back.';
+					}
+					if (!same(known, target)) {
+						if (
+							!mayEmail() &&
+							(await couldStartAfterShiftEmail(t, orgId, orgTimeZone, b.shift_key, sheetId, target, now))
+						) {
+							return 'Not undone. Putting the old Status back on Shifts could start a "How did it go?" email while emails are switched off for the new look, so change Status in the spreadsheet instead.';
+						}
+						send.Status = target;
+						expect.Status = known;
+					}
+				}
+				if (countWrite) {
+					const known = await knownCell(t, orgId, 'Shifts', sheetId, 'Signatures reported');
+					const last = await lastAppValue(t, orgId, 'Shifts', sheetId, 'Signatures reported');
+					if (known.trim() !== '' && (last === null || !same(known, last))) {
+						return 'Not undone. Signatures reported on Shifts changed in the workbook since, so the app cannot put the old value back.';
+					}
+					if (!same(known, prevCount)) {
+						send['Signatures reported'] = prevCount;
+						expect['Signatures reported'] = known;
+					}
+				}
+				if (Object.keys(send).length > 0) {
+					plannedShifts.push({ sheetId, bookingKey, cells: send, expect });
+				}
+			}
+
+			if (!isSynced) return null;
+
+			// ---- (a) Sheet log press and plan guards (all or nothing) ----
+			const clearingOn = new Set<string>();
+			const checkSheetLogCell = async (
+				sheetId: string,
+				header: QueueSheetLogHeader,
+				targetValue: string
+			): Promise<string | null> => {
+				const known = await knownCell(t, orgId, SHEET_LOG_TAB, sheetId, header);
+				if (same(known, targetValue)) return null;
+				const on = FREEZES[header];
+				if (on && !clearingOn.has(`${sheetId}\n${on}`)) {
+					const knownOn = await knownCell(t, orgId, SHEET_LOG_TAB, sheetId, on);
+					if (filled(knownOn)) {
+						return `Not undone. ${on} is already filled on the Sheet log, so the app cannot change ${header}.`;
+					}
+				}
+				if (filled(known)) {
+					const last = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, header);
+					if (last === null || !same(known, last)) {
+						return `Not undone. ${header} on the Sheet log changed in the workbook since, so the app cannot put the old value back.`;
+					}
+				}
+				return null;
+			};
+
+			// First pass: identify press-only Sheet log cells being reversed in this batch.
+			for (const l of lines) {
+				if (l.table_name === 'handoff') {
+					const m = /^sheetlog:(.+):(out|back)$/.exec(l.record_key);
+					if (!m) continue;
+					const [, sheetId, kind] = m;
+					const stack = await findStackBySheetId(t, orgId, sheetId, linkedBefore);
+					if (!stack) continue;
+					if (kind === 'out' && !l.before && l.after) {
+						const why = await checkSheetLogCell(sheetId, 'Delivered on', '');
+						if (why) return why;
+						clearingOn.add(`${sheetId}\nDelivered on`);
+						plannedPress.push({ stack, header: 'Delivered on', value: '', opts: { clear: true } });
+					} else if (kind === 'out' && l.before && l.after && l.before.date !== l.after.date) {
+						const prev = typeof l.before.date === 'string' ? l.before.date : '';
+						const why = await checkSheetLogCell(sheetId, 'Delivered on', prev);
+						if (why) return why;
+						if (prev === '') clearingOn.add(`${sheetId}\nDelivered on`);
+						plannedPress.push({ stack, header: 'Delivered on', value: prev, opts: { clear: prev === '' } });
+					} else if (kind === 'back' && !l.before && l.after) {
+						const why = await checkSheetLogCell(sheetId, COLLECTED_HEADER, '');
+						if (why) return why;
+						clearingOn.add(`${sheetId}\n${COLLECTED_HEADER}`);
+						plannedPress.push({ stack, header: COLLECTED_HEADER, value: '', opts: { clear: true } });
+					} else if (kind === 'back' && l.before && l.after) {
+						if (l.before.date !== l.after.date) {
+							const prev = typeof l.before.date === 'string' ? l.before.date : '';
+							const why = await checkSheetLogCell(sheetId, COLLECTED_HEADER, prev);
+							if (why) return why;
+							if (prev === '') clearingOn.add(`${sheetId}\n${COLLECTED_HEADER}`);
+							plannedPress.push({ stack, header: COLLECTED_HEADER, value: prev, opts: { clear: prev === '' } });
+						}
+						if (l.before.signatures !== l.after.signatures) {
+							const prev = l.before.signatures !== null && l.before.signatures !== undefined ? String(l.before.signatures) : '';
+							const why = await checkSheetLogCell(sheetId, 'Signatures counted', prev);
+							if (why) return why;
+							plannedPress.push({ stack, header: 'Signatures counted', value: prev, opts: { clear: prev === '', allowCount: true } });
+						}
+					}
+				}
+			}
+
+			// Second pass: check Blank sheets handoff date and any planned Sheet log cells touched by the batch.
+			for (const l of lines) {
+				if (l.table_name === 'sheet_plan') {
+					const prevDay = typeof l.before?.giver_day === 'string' ? l.before.giver_day : '';
+					const nextDay = typeof l.after?.giver_day === 'string' ? l.after.giver_day : '';
+					const stackId =
+						(typeof l.before?.stack_id === 'string' && l.before.stack_id) ||
+						(typeof l.after?.stack_id === 'string' && l.after.stack_id) ||
+						null;
+					if (!stackId) continue;
+					const [live] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stackId));
+					const stack = live ?? linkedBefore.get(stackId)?.stack ?? null;
+					const sheetId = stack?.sheet_log_id?.trim() || null;
+					if (!stack || !sheetId) continue;
+
+					if (prevDay !== nextDay) {
+						const lastSched = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, BLANK_HANDOFF_DATE_HEADER);
+						if (filled(lastSched)) {
+							const why = await checkSheetLogCell(sheetId, BLANK_HANDOFF_DATE_HEADER, prevDay);
+							if (why) return why;
+							plannedPress.push({
+								stack,
+								header: BLANK_HANDOFF_DATE_HEADER,
+								value: prevDay,
+								opts: { clear: prevDay === '', allowScheduled: true }
+							});
+						}
+					}
+
+					// Check planned Sheet log headers on the row: if a cell the app wrote was edited by hand since, refuse all-or-nothing.
+					const plannedHeaders: SheetLogHeader[] = [
+						'Who delivers',
+						HANDOFF_HEADER,
+						WHO_COLLECTS_HEADER,
+						COLLECTION_HEADER,
+						COLLECT_AT_HEADER
+					];
+					for (const header of plannedHeaders) {
+						const last = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, header);
+						if (!last || !filled(last)) continue;
+						const known = await knownCell(t, orgId, SHEET_LOG_TAB, sheetId, header);
+						if (filled(known) && !same(known, last)) {
+							return `Not undone. ${header} on the Sheet log changed in the workbook since, so the app cannot put the old value back.`;
+						}
+					}
+				}
+			}
+
+			// If a stack insert is being undone (stack removed), ensure every app-written cell `clearGone` will clear still holds the app's last value.
+			for (const l of lines) {
+				if (l.table_name === 'sheet_stack' && !l.before && l.after) {
+					const gone = linkedBefore.get(l.record_key);
+					const sheetId = gone?.stack.sheet_log_id?.trim() || null;
+					if (!sheetId) continue;
+					for (const h of SHEET_LOG_WRITES) {
+						if (PRESS_ONLY.has(h)) continue;
+						const last = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, h);
+						if (!filled(last)) continue;
+						const why = await checkSheetLogCell(sheetId, h, '');
+						if (why) return why;
+					}
+				}
+			}
+
+			return null;
+		}
+	);
 }
 
 /** Open stacks whose link was dropped and not linked again (W5), for Updates. Empty unless the group writes its workbook. */

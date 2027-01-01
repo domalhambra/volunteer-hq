@@ -1,12 +1,24 @@
 import { describe, expect, test } from 'vitest';
-import { locate, TABS, type Cell, type TabKey } from '../../src/lib/workbook/shape';
+import { readWorkbook } from '../../src/lib/workbook/read';
+import {
+	CAN_DELIVER_HEADER,
+	FOLLOW_UP_ON_HEADER,
+	ID_HEADER,
+	INTERACTION_NOTES_HEADER,
+	locate,
+	PRIORITY_HEADER,
+	TABS,
+	type Cell,
+	type TabKey
+} from '../../src/lib/workbook/shape';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
+import { parsePlaces } from '../../src/lib/workbook/tabs/places';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { dueBack, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
-import { makeWorkbook, SHIFTS_HEADERS, withExtraColumn, withLeftoverRows } from '../fixtures/workbook';
+import { makeWorkbook, SHIFTS_HEADERS, withExtraColumn, withLeftoverRows, withPlaces } from '../fixtures/workbook';
 
 function columnsOf(workbook = makeWorkbook()) {
 	const located = locate(workbook);
@@ -660,5 +672,60 @@ describe('Locations', () => {
 			days: 'Thu, Fri',
 			peopleWanted: 2
 		});
+	});
+});
+
+describe('rows with only optional new columns stay blank', () => {
+	test('People: blank rows with a value only in Priority, Interaction notes, Follow up on, Away until or Can deliver are skipped', () => {
+		let wb = makeWorkbook();
+		const extras: [string, Cell][] = [
+			[PRIORITY_HEADER, '1 High'],
+			[INTERACTION_NOTES_HEADER, 'Stray note'],
+			[FOLLOW_UP_ON_HEADER, 46000],
+			['Away until', 46010],
+			[CAN_DELIVER_HEADER, 'Yes']
+		];
+		for (const [header] of extras) wb = withExtraColumn(wb, 'People', header, 99);
+		const headers = wb['People'][0] as string[];
+		const blankRows = extras.map(([header, value]) => {
+			const row: Cell[] = headers.map(() => null);
+			row[headers.indexOf(header)] = value;
+			return row;
+		});
+		wb = { ...wb, People: [...wb['People'], ...blankRows] };
+
+		const parsed = parsePeople(wb['People'], columnsOf(wb).people);
+		expect(parsed.rows).toHaveLength(4);
+		expect(parsed.rowsIn).toBe(4);
+		expect(parsed.problems).toEqual([]);
+
+		const read = readWorkbook(wb);
+		expect(read.ok).toBe(true);
+		if (read.ok) {
+			expect(read.counts['People']).toEqual({ rowsIn: 4, placed: 4, problems: 0 });
+			expect(read.problems.filter((p) => p.tab === 'People')).toEqual([]);
+		}
+	});
+
+	test('Places: a blank row with only an ID is skipped', () => {
+		let wb = withExtraColumn(withPlaces(), 'Places', ID_HEADER, 99);
+		const headers = wb['Places'][0] as string[];
+		const idOnly: Cell[] = headers.map(() => null);
+		idOnly[headers.indexOf(ID_HEADER)] = 'pl-blank-only';
+		wb = { ...wb, Places: [...wb['Places'], idOnly] };
+
+		const located = locate(wb);
+		if (!located.ok) throw new Error('expected Places to locate');
+		const parsed = parsePlaces(wb['Places'], located.columns.places!);
+		expect(parsed.rows).toHaveLength(6);
+		expect(parsed.rowsIn).toBe(6);
+		expect(parsed.problems).toEqual([]);
+
+		const read = readWorkbook(wb);
+		expect(read.ok).toBe(true);
+		if (read.ok) {
+			expect(read.counts['Places']).toEqual({ rowsIn: 6, placed: 6, problems: 0 });
+			expect(read.problems.filter((p) => p.tab === 'Places')).toEqual([]);
+		}
 	});
 });

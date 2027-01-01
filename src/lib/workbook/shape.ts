@@ -104,7 +104,8 @@ export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> =
 	},
 	// TODO (2026-12-20): remove after the Live and Sandbox Places renames.
 	Places: {
-		'Info is in Order': ['Ready for Shifts', 'Send volunteers']
+		'Info is in Order': ['Ready for Shifts', 'Send volunteers'],
+		'Display Shifts (in Shifts tab)': ['Create Shifts']
 	},
 	// TODO (2026-12-30): remove after the Live and Sandbox Shifts renames to Pinned Priority.
 	Shifts: {
@@ -147,9 +148,19 @@ export const STATUS_HEADER = 'Status';
 /** Places' Start time and End time (2026-12-09, L-46): half-hour dropdowns; Hours joins them. Optional. */
 export const START_TIME_HEADER = 'Start time';
 export const END_TIME_HEADER = 'End time';
+/** Places' spot-builder columns (2026-12-18): spots per shift, the tick box, and the script's status cell. Optional. */
+export const SPOTS_PER_SHIFT_HEADER = 'Spots per shift';
+export const DISPLAY_SHIFTS_HEADER = 'Display Shifts (in Shifts tab)';
+export const DISPLAYED_THROUGH_HEADER = 'Shifts displayed through';
 
-/** Places' column for priority sites: TRUE makes the open shifts on that row's days and times a priority (◆). */
+/** Places' column for priority sites: TRUE makes the open shifts on that row's days and times a priority (◆). Also People's optional Priority column (1 High / 2 Medium). */
 export const PRIORITY_HEADER = 'Priority';
+/** People's optional Yes/No help column for volunteers who can deliver and pick up sheets. */
+export const CAN_DELIVER_HEADER = 'Can deliver';
+/** People's optional Follow up on date column. */
+export const FOLLOW_UP_ON_HEADER = 'Follow up on';
+/** People's optional Interaction notes column for dated conversation notes. */
+export const INTERACTION_NOTES_HEADER = 'Interaction notes';
 
 /**
  * Every tab the app reads. `headerRow` is 1-based.
@@ -182,7 +193,20 @@ export const TABS = {
 			'Usual times'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER, BUDDY_COLUMN, 'Away until']
+		optional: [
+			SETUP_HEADER,
+			SETUP_HEADER_OLD,
+			LINK_HEADER,
+			ID_HEADER,
+			EMAIL_STATUS_HEADER,
+			WELCOME_HEADER,
+			BUDDY_COLUMN,
+			'Away until',
+			PRIORITY_HEADER,
+			CAN_DELIVER_HEADER,
+			FOLLOW_UP_ON_HEADER,
+			INTERACTION_NOTES_HEADER
+		]
 	},
 	shifts: {
 		name: 'Shifts',
@@ -228,7 +252,16 @@ export const TABS = {
 		],
 		// Start time and End time (2026-12-09, L-46): an event's times when both are
 		// filled; Hours, now their joined formula, is read otherwise.
-		optional: [PRIORITY_HEADER, STATUS_HEADER, START_TIME_HEADER, END_TIME_HEADER]
+		// Places has no hidden ID column: rows are found by their contents.
+		optional: [
+			PRIORITY_HEADER,
+			STATUS_HEADER,
+			START_TIME_HEADER,
+			END_TIME_HEADER,
+			SPOTS_PER_SHIFT_HEADER,
+			DISPLAY_SHIFTS_HEADER,
+			DISPLAYED_THROUGH_HEADER
+		]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
@@ -300,7 +333,8 @@ export const TABS = {
 		],
 		// Status: the workbook fills it; the app works the stage out itself.
 		// Reported on shifts is a formula over Shifts (2026-12-08). Delivery
-		// instructions is new (2026-12-09), and For shift is new (2026-12-11): a workbook without either still reads.
+		// instructions is new (2026-12-09) and For shift is new (2026-12-11):
+		// a workbook without any of them still reads.
 		optional: ['Status', 'Reported on shifts', DELIVERY_INSTRUCTIONS_HEADER, FOR_SHIFT_HEADER]
 	}
 } as const;
@@ -313,11 +347,22 @@ export type TabKey = keyof typeof TABS;
  * The other computed columns sit outside the read headers and never count.
  */
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
+	places: [DISPLAYED_THROUGH_HEADER],
 	shifts: ['Spots'],
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],
 	// A row stamped with an ID and nothing typed is blank.
 	sheetLog: ['ID', 'Status', 'Reported on shifts']
+};
+
+/**
+ * Optional read columns that never make an otherwise blank row count as a row.
+ * Keeps blank rows with stray values in these columns from becoming `no-name`
+ * or `unknown-type` problems, matching `main`.
+ */
+export const NOT_COUNTED: Partial<Record<TabKey, readonly string[]>> = {
+	people: ['Away until', PRIORITY_HEADER, CAN_DELIVER_HEADER, FOLLOW_UP_ON_HEADER, INTERACTION_NOTES_HEADER],
+	places: [SPOTS_PER_SHIFT_HEADER, DISPLAY_SHIFTS_HEADER]
 };
 
 /** Tabs in the workbook that the app never reads. */

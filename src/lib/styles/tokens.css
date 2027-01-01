@@ -84,3 +84,246 @@
 }
 @media (min-width: 768px) { :root { --gutter: 24px; } }
 
+
+/* 3. The new look (the trial under /next) --------------------------------------
+   The mockup's own few colors, over the same neutral ramp. Light defaults on :root
+   keep non-/next pages untouched; inside .new-look, light-dark() carries the mockup's
+   own light and dark values (style.css) and honors Display preferences. */
+:root {
+  --next-action: #1F6E7A;
+  --next-action-deep: #0F5561;
+  --next-on-action: #FFFFFF;
+  --next-sand: #EFDDB8;
+  --next-on-sand: #1B1E26;
+  --next-gold: #E8BC4A;
+  --next-on-gold: #1B1E26;
+  --next-row: #C5CBC4;
+  --next-s1: #7FB0B7;
+  --next-s2: #549AA4;
+  --next-s3: #2F7E8A;
+  --next-s4: #0F5561;
+  --next-gone: #8E939D;
+  --next-band-bg: #151820;
+  --next-band-surface: #1E222D;
+  --next-band-btn: #242936;
+  --next-band-border: #747E93;
+  --next-band-rule: #323847;
+  --next-band-text: #F3F6F2;
+  --next-band-muted: #BCC3CE;
+  --next-band-action: #64B9C3;
+  --next-band-on-action: #101319;
+}
+
+/* 4. The new look's colors, type, sizes and controls ---------------------------
+   Dom, 2026-12-30: about 20% smaller than the rest of the app, with wider side
+   margins, and as polished as the mockup. The type is Atkinson Hyperlegible Next
+   in two weights, 400 and 600. The steps between sizes are the mockup's too
+   (page 1.87, heading 1.25, small .88 of the body), so a heading reads as one.
+   Only pages inside .new-look. Phones keep 16px text, because Safari zooms in on a
+   smaller field, and 44px controls, because a finger needs them. */
+html:has(.new-look) {
+  color-scheme: light dark;
+}
+html:has(.new-look[data-colors='light']) {
+  color-scheme: light;
+}
+html:has(.new-look[data-colors='dark']) {
+  color-scheme: dark;
+}
+body:has(.new-look) {
+  background: light-dark(#EAEEE9, #101319);
+  color: light-dark(#1B1E26, #EFF3EE);
+}
+
+.new-look {
+  color-scheme: light dark;
+  /* Dual light/dark neutral and surface tokens (mockup style.css) */
+  --section-050: light-dark(#EFF3EE, #232732);
+  --section-100: light-dark(#EAEEE9, #101319);
+  --section-150: light-dark(#DEE4DD, #020306);
+  --section-200: light-dark(#D2D9D2, #262A35);
+  --section-300: light-dark(#B8C5C2, #454B59);
+  --section-400: light-dark(#9FA8B1, #6B717D);
+  --section-600: light-dark(#6D727E, #9FA8B1);
+  --section-800: light-dark(#363A45, #DDE3DE);
+  --surface-raised: light-dark(#FFFFFF, #363A45);
+  --surface: light-dark(#F4F8F3, #1B1E26);
+  --bg: light-dark(#EAEEE9, #101319);
+  --paper: var(--surface);
+  --paper-edge: var(--next-row);
+  --well: var(--section-150);
+  --well-edge: var(--border);
+  --sunk: var(--section-200);
+  --rule: var(--next-row);
+  --control-edge: var(--border);
+  --text: light-dark(#1B1E26, #EFF3EE);
+  --text-strong: var(--text);
+  --text-muted: light-dark(#565B67, #ADB3BF);
+  --border: light-dark(#747A86, #898D99);
+  --border-strong: light-dark(#535763, #ADB3BF);
+  --focus-ring: light-dark(#6C7793, #8490AC);
+  --link: light-dark(#1F6E7A, #64B9C3);
+  --link-hover: light-dark(#0F5561, #9ADDE5);
+  --azurite-wash: light-dark(#DBE3EE, #1D3440);
+  --limonite-ink: light-dark(#835800, #F1C96B);
+  --limonite-fill: light-dark(#9B6900, #DDAE3E);
+  --limonite-wash: light-dark(#EAE0D3, #3A2D12);
+  --success: light-dark(#2D6D3F, #7AD092);
+  --success-fill: light-dark(#40804F, #4E9960);
+  --success-wash: light-dark(#DAE6DC, #1B3322);
+  --danger: light-dark(#AF361E, #F28B76);
+  --danger-fill: light-dark(#C54A32, #D9654F);
+  --danger-wash: light-dark(#EEDEDA, #3B1E1A);
+  --next-action: light-dark(#1F6E7A, #64B9C3);
+  --next-action-deep: light-dark(#0F5561, #9ADDE5);
+  --next-on-action: light-dark(#FFFFFF, #101319);
+  /* Large filled parts (the button that saves, a section's bar) are quieter than the thin teal lines and marks */
+  --next-fill: light-dark(#3B626A, #2A4C54);
+  --next-fill-edge: light-dark(#3B626A, #4A747D);
+  --next-on-fill: light-dark(#FFFFFF, #EFF3EE);
+  --next-sand: light-dark(#EFDDB8, #4A3B1C);
+  --next-on-sand: light-dark(#1B1E26, #EFF3EE);
+  --next-gold: light-dark(#E6C878, #B9964F);
+  --next-on-gold: #1B1E26;
+  --next-row: light-dark(#C5CBC4, #313641);
+  --next-s1: light-dark(#7FB0B7, #3C6A72);
+  --next-s2: light-dark(#549AA4, #4A838D);
+  --next-s3: light-dark(#2F7E8A, #5DA1AB);
+  --next-s4: light-dark(#0F5561, #84C2CB);
+  --next-gone: light-dark(#8E939D, #6B717D);
+  /* Role band for See As a Volunteer: always dark, plainly separate from the app */
+  --next-band-bg: light-dark(#151820, #080A0F);
+  --next-band-surface: light-dark(#1E222D, #141720);
+  --next-band-btn: light-dark(#242936, #1D2230);
+  --next-band-border: #747E93;
+  --next-band-rule: light-dark(#323847, #2A303E);
+  --next-band-text: #F3F6F2;
+  --next-band-muted: #BCC3CE;
+  --next-band-action: #64B9C3;
+  --next-band-on-action: #101319;
+
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --lh-body: 1.45;
+  --page-max: 1400px;
+  --gutter: 18px;
+  --fs-title: 26px;
+  --fs-h2: 20px;
+  --fs-body: 16px;
+  --fs-label: 14px;
+  --fs-key: 16px;
+  --fs-stat: 28px;
+  --control-h: 44px;
+  --control-min: 40px;
+  --mark-w: 13px;
+  --mark-h: 6px;
+  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23565B67'/%3E%3C/svg%3E");
+}
+.new-look[data-colors='light'] {
+  color-scheme: light;
+}
+.new-look[data-colors='dark'] {
+  color-scheme: dark;
+  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23C9CED8'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  .new-look:not([data-colors='light']) {
+    --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23C9CED8'/%3E%3C/svg%3E");
+  }
+}
+
+/* Framed preview of VHQ 1.0's own light volunteer pages inside See As a Volunteer */
+.new-look .as-light-canvas {
+  color-scheme: light;
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  --paper: #FFFFFF;
+  --paper-edge: #B8C5C2;
+  --well: #DEE4DD;
+  --well-edge: #9FA8B1;
+  --sunk: #D2D9D2;
+  --rule: #D2D9D2;
+  --control-edge: #747A86;
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  --azurite-wash: #DBE3EE;
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-title: 30px;
+  --fs-h2: 20px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --lh-body: 1.4;
+  --control-h: 40px;
+  --control-min: 36px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --page-max: 1200px;
+  --gutter: 16px;
+  --caret: none;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+@media (min-width: 768px) {
+  .new-look .as-light-canvas {
+    --gutter: 24px;
+  }
+}
+@media (min-width: 700px) {
+  .new-look {
+    --gutter: clamp(28px, 6vw, 112px);
+    --space-1: 3px;
+    --space-2: 7px;
+    --space-3: 11px;
+    --space-4: 14px;
+    --space-6: 28px;
+    --fs-title: 27px;
+    --fs-h2: 18px;
+    --fs-body: 14.5px;
+    --fs-label: 13px;
+    --fs-key: 13.5px;
+    --fs-stat: 27px;
+    --control-h: 36px;
+    --control-min: 36px;
+    --mark-w: 12px;
+    --mark-h: 5px;
+  }
+}
+/* A mouse needs less room than a finger: a tablet keeps the larger buttons */
+@media (min-width: 700px) and (pointer: fine) {
+  .new-look {
+    --control-h: 30px;
+    --control-min: 28px;
+  }
+}

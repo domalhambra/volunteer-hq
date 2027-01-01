@@ -3,7 +3,7 @@ import { readWorkbook, type ReadResult } from '../../src/lib/workbook/read';
 import { rowKey } from '../../src/lib/workbook/keys';
 import { rowsMissingIds, type ReadOk } from '../../src/lib/server/mirror/store';
 import type { Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn, withPlaces } from '../fixtures/workbook';
 
 function ok(result: ReadResult): ReadOk {
 	if (!result.ok) throw new Error('expected the workbook to read');
@@ -73,6 +73,21 @@ describe('row IDs', () => {
 		]);
 		// The Sheet log keeps its own S#### IDs; it is never checked here.
 		expect(result.problems.filter((p) => p.kind === 'same-id-twice' && p.tab === 'Sheet log')).toEqual([]);
+	});
+
+	test('Places ignores any ID column: never listed in missingIds or same-id-twice', () => {
+		const noId = ok(readWorkbook(withPlaces()));
+		expect(noId.problems.filter((p) => p.tab === 'Places' && p.kind === 'same-id-twice')).toEqual([]);
+		expect(rowsMissingIds(noId).filter((m) => m.tab === 'Places')).toEqual([]);
+
+		const wb = withExtraColumn(withPlaces(), 'Places', 'ID', 99);
+		const col = wb['Places'][0].indexOf('ID');
+		wb['Places'] = wb['Places'].map((row, i) =>
+			i === 0 ? row : Object.assign(row.slice(), { [col]: i === 1 || i === 4 ? 'pl-dup' : '' })
+		);
+		const result = ok(readWorkbook(wb));
+		expect(result.problems.filter((p) => p.tab === 'Places' && p.kind === 'same-id-twice')).toEqual([]);
+		expect(rowsMissingIds(result).filter((m) => m.tab === 'Places')).toEqual([]);
 	});
 
 	test('a workbook with no ID column reads exactly as before', () => {

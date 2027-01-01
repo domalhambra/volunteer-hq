@@ -53,6 +53,8 @@ export type BookingRecord = {
 	wantsBuddy: boolean | null;
 	/** Shifts' Stack ID: the Sheet log ID of the stack the shift's signatures go on. */
 	stackId: string | null;
+	/** Shifts' optional Emails sent chips (Confirmation, Day-before, After-shift, No report). */
+	emailsSent: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
 	attendance: 'came' | 'no-show' | null;
 	/** The row's ID, when it has one. */
@@ -152,6 +154,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			wantsToPetitionNear: row.wantsToPetitionNear,
 			wantsBuddy: row.wantsBuddy,
 			stackId: row.stackId,
+			emailsSent: row.emailsSent,
 			attendance: row.attendance,
 			...(row.sheetId ? { sheetId: row.sheetId } : {})
 		};

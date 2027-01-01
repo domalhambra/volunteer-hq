@@ -18,6 +18,7 @@ import {
 	same,
 	stampIds,
 	workbookChangedAt,
+	writePlaceRow,
 	writeRow
 } from '../../src/lib/server/sync/sheets';
 import { SHEET_ID, token } from '../mirror/google';
@@ -512,7 +513,8 @@ describe('appendRow', () => {
 		};
 		expect(await appendRow(SHEET_ID, 'Places', 'ignored-id', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		expect(g.writes()).toHaveLength(2);
-		expect(g.writes()[0].body.valueInputOption).toBe('RAW');
+		expect(g.writes()[0].body.valueInputOption).toBe('USER_ENTERED');
+		expect(g.writes()[0].body.data.every((d: { values: string[][] }) => d.values[0][0].startsWith("'"))).toBe(true);
 		expect(g.writes()[0].body.data.every((d: { range: string }) => d.range.startsWith("'Places'!") && d.range.endsWith('3'))).toBe(true);
 		expect(g.writes()[1].body).toEqual({
 			valueInputOption: 'USER_ENTERED',
@@ -549,29 +551,34 @@ describe('text stays text', () => {
 	const wide = ['Date', 'Start', 'End', 'Location', 'ID', 'Volunteer', 'Status', 'Signatures'];
 	const tab = () => [wide, ['', '', '', '', 'a', '', '', '']];
 
-	test('writeRow writes a clock, a name and a status RAW, and a number as typed', async () => {
+	// A RAW write drops the cell's plain-text format, so the next time picked by hand is refused (Sandbox, 2027-01-01).
+	test('a batch with a clock time goes in as typed text, which keeps the plain-text format; other text stays RAW', async () => {
 		const g = fake({ Shifts: tab() });
 		await writeRow(SHEET_ID, 'Shifts', 'a', { Start: '7:30pm', Volunteer: '=Pat', Signatures: '12' }, { token, fetch: g.fetch });
 		const sent = g.writes().map((w) => [w.body.valueInputOption, w.body.data.map((d: { values: string[][] }) => d.values[0][0])]);
 		expect(sent).toEqual([
-			['RAW', ['7:30pm', '=Pat']],
+			['USER_ENTERED', ["'7:30pm", "'=Pat"]],
 			['USER_ENTERED', ['12']]
 		]);
+		const noClock = fake({ Shifts: tab() });
+		await writeRow(SHEET_ID, 'Shifts', 'a', { Volunteer: '=Pat', Start: '' }, { token, fetch: noClock.fetch });
+		expect(noClock.writes()[0].body.valueInputOption).toBe('RAW');
 	});
 
-	test('appendRow writes the ID, Start, End and the text cells RAW first, then the date as typed', async () => {
+	test('appendRow writes the ID, Start, End and the text cells first, then the date as typed', async () => {
 		const g = fake({ Shifts: tab() });
 		const cells = { Date: '2025-12-05', Start: '7:30pm', End: '8:30pm', Location: 'Test Plaza', Volunteer: 'Pat', Status: 'Tentative' };
 		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		const [raw, typed] = g.writes();
-		expect(raw.body.valueInputOption).toBe('RAW');
+		expect(raw.body.valueInputOption).toBe('USER_ENTERED');
+		expect(raw.body.data.every((d: { values: string[][] }) => d.values[0][0].startsWith("'"))).toBe(true);
 		expect(raw.body.data).toEqual([
-			{ range: "'Shifts'!E3", values: [['newid']] },
-			{ range: "'Shifts'!B3", values: [['7:30pm']] },
-			{ range: "'Shifts'!C3", values: [['8:30pm']] },
-			{ range: "'Shifts'!D3", values: [['Test Plaza']] },
-			{ range: "'Shifts'!F3", values: [['Pat']] },
-			{ range: "'Shifts'!G3", values: [['Tentative']] }
+			{ range: "'Shifts'!E3", values: [["'newid"]] },
+			{ range: "'Shifts'!B3", values: [["'7:30pm"]] },
+			{ range: "'Shifts'!C3", values: [["'8:30pm"]] },
+			{ range: "'Shifts'!D3", values: [["'Test Plaza"]] },
+			{ range: "'Shifts'!F3", values: [["'Pat"]] },
+			{ range: "'Shifts'!G3", values: [["'Tentative"]] }
 		]);
 		expect(typed.body).toEqual({ valueInputOption: 'USER_ENTERED', data: [{ range: "'Shifts'!A3", values: [['2025-12-05']] }] });
 	});
@@ -597,7 +604,8 @@ describe('text stays text', () => {
 		const cells = { Date: '2025-12-05', Start: '7:30pm', End: '8:30pm', Location: 'Sample Library', Priority: 'FALSE' };
 		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		const [raw, typed] = g.writes();
-		expect(raw.body.valueInputOption).toBe('RAW');
+		expect(raw.body.valueInputOption).toBe('USER_ENTERED');
+		expect(raw.body.data.every((d: { values: string[][] }) => d.values[0][0].startsWith("'"))).toBe(true);
 		// Lands on row 3 (right under row 2), not row 5 below the empty checkbox rows.
 		expect(raw.body.data.every((d: { range: string }) => d.range.endsWith('3'))).toBe(true);
 		expect(raw.body.data.some((d: { range: string }) => d.range.startsWith("'Shifts'!E"))).toBe(false);
@@ -718,5 +726,228 @@ describe('logging', () => {
 		spies.forEach((s) => s.mockRestore());
 		expect(logged).not.toContain('Zelda-Private-Name');
 		expect(logged).not.toContain('SECRET-CELL-TEXT');
+	});
+});
+
+describe('writePlaceRow (content-matched Places updates)', () => {
+	const placesHeaders = [
+		'Name',
+		'Type',
+		'Days (locations)',
+		'Date (events)',
+		'Start time',
+		'End time',
+		'Spots per shift',
+		'Ready for Shifts',
+		'Create Shifts',
+		'Priority',
+		'Address'
+	];
+
+	test('finds the one matching row by content (case, spaces, serial times/dates, old Sandbox column aliases) and writes RAW before USER_ENTERED', async () => {
+		const g = fake({
+			Places: [
+				placesHeaders,
+				// Row 2: serial time fraction 10:00am (10/24) and 12:00pm (12/24), extra spaces in Name
+				['  Central  Plaza ', 'location', 'Mon, Wed', '', 10 / 24, 12 / 24, 2, true, false, false, '100 Main St'],
+				['Central Plaza', 'Location', 'Sat', '', '1:00pm', '3:00pm', 3, true, false, false, '100 Main St'],
+				['Winter Fair', 'Event', '', 45998, '10:00am', '2:00pm', 3, true, false, false, '400 Union Ave']
+			] as unknown as string[][]
+		});
+
+		const res = await writePlaceRow(
+			SHEET_ID,
+			'Places',
+			{
+				'Days (locations)': 'Tue, Thu',
+				'Spots per shift': '4',
+				'Info is in Order': 'TRUE',
+				'Display Shifts (in Shifts tab)': 'TRUE'
+			},
+			{
+				token,
+				fetch: g.fetch,
+				expect: {
+					Name: 'Central Plaza',
+					Type: 'Location',
+					'Days (locations)': 'Mon, Wed',
+					'Date (events)': '',
+					'Start time': '10:00am',
+					'End time': '12:00pm',
+					'Spots per shift': '2'
+				}
+			}
+		);
+		expect(res).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(2);
+		expect(g.writes()[0].body).toEqual({
+			valueInputOption: 'RAW',
+			data: [{ range: "'Places'!C2", values: [['Tue, Thu']] }]
+		});
+		expect(g.writes()[1].body).toEqual({
+			valueInputOption: 'USER_ENTERED',
+			data: [
+				{ range: "'Places'!G2", values: [['4']] },
+				{ range: "'Places'!H2", values: [[true]] },
+				{ range: "'Places'!I2", values: [[true]] }
+			]
+		});
+
+		// Event row matched by ISO date against serial number 45998 (2025-12-07)
+		const evRes = await writePlaceRow(
+			SHEET_ID,
+			'Places',
+			{ Priority: 'TRUE' },
+			{
+				token,
+				fetch: g.fetch,
+				expect: {
+					Name: 'Winter Fair',
+					Type: 'Event',
+					'Days (locations)': '',
+					'Date (events)': '2025-12-07',
+					'Start time': '10:00am',
+					'End time': '2:00pm',
+					Priority: 'FALSE'
+				}
+			}
+		);
+		expect(evRes).toEqual({ ok: true });
+	});
+
+	test('returns changed when zero rows match, duplicate when two rows match, formula on formula cell, and inPlace changed on edited target', async () => {
+		const g = fake({
+			Places: [
+				placesHeaders,
+				['Dup Plaza', 'Location', 'Fri', '', '4:00pm', '6:00pm', 2, true, false, false, '10 Main'],
+				['Dup Plaza', 'Location', 'Fri', '', '4:00pm', '6:00pm', 2, true, false, false, '10 Main'],
+				['Formula Plaza', 'Location', 'Mon', '', '9:00am', '11:00am', 2, true, false, '=TRUE()', '20 Main']
+			] as unknown as string[][]
+		});
+
+		// Zero match -> changed
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Address: '99 New' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Missing Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Fri',
+						'Date (events)': '',
+						'Start time': '4:00pm',
+						'End time': '6:00pm'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'changed' });
+
+		// Two identical rows -> duplicate
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Address: '99 New' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Dup Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Fri',
+						'Date (events)': '',
+						'Start time': '4:00pm',
+						'End time': '6:00pm'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'duplicate' });
+
+		// Formula target cell -> formula
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Priority: 'FALSE' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Formula Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Mon',
+						'Date (events)': '',
+						'Start time': '9:00am',
+						'End time': '11:00am'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'formula', row: 4 });
+
+		// Edited non-match target cell -> changed inPlace
+		expect(
+			await writePlaceRow(
+				SHEET_ID,
+				'Places',
+				{ Address: '30 Main' },
+				{
+					token,
+					fetch: g.fetch,
+					expect: {
+						Name: 'Formula Plaza',
+						Type: 'Location',
+						'Days (locations)': 'Mon',
+						'Date (events)': '',
+						'Start time': '9:00am',
+						'End time': '11:00am',
+						Address: '10 Main'
+					}
+				}
+			)
+		).toEqual({ ok: false, why: 'changed', row: 4, inPlace: true });
+
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('retry after lost answer succeeds when the row already holds new values (including changed match cells)', async () => {
+		const g = fake({
+			Places: [
+				placesHeaders,
+				// Already updated from Mon, Wed 10:00am-12:00pm -> Tue, Thu 1:00pm-3:00pm with Display Shifts ticked
+				['Central Plaza', 'Location', 'Tue, Thu', '', '1:00pm', '3:00pm', 4, true, true, false, '100 Main St']
+			] as unknown as string[][]
+		});
+
+		const res = await writePlaceRow(
+			SHEET_ID,
+			'Places',
+			{
+				'Days (locations)': 'Tue, Thu',
+				'Start time': '1:00pm',
+				'End time': '3:00pm',
+				'Spots per shift': '4',
+				'Display Shifts (in Shifts tab)': 'TRUE'
+			},
+			{
+				token,
+				fetch: g.fetch,
+				retried: true,
+				expect: {
+					Name: 'Central Plaza',
+					Type: 'Location',
+					'Days (locations)': 'Mon, Wed',
+					'Date (events)': '',
+					'Start time': '10:00am',
+					'End time': '12:00pm',
+					'Spots per shift': '2'
+				}
+			}
+		);
+		expect(res).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
 	});
 });

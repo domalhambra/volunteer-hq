@@ -6,10 +6,13 @@ import {
 	type FetchOptions,
 	type TokenProvider
 } from '../mirror/fetch';
-import { columnLetter, headerNames, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
+import { columnLetter, END_TIME_HEADER, headerNames, ID_HEADER, START_TIME_HEADER, TABS, type Cell } from '../../workbook/shape';
 export { columnLetter };
 import { norm } from '../../workbook/keys';
-import { isBlank, parseDate, statusKey } from '../../workbook/cells';
+import { isBlank, parseDate, parseFullYearTextDate, statusKey } from '../../workbook/cells';
+import { EMAILS } from '../../schedule/templates';
+import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
+import { clockOf } from '../../workbook/tabs/places';
 
 /** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
 export const WRITE_SCOPES = [
@@ -23,7 +26,7 @@ export type WriteResult =
 	| { ok: true }
 	| {
 			ok: false;
-			why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting';
+			why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'refused' | 'google-error' | 'timeout' | 'waiting';
 			row?: number;
 			/** True when the row's identity cells still matched and a target or guard cell changed in place. */
 			inPlace?: boolean;
@@ -236,10 +239,19 @@ const asTyped = (value: string) =>
 	/^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value) || value === 'TRUE' || value === 'FALSE';
 const typedValue = (value: string): string | boolean => (value === 'TRUE' ? true : value === 'FALSE' ? false : value);
 
+/** A clock time as the workbook spells one: `10am`, `7:30pm`. */
+const isClockTime = (value: string) => /^\d{1,2}(:\d{2})?\s?[ap]m$/i.test(value.trim());
+/** Typed with a leading apostrophe, the way a person enters plain text: Sheets keeps the words and drops the apostrophe. */
+const asText = (value: string) => (value === '' ? '' : `'${value}`);
+
 /**
  * Writes cells of one row: the text cells RAW first, then the typed ones. `raw`
  * cells (the ID) are always RAW. The RAW batch, which holds the ID, goes first, so
  * a half-landed add is found by its ID and finished on the next try.
+ *
+ * A RAW write drops a cell's plain-text format (seen on the Sandbox, 2027-01-01). On a start or end time
+ * that breaks the next pick by hand: Sheets turns `10am` into a clock value, and the dropdown refuses it.
+ * So a batch with a clock time in it goes in as typed text instead, which keeps the format.
  */
 async function put(
 	g: ReturnType<typeof session>,
@@ -253,9 +265,13 @@ async function put(
 	const typed = cells.filter((c) => !raw.includes(c));
 	for (const [option, batch] of [['RAW', raw], ['USER_ENTERED', typed]] as const) {
 		if (batch.length === 0) continue;
+		const text = option === 'RAW' && batch.some((c) => isClockTime(c.value));
 		await g.post(`${API}/${sheet}/values:batchUpdate`, {
-			valueInputOption: option,
-			data: batch.map(({ col, value }) => ({ range: range(col), values: [[option === 'USER_ENTERED' ? typedValue(value) : value]] }))
+			valueInputOption: text ? 'USER_ENTERED' : option,
+			data: batch.map(({ col, value }) => ({
+				range: range(col),
+				values: [[text ? asText(value) : option === 'USER_ENTERED' ? typedValue(value) : value]]
+			}))
 		});
 	}
 }
@@ -440,7 +456,42 @@ export async function writeRow(
  * second half failed) is filled. Callers run under the group's drain
  * lease (`drainWrites`), so two adds never pick the same row.
  */
-export const PLACES_MATCH_HEADERS = ['Name', 'Type', 'Notes'] as const;
+/** The six content columns that identify one Places row without a hidden ID. */
+export const PLACES_ROW_MATCH_HEADERS = [
+	'Name',
+	'Type',
+	'Days (locations)',
+	'Date (events)',
+	START_TIME_HEADER,
+	END_TIME_HEADER
+] as const;
+
+/** Columns used to recognize a retried Places append (content match plus Notes). */
+export const PLACES_MATCH_HEADERS = [...PLACES_ROW_MATCH_HEADERS, 'Notes'] as const;
+
+const asPlaceDateIso = (v: unknown): string | null => {
+	const d = asDateIso(v);
+	if (d) return d;
+	const s = text(v);
+	return s ? parseFullYearTextDate(s) : null;
+};
+
+/**
+ * Compares one Places cell against an expected value: blank with blank, case
+ * and spaces (`sameIdentity`), dates as serial or text, and times as serial
+ * fraction or text (`clockOf`).
+ */
+export function samePlaceCell(cell: unknown, expected: string): boolean {
+	if (expected.trim() === '') return isBlank(cell as Cell | undefined);
+	if (sameIdentity(cell, expected)) return true;
+	const d1 = asPlaceDateIso(cell);
+	const d2 = asPlaceDateIso(expected);
+	if (d1 && d2) return d1 === d2;
+	const t1 = clockOf(cell as Cell | undefined);
+	const t2 = clockOf(expected);
+	if (t1 && t2) return t1 === t2;
+	return false;
+}
 
 export async function appendRow(
 	workbookId: string,
@@ -453,19 +504,36 @@ export async function appendRow(
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
 		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER, tab);
+		// Places has no hidden ID column: even if someone adds an ID column later, nothing is stamped.
 		const usesId = tab !== TABS.places.name;
-		const idCol = usesId ? columnOf(headers, ID_HEADER, tab) : -1;
 		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name, tab), value }));
 		if ((usesId && idCol < 0) || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
 		if (usesId) idColumnCache.set(`${sheet}\0${tab}`, idCol);
 		const columns = usesId ? [idCol, ...placed.map((c) => c.col)] : placed.map((c) => c.col);
 		const placeMatchers = usesId
 			? []
-			: PLACES_MATCH_HEADERS.filter((name) => name in cells).map((name) => ({ col: columnOf(headers, name, tab), value: cells[name] }));
+			: [
+					...PLACES_ROW_MATCH_HEADERS.flatMap((name) => {
+						const col = columnOf(headers, name, tab);
+						if (col < 0) return [];
+						const value = cells[name] ?? '';
+						// Typed cells (such as Date (events)) land in the second batch of `put`:
+						// on a retry after a half-landed add, that cell can still be blank.
+						return [{ col, value, allowBlank: value !== '' && asTyped(value) }];
+					}),
+					...('Notes' in cells && columnOf(headers, 'Notes', tab) >= 0
+						? [{ col: columnOf(headers, 'Notes', tab), value: cells.Notes, allowBlank: false }]
+						: [])
+				];
 		const isMine = (row: unknown[] | undefined) =>
 			usesId
 				? text(row?.[idCol]) === id
-				: placeMatchers.length > 0 && placeMatchers.every(({ col, value }) => same(row?.[col], value));
+				: placeMatchers.length > 0 &&
+					placeMatchers.every(
+						({ col, value, allowBlank }) =>
+							samePlaceCell(row?.[col], value) || (allowBlank && isBlank(row?.[col] as Cell | undefined))
+					);
 		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
 		const grid = (body.values ?? []) as unknown[][];
 		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
@@ -484,9 +552,9 @@ export async function appendRow(
 		for (let r = firstData; r < grid.length; r++) {
 			const row = grid[r] ?? [];
 			if (isMine(row)) {
-				// An earlier try landed. The RAW half holds the ID (or Name/Notes on Places), so only a typed cell
-				// (the date or a checkbox) can be missing: fill one that is still blank or holds a leftover boolean.
-				const rest = placed.filter(({ col, value }) => asTyped(value) && !same(row[col], value) && (text(row[col]) === '' || typeof row[col] === 'boolean') && !isFormula(row[col]));
+				// An earlier try landed. The RAW half holds the ID (or Name/Days/Start/End on Places), so only a typed cell
+				// (the date, spots, or a checkbox) can be missing: fill one that is still blank or holds a leftover boolean.
+				const rest = placed.filter(({ col, value }) => asTyped(value) && !samePlaceCell(row[col], value) && (text(row[col]) === '' || typeof row[col] === 'boolean') && !isFormula(row[col]));
 				if (rest.length > 0) await put(g, sheet, tab, r + 1, rest);
 				return { ok: true };
 			}
@@ -495,6 +563,106 @@ export async function appendRow(
 		}
 		const rowNumber = last + 2;
 		await put(g, sheet, tab, rowNumber, usesId ? [{ col: idCol, value: id, raw: true }, ...placed] : placed);
+		return { ok: true };
+	});
+}
+
+/**
+ * Updates one row on the `Places` tab without a hidden ID column, finding the
+ * row by its six content cells: Name, Type, Days (locations), Date (events),
+ * Start time and End time.
+ *
+ * Refuses and writes nothing if:
+ * - `tab` is not `Places`, `cells` is empty, or `opts.expect` lacks a non-blank `Name`,
+ * - any target or required match column is missing (`no-column`),
+ * - zero rows match (`changed`) or two or more rows match (`duplicate`),
+ * - any target cell holds a formula (`formula`),
+ * - any non-match cell in `opts.expect` no longer matches (`changed`, `inPlace: true`).
+ *
+ * On a retry (`opts.retried: true`), if exactly one data row already holds every
+ * target value (none as a formula) and every match cell not touched by this write
+ * still holds, the earlier try landed and this returns `{ ok: true }`.
+ */
+export async function writePlaceRow(
+	workbookId: string,
+	tab: string,
+	cells: Cells,
+	opts: SheetOptions & { expect?: Cells; retried?: boolean } = {}
+): Promise<WriteResult> {
+	if (norm(tab) !== norm(TABS.places.name)) return { ok: false, why: 'refused' };
+	const wantEntries = Object.entries(cells);
+	if (wantEntries.length === 0) return { ok: false, why: 'refused' };
+	const expect = opts.expect;
+	if (!expect || !text(expect.Name)) return { ok: false, why: 'refused' };
+
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
+		const grid = (body.values ?? []) as unknown[][];
+		const headerRow = headerRowOf(tab);
+		const headers = ((grid[headerRow - 1] ?? []) as unknown[]).map((c) => String(c ?? ''));
+
+		const want = wantEntries.map(([name, value]) => ({ name, col: columnOf(headers, name, tab), value }));
+		if (want.some((w) => w.col < 0)) return { ok: false, why: 'no-column' };
+
+		const matchCols: { name: string; col: number; expected: string }[] = [];
+		const matchColSet = new Set<number>();
+		for (const h of PLACES_ROW_MATCH_HEADERS) {
+			const col = columnOf(headers, h, tab);
+			const expected = expect[h] ?? '';
+			if (col < 0) {
+				if (h === 'Name' || h === 'Type' || expected.trim() !== '') return { ok: false, why: 'no-column' };
+				continue;
+			}
+			matchCols.push({ name: h, col, expected });
+			matchColSet.add(col);
+		}
+
+		const matchHeaderNorms = new Set(PLACES_ROW_MATCH_HEADERS.map((h) => norm(h)));
+		const extraExpect: { name: string; col: number; expected: string }[] = [];
+		for (const [name, expected] of Object.entries(expect)) {
+			if (matchHeaderNorms.has(norm(name))) continue;
+			const col = columnOf(headers, name, tab);
+			if (col < 0) return { ok: false, why: 'no-column' };
+			if (matchColSet.has(col)) continue;
+			extraExpect.push({ name, col, expected });
+		}
+
+		const wantColSet = new Set(want.map((w) => w.col));
+		const dataRows = grid.slice(headerRow);
+
+		if (opts.retried) {
+			const landed = dataRows.flatMap((row, i) => {
+				const r = row ?? [];
+				const allTargetsHold = want.every((w) => !isFormula(r[w.col]) && samePlaceCell(r[w.col], w.value));
+				if (!allTargetsHold) return [];
+				const untouchedMatchHolds = matchCols.every(
+					(m) => wantColSet.has(m.col) || samePlaceCell(r[m.col], m.expected)
+				);
+				return untouchedMatchHolds ? [headerRow + i] : [];
+			});
+			if (landed.length === 1) return { ok: true };
+			if (landed.length > 1) return { ok: false, why: 'duplicate' };
+		}
+
+		const matches = dataRows.flatMap((row, i) => {
+			const r = row ?? [];
+			return matchCols.every((m) => samePlaceCell(r[m.col], m.expected)) ? [headerRow + i] : [];
+		});
+		if (matches.length === 0) return { ok: false, why: 'changed' };
+		if (matches.length > 1) return { ok: false, why: 'duplicate' };
+
+		const rowIdx = matches[0];
+		const rowNumber = rowIdx + 1;
+		const row = grid[rowIdx] ?? [];
+
+		if (want.some((w) => isFormula(row[w.col]))) return { ok: false, why: 'formula', row: rowNumber };
+		if (extraExpect.some((e) => !samePlaceCell(row[e.col], e.expected))) {
+			return { ok: false, why: 'changed', row: rowNumber, inPlace: true };
+		}
+
+		await put(g, sheet, tab, rowNumber, want);
 		return { ok: true };
 	});
 }
@@ -551,6 +719,98 @@ export async function stampIds(
 		if (error instanceof Failure) return stamps.map(() => ({ ok: false, why: error.why }));
 		throw error;
 	}
+}
+
+/**
+ * Row keys on the `Email templates` tab that the app is allowed to write:
+ * strictly `<key> subject` and `<key> email` for keys known to `EMAILS`.
+ * Mode rows, `from address`, `Test draft`, `Send Email Blast`, and every other
+ * row or column are refused unconditionally.
+ */
+export const ALLOWED_EMAIL_TEMPLATE_KEYS: ReadonlySet<string> = new Set(
+	Object.keys(EMAILS).flatMap((k) => [`${k} subject`, `${k} email`])
+);
+
+export function isAllowedEmailTemplateKey(rowKey: string): boolean {
+	return ALLOWED_EMAIL_TEMPLATE_KEYS.has(norm(rowKey));
+}
+
+const EMAIL_WORDS_COL = 2; // Column C on `Email templates` (`readEmailTemplates` reads column C only).
+
+const templateCellText = (v: unknown): string =>
+	String(v ?? '')
+		.replace(/\r/g, '')
+		.split('\n')
+		.map((l) => l.trimEnd())
+		.join('\n');
+
+/**
+ * Writes subject/body cells on the `Email templates` tab, finding each row by
+ * its exact key in column A and writing only column C (never preview, check,
+ * mode, `from address`, `Test draft`, or `Send Email Blast`).
+ *
+ * Refuses and writes nothing if:
+ * - `tab` is not `Email templates`,
+ * - any target key is not an allowed `<known key> subject` or `<known key> email`,
+ * - any target key lacks an expected previous value in `opts.expect`,
+ * - any target key appears zero times (`no-row`) or more than once (`duplicate`),
+ * - any target column C cell holds a formula (`formula`),
+ * - any target column C cell no longer matches `opts.expect` (`changed`).
+ */
+export async function writeKeyedCells(
+	workbookId: string,
+	tab: string,
+	cells: Cells,
+	opts: SheetOptions & { expect?: Cells; retried?: boolean } = {}
+): Promise<WriteResult> {
+	if (norm(tab) !== norm(EMAIL_TEMPLATES.name)) return { ok: false, why: 'refused' };
+	const entries = Object.entries(cells);
+	if (entries.length === 0) return { ok: false, why: 'refused' };
+	const expect = opts.expect;
+	if (!expect) return { ok: false, why: 'refused' };
+
+	for (const [key] of entries) {
+		if (!isAllowedEmailTemplateKey(key)) return { ok: false, why: 'refused' };
+		if (!(key in expect)) return { ok: false, why: 'refused' };
+	}
+
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const range = `${quoteTab(EMAIL_TEMPLATES.name)}!A:C`;
+		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(range)}?valueRenderOption=FORMULA`);
+		const grid = (body.values ?? []) as unknown[][];
+
+		const targets: { key: string; rowNumber: number; current: unknown; desired: string; expected: string }[] = [];
+		for (const [key, desired] of entries) {
+			const wantKey = norm(key);
+			const matches = grid.flatMap((row, i) => (norm(String(row?.[0] ?? '')) === wantKey ? [i] : []));
+			if (matches.length === 0) return { ok: false, why: 'no-row' };
+			if (matches.length > 1) return { ok: false, why: 'duplicate' };
+			const rowIdx = matches[0];
+			const current = grid[rowIdx]?.[EMAIL_WORDS_COL];
+			if (isFormula(current)) return { ok: false, why: 'formula', row: rowIdx + 1 };
+			targets.push({ key, rowNumber: rowIdx + 1, current, desired, expected: expect[key] });
+		}
+
+		if (opts.retried && targets.every((t) => templateCellText(t.current) === templateCellText(t.desired))) {
+			return { ok: true };
+		}
+
+		const changed = targets.find((t) => templateCellText(t.current) !== templateCellText(t.expected));
+		if (changed) {
+			return { ok: false, why: 'changed', row: changed.rowNumber, inPlace: true };
+		}
+
+		await g.post(`${API}/${sheet}/values:batchUpdate`, {
+			valueInputOption: 'RAW',
+			data: targets.map((t) => ({
+				range: `${quoteTab(EMAIL_TEMPLATES.name)}!${columnLetter(EMAIL_WORDS_COL)}${t.rowNumber}`,
+				values: [[t.desired]]
+			}))
+		});
+		return { ok: true };
+	});
 }
 
 /** Drive's `modifiedTime` for the workbook, or null when it cannot be read. Asks for the Drive metadata scope only. */

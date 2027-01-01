@@ -1,0 +1,7235 @@
+{
+ "today": {
+  "day": "Thursday, January 14",
+  "step": null,
+  "sections": [
+   {
+    "id": "calls",
+    "title": "Calls and Follow-Ups",
+    "count": 21,
+    "sheets": null,
+    "flow": [],
+    "jobs": [
+     {
+      "id": "ask_report",
+      "title": "Get signature counts from 6 volunteers",
+      "sub": "",
+      "step": "waiting_report",
+      "button": "Show All 6",
+      "tasks": [
+       {
+        "id": "call_report_b_bram_wed13a",
+        "who": {
+         "key": "trial:bram",
+         "name": "Bram Sato",
+         "href": "/next/people/trial%3Abram",
+         "phone": "(303) 555-0126",
+         "email": "bram@example.com"
+        },
+        "title": "Get Bram Sato’s signature count",
+        "sub": "Wednesday, Jan 13, 4 to 6 pm, Elm Street Library. No report yet.",
+        "step": "waiting_report",
+        "action": "Enter Signature Report",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Wednesday, Jan 13, Elm Street Library"
+         },
+         {
+          "label": "After-shift report",
+          "value": "Not received yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_report_b_selma_m1",
+        "who": {
+         "key": "trial:selma",
+         "name": "Selma Quintero",
+         "href": "/next/people/trial%3Aselma",
+         "phone": "(303) 555-0175",
+         "email": "selma@example.com"
+        },
+        "title": "Get Selma Quintero’s signature count",
+        "sub": "Wednesday, Jan 13, 10 am to 12 pm, Pier Nine. No report yet.",
+        "step": "waiting_report",
+        "action": "Enter Signature Report",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Wednesday, Jan 13, Pier Nine"
+         },
+         {
+          "label": "After-shift report",
+          "value": "Not received yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_report_b_tariq_m1",
+        "who": {
+         "key": "trial:tariq",
+         "name": "Tariq Rhodes",
+         "href": "/next/people/trial%3Atariq",
+         "phone": "(303) 555-0176",
+         "email": "tariq@example.com"
+        },
+        "title": "Get Tariq Rhodes’ signature count",
+        "sub": "Wednesday, Jan 13, 3 to 5 pm, Riverside Campus. No report yet.",
+        "step": "waiting_report",
+        "action": "Enter Signature Report",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Wednesday, Jan 13, Riverside Campus"
+         },
+         {
+          "label": "After-shift report",
+          "value": "Not received yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_report_b_una_m1",
+        "who": {
+         "key": "trial:una",
+         "name": "Una Sandoval",
+         "href": "/next/people/trial%3Auna",
+         "phone": "(303) 555-0177",
+         "email": "una@example.com"
+        },
+        "title": "Get Una Sandoval’s signature count",
+        "sub": "Wednesday, Jan 13, 4 to 6 pm, Union Square. No report yet.",
+        "step": "waiting_report",
+        "action": "Enter Signature Report",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Wednesday, Jan 13, Union Square"
+         },
+         {
+          "label": "After-shift report",
+          "value": "Not received yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_report_b_viola_m1",
+        "who": {
+         "key": "trial:viola",
+         "name": "Viola Thorne",
+         "href": "/next/people/trial%3Aviola",
+         "phone": "(303) 555-0178",
+         "email": "viola@example.com"
+        },
+        "title": "Get Viola Thorne’s signature count",
+        "sub": "Wednesday, Jan 13, 9 to 11 am, Alder Commons. No report yet.",
+        "step": "waiting_report",
+        "action": "Enter Signature Report",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Wednesday, Jan 13, Alder Commons"
+         },
+         {
+          "label": "After-shift report",
+          "value": "Not received yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_report_b_wren_m1",
+        "who": {
+         "key": "trial:wren",
+         "name": "Wren Ueda",
+         "href": "/next/people/trial%3Awren",
+         "phone": "(303) 555-0179",
+         "email": "wren@example.com"
+        },
+        "title": "Get Wren Ueda’s signature count",
+        "sub": "Wednesday, Jan 13, 2 to 4 pm, Brookside Post Office. No report yet.",
+        "step": "waiting_report",
+        "action": "Enter Signature Report",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Wednesday, Jan 13, Brookside Post Office"
+         },
+         {
+          "label": "After-shift report",
+          "value": "Not received yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "followup",
+      "title": "Follow up with 6 volunteers",
+      "sub": "",
+      "step": "talked",
+      "button": "Show All 6",
+      "tasks": [
+       {
+        "id": "call_followup_june",
+        "who": {
+         "key": "trial:june",
+         "name": "June Castillo",
+         "href": "/next/people/trial%3Ajune",
+         "phone": "(303) 555-0118",
+         "email": "june@example.com"
+        },
+        "title": "Call June Castillo",
+        "sub": "Your note, Monday, Jan 11: June Castillo asked to talk on Thursday, Jan 14.",
+        "step": "talked",
+        "action": "Book or Follow Up Later",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Call due",
+          "value": "Thursday, Jan 14",
+          "open": true
+         },
+         {
+          "label": "Your note, Monday, Jan 11",
+          "value": "June Castillo asked to talk on Thursday, Jan 14"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_followup_vera",
+        "who": {
+         "key": "trial:vera",
+         "name": "Vera Burke",
+         "href": "/next/people/trial%3Avera",
+         "phone": "(303) 555-0152",
+         "email": "vera@example.com"
+        },
+        "title": "Call Vera Burke",
+        "sub": "Your note, Sunday, Jan 10: Vera Burke asked to talk on Thursday, Jan 14.",
+        "step": "talked",
+        "action": "Book or Follow Up Later",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Call due",
+          "value": "Thursday, Jan 14",
+          "open": true
+         },
+         {
+          "label": "Your note, Sunday, Jan 10",
+          "value": "Vera Burke asked to talk on Thursday, Jan 14"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_followup_wes",
+        "who": {
+         "key": "trial:wes",
+         "name": "Wes Castro",
+         "href": "/next/people/trial%3Awes",
+         "phone": "(303) 555-0153",
+         "email": "wes@example.com"
+        },
+        "title": "Text Wes Castro",
+        "sub": "Your note, Saturday, Jan 9: Ask about a shift in Ward 2.",
+        "step": "talked",
+        "action": "Book or Follow Up Later",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Text due",
+          "value": "Thursday, Jan 14",
+          "open": true
+         },
+         {
+          "label": "Your note, Saturday, Jan 9",
+          "value": "Ask about a shift in Ward 2"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_followup_anders",
+        "who": {
+         "key": "trial:anders",
+         "name": "Anders Abara",
+         "href": "/next/people/trial%3Aanders",
+         "phone": "(303) 555-0154",
+         "email": "anders@example.com"
+        },
+        "title": "Call Anders Abara",
+        "sub": "Your note, Friday, Jan 8: Anders Abara asked to talk on Thursday, Jan 14.",
+        "step": "talked",
+        "action": "Book or Follow Up Later",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Call due",
+          "value": "Thursday, Jan 14",
+          "open": true
+         },
+         {
+          "label": "Your note, Friday, Jan 8",
+          "value": "Anders Abara asked to talk on Thursday, Jan 14"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_followup_beau",
+        "who": {
+         "key": "trial:beau",
+         "name": "Beau Bishop",
+         "href": "/next/people/trial%3Abeau",
+         "phone": "(303) 555-0156",
+         "email": "beau@example.com"
+        },
+        "title": "Email Beau Bishop",
+        "sub": "Your note, Thursday, Jan 7: Ask about a shift in Ward 6.",
+        "step": "talked",
+        "action": "Book or Follow Up Later",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Email due",
+          "value": "Thursday, Jan 14",
+          "open": true
+         },
+         {
+          "label": "Your note, Thursday, Jan 7",
+          "value": "Ask about a shift in Ward 6"
+         }
+        ],
+        "note": {
+         "text": "I live close to Market Hall and Pier Nine.",
+         "from": "Written on the signup form"
+        },
+        "handOff": null
+       },
+       {
+        "id": "call_followup_caleb",
+        "who": {
+         "key": "trial:caleb",
+         "name": "Caleb Calloway",
+         "href": "/next/people/trial%3Acaleb",
+         "phone": "(303) 555-0157",
+         "email": "caleb@example.com"
+        },
+        "title": "Call Caleb Calloway",
+        "sub": "Your note, Wednesday, Jan 6: Caleb Calloway asked to talk on Thursday, Jan 14.",
+        "step": "talked",
+        "action": "Book or Follow Up Later",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Call due",
+          "value": "Thursday, Jan 14",
+          "open": true
+         },
+         {
+          "label": "Your note, Wednesday, Jan 6",
+          "value": "Caleb Calloway asked to talk on Thursday, Jan 14"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "new",
+      "title": "Welcome 9 new VHQ signups",
+      "sub": "",
+      "step": "new",
+      "button": "Show All 9",
+      "tasks": [
+       {
+        "id": "call_new_nell",
+        "who": {
+         "key": "trial:nell",
+         "name": "Nell Avery",
+         "href": "/next/people/trial%3Anell",
+         "phone": "(303) 555-0142",
+         "email": "nell@example.com"
+        },
+        "title": "New VHQ signup: Nell Avery",
+        "sub": "Wednesday, Jan 13",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Wednesday, Jan 13"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": {
+         "text": "I can do weekdays after 4 pm. Fridays are best.",
+         "from": "Written on the signup form"
+        },
+        "handOff": null
+       },
+       {
+        "id": "call_new_jasper",
+        "who": {
+         "key": "trial:jasper",
+         "name": "Jasper Iverson",
+         "href": "/next/people/trial%3Ajasper",
+         "phone": "(303) 555-0164",
+         "email": "jasper@example.com"
+        },
+        "title": "New VHQ signup: Jasper Iverson",
+        "sub": "Wednesday, Jan 13",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Wednesday, Jan 13"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": {
+         "text": "I have a car and can bring a folding table.",
+         "from": "Written on the signup form"
+        },
+        "handOff": null
+       },
+       {
+        "id": "call_new_maren",
+        "who": {
+         "key": "trial:maren",
+         "name": "Maren Larkin",
+         "href": "/next/people/trial%3Amaren",
+         "phone": "(303) 555-0167",
+         "email": "maren@example.com"
+        },
+        "title": "New VHQ signup: Maren Larkin",
+        "sub": "Wednesday, Jan 13",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Wednesday, Jan 13"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_new_petra",
+        "who": {
+         "key": "trial:petra",
+         "name": "Petra Ochoa",
+         "href": "/next/people/trial%3Apetra",
+         "phone": "(303) 555-0172",
+         "email": "petra@example.com"
+        },
+        "title": "New VHQ signup: Petra Ochoa",
+        "sub": "Wednesday, Jan 13",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Wednesday, Jan 13"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": {
+         "text": "Weekend afternoons only, please. I have classes all week.",
+         "from": "Written on the signup form"
+        },
+        "handOff": null
+       },
+       {
+        "id": "call_new_keiko",
+        "who": {
+         "key": "trial:keiko",
+         "name": "Keiko Jimenez",
+         "href": "/next/people/trial%3Akeiko",
+         "phone": "(303) 555-0165",
+         "email": "keiko@example.com"
+        },
+        "title": "New VHQ signup: Keiko Jimenez",
+        "sub": "Tuesday, Jan 12",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Tuesday, Jan 12"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": {
+         "text": "I would like to go with a friend the first time.",
+         "from": "Written on the signup form"
+        },
+        "handOff": null
+       },
+       {
+        "id": "call_new_nadia",
+        "who": {
+         "key": "trial:nadia",
+         "name": "Nadia Monroe",
+         "href": "/next/people/trial%3Anadia",
+         "phone": "(303) 555-0169",
+         "email": "nadia@example.com"
+        },
+        "title": "New VHQ signup: Nadia Monroe",
+        "sub": "Tuesday, Jan 12",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Tuesday, Jan 12"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_new_rafael",
+        "who": {
+         "key": "trial:rafael",
+         "name": "Rafael Pruitt",
+         "href": "/next/people/trial%3Arafael",
+         "phone": "(303) 555-0173",
+         "email": "rafael@example.com"
+        },
+        "title": "New VHQ signup: Rafael Pruitt",
+        "sub": "Tuesday, Jan 12",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Tuesday, Jan 12"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_new_leif",
+        "who": {
+         "key": "trial:leif",
+         "name": "Leif Kaplan",
+         "href": "/next/people/trial%3Aleif",
+         "phone": "(303) 555-0166",
+         "email": "leif@example.com"
+        },
+        "title": "New VHQ signup: Leif Kaplan",
+        "sub": "Monday, Jan 11",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Monday, Jan 11"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": {
+         "text": "I collected signatures for the library petition last fall.",
+         "from": "Written on the signup form"
+        },
+        "handOff": null
+       },
+       {
+        "id": "call_new_oscar",
+        "who": {
+         "key": "trial:oscar",
+         "name": "Oscar Nilsen",
+         "href": "/next/people/trial%3Aoscar",
+         "phone": "(303) 555-0170",
+         "email": "oscar@example.com"
+        },
+        "title": "New VHQ signup: Oscar Nilsen",
+        "sub": "Monday, Jan 11",
+        "step": "new",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Signed up",
+          "value": "Monday, Jan 11"
+         },
+         {
+          "label": "First contact",
+          "value": "Not made yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "messages",
+    "title": "External Messaging",
+    "count": 1,
+    "sheets": null,
+    "flow": [],
+    "jobs": [
+     {
+      "id": "send_booked",
+      "title": "Send “You’re booked” to 2 people",
+      "sub": "",
+      "step": null,
+      "button": "Send",
+      "tasks": [
+       {
+        "id": "send_booked",
+        "who": null,
+        "title": "Send “You’re booked” to 2 people",
+        "sub": "",
+        "step": null,
+        "action": "Send",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "blank_sheets",
+    "title": "Blank Sheets to Deliver",
+    "count": 5,
+    "sheets": "blank",
+    "flow": [
+     "You",
+     "Volunteers"
+    ],
+    "jobs": [
+     {
+      "id": "blank_sheets",
+      "title": "Get blank sheets to 5 volunteers",
+      "sub": "First due by Thursday, Jan 14, 10 am.",
+      "step": "needs_sheets",
+      "button": "Show All 5",
+      "tasks": [
+       {
+        "id": "blank_b_mabel_d0",
+        "who": {
+         "key": "trial:mabel",
+         "name": "Mabel Nash",
+         "href": "/next/people/trial%3Amabel",
+         "phone": "(303) 555-0138",
+         "email": "mabel@example.com"
+        },
+        "title": "Get 10 blank sheets to Mabel Nash",
+        "sub": "By Thursday, Jan 14, 10 am",
+        "step": "needs_sheets",
+        "action": "Choose Pickup or Delivery",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Thursday, Jan 14, 10 am, Pier Nine"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Pickup or delivery not chosen",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "blank_b_noor_d2",
+        "who": {
+         "key": "trial:noor",
+         "name": "Noor Ramos",
+         "href": "/next/people/trial%3Anoor",
+         "phone": "(303) 555-0143",
+         "email": "noor@example.com"
+        },
+        "title": "Get 10 blank sheets to Noor Ramos",
+        "sub": "By Saturday, Jan 16, 9 am",
+        "step": "needs_sheets",
+        "action": "Choose Pickup or Delivery",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Saturday, Jan 16, 9 am, Hill Street Station"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Pickup or delivery not chosen",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "blank_b_priya_sat10",
+        "who": {
+         "key": "trial:priya",
+         "name": "Priya Raman",
+         "href": "/next/people/trial%3Apriya",
+         "phone": "(303) 555-0194",
+         "email": "priya@example.com"
+        },
+        "title": "Get 10 blank sheets to Priya Raman",
+        "sub": "By Saturday, Jan 16, 10 am",
+        "step": "needs_sheets",
+        "action": "Choose Pickup or Delivery",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Saturday, Jan 16, 10 am, Elm Street Library"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Pickup or delivery not chosen",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "blank_b_pearl_d3",
+        "who": {
+         "key": "trial:pearl",
+         "name": "Pearl Underwood",
+         "href": "/next/people/trial%3Apearl",
+         "phone": "(303) 555-0146",
+         "email": "pearl@example.com"
+        },
+        "title": "Get 10 blank sheets to Pearl Underwood",
+        "sub": "By Sunday, Jan 17, 11 am",
+        "step": "needs_sheets",
+        "action": "Choose Pickup or Delivery",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Sunday, Jan 17, 11 am, Riverside Campus"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Pickup or delivery not chosen",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "blank_b_rory_d5",
+        "who": {
+         "key": "trial:rory",
+         "name": "Rory Yates",
+         "href": "/next/people/trial%3Arory",
+         "phone": "(303) 555-0149",
+         "email": null
+        },
+        "title": "Get 10 blank sheets to Rory Yates",
+        "sub": "By Tuesday, Jan 19, 1 pm",
+        "step": "needs_sheets",
+        "action": "Choose Pickup or Delivery",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Pickup or delivery not chosen",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "completed_sheets",
+    "title": "Completed Sheets to Retrieve",
+    "count": 5,
+    "sheets": "completed",
+    "flow": [
+     "Volunteers",
+     "You"
+    ],
+    "jobs": [
+     {
+      "id": "receive_sheets",
+      "title": "Receive completed sheets from 5 volunteers",
+      "sub": "",
+      "step": "sheets_coming",
+      "button": "Show All 5",
+      "tasks": [
+       {
+        "id": "receive_b_tova_wed13b",
+        "who": {
+         "key": "trial:tova",
+         "name": "Tova Adler",
+         "href": "/next/people/trial%3Atova",
+         "phone": "(303) 555-0155",
+         "email": "tova@example.com"
+        },
+        "title": "Omar Haddad has Tova Adler’s completed sheets for you",
+        "sub": "Tova Adler reported 38 signatures",
+        "step": "sheets_coming",
+        "action": "I Have the Sheets",
+        "finishes": true,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "38 signatures"
+         },
+         {
+          "label": "Completed sheets",
+          "value": "Omar Haddad has the sheets for you",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "receive_b_xavier_m1",
+        "who": {
+         "key": "trial:xavier",
+         "name": "Xavier Valdez",
+         "href": "/next/people/trial%3Axavier",
+         "phone": "(303) 555-0180",
+         "email": "xavier@example.com"
+        },
+        "title": "Rosa Zimmer has Xavier Valdez’s completed sheets for you",
+        "sub": "Xavier Valdez reported 52 signatures",
+        "step": "sheets_coming",
+        "action": "I Have the Sheets",
+        "finishes": true,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "52 signatures"
+         },
+         {
+          "label": "Completed sheets",
+          "value": "Rosa Zimmer has the sheets for you",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "receive_b_yusuf_m2",
+        "who": {
+         "key": "trial:yusuf",
+         "name": "Yusuf Winslow",
+         "href": "/next/people/trial%3Ayusuf",
+         "phone": "(303) 555-0181",
+         "email": "yusuf@example.com"
+        },
+        "title": "Yusuf Winslow is going to hand completed sheets to you",
+        "sub": "At the campaign office, Friday, Jan 15. Yusuf Winslow reported 29 signatures",
+        "step": "sheets_coming",
+        "action": "I Have the Sheets",
+        "finishes": true,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "29 signatures"
+         },
+         {
+          "label": "Completed sheets",
+          "value": "Hand-off: Yusuf Winslow is going to hand the sheets to you. At the campaign office, Friday, Jan 15"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "receive_b_zadie_m3",
+        "who": {
+         "key": "trial:zadie",
+         "name": "Zadie Xiong",
+         "href": "/next/people/trial%3Azadie",
+         "phone": "(303) 555-0182",
+         "email": "zadie@example.com"
+        },
+        "title": "Omar Haddad has Zadie Xiong’s completed sheets for you",
+        "sub": "Zadie Xiong reported 40 signatures",
+        "step": "sheets_coming",
+        "action": "I Have the Sheets",
+        "finishes": true,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "40 signatures"
+         },
+         {
+          "label": "Completed sheets",
+          "value": "Omar Haddad has the sheets for you",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "receive_b_bruno_m2",
+        "who": {
+         "key": "trial:bruno",
+         "name": "Bruno Zhang",
+         "href": "/next/people/trial%3Abruno",
+         "phone": "(303) 555-0185",
+         "email": "bruno@example.com"
+        },
+        "title": "Omar Haddad has Bruno Zhang’s completed sheets for you",
+        "sub": "Bruno Zhang reported 28 signatures",
+        "step": "sheets_coming",
+        "action": "I Have the Sheets",
+        "finishes": true,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "28 signatures"
+         },
+         {
+          "label": "Completed sheets",
+          "value": "Omar Haddad has the sheets for you",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "sheets_to_count",
+    "title": "Completed Sheets to Count and Check",
+    "count": 9,
+    "sheets": "completed",
+    "flow": [
+     "You have the sheets"
+    ],
+    "jobs": [
+     {
+      "id": "count_sheets",
+      "title": "Count sheets from 8 volunteers",
+      "sub": "",
+      "step": "being_counted",
+      "button": "Show All 8",
+      "tasks": [
+       {
+        "id": "count_b_imani_tue12",
+        "who": {
+         "key": "trial:imani",
+         "name": "Imani Brooks",
+         "href": "/next/people/trial%3Aimani",
+         "phone": "(303) 555-0171",
+         "email": "imani@example.com"
+        },
+        "title": "Count Imani Brooks’ sheets",
+        "sub": "Imani Brooks reported 52 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "52 signatures"
+         },
+         {
+          "label": "Counted",
+          "value": "Not yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_bea_m9",
+        "who": {
+         "key": "trial:bea",
+         "name": "Bea Okafor",
+         "href": "/next/people/trial%3Abea",
+         "phone": "(303) 555-0105",
+         "email": "bea@example.com"
+        },
+        "title": "Count Bea Okafor’s sheets",
+        "sub": "Bea Okafor reported 40 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Friday, Jan 15, 7 pm, Westside Transit Center"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Received"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_eli_m5",
+        "who": {
+         "key": "trial:eli",
+         "name": "Eli Reyes",
+         "href": "/next/people/trial%3Aeli",
+         "phone": "(303) 555-0113",
+         "email": "eli@example.com"
+        },
+        "title": "Count Eli Reyes’ sheets",
+        "sub": "Eli Reyes reported 26 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Received"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_flora_m7",
+        "who": {
+         "key": "trial:flora",
+         "name": "Flora Shah",
+         "href": "/next/people/trial%3Aflora",
+         "phone": "(303) 555-0122",
+         "email": "flora@example.com"
+        },
+        "title": "Count Flora Shah’s sheets",
+        "sub": "Flora Shah reported 46 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Sunday, Jan 17, 11 am, Westside Transit Center"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Received"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_ivan_m9",
+        "who": {
+         "key": "trial:ivan",
+         "name": "Ivan Finch",
+         "href": "/next/people/trial%3Aivan",
+         "phone": "(303) 555-0131",
+         "email": "ivan@example.com"
+        },
+        "title": "Count Ivan Finch’s sheets",
+        "sub": "Ivan Finch reported 32 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Shift",
+          "value": "Tuesday, Jan 19, 3 pm, Westside Transit Center"
+         },
+         {
+          "label": "Blank sheets",
+          "value": "Received"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_celeste_m2",
+        "who": {
+         "key": "trial:celeste",
+         "name": "Celeste Ashby",
+         "href": "/next/people/trial%3Aceleste",
+         "phone": "(303) 555-0186",
+         "email": "celeste@example.com"
+        },
+        "title": "Count Celeste Ashby’s sheets",
+        "sub": "Celeste Ashby reported 39 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "39 signatures"
+         },
+         {
+          "label": "Counted",
+          "value": "Not yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_enzo_m4",
+        "who": {
+         "key": "trial:enzo",
+         "name": "Enzo Chavez",
+         "href": "/next/people/trial%3Aenzo",
+         "phone": "(303) 555-0189",
+         "email": "enzo@example.com"
+        },
+        "title": "Count Enzo Chavez’s sheets",
+        "sub": "Enzo Chavez reported 27 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "27 signatures"
+         },
+         {
+          "label": "Counted",
+          "value": "Not yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "count_b_greta_m3",
+        "who": {
+         "key": "trial:greta",
+         "name": "Greta Espinoza",
+         "href": "/next/people/trial%3Agreta",
+         "phone": "(303) 555-0191",
+         "email": "greta@example.com"
+        },
+        "title": "Count Greta Espinoza’s sheets",
+        "sub": "Greta Espinoza reported 49 signatures",
+        "step": "being_counted",
+        "action": "Count Signatures",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Reported",
+          "value": "49 signatures"
+         },
+         {
+          "label": "Counted",
+          "value": "Not yet",
+          "open": true
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "check_result",
+      "title": "Enter the signature checker’s result",
+      "sub": "288 counted signatures have no result yet",
+      "step": null,
+      "button": "Enter Result",
+      "tasks": [
+       {
+        "id": "check_result",
+        "who": null,
+        "title": "Enter the signature checker’s result",
+        "sub": "288 counted signatures have no result yet",
+        "step": null,
+        "action": "Enter Result",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "rebook",
+    "title": "Rebook Volunteers",
+    "count": 6,
+    "sheets": null,
+    "flow": [],
+    "jobs": [
+     {
+      "id": "ask_again",
+      "title": "Rebook 6 volunteers",
+      "sub": "",
+      "step": "done_ask_again",
+      "button": "Show All 6",
+      "tasks": [
+       {
+        "id": "call_again_b_odell_mon11",
+        "who": {
+         "key": "trial:odell",
+         "name": "Odell Pierce",
+         "href": "/next/people/trial%3Aodell",
+         "phone": "(303) 555-0139",
+         "email": "odell@example.com"
+        },
+        "title": "Rebook Odell Pierce",
+        "sub": "Odell Pierce’s 29 signatures are counted.",
+        "step": "done_ask_again",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Counted",
+          "value": "29 signatures"
+         },
+         {
+          "label": "Next shift",
+          "value": "None yet"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_again_b_dmitri_m3",
+        "who": {
+         "key": "trial:dmitri",
+         "name": "Dmitri Becker",
+         "href": "/next/people/trial%3Admitri",
+         "phone": "(303) 555-0188",
+         "email": "dmitri@example.com"
+        },
+        "title": "Rebook Dmitri Becker",
+        "sub": "Dmitri Becker’s 49 signatures are counted.",
+        "step": "done_ask_again",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Counted",
+          "value": "49 signatures"
+         },
+         {
+          "label": "Next shift",
+          "value": "None yet"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_again_b_freya_m2",
+        "who": {
+         "key": "trial:freya",
+         "name": "Freya Dalton",
+         "href": "/next/people/trial%3Afreya",
+         "phone": "(303) 555-0190",
+         "email": "freya@example.com"
+        },
+        "title": "Rebook Freya Dalton",
+        "sub": "Freya Dalton’s 35 signatures are counted.",
+        "step": "done_ask_again",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Counted",
+          "value": "35 signatures"
+         },
+         {
+          "label": "Next shift",
+          "value": "None yet"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_again_b_henrik_m4",
+        "who": {
+         "key": "trial:henrik",
+         "name": "Henrik Fraser",
+         "href": "/next/people/trial%3Ahenrik",
+         "phone": "(303) 555-0192",
+         "email": "henrik@example.com"
+        },
+        "title": "Rebook Henrik Fraser",
+        "sub": "Henrik Fraser’s 25 signatures are counted.",
+        "step": "done_ask_again",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Counted",
+          "value": "25 signatures"
+         },
+         {
+          "label": "Next shift",
+          "value": "None yet"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_again_b_ingrid_m5",
+        "who": {
+         "key": "trial:ingrid",
+         "name": "Ingrid Gill",
+         "href": "/next/people/trial%3Aingrid",
+         "phone": "(303) 555-0193",
+         "email": "ingrid@example.com"
+        },
+        "title": "Rebook Ingrid Gill",
+        "sub": "Ingrid Gill’s 35 signatures are counted.",
+        "step": "done_ask_again",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Counted",
+          "value": "35 signatures"
+         },
+         {
+          "label": "Next shift",
+          "value": "None yet"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "call_again_b_joaquin_m6",
+        "who": {
+         "key": "trial:joaquin",
+         "name": "Joaquin Hobbs",
+         "href": "/next/people/trial%3Ajoaquin",
+         "phone": "(303) 555-0195",
+         "email": "joaquin@example.com"
+        },
+        "title": "Rebook Joaquin Hobbs",
+        "sub": "Joaquin Hobbs’ 45 signatures are counted.",
+        "step": "done_ask_again",
+        "action": "Email or Book",
+        "finishes": false,
+        "facts": [
+         {
+          "label": "Counted",
+          "value": "45 signatures"
+         },
+         {
+          "label": "Next shift",
+          "value": "None yet"
+         }
+        ],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "open_shifts",
+    "title": "Open Shifts to Book",
+    "count": 64,
+    "sheets": null,
+    "flow": [],
+    "jobs": [
+     {
+      "id": "open_at_cedar_park",
+      "title": "Cedar Park: 6 shifts need someone",
+      "sub": "Thursday, Jan 14: 8 am, 12 pm, 4 pm. Friday, Jan 15: 8 am, 12 pm, 4 pm",
+      "step": null,
+      "button": "Show 6 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_cedar_park_d0_8_10",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 8 to 10 am",
+        "sub": "Priority shift. Nobody is booked at Cedar Park",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_cedar_park_d0_12_14",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 12 to 2 pm",
+        "sub": "Nobody is booked at Cedar Park",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_cedar_park_d0_16_18",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 4 to 6 pm",
+        "sub": "Nobody is booked at Cedar Park",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_cedar_park_d1_8_10",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 8 to 10 am",
+        "sub": "Nobody is booked at Cedar Park",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_cedar_park_d1_12_14",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 12 to 2 pm",
+        "sub": "Nobody is booked at Cedar Park",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_cedar_park_d1_16_18",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 4 to 6 pm",
+        "sub": "Nobody is booked at Cedar Park",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_union_square",
+      "title": "Union Square: 5 shifts need someone",
+      "sub": "Thursday, Jan 14: 8 am, 12 pm, 4 pm. Friday, Jan 15: 8 am, 4 pm",
+      "step": null,
+      "button": "Show 5 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_union_square_d0_8_10",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 8 to 10 am",
+        "sub": "Nobody is booked at Union Square",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_union_square_d0_12_14",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 12 to 2 pm",
+        "sub": "Nobody is booked at Union Square",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_union_square_d0_16_18",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 4 to 6 pm",
+        "sub": "Nobody is booked at Union Square",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_union_square_d1_8_10",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 8 to 10 am",
+        "sub": "Nobody is booked at Union Square",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_union_square_d1_16_18",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 4 to 6 pm",
+        "sub": "Nobody is booked at Union Square",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_alder_commons",
+      "title": "Alder Commons: 5 shifts need someone",
+      "sub": "Thursday, Jan 14: 9 am, 5 pm. Friday, Jan 15: 9 am, 1 pm, 5 pm",
+      "step": null,
+      "button": "Show 5 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_alder_commons_d0_9_11",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 9 to 11 am",
+        "sub": "Nobody is booked at Alder Commons",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_alder_commons_d0_17_19",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 5 to 7 pm",
+        "sub": "Nobody is booked at Alder Commons",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_alder_commons_d1_9_11",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 9 to 11 am",
+        "sub": "Nobody is booked at Alder Commons",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_alder_commons_d1_13_15",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 1 to 3 pm",
+        "sub": "Nobody is booked at Alder Commons",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_alder_commons_d1_17_19",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 5 to 7 pm",
+        "sub": "Nobody is booked at Alder Commons",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_hill_street_station",
+      "title": "Hill Street Station: 6 shifts need someone",
+      "sub": "Thursday, Jan 14: 9 am, 1 pm, 5 pm. Friday, Jan 15: 9 am, 1 pm, 5 pm",
+      "step": null,
+      "button": "Show 6 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_hill_street_station_d0_9_11",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 9 to 11 am",
+        "sub": "Nobody is booked at Hill Street Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_hill_street_station_d0_13_15",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 1 to 3 pm",
+        "sub": "Nobody is booked at Hill Street Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_hill_street_station_d0_17_19",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 5 to 7 pm",
+        "sub": "Nobody is booked at Hill Street Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_hill_street_station_d1_9_11",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 9 to 11 am",
+        "sub": "Nobody is booked at Hill Street Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_hill_street_station_d1_13_15",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 1 to 3 pm",
+        "sub": "Nobody is booked at Hill Street Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_hill_street_station_d1_17_19",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 5 to 7 pm",
+        "sub": "Nobody is booked at Hill Street Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_oak_plaza",
+      "title": "Oak Plaza: 6 shifts need someone",
+      "sub": "Thursday, Jan 14: 9 am, 1 pm, 5 pm. Friday, Jan 15: 9 am, 1 pm, 5 pm",
+      "step": null,
+      "button": "Show 6 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_oak_plaza_d0_9_11",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 9 to 11 am",
+        "sub": "Nobody is booked at Oak Plaza",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_oak_plaza_d0_13_15",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 1 to 3 pm",
+        "sub": "Nobody is booked at Oak Plaza",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_oak_plaza_d0_17_19",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 5 to 7 pm",
+        "sub": "Nobody is booked at Oak Plaza",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_oak_plaza_d1_9_11",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 9 to 11 am",
+        "sub": "Nobody is booked at Oak Plaza",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_oak_plaza_d1_13_15",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 1 to 3 pm",
+        "sub": "Nobody is booked at Oak Plaza",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_oak_plaza_d1_17_19",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 5 to 7 pm",
+        "sub": "Nobody is booked at Oak Plaza",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_brookside_post_office",
+      "title": "Brookside Post Office: 5 shifts need someone",
+      "sub": "Thursday, Jan 14: 10 am, 2 pm. Friday, Jan 15: 10 am, 2 pm, 6 pm",
+      "step": null,
+      "button": "Show 5 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_brookside_post_office_d0_10_12",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 10 am to 12 pm",
+        "sub": "Nobody is booked at Brookside Post Office",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_brookside_post_office_d0_14_16",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 2 to 4 pm",
+        "sub": "Nobody is booked at Brookside Post Office",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_brookside_post_office_d1_10_12",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 10 am to 12 pm",
+        "sub": "Nobody is booked at Brookside Post Office",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_brookside_post_office_d1_14_16",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 2 to 4 pm",
+        "sub": "Nobody is booked at Brookside Post Office",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_brookside_post_office_d1_18_20",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 6 to 8 pm",
+        "sub": "Nobody is booked at Brookside Post Office",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_lakeview_library",
+      "title": "Lakeview Library: 5 shifts need someone",
+      "sub": "Thursday, Jan 14: 10 am, 2 pm, 6 pm. Friday, Jan 15: 2 pm, 6 pm",
+      "step": null,
+      "button": "Show 5 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_lakeview_library_d0_10_12",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 10 am to 12 pm",
+        "sub": "Nobody is booked at Lakeview Library",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_lakeview_library_d0_14_16",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 2 to 4 pm",
+        "sub": "Nobody is booked at Lakeview Library",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_lakeview_library_d0_18_20",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 6 to 8 pm",
+        "sub": "Nobody is booked at Lakeview Library",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_lakeview_library_d1_14_16",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 2 to 4 pm",
+        "sub": "Nobody is booked at Lakeview Library",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_lakeview_library_d1_18_20",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 6 to 8 pm",
+        "sub": "Nobody is booked at Lakeview Library",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_market_hall",
+      "title": "Market Hall: 6 shifts need someone",
+      "sub": "Thursday, Jan 14: 11 am, 3 pm, 7 pm. Friday, Jan 15: 11 am, 3 pm, 7 pm",
+      "step": null,
+      "button": "Show 6 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_market_hall_d0_11_13",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 11 am to 1 pm",
+        "sub": "Nobody is booked at Market Hall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_market_hall_d0_15_17",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 3 to 5 pm",
+        "sub": "Nobody is booked at Market Hall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_market_hall_d0_19_21",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 7 to 9 pm",
+        "sub": "Nobody is booked at Market Hall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_market_hall_d1_11_13",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 11 am to 1 pm",
+        "sub": "Nobody is booked at Market Hall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_market_hall_d1_15_17",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 3 to 5 pm",
+        "sub": "Nobody is booked at Market Hall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_market_hall_d1_19_21",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 7 to 9 pm",
+        "sub": "Nobody is booked at Market Hall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_riverside_campus",
+      "title": "Riverside Campus: 6 shifts need someone",
+      "sub": "Thursday, Jan 14: 11 am, 3 pm, 7 pm. Friday, Jan 15: 11 am, 3 pm, 7 pm",
+      "step": null,
+      "button": "Show 6 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_riverside_campus_d0_11_13",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 11 am to 1 pm",
+        "sub": "Nobody is booked at Riverside Campus",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_riverside_campus_d0_15_17",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 3 to 5 pm",
+        "sub": "Nobody is booked at Riverside Campus",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_riverside_campus_d0_19_21",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 7 to 9 pm",
+        "sub": "Nobody is booked at Riverside Campus",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_riverside_campus_d1_11_13",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 11 am to 1 pm",
+        "sub": "Nobody is booked at Riverside Campus",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_riverside_campus_d1_15_17",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 3 to 5 pm",
+        "sub": "Nobody is booked at Riverside Campus",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_riverside_campus_d1_19_21",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 7 to 9 pm",
+        "sub": "Nobody is booked at Riverside Campus",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_westside_transit_center",
+      "title": "Westside Transit Center: 5 shifts need someone",
+      "sub": "Thursday, Jan 14: 11 am, 3 pm, 7 pm. Friday, Jan 15: 11 am, 3 pm",
+      "step": null,
+      "button": "Show 5 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_westside_transit_center_d0_11_13",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 11 am to 1 pm",
+        "sub": "Nobody is booked at Westside Transit Center",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_westside_transit_center_d0_15_17",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 3 to 5 pm",
+        "sub": "Nobody is booked at Westside Transit Center",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_westside_transit_center_d0_19_21",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 7 to 9 pm",
+        "sub": "Nobody is booked at Westside Transit Center",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_westside_transit_center_d1_11_13",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 11 am to 1 pm",
+        "sub": "Nobody is booked at Westside Transit Center",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_westside_transit_center_d1_15_17",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 3 to 5 pm",
+        "sub": "Nobody is booked at Westside Transit Center",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_north_gate_mall",
+      "title": "North Gate Mall: 4 shifts need someone",
+      "sub": "Thursday, Jan 14: 12 pm, 4 pm. Friday, Jan 15: 8 am, 4 pm",
+      "step": null,
+      "button": "Show 4 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_north_gate_mall_d0_12_14",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 12 to 2 pm",
+        "sub": "Nobody is booked at North Gate Mall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_north_gate_mall_d0_16_18",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 4 to 6 pm",
+        "sub": "Nobody is booked at North Gate Mall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_north_gate_mall_d1_8_10",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 8 to 10 am",
+        "sub": "Nobody is booked at North Gate Mall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_north_gate_mall_d1_16_18",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 4 to 6 pm",
+        "sub": "Nobody is booked at North Gate Mall",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_pier_nine",
+      "title": "Pier Nine: 4 shifts need someone",
+      "sub": "Thursday, Jan 14: 2 pm, 6 pm. Friday, Jan 15: 10 am, 6 pm",
+      "step": null,
+      "button": "Show 4 Shifts",
+      "tasks": [
+       {
+        "id": "open_shift_sh_pier_nine_d0_14_16",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 2 to 4 pm",
+        "sub": "Nobody is booked at Pier Nine",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_pier_nine_d0_18_20",
+        "who": null,
+        "title": "Find someone for Thursday, Jan 14, 6 to 8 pm",
+        "sub": "Nobody is booked at Pier Nine",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_pier_nine_d1_10_12",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 10 am to 12 pm",
+        "sub": "Nobody is booked at Pier Nine",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       },
+       {
+        "id": "open_shift_sh_pier_nine_d1_18_20",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 6 to 8 pm",
+        "sub": "Nobody is booked at Pier Nine",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     },
+     {
+      "id": "open_at_harbor_station",
+      "title": "Harbor Station: 1 shift needs someone",
+      "sub": "Friday, Jan 15: 5 pm",
+      "step": null,
+      "button": "Show the Shift",
+      "tasks": [
+       {
+        "id": "open_shift_fri5",
+        "who": null,
+        "title": "Find someone for Friday, Jan 15, 5 to 7 pm",
+        "sub": "Nobody is booked at Harbor Station",
+        "step": null,
+        "action": "Find Someone",
+        "finishes": false,
+        "facts": [],
+        "note": null,
+        "handOff": null
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "others": null,
+  "totals": [
+   {
+    "label": "Reported",
+    "n": 1599,
+    "note": "What Volunteers Reported"
+   },
+   {
+    "label": "Counted",
+    "n": 999,
+    "note": "What the Campaign Counted by Hand"
+   },
+   {
+    "label": "Verified",
+    "n": 675,
+    "note": "What the Signature Checker Verified"
+   }
+  ]
+ },
+ "steps": {
+  "new": {
+   "day": "Thursday, January 14",
+   "step": "new",
+   "sections": [
+    {
+     "id": "calls",
+     "title": "Calls and Follow-Ups",
+     "count": 9,
+     "sheets": null,
+     "flow": [],
+     "jobs": [
+      {
+       "id": "new",
+       "title": "Welcome 9 new VHQ signups",
+       "sub": "",
+       "step": "new",
+       "button": "Show All 9",
+       "tasks": [
+        {
+         "id": "call_new_nell",
+         "who": {
+          "key": "trial:nell",
+          "name": "Nell Avery",
+          "href": "/next/people/trial%3Anell",
+          "phone": "(303) 555-0142",
+          "email": "nell@example.com"
+         },
+         "title": "New VHQ signup: Nell Avery",
+         "sub": "Wednesday, Jan 13",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Wednesday, Jan 13"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": {
+          "text": "I can do weekdays after 4 pm. Fridays are best.",
+          "from": "Written on the signup form"
+         },
+         "handOff": null
+        },
+        {
+         "id": "call_new_jasper",
+         "who": {
+          "key": "trial:jasper",
+          "name": "Jasper Iverson",
+          "href": "/next/people/trial%3Ajasper",
+          "phone": "(303) 555-0164",
+          "email": "jasper@example.com"
+         },
+         "title": "New VHQ signup: Jasper Iverson",
+         "sub": "Wednesday, Jan 13",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Wednesday, Jan 13"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": {
+          "text": "I have a car and can bring a folding table.",
+          "from": "Written on the signup form"
+         },
+         "handOff": null
+        },
+        {
+         "id": "call_new_maren",
+         "who": {
+          "key": "trial:maren",
+          "name": "Maren Larkin",
+          "href": "/next/people/trial%3Amaren",
+          "phone": "(303) 555-0167",
+          "email": "maren@example.com"
+         },
+         "title": "New VHQ signup: Maren Larkin",
+         "sub": "Wednesday, Jan 13",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Wednesday, Jan 13"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_new_petra",
+         "who": {
+          "key": "trial:petra",
+          "name": "Petra Ochoa",
+          "href": "/next/people/trial%3Apetra",
+          "phone": "(303) 555-0172",
+          "email": "petra@example.com"
+         },
+         "title": "New VHQ signup: Petra Ochoa",
+         "sub": "Wednesday, Jan 13",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Wednesday, Jan 13"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": {
+          "text": "Weekend afternoons only, please. I have classes all week.",
+          "from": "Written on the signup form"
+         },
+         "handOff": null
+        },
+        {
+         "id": "call_new_keiko",
+         "who": {
+          "key": "trial:keiko",
+          "name": "Keiko Jimenez",
+          "href": "/next/people/trial%3Akeiko",
+          "phone": "(303) 555-0165",
+          "email": "keiko@example.com"
+         },
+         "title": "New VHQ signup: Keiko Jimenez",
+         "sub": "Tuesday, Jan 12",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Tuesday, Jan 12"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": {
+          "text": "I would like to go with a friend the first time.",
+          "from": "Written on the signup form"
+         },
+         "handOff": null
+        },
+        {
+         "id": "call_new_nadia",
+         "who": {
+          "key": "trial:nadia",
+          "name": "Nadia Monroe",
+          "href": "/next/people/trial%3Anadia",
+          "phone": "(303) 555-0169",
+          "email": "nadia@example.com"
+         },
+         "title": "New VHQ signup: Nadia Monroe",
+         "sub": "Tuesday, Jan 12",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Tuesday, Jan 12"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_new_rafael",
+         "who": {
+          "key": "trial:rafael",
+          "name": "Rafael Pruitt",
+          "href": "/next/people/trial%3Arafael",
+          "phone": "(303) 555-0173",
+          "email": "rafael@example.com"
+         },
+         "title": "New VHQ signup: Rafael Pruitt",
+         "sub": "Tuesday, Jan 12",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Tuesday, Jan 12"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_new_leif",
+         "who": {
+          "key": "trial:leif",
+          "name": "Leif Kaplan",
+          "href": "/next/people/trial%3Aleif",
+          "phone": "(303) 555-0166",
+          "email": "leif@example.com"
+         },
+         "title": "New VHQ signup: Leif Kaplan",
+         "sub": "Monday, Jan 11",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Monday, Jan 11"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": {
+          "text": "I collected signatures for the library petition last fall.",
+          "from": "Written on the signup form"
+         },
+         "handOff": null
+        },
+        {
+         "id": "call_new_oscar",
+         "who": {
+          "key": "trial:oscar",
+          "name": "Oscar Nilsen",
+          "href": "/next/people/trial%3Aoscar",
+          "phone": "(303) 555-0170",
+          "email": "oscar@example.com"
+         },
+         "title": "New VHQ signup: Oscar Nilsen",
+         "sub": "Monday, Jan 11",
+         "step": "new",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Signed up",
+           "value": "Monday, Jan 11"
+          },
+          {
+           "label": "First contact",
+           "value": "Not made yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": null,
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "talked": {
+   "day": "Thursday, January 14",
+   "step": "talked",
+   "sections": [
+    {
+     "id": "calls",
+     "title": "Calls and Follow-Ups",
+     "count": 6,
+     "sheets": null,
+     "flow": [],
+     "jobs": [
+      {
+       "id": "followup",
+       "title": "Follow up with 6 volunteers",
+       "sub": "",
+       "step": "talked",
+       "button": "Show All 6",
+       "tasks": [
+        {
+         "id": "call_followup_june",
+         "who": {
+          "key": "trial:june",
+          "name": "June Castillo",
+          "href": "/next/people/trial%3Ajune",
+          "phone": "(303) 555-0118",
+          "email": "june@example.com"
+         },
+         "title": "Call June Castillo",
+         "sub": "Your note, Monday, Jan 11: June Castillo asked to talk on Thursday, Jan 14.",
+         "step": "talked",
+         "action": "Book or Follow Up Later",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Call due",
+           "value": "Thursday, Jan 14",
+           "open": true
+          },
+          {
+           "label": "Your note, Monday, Jan 11",
+           "value": "June Castillo asked to talk on Thursday, Jan 14"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_followup_vera",
+         "who": {
+          "key": "trial:vera",
+          "name": "Vera Burke",
+          "href": "/next/people/trial%3Avera",
+          "phone": "(303) 555-0152",
+          "email": "vera@example.com"
+         },
+         "title": "Call Vera Burke",
+         "sub": "Your note, Sunday, Jan 10: Vera Burke asked to talk on Thursday, Jan 14.",
+         "step": "talked",
+         "action": "Book or Follow Up Later",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Call due",
+           "value": "Thursday, Jan 14",
+           "open": true
+          },
+          {
+           "label": "Your note, Sunday, Jan 10",
+           "value": "Vera Burke asked to talk on Thursday, Jan 14"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_followup_wes",
+         "who": {
+          "key": "trial:wes",
+          "name": "Wes Castro",
+          "href": "/next/people/trial%3Awes",
+          "phone": "(303) 555-0153",
+          "email": "wes@example.com"
+         },
+         "title": "Text Wes Castro",
+         "sub": "Your note, Saturday, Jan 9: Ask about a shift in Ward 2.",
+         "step": "talked",
+         "action": "Book or Follow Up Later",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Text due",
+           "value": "Thursday, Jan 14",
+           "open": true
+          },
+          {
+           "label": "Your note, Saturday, Jan 9",
+           "value": "Ask about a shift in Ward 2"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_followup_anders",
+         "who": {
+          "key": "trial:anders",
+          "name": "Anders Abara",
+          "href": "/next/people/trial%3Aanders",
+          "phone": "(303) 555-0154",
+          "email": "anders@example.com"
+         },
+         "title": "Call Anders Abara",
+         "sub": "Your note, Friday, Jan 8: Anders Abara asked to talk on Thursday, Jan 14.",
+         "step": "talked",
+         "action": "Book or Follow Up Later",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Call due",
+           "value": "Thursday, Jan 14",
+           "open": true
+          },
+          {
+           "label": "Your note, Friday, Jan 8",
+           "value": "Anders Abara asked to talk on Thursday, Jan 14"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_followup_beau",
+         "who": {
+          "key": "trial:beau",
+          "name": "Beau Bishop",
+          "href": "/next/people/trial%3Abeau",
+          "phone": "(303) 555-0156",
+          "email": "beau@example.com"
+         },
+         "title": "Email Beau Bishop",
+         "sub": "Your note, Thursday, Jan 7: Ask about a shift in Ward 6.",
+         "step": "talked",
+         "action": "Book or Follow Up Later",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Email due",
+           "value": "Thursday, Jan 14",
+           "open": true
+          },
+          {
+           "label": "Your note, Thursday, Jan 7",
+           "value": "Ask about a shift in Ward 6"
+          }
+         ],
+         "note": {
+          "text": "I live close to Market Hall and Pier Nine.",
+          "from": "Written on the signup form"
+         },
+         "handOff": null
+        },
+        {
+         "id": "call_followup_caleb",
+         "who": {
+          "key": "trial:caleb",
+          "name": "Caleb Calloway",
+          "href": "/next/people/trial%3Acaleb",
+          "phone": "(303) 555-0157",
+          "email": "caleb@example.com"
+         },
+         "title": "Call Caleb Calloway",
+         "sub": "Your note, Wednesday, Jan 6: Caleb Calloway asked to talk on Thursday, Jan 14.",
+         "step": "talked",
+         "action": "Book or Follow Up Later",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Call due",
+           "value": "Thursday, Jan 14",
+           "open": true
+          },
+          {
+           "label": "Your note, Wednesday, Jan 6",
+           "value": "Caleb Calloway asked to talk on Thursday, Jan 14"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": {
+    "title": "Volunteers With a Follow-Up on Another Day",
+    "people": [
+     {
+      "who": {
+       "key": "trial:elena",
+       "name": "Elena Eriksen",
+       "href": "/next/people/trial%3Aelena",
+       "phone": "(303) 555-0159",
+       "email": "elena@example.com"
+      },
+      "facts": [
+       {
+        "label": "Call on",
+        "value": "Friday, Jan 15"
+       },
+       {
+        "label": "Your note, Sunday, Jan 10",
+        "value": "Elena Eriksen asked to talk on Friday, Jan 15"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:walt",
+       "name": "Walt Brennan",
+       "href": "/next/people/trial%3Awalt",
+       "phone": "(303) 555-0187",
+       "email": "walt@example.com"
+      },
+      "facts": [
+       {
+        "label": "Call on",
+        "value": "Friday, Jan 15"
+       },
+       {
+        "label": "Your note, Monday, Jan 11",
+        "value": "Ask about a Friday evening"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:gideon",
+       "name": "Gideon Fujita",
+       "href": "/next/people/trial%3Agideon",
+       "phone": "(303) 555-0160",
+       "email": "gideon@example.com"
+      },
+      "facts": [
+       {
+        "label": "Email on",
+        "value": "Saturday, Jan 16"
+       },
+       {
+        "label": "Your note, Saturday, Jan 9",
+        "value": "Ask about a shift in Ward 7"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hana",
+       "name": "Hana Galvan",
+       "href": "/next/people/trial%3Ahana",
+       "phone": "(303) 555-0161",
+       "email": "hana@example.com"
+      },
+      "facts": [
+       {
+        "label": "Call on",
+        "value": "Sunday, Jan 17"
+       },
+       {
+        "label": "Your note, Friday, Jan 8",
+        "value": "Hana Galvan asked to talk on Sunday, Jan 17"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:isla",
+       "name": "Isla Huang",
+       "href": "/next/people/trial%3Aisla",
+       "phone": "(303) 555-0162",
+       "email": "isla@example.com"
+      },
+      "facts": [
+       {
+        "label": "Text on",
+        "value": "Monday, Jan 18"
+       },
+       {
+        "label": "Your note, Thursday, Jan 7",
+        "value": "Ask about a shift in Ward 6"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:daphne",
+       "name": "Daphne Drummond",
+       "href": "/next/people/trial%3Adaphne",
+       "phone": "(303) 555-0158",
+       "email": "daphne@example.com"
+      },
+      "facts": [
+       {
+        "label": "Text on",
+        "value": "Wednesday, Jan 20"
+       },
+       {
+        "label": "Your note, Tuesday, Jan 5",
+        "value": "Ask about a shift in Ward 2"
+       }
+      ]
+     }
+    ]
+   },
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "needs_sheets": {
+   "day": "Thursday, January 14",
+   "step": "needs_sheets",
+   "sections": [
+    {
+     "id": "messages",
+     "title": "External Messaging",
+     "count": 1,
+     "sheets": null,
+     "flow": [],
+     "jobs": [
+      {
+       "id": "send_booked",
+       "title": "Send “You’re booked” to 2 people",
+       "sub": "",
+       "step": null,
+       "button": "Send",
+       "tasks": [
+        {
+         "id": "send_booked",
+         "who": null,
+         "title": "Send “You’re booked” to 2 people",
+         "sub": "",
+         "step": null,
+         "action": "Send",
+         "finishes": false,
+         "facts": [],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "blank_sheets",
+     "title": "Blank Sheets to Deliver",
+     "count": 5,
+     "sheets": "blank",
+     "flow": [
+      "You",
+      "Volunteers"
+     ],
+     "jobs": [
+      {
+       "id": "blank_sheets",
+       "title": "Get blank sheets to 5 volunteers",
+       "sub": "First due by Thursday, Jan 14, 10 am.",
+       "step": "needs_sheets",
+       "button": "Show All 5",
+       "tasks": [
+        {
+         "id": "blank_b_mabel_d0",
+         "who": {
+          "key": "trial:mabel",
+          "name": "Mabel Nash",
+          "href": "/next/people/trial%3Amabel",
+          "phone": "(303) 555-0138",
+          "email": "mabel@example.com"
+         },
+         "title": "Get 10 blank sheets to Mabel Nash",
+         "sub": "By Thursday, Jan 14, 10 am",
+         "step": "needs_sheets",
+         "action": "Choose Pickup or Delivery",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Thursday, Jan 14, 10 am, Pier Nine"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Pickup or delivery not chosen",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "blank_b_noor_d2",
+         "who": {
+          "key": "trial:noor",
+          "name": "Noor Ramos",
+          "href": "/next/people/trial%3Anoor",
+          "phone": "(303) 555-0143",
+          "email": "noor@example.com"
+         },
+         "title": "Get 10 blank sheets to Noor Ramos",
+         "sub": "By Saturday, Jan 16, 9 am",
+         "step": "needs_sheets",
+         "action": "Choose Pickup or Delivery",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Saturday, Jan 16, 9 am, Hill Street Station"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Pickup or delivery not chosen",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "blank_b_priya_sat10",
+         "who": {
+          "key": "trial:priya",
+          "name": "Priya Raman",
+          "href": "/next/people/trial%3Apriya",
+          "phone": "(303) 555-0194",
+          "email": "priya@example.com"
+         },
+         "title": "Get 10 blank sheets to Priya Raman",
+         "sub": "By Saturday, Jan 16, 10 am",
+         "step": "needs_sheets",
+         "action": "Choose Pickup or Delivery",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Saturday, Jan 16, 10 am, Elm Street Library"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Pickup or delivery not chosen",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "blank_b_pearl_d3",
+         "who": {
+          "key": "trial:pearl",
+          "name": "Pearl Underwood",
+          "href": "/next/people/trial%3Apearl",
+          "phone": "(303) 555-0146",
+          "email": "pearl@example.com"
+         },
+         "title": "Get 10 blank sheets to Pearl Underwood",
+         "sub": "By Sunday, Jan 17, 11 am",
+         "step": "needs_sheets",
+         "action": "Choose Pickup or Delivery",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Sunday, Jan 17, 11 am, Riverside Campus"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Pickup or delivery not chosen",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "blank_b_rory_d5",
+         "who": {
+          "key": "trial:rory",
+          "name": "Rory Yates",
+          "href": "/next/people/trial%3Arory",
+          "phone": "(303) 555-0149",
+          "email": null
+         },
+         "title": "Get 10 blank sheets to Rory Yates",
+         "sub": "By Tuesday, Jan 19, 1 pm",
+         "step": "needs_sheets",
+         "action": "Choose Pickup or Delivery",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Pickup or delivery not chosen",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": {
+    "title": "Blank Sheets on the Way to Volunteers",
+    "people": [
+     {
+      "who": {
+       "key": "trial:milo",
+       "name": "Milo Oduya",
+       "href": "/next/people/trial%3Amilo",
+       "phone": "(303) 555-0140",
+       "email": "milo@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 10 am, Lakeview Library"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Milo Oduya"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:nico",
+       "name": "Nico Price",
+       "href": "/next/people/trial%3Anico",
+       "phone": "(303) 555-0141",
+       "email": "nico@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 12 pm, Union Square"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Nico Price"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:otis",
+       "name": "Otis Trask",
+       "href": "/next/people/trial%3Aotis",
+       "phone": "(303) 555-0145",
+       "email": "otis@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 7 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Otis Trask"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:remy",
+       "name": "Remy Webb",
+       "href": "/next/people/trial%3Aremy",
+       "phone": "(303) 555-0148",
+       "email": "remy@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 9 am, Alder Commons"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Remy Webb"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:rosa",
+       "name": "Rosa Zimmer",
+       "href": "/next/people/trial%3Arosa",
+       "phone": "(303) 555-0150",
+       "email": "rosa@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 22, 7 pm, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Rosa Zimmer"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:silas",
+       "name": "Silas Abbott",
+       "href": "/next/people/trial%3Asilas",
+       "phone": "(303) 555-0151",
+       "email": "silas@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 23, 3 pm, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Silas Abbott"
+       }
+      ]
+     }
+    ]
+   },
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "ready": {
+   "day": "Thursday, January 14",
+   "step": "ready",
+   "sections": [],
+   "others": {
+    "title": "Volunteers Ready For Their Upcoming Shift",
+    "people": [
+     {
+      "who": {
+       "key": "trial:abel",
+       "name": "Abel Moss",
+       "href": "/next/people/trial%3Aabel",
+       "phone": "(303) 555-0100",
+       "email": "abel@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:arlo",
+       "name": "Arlo Nakamura",
+       "href": "/next/people/trial%3Aarlo",
+       "phone": "(303) 555-0103",
+       "email": "arlo@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ada",
+       "name": "Ada Ortega",
+       "href": "/next/people/trial%3Aada",
+       "phone": "(303) 555-0101",
+       "email": "ada@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 10 am, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:alma",
+       "name": "Alma Whitfield",
+       "href": "/next/people/trial%3Aalma",
+       "phone": "(303) 555-0102",
+       "email": "alma@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 1 pm, Alder Commons"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:theo",
+       "name": "Theo Lindqvist",
+       "href": "/next/people/trial%3Atheo",
+       "phone": "(303) 555-0163",
+       "email": "theo@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 4 pm, Elm Street Library"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:asa",
+       "name": "Asa Bell",
+       "href": "/next/people/trial%3Aasa",
+       "phone": "(303) 555-0104",
+       "email": "asa@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 6 pm, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:cora",
+       "name": "Cora Lund",
+       "href": "/next/people/trial%3Acora",
+       "phone": null,
+       "email": "cora@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 12 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:dara",
+       "name": "Dara Mendez",
+       "href": "/next/people/trial%3Adara",
+       "phone": "(303) 555-0109",
+       "email": "dara@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 12 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:cyrus",
+       "name": "Cyrus Hart",
+       "href": "/next/people/trial%3Acyrus",
+       "phone": "(303) 555-0108",
+       "email": "cyrus@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 2 pm, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:bea",
+       "name": "Bea Okafor",
+       "href": "/next/people/trial%3Abea",
+       "phone": "(303) 555-0105",
+       "email": "bea@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 7 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:clara",
+       "name": "Clara Flores",
+       "href": "/next/people/trial%3Aclara",
+       "phone": "(303) 555-0106",
+       "email": "clara@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 7 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:dev",
+       "name": "Dev Kapoor",
+       "href": "/next/people/trial%3Adev",
+       "phone": "(303) 555-0111",
+       "email": "dev@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Oak Plaza"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:edith",
+       "name": "Edith Sutton",
+       "href": "/next/people/trial%3Aedith",
+       "phone": "(303) 555-0112",
+       "email": "edith@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Oak Plaza"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:esme",
+       "name": "Esme Kim",
+       "href": "/next/people/trial%3Aesme",
+       "phone": "(303) 555-0116",
+       "email": "esme@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:eli",
+       "name": "Eli Reyes",
+       "href": "/next/people/trial%3Aeli",
+       "phone": "(303) 555-0113",
+       "email": "eli@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:emmett",
+       "name": "Emmett Doyle",
+       "href": "/next/people/trial%3Aemmett",
+       "phone": "(303) 555-0115",
+       "email": "emmett@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:elsa",
+       "name": "Elsa Holm",
+       "href": "/next/people/trial%3Aelsa",
+       "phone": "(303) 555-0114",
+       "email": "elsa@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 4 pm, Cedar Park"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:della",
+       "name": "Della Vance",
+       "href": "/next/people/trial%3Adella",
+       "phone": "(303) 555-0110",
+       "email": "della@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 6 pm, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ezra",
+       "name": "Ezra Cohen",
+       "href": "/next/people/trial%3Aezra",
+       "phone": "(303) 555-0119",
+       "email": "ezra@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 9 am, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:etta",
+       "name": "Etta Farrow",
+       "href": "/next/people/trial%3Aetta",
+       "phone": "(303) 555-0117",
+       "email": null
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:flora",
+       "name": "Flora Shah",
+       "href": "/next/people/trial%3Aflora",
+       "phone": "(303) 555-0122",
+       "email": "flora@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:gwen",
+       "name": "Gwen Tate",
+       "href": "/next/people/trial%3Agwen",
+       "phone": null,
+       "email": "gwen@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:faye",
+       "name": "Faye Barnes",
+       "href": "/next/people/trial%3Afaye",
+       "phone": "(303) 555-0120",
+       "email": "faye@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 4 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:felix",
+       "name": "Felix Novak",
+       "href": "/next/people/trial%3Afelix",
+       "phone": "(303) 555-0121",
+       "email": "felix@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 6 pm, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hazel",
+       "name": "Hazel Quigley",
+       "href": "/next/people/trial%3Ahazel",
+       "phone": "(303) 555-0125",
+       "email": "hazel@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 8 am, Cedar Park"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hugo",
+       "name": "Hugo Silva",
+       "href": "/next/people/trial%3Ahugo",
+       "phone": "(303) 555-0127",
+       "email": "hugo@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 10 am, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ida",
+       "name": "Ida Archer",
+       "href": "/next/people/trial%3Aida",
+       "phone": "(303) 555-0128",
+       "email": "ida@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 12 pm, Union Square"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hank",
+       "name": "Hank Rowe",
+       "href": "/next/people/trial%3Ahank",
+       "phone": "(303) 555-0124",
+       "email": "hank@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 3 pm, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ines",
+       "name": "Ines Boone",
+       "href": "/next/people/trial%3Aines",
+       "phone": "(303) 555-0129",
+       "email": "ines@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 11 am, Market Hall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:jonah",
+       "name": "Jonah Hale",
+       "href": "/next/people/trial%3Ajonah",
+       "phone": "(303) 555-0132",
+       "email": "jonah@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 11 am, Market Hall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:iris",
+       "name": "Iris Diaz",
+       "href": "/next/people/trial%3Airis",
+       "phone": "(303) 555-0130",
+       "email": "iris@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ivan",
+       "name": "Ivan Finch",
+       "href": "/next/people/trial%3Aivan",
+       "phone": "(303) 555-0131",
+       "email": "ivan@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 3 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:lou",
+       "name": "Lou Mercer",
+       "href": "/next/people/trial%3Alou",
+       "phone": "(303) 555-0137",
+       "email": "lou@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 5 pm, Oak Plaza"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:kai",
+       "name": "Kai Ibarra",
+       "href": "/next/people/trial%3Akai",
+       "phone": "(303) 555-0133",
+       "email": "kai@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:lena",
+       "name": "Lena Keller",
+       "href": "/next/people/trial%3Alena",
+       "phone": "(303) 555-0135",
+       "email": "lena@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:levi",
+       "name": "Levi Lowe",
+       "href": "/next/people/trial%3Alevi",
+       "phone": "(303) 555-0136",
+       "email": "levi@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 8 am, Cedar Park"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:kira",
+       "name": "Kira James",
+       "href": "/next/people/trial%3Akira",
+       "phone": "(303) 555-0134",
+       "email": "kira@example.com"
+      },
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 10 am, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     }
+    ]
+   },
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "waiting_report": {
+   "day": "Thursday, January 14",
+   "step": "waiting_report",
+   "sections": [
+    {
+     "id": "calls",
+     "title": "Calls and Follow-Ups",
+     "count": 6,
+     "sheets": null,
+     "flow": [],
+     "jobs": [
+      {
+       "id": "ask_report",
+       "title": "Get signature counts from 6 volunteers",
+       "sub": "",
+       "step": "waiting_report",
+       "button": "Show All 6",
+       "tasks": [
+        {
+         "id": "call_report_b_bram_wed13a",
+         "who": {
+          "key": "trial:bram",
+          "name": "Bram Sato",
+          "href": "/next/people/trial%3Abram",
+          "phone": "(303) 555-0126",
+          "email": "bram@example.com"
+         },
+         "title": "Get Bram Sato’s signature count",
+         "sub": "Wednesday, Jan 13, 4 to 6 pm, Elm Street Library. No report yet.",
+         "step": "waiting_report",
+         "action": "Enter Signature Report",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Wednesday, Jan 13, Elm Street Library"
+          },
+          {
+           "label": "After-shift report",
+           "value": "Not received yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_report_b_selma_m1",
+         "who": {
+          "key": "trial:selma",
+          "name": "Selma Quintero",
+          "href": "/next/people/trial%3Aselma",
+          "phone": "(303) 555-0175",
+          "email": "selma@example.com"
+         },
+         "title": "Get Selma Quintero’s signature count",
+         "sub": "Wednesday, Jan 13, 10 am to 12 pm, Pier Nine. No report yet.",
+         "step": "waiting_report",
+         "action": "Enter Signature Report",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Wednesday, Jan 13, Pier Nine"
+          },
+          {
+           "label": "After-shift report",
+           "value": "Not received yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_report_b_tariq_m1",
+         "who": {
+          "key": "trial:tariq",
+          "name": "Tariq Rhodes",
+          "href": "/next/people/trial%3Atariq",
+          "phone": "(303) 555-0176",
+          "email": "tariq@example.com"
+         },
+         "title": "Get Tariq Rhodes’ signature count",
+         "sub": "Wednesday, Jan 13, 3 to 5 pm, Riverside Campus. No report yet.",
+         "step": "waiting_report",
+         "action": "Enter Signature Report",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Wednesday, Jan 13, Riverside Campus"
+          },
+          {
+           "label": "After-shift report",
+           "value": "Not received yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_report_b_una_m1",
+         "who": {
+          "key": "trial:una",
+          "name": "Una Sandoval",
+          "href": "/next/people/trial%3Auna",
+          "phone": "(303) 555-0177",
+          "email": "una@example.com"
+         },
+         "title": "Get Una Sandoval’s signature count",
+         "sub": "Wednesday, Jan 13, 4 to 6 pm, Union Square. No report yet.",
+         "step": "waiting_report",
+         "action": "Enter Signature Report",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Wednesday, Jan 13, Union Square"
+          },
+          {
+           "label": "After-shift report",
+           "value": "Not received yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_report_b_viola_m1",
+         "who": {
+          "key": "trial:viola",
+          "name": "Viola Thorne",
+          "href": "/next/people/trial%3Aviola",
+          "phone": "(303) 555-0178",
+          "email": "viola@example.com"
+         },
+         "title": "Get Viola Thorne’s signature count",
+         "sub": "Wednesday, Jan 13, 9 to 11 am, Alder Commons. No report yet.",
+         "step": "waiting_report",
+         "action": "Enter Signature Report",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Wednesday, Jan 13, Alder Commons"
+          },
+          {
+           "label": "After-shift report",
+           "value": "Not received yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_report_b_wren_m1",
+         "who": {
+          "key": "trial:wren",
+          "name": "Wren Ueda",
+          "href": "/next/people/trial%3Awren",
+          "phone": "(303) 555-0179",
+          "email": "wren@example.com"
+         },
+         "title": "Get Wren Ueda’s signature count",
+         "sub": "Wednesday, Jan 13, 2 to 4 pm, Brookside Post Office. No report yet.",
+         "step": "waiting_report",
+         "action": "Enter Signature Report",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Wednesday, Jan 13, Brookside Post Office"
+          },
+          {
+           "label": "After-shift report",
+           "value": "Not received yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": null,
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "sheets_coming": {
+   "day": "Thursday, January 14",
+   "step": "sheets_coming",
+   "sections": [
+    {
+     "id": "completed_sheets",
+     "title": "Completed Sheets to Retrieve",
+     "count": 5,
+     "sheets": "completed",
+     "flow": [
+      "Volunteers",
+      "You"
+     ],
+     "jobs": [
+      {
+       "id": "receive_sheets",
+       "title": "Receive completed sheets from 5 volunteers",
+       "sub": "",
+       "step": "sheets_coming",
+       "button": "Show All 5",
+       "tasks": [
+        {
+         "id": "receive_b_tova_wed13b",
+         "who": {
+          "key": "trial:tova",
+          "name": "Tova Adler",
+          "href": "/next/people/trial%3Atova",
+          "phone": "(303) 555-0155",
+          "email": "tova@example.com"
+         },
+         "title": "Omar Haddad has Tova Adler’s completed sheets for you",
+         "sub": "Tova Adler reported 38 signatures",
+         "step": "sheets_coming",
+         "action": "I Have the Sheets",
+         "finishes": true,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "38 signatures"
+          },
+          {
+           "label": "Completed sheets",
+           "value": "Omar Haddad has the sheets for you",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "receive_b_xavier_m1",
+         "who": {
+          "key": "trial:xavier",
+          "name": "Xavier Valdez",
+          "href": "/next/people/trial%3Axavier",
+          "phone": "(303) 555-0180",
+          "email": "xavier@example.com"
+         },
+         "title": "Rosa Zimmer has Xavier Valdez’s completed sheets for you",
+         "sub": "Xavier Valdez reported 52 signatures",
+         "step": "sheets_coming",
+         "action": "I Have the Sheets",
+         "finishes": true,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "52 signatures"
+          },
+          {
+           "label": "Completed sheets",
+           "value": "Rosa Zimmer has the sheets for you",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "receive_b_yusuf_m2",
+         "who": {
+          "key": "trial:yusuf",
+          "name": "Yusuf Winslow",
+          "href": "/next/people/trial%3Ayusuf",
+          "phone": "(303) 555-0181",
+          "email": "yusuf@example.com"
+         },
+         "title": "Yusuf Winslow is going to hand completed sheets to you",
+         "sub": "At the campaign office, Friday, Jan 15. Yusuf Winslow reported 29 signatures",
+         "step": "sheets_coming",
+         "action": "I Have the Sheets",
+         "finishes": true,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "29 signatures"
+          },
+          {
+           "label": "Completed sheets",
+           "value": "Hand-off: Yusuf Winslow is going to hand the sheets to you. At the campaign office, Friday, Jan 15"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "receive_b_zadie_m3",
+         "who": {
+          "key": "trial:zadie",
+          "name": "Zadie Xiong",
+          "href": "/next/people/trial%3Azadie",
+          "phone": "(303) 555-0182",
+          "email": "zadie@example.com"
+         },
+         "title": "Omar Haddad has Zadie Xiong’s completed sheets for you",
+         "sub": "Zadie Xiong reported 40 signatures",
+         "step": "sheets_coming",
+         "action": "I Have the Sheets",
+         "finishes": true,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "40 signatures"
+          },
+          {
+           "label": "Completed sheets",
+           "value": "Omar Haddad has the sheets for you",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "receive_b_bruno_m2",
+         "who": {
+          "key": "trial:bruno",
+          "name": "Bruno Zhang",
+          "href": "/next/people/trial%3Abruno",
+          "phone": "(303) 555-0185",
+          "email": "bruno@example.com"
+         },
+         "title": "Omar Haddad has Bruno Zhang’s completed sheets for you",
+         "sub": "Bruno Zhang reported 28 signatures",
+         "step": "sheets_coming",
+         "action": "I Have the Sheets",
+         "finishes": true,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "28 signatures"
+          },
+          {
+           "label": "Completed sheets",
+           "value": "Omar Haddad has the sheets for you",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": {
+    "title": "Completed Sheets on the Way to You",
+    "people": [
+     {
+      "who": {
+       "key": "trial:amara",
+       "name": "Amara Yoder",
+       "href": "/next/people/trial%3Aamara",
+       "phone": "(303) 555-0184",
+       "email": "amara@example.com"
+      },
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "51 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Pickup: Opal Stone is going to pick up the sheets from Amara Yoder"
+       }
+      ]
+     }
+    ]
+   },
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "being_counted": {
+   "day": "Thursday, January 14",
+   "step": "being_counted",
+   "sections": [
+    {
+     "id": "sheets_to_count",
+     "title": "Completed Sheets to Count and Check",
+     "count": 8,
+     "sheets": "completed",
+     "flow": [
+      "You have the sheets"
+     ],
+     "jobs": [
+      {
+       "id": "count_sheets",
+       "title": "Count sheets from 8 volunteers",
+       "sub": "",
+       "step": "being_counted",
+       "button": "Show All 8",
+       "tasks": [
+        {
+         "id": "count_b_imani_tue12",
+         "who": {
+          "key": "trial:imani",
+          "name": "Imani Brooks",
+          "href": "/next/people/trial%3Aimani",
+          "phone": "(303) 555-0171",
+          "email": "imani@example.com"
+         },
+         "title": "Count Imani Brooks’ sheets",
+         "sub": "Imani Brooks reported 52 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "52 signatures"
+          },
+          {
+           "label": "Counted",
+           "value": "Not yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_bea_m9",
+         "who": {
+          "key": "trial:bea",
+          "name": "Bea Okafor",
+          "href": "/next/people/trial%3Abea",
+          "phone": "(303) 555-0105",
+          "email": "bea@example.com"
+         },
+         "title": "Count Bea Okafor’s sheets",
+         "sub": "Bea Okafor reported 40 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Friday, Jan 15, 7 pm, Westside Transit Center"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Received"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_eli_m5",
+         "who": {
+          "key": "trial:eli",
+          "name": "Eli Reyes",
+          "href": "/next/people/trial%3Aeli",
+          "phone": "(303) 555-0113",
+          "email": "eli@example.com"
+         },
+         "title": "Count Eli Reyes’ sheets",
+         "sub": "Eli Reyes reported 26 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Received"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_flora_m7",
+         "who": {
+          "key": "trial:flora",
+          "name": "Flora Shah",
+          "href": "/next/people/trial%3Aflora",
+          "phone": "(303) 555-0122",
+          "email": "flora@example.com"
+         },
+         "title": "Count Flora Shah’s sheets",
+         "sub": "Flora Shah reported 46 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Sunday, Jan 17, 11 am, Westside Transit Center"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Received"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_ivan_m9",
+         "who": {
+          "key": "trial:ivan",
+          "name": "Ivan Finch",
+          "href": "/next/people/trial%3Aivan",
+          "phone": "(303) 555-0131",
+          "email": "ivan@example.com"
+         },
+         "title": "Count Ivan Finch’s sheets",
+         "sub": "Ivan Finch reported 32 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Shift",
+           "value": "Tuesday, Jan 19, 3 pm, Westside Transit Center"
+          },
+          {
+           "label": "Blank sheets",
+           "value": "Received"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_celeste_m2",
+         "who": {
+          "key": "trial:celeste",
+          "name": "Celeste Ashby",
+          "href": "/next/people/trial%3Aceleste",
+          "phone": "(303) 555-0186",
+          "email": "celeste@example.com"
+         },
+         "title": "Count Celeste Ashby’s sheets",
+         "sub": "Celeste Ashby reported 39 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "39 signatures"
+          },
+          {
+           "label": "Counted",
+           "value": "Not yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_enzo_m4",
+         "who": {
+          "key": "trial:enzo",
+          "name": "Enzo Chavez",
+          "href": "/next/people/trial%3Aenzo",
+          "phone": "(303) 555-0189",
+          "email": "enzo@example.com"
+         },
+         "title": "Count Enzo Chavez’s sheets",
+         "sub": "Enzo Chavez reported 27 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "27 signatures"
+          },
+          {
+           "label": "Counted",
+           "value": "Not yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "count_b_greta_m3",
+         "who": {
+          "key": "trial:greta",
+          "name": "Greta Espinoza",
+          "href": "/next/people/trial%3Agreta",
+          "phone": "(303) 555-0191",
+          "email": "greta@example.com"
+         },
+         "title": "Count Greta Espinoza’s sheets",
+         "sub": "Greta Espinoza reported 49 signatures",
+         "step": "being_counted",
+         "action": "Count Signatures",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Reported",
+           "value": "49 signatures"
+          },
+          {
+           "label": "Counted",
+           "value": "Not yet",
+           "open": true
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": null,
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "done_ask_again": {
+   "day": "Thursday, January 14",
+   "step": "done_ask_again",
+   "sections": [
+    {
+     "id": "rebook",
+     "title": "Rebook Volunteers",
+     "count": 6,
+     "sheets": null,
+     "flow": [],
+     "jobs": [
+      {
+       "id": "ask_again",
+       "title": "Rebook 6 volunteers",
+       "sub": "",
+       "step": "done_ask_again",
+       "button": "Show All 6",
+       "tasks": [
+        {
+         "id": "call_again_b_odell_mon11",
+         "who": {
+          "key": "trial:odell",
+          "name": "Odell Pierce",
+          "href": "/next/people/trial%3Aodell",
+          "phone": "(303) 555-0139",
+          "email": "odell@example.com"
+         },
+         "title": "Rebook Odell Pierce",
+         "sub": "Odell Pierce’s 29 signatures are counted.",
+         "step": "done_ask_again",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Counted",
+           "value": "29 signatures"
+          },
+          {
+           "label": "Next shift",
+           "value": "None yet"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_again_b_dmitri_m3",
+         "who": {
+          "key": "trial:dmitri",
+          "name": "Dmitri Becker",
+          "href": "/next/people/trial%3Admitri",
+          "phone": "(303) 555-0188",
+          "email": "dmitri@example.com"
+         },
+         "title": "Rebook Dmitri Becker",
+         "sub": "Dmitri Becker’s 49 signatures are counted.",
+         "step": "done_ask_again",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Counted",
+           "value": "49 signatures"
+          },
+          {
+           "label": "Next shift",
+           "value": "None yet"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_again_b_freya_m2",
+         "who": {
+          "key": "trial:freya",
+          "name": "Freya Dalton",
+          "href": "/next/people/trial%3Afreya",
+          "phone": "(303) 555-0190",
+          "email": "freya@example.com"
+         },
+         "title": "Rebook Freya Dalton",
+         "sub": "Freya Dalton’s 35 signatures are counted.",
+         "step": "done_ask_again",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Counted",
+           "value": "35 signatures"
+          },
+          {
+           "label": "Next shift",
+           "value": "None yet"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_again_b_henrik_m4",
+         "who": {
+          "key": "trial:henrik",
+          "name": "Henrik Fraser",
+          "href": "/next/people/trial%3Ahenrik",
+          "phone": "(303) 555-0192",
+          "email": "henrik@example.com"
+         },
+         "title": "Rebook Henrik Fraser",
+         "sub": "Henrik Fraser’s 25 signatures are counted.",
+         "step": "done_ask_again",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Counted",
+           "value": "25 signatures"
+          },
+          {
+           "label": "Next shift",
+           "value": "None yet"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_again_b_ingrid_m5",
+         "who": {
+          "key": "trial:ingrid",
+          "name": "Ingrid Gill",
+          "href": "/next/people/trial%3Aingrid",
+          "phone": "(303) 555-0193",
+          "email": "ingrid@example.com"
+         },
+         "title": "Rebook Ingrid Gill",
+         "sub": "Ingrid Gill’s 35 signatures are counted.",
+         "step": "done_ask_again",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Counted",
+           "value": "35 signatures"
+          },
+          {
+           "label": "Next shift",
+           "value": "None yet"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        },
+        {
+         "id": "call_again_b_joaquin_m6",
+         "who": {
+          "key": "trial:joaquin",
+          "name": "Joaquin Hobbs",
+          "href": "/next/people/trial%3Ajoaquin",
+          "phone": "(303) 555-0195",
+          "email": "joaquin@example.com"
+         },
+         "title": "Rebook Joaquin Hobbs",
+         "sub": "Joaquin Hobbs’ 45 signatures are counted.",
+         "step": "done_ask_again",
+         "action": "Email or Book",
+         "finishes": false,
+         "facts": [
+          {
+           "label": "Counted",
+           "value": "45 signatures"
+          },
+          {
+           "label": "Next shift",
+           "value": "None yet"
+          }
+         ],
+         "note": null,
+         "handOff": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "others": null,
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  },
+  "resting": {
+   "day": "Thursday, January 14",
+   "step": "resting",
+   "sections": [],
+   "others": {
+    "title": "Volunteers Who Are Temporarily Unavailable",
+    "people": [
+     {
+      "who": {
+       "key": "trial:cleo",
+       "name": "Cleo Marsh",
+       "href": "/next/people/trial%3Acleo",
+       "phone": "(303) 555-0168",
+       "email": "cleo@example.com"
+      },
+      "facts": [
+       {
+        "label": "Away until",
+        "value": "Monday, Jan 18"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:lionel",
+       "name": "Lionel Ito",
+       "href": "/next/people/trial%3Alionel",
+       "phone": "(303) 555-0196",
+       "email": "lionel@example.com"
+      },
+      "facts": [
+       {
+        "label": "Away until",
+        "value": "Saturday, Jan 23"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:marisol",
+       "name": "Marisol Jennings",
+       "href": "/next/people/trial%3Amarisol",
+       "phone": "(303) 555-0197",
+       "email": "marisol@example.com"
+      },
+      "facts": [
+       {
+        "label": "Status",
+        "value": "Currently uninterested"
+       }
+      ]
+     }
+    ]
+   },
+   "totals": [
+    {
+     "label": "Reported",
+     "n": 1599,
+     "note": "What Volunteers Reported"
+    },
+    {
+     "label": "Counted",
+     "n": 999,
+     "note": "What the Campaign Counted by Hand"
+    },
+    {
+     "label": "Verified",
+     "n": 675,
+     "note": "What the Signature Checker Verified"
+    }
+   ]
+  }
+ },
+ "people": {
+  "total": 96,
+  "filters": {
+   "q": "",
+   "step": null,
+   "ward": null,
+   "missing": null,
+   "stars": false
+  },
+  "wards": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8"
+  ],
+  "groups": [
+   {
+    "id": "new",
+    "heading": "New VHQ Signups",
+    "count": 9,
+    "people": [
+     {
+      "who": {
+       "key": "trial:nell",
+       "name": "Nell Avery",
+       "href": "/next/people/trial%3Anell",
+       "phone": "(303) 555-0142",
+       "email": "nell@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Wednesday, Jan 13"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:jasper",
+       "name": "Jasper Iverson",
+       "href": "/next/people/trial%3Ajasper",
+       "phone": "(303) 555-0164",
+       "email": "jasper@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Wednesday, Jan 13"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:keiko",
+       "name": "Keiko Jimenez",
+       "href": "/next/people/trial%3Akeiko",
+       "phone": "(303) 555-0165",
+       "email": "keiko@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Tuesday, Jan 12"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:leif",
+       "name": "Leif Kaplan",
+       "href": "/next/people/trial%3Aleif",
+       "phone": "(303) 555-0166",
+       "email": "leif@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Monday, Jan 11"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:maren",
+       "name": "Maren Larkin",
+       "href": "/next/people/trial%3Amaren",
+       "phone": "(303) 555-0167",
+       "email": "maren@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Wednesday, Jan 13"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:nadia",
+       "name": "Nadia Monroe",
+       "href": "/next/people/trial%3Anadia",
+       "phone": "(303) 555-0169",
+       "email": "nadia@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Tuesday, Jan 12"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:oscar",
+       "name": "Oscar Nilsen",
+       "href": "/next/people/trial%3Aoscar",
+       "phone": "(303) 555-0170",
+       "email": "oscar@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Monday, Jan 11"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:petra",
+       "name": "Petra Ochoa",
+       "href": "/next/people/trial%3Apetra",
+       "phone": "(303) 555-0172",
+       "email": "petra@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Wednesday, Jan 13"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:rafael",
+       "name": "Rafael Pruitt",
+       "href": "/next/people/trial%3Arafael",
+       "phone": "(303) 555-0173",
+       "email": "rafael@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "new",
+      "facts": [
+       {
+        "label": "Signed up",
+        "value": "Tuesday, Jan 12"
+       },
+       {
+        "label": "First contact",
+        "value": "Not made yet",
+        "open": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "talked",
+    "heading": "Contacted, But Not Booked Yet",
+    "count": 12,
+    "people": [
+     {
+      "who": {
+       "key": "trial:june",
+       "name": "June Castillo",
+       "href": "/next/people/trial%3Ajune",
+       "phone": "(303) 555-0118",
+       "email": "june@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call due",
+        "value": "Thursday, Jan 14",
+        "open": true
+       },
+       {
+        "label": "Your note, Monday, Jan 11",
+        "value": "June Castillo asked to talk on Thursday, Jan 14"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:walt",
+       "name": "Walt Brennan",
+       "href": "/next/people/trial%3Awalt",
+       "phone": "(303) 555-0187",
+       "email": "walt@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call on",
+        "value": "Friday, Jan 15"
+       },
+       {
+        "label": "Your note, Monday, Jan 11",
+        "value": "Ask about a Friday evening"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:vera",
+       "name": "Vera Burke",
+       "href": "/next/people/trial%3Avera",
+       "phone": "(303) 555-0152",
+       "email": "vera@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call due",
+        "value": "Thursday, Jan 14",
+        "open": true
+       },
+       {
+        "label": "Your note, Sunday, Jan 10",
+        "value": "Vera Burke asked to talk on Thursday, Jan 14"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:wes",
+       "name": "Wes Castro",
+       "href": "/next/people/trial%3Awes",
+       "phone": "(303) 555-0153",
+       "email": "wes@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Text due",
+        "value": "Thursday, Jan 14",
+        "open": true
+       },
+       {
+        "label": "Your note, Saturday, Jan 9",
+        "value": "Ask about a shift in Ward 2"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:anders",
+       "name": "Anders Abara",
+       "href": "/next/people/trial%3Aanders",
+       "phone": "(303) 555-0154",
+       "email": "anders@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call due",
+        "value": "Thursday, Jan 14",
+        "open": true
+       },
+       {
+        "label": "Your note, Friday, Jan 8",
+        "value": "Anders Abara asked to talk on Thursday, Jan 14"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:beau",
+       "name": "Beau Bishop",
+       "href": "/next/people/trial%3Abeau",
+       "phone": "(303) 555-0156",
+       "email": "beau@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Email due",
+        "value": "Thursday, Jan 14",
+        "open": true
+       },
+       {
+        "label": "Your note, Thursday, Jan 7",
+        "value": "Ask about a shift in Ward 6"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:caleb",
+       "name": "Caleb Calloway",
+       "href": "/next/people/trial%3Acaleb",
+       "phone": "(303) 555-0157",
+       "email": "caleb@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call due",
+        "value": "Thursday, Jan 14",
+        "open": true
+       },
+       {
+        "label": "Your note, Wednesday, Jan 6",
+        "value": "Caleb Calloway asked to talk on Thursday, Jan 14"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:daphne",
+       "name": "Daphne Drummond",
+       "href": "/next/people/trial%3Adaphne",
+       "phone": "(303) 555-0158",
+       "email": "daphne@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Text on",
+        "value": "Wednesday, Jan 20"
+       },
+       {
+        "label": "Your note, Tuesday, Jan 5",
+        "value": "Ask about a shift in Ward 2"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:elena",
+       "name": "Elena Eriksen",
+       "href": "/next/people/trial%3Aelena",
+       "phone": "(303) 555-0159",
+       "email": "elena@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call on",
+        "value": "Friday, Jan 15"
+       },
+       {
+        "label": "Your note, Sunday, Jan 10",
+        "value": "Elena Eriksen asked to talk on Friday, Jan 15"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:gideon",
+       "name": "Gideon Fujita",
+       "href": "/next/people/trial%3Agideon",
+       "phone": "(303) 555-0160",
+       "email": "gideon@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Email on",
+        "value": "Saturday, Jan 16"
+       },
+       {
+        "label": "Your note, Saturday, Jan 9",
+        "value": "Ask about a shift in Ward 7"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hana",
+       "name": "Hana Galvan",
+       "href": "/next/people/trial%3Ahana",
+       "phone": "(303) 555-0161",
+       "email": "hana@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Call on",
+        "value": "Sunday, Jan 17"
+       },
+       {
+        "label": "Your note, Friday, Jan 8",
+        "value": "Hana Galvan asked to talk on Sunday, Jan 17"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:isla",
+       "name": "Isla Huang",
+       "href": "/next/people/trial%3Aisla",
+       "phone": "(303) 555-0162",
+       "email": "isla@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "talked",
+      "facts": [
+       {
+        "label": "Text on",
+        "value": "Monday, Jan 18"
+       },
+       {
+        "label": "Your note, Thursday, Jan 7",
+        "value": "Ask about a shift in Ward 6"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "needs_sheets",
+    "heading": "Booked, But Needs Sheets",
+    "count": 13,
+    "people": [
+     {
+      "who": {
+       "key": "trial:priya",
+       "name": "Priya Raman",
+       "href": "/next/people/trial%3Apriya",
+       "phone": "(303) 555-0194",
+       "email": "priya@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 10 am, Elm Street Library"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Pickup or delivery not chosen",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:mabel",
+       "name": "Mabel Nash",
+       "href": "/next/people/trial%3Amabel",
+       "phone": "(303) 555-0138",
+       "email": "mabel@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 10 am, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Pickup or delivery not chosen",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:milo",
+       "name": "Milo Oduya",
+       "href": "/next/people/trial%3Amilo",
+       "phone": "(303) 555-0140",
+       "email": "milo@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 10 am, Lakeview Library"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Milo Oduya"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:nico",
+       "name": "Nico Price",
+       "href": "/next/people/trial%3Anico",
+       "phone": "(303) 555-0141",
+       "email": "nico@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 12 pm, Union Square"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Nico Price"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:noor",
+       "name": "Noor Ramos",
+       "href": "/next/people/trial%3Anoor",
+       "phone": "(303) 555-0143",
+       "email": "noor@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Pickup or delivery not chosen",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:opal",
+       "name": "Opal Stone",
+       "href": "/next/people/trial%3Aopal",
+       "phone": "(303) 555-0144",
+       "email": "opal@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 5 pm, Alder Commons"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Opal Stone"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:otis",
+       "name": "Otis Trask",
+       "href": "/next/people/trial%3Aotis",
+       "phone": "(303) 555-0145",
+       "email": "otis@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 7 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Otis Trask"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:pearl",
+       "name": "Pearl Underwood",
+       "href": "/next/people/trial%3Apearl",
+       "phone": "(303) 555-0146",
+       "email": "pearl@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Pickup or delivery not chosen",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:quinn",
+       "name": "Quinn Vega",
+       "href": "/next/people/trial%3Aquinn",
+       "phone": "(303) 555-0147",
+       "email": "quinn@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 12 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Quinn Vega"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:remy",
+       "name": "Remy Webb",
+       "href": "/next/people/trial%3Aremy",
+       "phone": "(303) 555-0148",
+       "email": "remy@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 9 am, Alder Commons"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Remy Webb"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:rory",
+       "name": "Rory Yates",
+       "href": "/next/people/trial%3Arory",
+       "phone": "(303) 555-0149",
+       "email": null
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Pickup or delivery not chosen",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:rosa",
+       "name": "Rosa Zimmer",
+       "href": "/next/people/trial%3Arosa",
+       "phone": "(303) 555-0150",
+       "email": "rosa@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 22, 7 pm, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Omar Haddad is going to deliver the blank sheets to Rosa Zimmer"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:silas",
+       "name": "Silas Abbott",
+       "href": "/next/people/trial%3Asilas",
+       "phone": "(303) 555-0151",
+       "email": "silas@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "needs_sheets",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 23, 3 pm, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Delivery: Rosa Zimmer is going to deliver the blank sheets to Silas Abbott"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "ready",
+    "heading": "Ready For Their Shift With Sheets",
+    "count": 37,
+    "people": [
+     {
+      "who": {
+       "key": "trial:theo",
+       "name": "Theo Lindqvist",
+       "href": "/next/people/trial%3Atheo",
+       "phone": "(303) 555-0163",
+       "email": "theo@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 4 pm, Elm Street Library"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:abel",
+       "name": "Abel Moss",
+       "href": "/next/people/trial%3Aabel",
+       "phone": "(303) 555-0100",
+       "email": "abel@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ada",
+       "name": "Ada Ortega",
+       "href": "/next/people/trial%3Aada",
+       "phone": "(303) 555-0101",
+       "email": "ada@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 10 am, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:alma",
+       "name": "Alma Whitfield",
+       "href": "/next/people/trial%3Aalma",
+       "phone": "(303) 555-0102",
+       "email": "alma@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 1 pm, Alder Commons"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:arlo",
+       "name": "Arlo Nakamura",
+       "href": "/next/people/trial%3Aarlo",
+       "phone": "(303) 555-0103",
+       "email": "arlo@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:asa",
+       "name": "Asa Bell",
+       "href": "/next/people/trial%3Aasa",
+       "phone": "(303) 555-0104",
+       "email": "asa@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Thursday, Jan 14, 6 pm, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:bea",
+       "name": "Bea Okafor",
+       "href": "/next/people/trial%3Abea",
+       "phone": "(303) 555-0105",
+       "email": "bea@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 7 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:clara",
+       "name": "Clara Flores",
+       "href": "/next/people/trial%3Aclara",
+       "phone": "(303) 555-0106",
+       "email": "clara@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 7 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:cora",
+       "name": "Cora Lund",
+       "href": "/next/people/trial%3Acora",
+       "phone": null,
+       "email": "cora@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 12 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:cyrus",
+       "name": "Cyrus Hart",
+       "href": "/next/people/trial%3Acyrus",
+       "phone": "(303) 555-0108",
+       "email": "cyrus@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 2 pm, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:dara",
+       "name": "Dara Mendez",
+       "href": "/next/people/trial%3Adara",
+       "phone": "(303) 555-0109",
+       "email": "dara@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Friday, Jan 15, 12 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:della",
+       "name": "Della Vance",
+       "href": "/next/people/trial%3Adella",
+       "phone": "(303) 555-0110",
+       "email": "della@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 6 pm, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:dev",
+       "name": "Dev Kapoor",
+       "href": "/next/people/trial%3Adev",
+       "phone": "(303) 555-0111",
+       "email": "dev@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Oak Plaza"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:edith",
+       "name": "Edith Sutton",
+       "href": "/next/people/trial%3Aedith",
+       "phone": "(303) 555-0112",
+       "email": "edith@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Oak Plaza"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:eli",
+       "name": "Eli Reyes",
+       "href": "/next/people/trial%3Aeli",
+       "phone": "(303) 555-0113",
+       "email": "eli@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:elsa",
+       "name": "Elsa Holm",
+       "href": "/next/people/trial%3Aelsa",
+       "phone": "(303) 555-0114",
+       "email": "elsa@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 4 pm, Cedar Park"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:emmett",
+       "name": "Emmett Doyle",
+       "href": "/next/people/trial%3Aemmett",
+       "phone": "(303) 555-0115",
+       "email": "emmett@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 2 pm, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:esme",
+       "name": "Esme Kim",
+       "href": "/next/people/trial%3Aesme",
+       "phone": "(303) 555-0116",
+       "email": "esme@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Saturday, Jan 16, 9 am, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:etta",
+       "name": "Etta Farrow",
+       "href": "/next/people/trial%3Aetta",
+       "phone": "(303) 555-0117",
+       "email": null
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ezra",
+       "name": "Ezra Cohen",
+       "href": "/next/people/trial%3Aezra",
+       "phone": "(303) 555-0119",
+       "email": "ezra@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 9 am, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:faye",
+       "name": "Faye Barnes",
+       "href": "/next/people/trial%3Afaye",
+       "phone": "(303) 555-0120",
+       "email": "faye@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 4 pm, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:felix",
+       "name": "Felix Novak",
+       "href": "/next/people/trial%3Afelix",
+       "phone": "(303) 555-0121",
+       "email": "felix@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 6 pm, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:flora",
+       "name": "Flora Shah",
+       "href": "/next/people/trial%3Aflora",
+       "phone": "(303) 555-0122",
+       "email": "flora@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:gwen",
+       "name": "Gwen Tate",
+       "href": "/next/people/trial%3Agwen",
+       "phone": null,
+       "email": "gwen@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Sunday, Jan 17, 11 am, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hank",
+       "name": "Hank Rowe",
+       "href": "/next/people/trial%3Ahank",
+       "phone": "(303) 555-0124",
+       "email": "hank@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 3 pm, Riverside Campus"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hazel",
+       "name": "Hazel Quigley",
+       "href": "/next/people/trial%3Ahazel",
+       "phone": "(303) 555-0125",
+       "email": "hazel@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 8 am, Cedar Park"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:hugo",
+       "name": "Hugo Silva",
+       "href": "/next/people/trial%3Ahugo",
+       "phone": "(303) 555-0127",
+       "email": "hugo@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 10 am, Brookside Post Office"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ida",
+       "name": "Ida Archer",
+       "href": "/next/people/trial%3Aida",
+       "phone": "(303) 555-0128",
+       "email": "ida@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Monday, Jan 18, 12 pm, Union Square"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ines",
+       "name": "Ines Boone",
+       "href": "/next/people/trial%3Aines",
+       "phone": "(303) 555-0129",
+       "email": "ines@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 11 am, Market Hall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:iris",
+       "name": "Iris Diaz",
+       "href": "/next/people/trial%3Airis",
+       "phone": "(303) 555-0130",
+       "email": "iris@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 1 pm, Hill Street Station"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ivan",
+       "name": "Ivan Finch",
+       "href": "/next/people/trial%3Aivan",
+       "phone": "(303) 555-0131",
+       "email": "ivan@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 3 pm, Westside Transit Center"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:jonah",
+       "name": "Jonah Hale",
+       "href": "/next/people/trial%3Ajonah",
+       "phone": "(303) 555-0132",
+       "email": "jonah@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 11 am, Market Hall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:kai",
+       "name": "Kai Ibarra",
+       "href": "/next/people/trial%3Akai",
+       "phone": "(303) 555-0133",
+       "email": "kai@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:kira",
+       "name": "Kira James",
+       "href": "/next/people/trial%3Akira",
+       "phone": "(303) 555-0134",
+       "email": "kira@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 10 am, Pier Nine"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:lena",
+       "name": "Lena Keller",
+       "href": "/next/people/trial%3Alena",
+       "phone": "(303) 555-0135",
+       "email": "lena@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 8 am, North Gate Mall"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:levi",
+       "name": "Levi Lowe",
+       "href": "/next/people/trial%3Alevi",
+       "phone": "(303) 555-0136",
+       "email": "levi@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 20, 8 am, Cedar Park"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:lou",
+       "name": "Lou Mercer",
+       "href": "/next/people/trial%3Alou",
+       "phone": "(303) 555-0137",
+       "email": "lou@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "ready",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Tuesday, Jan 19, 5 pm, Oak Plaza"
+       },
+       {
+        "label": "Blank sheets",
+        "value": "Received"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "waiting_report",
+    "heading": "Receiving the After-Shift Report",
+    "count": 6,
+    "people": [
+     {
+      "who": {
+       "key": "trial:bram",
+       "name": "Bram Sato",
+       "href": "/next/people/trial%3Abram",
+       "phone": "(303) 555-0126",
+       "email": "bram@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "waiting_report",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 13, Elm Street Library"
+       },
+       {
+        "label": "After-shift report",
+        "value": "Not received yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:selma",
+       "name": "Selma Quintero",
+       "href": "/next/people/trial%3Aselma",
+       "phone": "(303) 555-0175",
+       "email": "selma@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "waiting_report",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 13, Pier Nine"
+       },
+       {
+        "label": "After-shift report",
+        "value": "Not received yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:tariq",
+       "name": "Tariq Rhodes",
+       "href": "/next/people/trial%3Atariq",
+       "phone": "(303) 555-0176",
+       "email": "tariq@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "waiting_report",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 13, Riverside Campus"
+       },
+       {
+        "label": "After-shift report",
+        "value": "Not received yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:una",
+       "name": "Una Sandoval",
+       "href": "/next/people/trial%3Auna",
+       "phone": "(303) 555-0177",
+       "email": "una@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "waiting_report",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 13, Union Square"
+       },
+       {
+        "label": "After-shift report",
+        "value": "Not received yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:viola",
+       "name": "Viola Thorne",
+       "href": "/next/people/trial%3Aviola",
+       "phone": "(303) 555-0178",
+       "email": "viola@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "waiting_report",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 13, Alder Commons"
+       },
+       {
+        "label": "After-shift report",
+        "value": "Not received yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:wren",
+       "name": "Wren Ueda",
+       "href": "/next/people/trial%3Awren",
+       "phone": "(303) 555-0179",
+       "email": "wren@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "waiting_report",
+      "facts": [
+       {
+        "label": "Shift",
+        "value": "Wednesday, Jan 13, Brookside Post Office"
+       },
+       {
+        "label": "After-shift report",
+        "value": "Not received yet",
+        "open": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "sheets_coming",
+    "heading": "Returning Sheets and Signatures to the Campaign",
+    "count": 6,
+    "people": [
+     {
+      "who": {
+       "key": "trial:tova",
+       "name": "Tova Adler",
+       "href": "/next/people/trial%3Atova",
+       "phone": "(303) 555-0155",
+       "email": "tova@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "sheets_coming",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "38 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Omar Haddad has the sheets for you",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:xavier",
+       "name": "Xavier Valdez",
+       "href": "/next/people/trial%3Axavier",
+       "phone": "(303) 555-0180",
+       "email": "xavier@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "sheets_coming",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "52 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Rosa Zimmer has the sheets for you",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:yusuf",
+       "name": "Yusuf Winslow",
+       "href": "/next/people/trial%3Ayusuf",
+       "phone": "(303) 555-0181",
+       "email": "yusuf@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "sheets_coming",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "29 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Hand-off: Yusuf Winslow is going to hand the sheets to you. At the campaign office, Friday, Jan 15"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:zadie",
+       "name": "Zadie Xiong",
+       "href": "/next/people/trial%3Azadie",
+       "phone": "(303) 555-0182",
+       "email": "zadie@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "sheets_coming",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "40 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Omar Haddad has the sheets for you",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:amara",
+       "name": "Amara Yoder",
+       "href": "/next/people/trial%3Aamara",
+       "phone": "(303) 555-0184",
+       "email": "amara@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "sheets_coming",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "51 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Pickup: Opal Stone is going to pick up the sheets from Amara Yoder"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:bruno",
+       "name": "Bruno Zhang",
+       "href": "/next/people/trial%3Abruno",
+       "phone": "(303) 555-0185",
+       "email": "bruno@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "sheets_coming",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "28 signatures"
+       },
+       {
+        "label": "Completed sheets",
+        "value": "Omar Haddad has the sheets for you",
+        "open": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "being_counted",
+    "heading": "Signatures Being Counted",
+    "count": 4,
+    "people": [
+     {
+      "who": {
+       "key": "trial:imani",
+       "name": "Imani Brooks",
+       "href": "/next/people/trial%3Aimani",
+       "phone": "(303) 555-0171",
+       "email": "imani@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "being_counted",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "52 signatures"
+       },
+       {
+        "label": "Counted",
+        "value": "Not yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:celeste",
+       "name": "Celeste Ashby",
+       "href": "/next/people/trial%3Aceleste",
+       "phone": "(303) 555-0186",
+       "email": "celeste@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "being_counted",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "39 signatures"
+       },
+       {
+        "label": "Counted",
+        "value": "Not yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:enzo",
+       "name": "Enzo Chavez",
+       "href": "/next/people/trial%3Aenzo",
+       "phone": "(303) 555-0189",
+       "email": "enzo@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "being_counted",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "27 signatures"
+       },
+       {
+        "label": "Counted",
+        "value": "Not yet",
+        "open": true
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:greta",
+       "name": "Greta Espinoza",
+       "href": "/next/people/trial%3Agreta",
+       "phone": "(303) 555-0191",
+       "email": "greta@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "being_counted",
+      "facts": [
+       {
+        "label": "Reported",
+        "value": "49 signatures"
+       },
+       {
+        "label": "Counted",
+        "value": "Not yet",
+        "open": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "done_ask_again",
+    "heading": "Shift Completed, Rebook",
+    "count": 6,
+    "people": [
+     {
+      "who": {
+       "key": "trial:odell",
+       "name": "Odell Pierce",
+       "href": "/next/people/trial%3Aodell",
+       "phone": "(303) 555-0139",
+       "email": "odell@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "done_ask_again",
+      "facts": [
+       {
+        "label": "Counted",
+        "value": "29 signatures"
+       },
+       {
+        "label": "Next shift",
+        "value": "None yet"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:dmitri",
+       "name": "Dmitri Becker",
+       "href": "/next/people/trial%3Admitri",
+       "phone": "(303) 555-0188",
+       "email": "dmitri@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "done_ask_again",
+      "facts": [
+       {
+        "label": "Counted",
+        "value": "49 signatures"
+       },
+       {
+        "label": "Next shift",
+        "value": "None yet"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:freya",
+       "name": "Freya Dalton",
+       "href": "/next/people/trial%3Afreya",
+       "phone": "(303) 555-0190",
+       "email": "freya@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "done_ask_again",
+      "facts": [
+       {
+        "label": "Counted",
+        "value": "35 signatures"
+       },
+       {
+        "label": "Next shift",
+        "value": "None yet"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:henrik",
+       "name": "Henrik Fraser",
+       "href": "/next/people/trial%3Ahenrik",
+       "phone": "(303) 555-0192",
+       "email": "henrik@example.com"
+      },
+      "quadrant": "SE",
+      "star": false,
+      "step": "done_ask_again",
+      "facts": [
+       {
+        "label": "Counted",
+        "value": "25 signatures"
+       },
+       {
+        "label": "Next shift",
+        "value": "None yet"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:ingrid",
+       "name": "Ingrid Gill",
+       "href": "/next/people/trial%3Aingrid",
+       "phone": "(303) 555-0193",
+       "email": "ingrid@example.com"
+      },
+      "quadrant": "NW",
+      "star": false,
+      "step": "done_ask_again",
+      "facts": [
+       {
+        "label": "Counted",
+        "value": "35 signatures"
+       },
+       {
+        "label": "Next shift",
+        "value": "None yet"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:joaquin",
+       "name": "Joaquin Hobbs",
+       "href": "/next/people/trial%3Ajoaquin",
+       "phone": "(303) 555-0195",
+       "email": "joaquin@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "done_ask_again",
+      "facts": [
+       {
+        "label": "Counted",
+        "value": "45 signatures"
+       },
+       {
+        "label": "Next shift",
+        "value": "None yet"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "resting",
+    "heading": "Temporarily Unavailable",
+    "count": 3,
+    "people": [
+     {
+      "who": {
+       "key": "trial:cleo",
+       "name": "Cleo Marsh",
+       "href": "/next/people/trial%3Acleo",
+       "phone": "(303) 555-0168",
+       "email": "cleo@example.com"
+      },
+      "quadrant": "NE",
+      "star": false,
+      "step": "resting",
+      "facts": [
+       {
+        "label": "Away until",
+        "value": "Monday, Jan 18"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:lionel",
+       "name": "Lionel Ito",
+       "href": "/next/people/trial%3Alionel",
+       "phone": "(303) 555-0196",
+       "email": "lionel@example.com"
+      },
+      "quadrant": "SW",
+      "star": false,
+      "step": "resting",
+      "facts": [
+       {
+        "label": "Away until",
+        "value": "Saturday, Jan 23"
+       }
+      ]
+     },
+     {
+      "who": {
+       "key": "trial:marisol",
+       "name": "Marisol Jennings",
+       "href": "/next/people/trial%3Amarisol",
+       "phone": "(303) 555-0197",
+       "email": "marisol@example.com"
+      },
+      "quadrant": null,
+      "star": false,
+      "step": "resting",
+      "facts": [
+       {
+        "label": "Status",
+        "value": "Currently uninterested"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

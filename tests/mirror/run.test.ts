@@ -7,7 +7,7 @@ import { stopReading } from '../../src/lib/server/mirror/stop';
 import { TABS } from '../../src/lib/workbook/shape';
 import { problemList, rowsToFix } from '../../src/lib/server/mirror/screens';
 import { problemWords } from '../../src/lib/words';
-import { makeWorkbook, withoutTab, withPlaces, withRenamedHeader, withRetiredTabs } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn, withoutTab, withPlaces, withRenamedHeader, withRetiredTabs } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { sheetsHolding } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
@@ -555,5 +555,41 @@ describe('stamping blank Sheet log IDs', () => {
 		const shiftStamped = blankShiftRows.map((i) => String(g.wb['Shifts'][i][shiftIdCol] ?? ''));
 		for (const id of shiftStamped) expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
 		expect(shiftStamped.some((id) => !/^[A-Z][A-Z0-9]{11}$/.test(id))).toBe(true);
+	});
+
+	test('a synced read never stamps Places IDs even if someone adds an ID column on Places', async () => {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+
+		// 1. Without a Places ID column, nothing is stamped and sheet_id stays null.
+		const noIdOrg = await linkedOrg('No Places ID', 'synced');
+		const noIdWb = withPlaces(syncedWorkbook());
+		const gNoId = sheetsHolding(noIdWb, syncedCompute);
+		expect(await runRead(noIdOrg.db, noIdOrg.orgId, NOW, gNoId.fetch, options)).toEqual({ ok: true });
+		const noIdScoped = forOrg(noIdOrg.db, noIdOrg.orgId);
+		expect((await noIdScoped.select(schema.place)).every((p) => p.sheet_id === null)).toBe(true);
+		expect((await noIdScoped.select(schema.event)).every((e) => e.sheet_id === null)).toBe(true);
+
+		// 2. Even if someone adds an ID column to Places later, nothing breaks and nothing is stamped.
+		const withIdOrg = await linkedOrg('With Places ID', 'synced');
+		const withIdWb = withExtraColumn(withPlaces(syncedWorkbook()), 'Places', 'ID', 99);
+		const placesGrid = withIdWb['Places'];
+		const idCol = placesGrid[0].indexOf('ID');
+		const gWithId = sheetsHolding(withIdWb, syncedCompute);
+
+		expect(await runRead(withIdOrg.db, withIdOrg.orgId, NOW, gWithId.fetch, options)).toEqual({ ok: true });
+
+		const scoped = forOrg(withIdOrg.db, withIdOrg.orgId);
+		const places = await scoped.select(schema.place);
+		const events = await scoped.select(schema.event);
+		expect(places.length).toBeGreaterThan(0);
+		expect(events.length).toBeGreaterThan(0);
+		for (const p of places) {
+			expect(String(gWithId.wb['Places'][p.source_row - 1][idCol] ?? '')).toBe('');
+			expect(p.sheet_id).toBeNull();
+		}
+		for (const e of events) {
+			expect(String(gWithId.wb['Places'][e.source_row - 1][idCol] ?? '')).toBe('');
+			expect(e.sheet_id).toBeNull();
+		}
 	});
 });

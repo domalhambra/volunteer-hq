@@ -11,6 +11,8 @@ const SERIAL_ZERO = Date.UTC(1899, 11, 30);
  * fraction of a day), anything else as text. A RAW write stores the text as is.
  */
 export function asTyped(v: string): Cell {
+	// A leading apostrophe means plain text, and Sheets drops it (checked on New Look, 2027-01-01).
+	if (typeof v === 'string' && v.startsWith("'")) return v.slice(1);
 	if (/^\d+(\.\d+)?$/.test(v)) return Number(v);
 	if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return (Date.parse(`${v}T00:00:00Z`) - SERIAL_ZERO) / 86_400_000;
 	const clock = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(v.trim());
