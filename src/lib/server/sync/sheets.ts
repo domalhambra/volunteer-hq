@@ -79,11 +79,19 @@ const LOG_ID_REST = `${LOG_ID_FIRST}0123456789`;
 export const newSheetLogId = (): string =>
 	LOG_ID_FIRST[randomInt(LOG_ID_FIRST.length)] +
 	Array.from({ length: 11 }, () => LOG_ID_REST[randomInt(LOG_ID_REST.length)]).join('');
-const quoteTab = (tab: string) => `'${tab.replaceAll("'", "''")}'`;
+export const quoteTab = (tab: string) => `'${tab.replaceAll("'", "''")}'`;
 const headerRowOf = (tab: string) =>
 	Object.values(TABS).find((t) => t.name === tab)?.headerRow ?? 1;
 
-class Failure extends Error {
+export const SHEETS_API = API;
+
+export class SheetFailure extends Error {
+	constructor(readonly why: Why | 'no-tab') {
+		super(why);
+	}
+}
+
+class Failure extends SheetFailure {
 	constructor(readonly why: Why) {
 		super(why);
 	}
@@ -91,11 +99,11 @@ class Failure extends Error {
 
 /**
  * One session of calls to Google under one timeout. Every call goes through
- * `get` or `post`, which throw a `Failure`. No cell value or response body is
+ * `get` or `post`, which throw a `SheetFailure`. No cell value or response body is
  * ever logged or put in an error.
  */
-function session(opts: SheetOptions) {
-	const { token = writeToken, timeoutMs = TIMEOUT_MS, fetch: fetchFn = fetch } = opts;
+export function sheetSession(opts: SheetOptions & { detectMissingTab?: boolean } = {}) {
+	const { token = writeToken, timeoutMs = TIMEOUT_MS, fetch: fetchFn = fetch, detectMissingTab = false } = opts;
 	const signal = AbortSignal.timeout(timeoutMs);
 	const within = <T>(promise: Promise<T>) =>
 		new Promise<T>((resolve, reject) => {
@@ -122,11 +130,17 @@ function session(opts: SheetOptions) {
 				bearer = await within(token());
 				res = await send(bearer);
 			}
+			if (res.status === 400 && detectMissingTab) {
+				const errBody = await within(res.json()).catch(() => null);
+				const msg = typeof errBody?.error?.message === 'string' ? errBody.error.message : '';
+				if (/unable to parse range/i.test(msg)) throw new SheetFailure('no-tab');
+				throw new Failure('google-error');
+			}
 			if (res.status < 200 || res.status >= 300) throw new Failure('google-error');
 			return await within(res.json());
 		} catch (error) {
 			if (error instanceof ServiceAccountConfigError) throw error;
-			if (error instanceof Failure) throw error;
+			if (error instanceof SheetFailure) throw error;
 			throw new Failure(signal.aborted ? 'timeout' : 'google-error');
 		}
 	};
@@ -134,6 +148,10 @@ function session(opts: SheetOptions) {
 		get: (url: string) => call(url),
 		post: (url: string, body: unknown) => call(url, { method: 'POST', body: JSON.stringify(body) })
 	};
+}
+
+function session(opts: SheetOptions) {
+	return sheetSession(opts);
 }
 
 const finish = async (run: () => Promise<WriteResult>): Promise<WriteResult> => {
