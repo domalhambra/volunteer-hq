@@ -147,9 +147,14 @@
 		min-width: 0;
 		max-width: 100%;
 	}
+	/* Stretched, so the panel is as wide as the page and not as its longest location name. */
 	details.add-shifts[open] {
 		flex: 1 1 100%;
 		width: 100%;
+		align-items: stretch;
+	}
+	details.add-shifts > summary.add-trigger {
+		align-self: flex-start;
 	}
 	details.add-shifts > summary.add-trigger,
 	details.add-shifts[open] > summary.add-trigger {
