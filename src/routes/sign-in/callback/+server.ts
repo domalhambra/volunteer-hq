@@ -11,6 +11,7 @@ import {
 	createSession
 } from '../../../lib/server/auth/session';
 import { getDb } from '../../../lib/server/db/client';
+import { landing } from '../../../lib/server/next/gate';
 
 const cookieOptions = {
 	path: '/',
@@ -56,5 +57,5 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 		const { token } = await createSession(db, found.id);
 		cookies.set(SESSION_COOKIE, token, cookieOptions);
 	}
-	redirect(303, found ? '/schedule' : '/admin');
+	redirect(303, found ? landing(found.role) : '/admin');
 };

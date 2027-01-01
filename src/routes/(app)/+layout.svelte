@@ -96,6 +96,7 @@
 <footer class="foot">
 	<div class="wrap">
 		<p class="quiet"><span title={f.orgName}>{f.orgName}</span>, Volunteer HQ</p>
+		{#if f.newPages}<Button variant="row" href="/next">Open the New Pages</Button>{/if}
 		<form method="POST" action="/sign-out">
 			<Button variant="row">Sign out</Button>
 		</form>

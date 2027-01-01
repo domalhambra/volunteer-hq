@@ -16,6 +16,9 @@ export const nextOpen = () => local() || env.VHQ_NEXT === 'on';
 
 export const mayEmail = () => local() || env.VHQ_NEXT_EMAILS === 'on';
 
+/** Where the main address and sign-in take a member: organizers to the new pages once those are open. */
+export const landing = (role: string) => (nextOpen() && role === 'organizer' ? '/next' : '/schedule');
+
 /** Why a save is refused, or null when it can go ahead. */
 export const refusal = (risk: EmailRisk): string | null =>
 	risk === 'never' || mayEmail() ? null : 'Not saved. This change can email a volunteer, and emails are switched off for the new look.';
