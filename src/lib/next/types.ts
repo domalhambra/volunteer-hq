@@ -101,7 +101,7 @@ export type Today = {
 export type PersonRow = {
 	who: Who;
 	quadrant: string | null;
-	/** People's Priority reads 1 High. */
+	/** People's Priority reads 1 (or 1 High). */
 	star: boolean;
 	step: StepId;
 	facts: Fact[];

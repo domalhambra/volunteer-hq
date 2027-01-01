@@ -215,6 +215,29 @@ describe('People saves: every save, guards, and workbook dropdown values', () =>
 		expect(writes).toHaveLength(0);
 	});
 
+	// Live's strict dropdown reads 1 and 2. The long spelling put a warning on the cell, and Live's own marks showed no star (2027-01-01).
+	it('a workbook that spells priority 1 and 2 shows its stars and gets 1, never 1 High', async () => {
+		const wb = makeFullWorkbook();
+		const col = (wb.People[0] as string[]).indexOf('Priority');
+		wb.People[1][col] = 1;
+		wb.People[2][col] = 2;
+		const { db, org, at } = await setupSynced(wb);
+		const scoped = forOrg(db, org.id);
+		const page = await peoplePage(db, org, { q: '', step: null, ward: null, missing: null, stars: true });
+		expect(JSON.stringify(page)).toContain('Avery Example');
+		expect(JSON.stringify(page)).not.toContain('Blake Sample');
+
+		const [blake] = await scoped.select(schema.person, eq(schema.person.name, 'Blake Sample'));
+		const off = await runSave(at, 'star', { person: blake.source_key, on: '0' });
+		expect(off.ok).toBe(false);
+		// One stray long spelling among the short ones changes nothing.
+		await scoped.update(schema.person, { priority: '1 High' }, eq(schema.person.name, 'Avery Example'));
+		expect((await runSave(at, 'star', { person: blake.source_key, on: '1' })).ok).toBe(true);
+		const [w] = await scoped.select(schema.sheet_write);
+		expect(w.cells).toEqual({ Priority: '1' });
+		expect(w.expect).toMatchObject({ Priority: '2' });
+	});
+
 	it('star writes 1 High, star off blanks 1 High, and star off refuses to remove 2 Medium', async () => {
 		const { db, org, at } = await setupSynced();
 		const scoped = forOrg(db, org.id);
@@ -224,7 +247,7 @@ describe('People saves: every save, guards, and workbook dropdown values', () =>
 		// Star off on 2 Medium is refused and queues nothing.
 		const refused = await runSave(at, 'star', { person: blake.source_key, on: '0' });
 		expect(refused.ok).toBe(false);
-		if (!refused.ok) expect(refused.why).toContain('2 Medium');
+		if (!refused.ok) expect(refused.why).toContain('priority 2');
 		expect((await scoped.select(schema.person, eq(schema.person.source_key, blake.source_key)))[0].priority).toBe('2 Medium');
 		expect(await scoped.select(schema.sheet_write)).toHaveLength(0);
 

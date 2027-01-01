@@ -18,6 +18,7 @@ import { keepsReading } from '../app/mode';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import type { Fact, HandOff, SectionId, StepId, Task, Who } from '../../next/types';
 import { now as clockNow } from './clock';
+import { isHighPriority } from './saves/personSync';
 import {
 	addressWords,
 	canWorkWords,
@@ -686,7 +687,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 			organizerNotes.push({ text: p.interaction_notes.trim(), from: 'Interaction notes' });
 		}
 
-		const star = norm(p.priority ?? '') === '1 high';
+		const star = isHighPriority(p.priority);
 
 		const facts = buildPersonFacts({
 			name,
