@@ -513,7 +513,8 @@ describe('appendRow', () => {
 		};
 		expect(await appendRow(SHEET_ID, 'Places', 'ignored-id', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		expect(g.writes()).toHaveLength(2);
-		expect(g.writes()[0].body.valueInputOption).toBe('RAW');
+		expect(g.writes()[0].body.valueInputOption).toBe('USER_ENTERED');
+		expect(g.writes()[0].body.data.every((d: { values: string[][] }) => d.values[0][0].startsWith("'"))).toBe(true);
 		expect(g.writes()[0].body.data.every((d: { range: string }) => d.range.startsWith("'Places'!") && d.range.endsWith('3'))).toBe(true);
 		expect(g.writes()[1].body).toEqual({
 			valueInputOption: 'USER_ENTERED',
@@ -550,29 +551,34 @@ describe('text stays text', () => {
 	const wide = ['Date', 'Start', 'End', 'Location', 'ID', 'Volunteer', 'Status', 'Signatures'];
 	const tab = () => [wide, ['', '', '', '', 'a', '', '', '']];
 
-	test('writeRow writes a clock, a name and a status RAW, and a number as typed', async () => {
+	// A RAW write drops the cell's plain-text format, so the next time picked by hand is refused (Sandbox, 2027-01-01).
+	test('a batch with a clock time goes in as typed text, which keeps the plain-text format; other text stays RAW', async () => {
 		const g = fake({ Shifts: tab() });
 		await writeRow(SHEET_ID, 'Shifts', 'a', { Start: '7:30pm', Volunteer: '=Pat', Signatures: '12' }, { token, fetch: g.fetch });
 		const sent = g.writes().map((w) => [w.body.valueInputOption, w.body.data.map((d: { values: string[][] }) => d.values[0][0])]);
 		expect(sent).toEqual([
-			['RAW', ['7:30pm', '=Pat']],
+			['USER_ENTERED', ["'7:30pm", "'=Pat"]],
 			['USER_ENTERED', ['12']]
 		]);
+		const noClock = fake({ Shifts: tab() });
+		await writeRow(SHEET_ID, 'Shifts', 'a', { Volunteer: '=Pat', Start: '' }, { token, fetch: noClock.fetch });
+		expect(noClock.writes()[0].body.valueInputOption).toBe('RAW');
 	});
 
-	test('appendRow writes the ID, Start, End and the text cells RAW first, then the date as typed', async () => {
+	test('appendRow writes the ID, Start, End and the text cells first, then the date as typed', async () => {
 		const g = fake({ Shifts: tab() });
 		const cells = { Date: '2025-12-05', Start: '7:30pm', End: '8:30pm', Location: 'Test Plaza', Volunteer: 'Pat', Status: 'Tentative' };
 		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		const [raw, typed] = g.writes();
-		expect(raw.body.valueInputOption).toBe('RAW');
+		expect(raw.body.valueInputOption).toBe('USER_ENTERED');
+		expect(raw.body.data.every((d: { values: string[][] }) => d.values[0][0].startsWith("'"))).toBe(true);
 		expect(raw.body.data).toEqual([
-			{ range: "'Shifts'!E3", values: [['newid']] },
-			{ range: "'Shifts'!B3", values: [['7:30pm']] },
-			{ range: "'Shifts'!C3", values: [['8:30pm']] },
-			{ range: "'Shifts'!D3", values: [['Test Plaza']] },
-			{ range: "'Shifts'!F3", values: [['Pat']] },
-			{ range: "'Shifts'!G3", values: [['Tentative']] }
+			{ range: "'Shifts'!E3", values: [["'newid"]] },
+			{ range: "'Shifts'!B3", values: [["'7:30pm"]] },
+			{ range: "'Shifts'!C3", values: [["'8:30pm"]] },
+			{ range: "'Shifts'!D3", values: [["'Test Plaza"]] },
+			{ range: "'Shifts'!F3", values: [["'Pat"]] },
+			{ range: "'Shifts'!G3", values: [["'Tentative"]] }
 		]);
 		expect(typed.body).toEqual({ valueInputOption: 'USER_ENTERED', data: [{ range: "'Shifts'!A3", values: [['2025-12-05']] }] });
 	});
@@ -598,7 +604,8 @@ describe('text stays text', () => {
 		const cells = { Date: '2025-12-05', Start: '7:30pm', End: '8:30pm', Location: 'Sample Library', Priority: 'FALSE' };
 		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
 		const [raw, typed] = g.writes();
-		expect(raw.body.valueInputOption).toBe('RAW');
+		expect(raw.body.valueInputOption).toBe('USER_ENTERED');
+		expect(raw.body.data.every((d: { values: string[][] }) => d.values[0][0].startsWith("'"))).toBe(true);
 		// Lands on row 3 (right under row 2), not row 5 below the empty checkbox rows.
 		expect(raw.body.data.every((d: { range: string }) => d.range.endsWith('3'))).toBe(true);
 		expect(raw.body.data.some((d: { range: string }) => d.range.startsWith("'Shifts'!E"))).toBe(false);

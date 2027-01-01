@@ -239,10 +239,19 @@ const asTyped = (value: string) =>
 	/^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value) || value === 'TRUE' || value === 'FALSE';
 const typedValue = (value: string): string | boolean => (value === 'TRUE' ? true : value === 'FALSE' ? false : value);
 
+/** A clock time as the workbook spells one: `10am`, `7:30pm`. */
+const isClockTime = (value: string) => /^\d{1,2}(:\d{2})?\s?[ap]m$/i.test(value.trim());
+/** Typed with a leading apostrophe, the way a person enters plain text: Sheets keeps the words and drops the apostrophe. */
+const asText = (value: string) => (value === '' ? '' : `'${value}`);
+
 /**
  * Writes cells of one row: the text cells RAW first, then the typed ones. `raw`
  * cells (the ID) are always RAW. The RAW batch, which holds the ID, goes first, so
  * a half-landed add is found by its ID and finished on the next try.
+ *
+ * A RAW write drops a cell's plain-text format (seen on the Sandbox, 2027-01-01). On a start or end time
+ * that breaks the next pick by hand: Sheets turns `10am` into a clock value, and the dropdown refuses it.
+ * So a batch with a clock time in it goes in as typed text instead, which keeps the format.
  */
 async function put(
 	g: ReturnType<typeof session>,
@@ -256,9 +265,13 @@ async function put(
 	const typed = cells.filter((c) => !raw.includes(c));
 	for (const [option, batch] of [['RAW', raw], ['USER_ENTERED', typed]] as const) {
 		if (batch.length === 0) continue;
+		const text = option === 'RAW' && batch.some((c) => isClockTime(c.value));
 		await g.post(`${API}/${sheet}/values:batchUpdate`, {
-			valueInputOption: option,
-			data: batch.map(({ col, value }) => ({ range: range(col), values: [[option === 'USER_ENTERED' ? typedValue(value) : value]] }))
+			valueInputOption: text ? 'USER_ENTERED' : option,
+			data: batch.map(({ col, value }) => ({
+				range: range(col),
+				values: [[text ? asText(value) : option === 'USER_ENTERED' ? typedValue(value) : value]]
+			}))
 		});
 	}
 }

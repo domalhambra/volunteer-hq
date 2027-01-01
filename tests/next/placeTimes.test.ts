@@ -55,6 +55,8 @@ type BatchCall = {
 	valueInputOption: string;
 	data: { range: string; values: unknown[][] }[];
 };
+/** The first half of a row's write: its text cells, RAW or typed with an apostrophe when a clock time is among them. */
+const isTextBatch = (c: BatchCall) => c.valueInputOption === 'RAW' || c.data.some((d) => String(d.values?.[0]?.[0] ?? '').startsWith("'"));
 
 function buildTimesWorkbook(opts: {
 	displayedThrough?: string;
@@ -187,7 +189,7 @@ async function setup(opts: {
 		if (url.includes('values:batchUpdate') && init?.body) {
 			const body = JSON.parse(String(init.body)) as BatchCall;
 			batchCalls.push(body);
-			if (failRaw && body.valueInputOption === 'RAW') {
+			if (failRaw && isTextBatch(body)) {
 				failRaw = false;
 				return new Response('err', { status: 500 });
 			}
@@ -305,7 +307,7 @@ describe('tick ordering guarantee (the tick comes last)', () => {
 				colsByRow.set(m[2], s);
 			}
 			for (const [rowNum, cols] of colsByRow.entries()) {
-				if (call.valueInputOption === 'RAW') {
+				if (isTextBatch(call)) {
 					expect(cols.has(tickL)).toBe(false);
 					const prev = seenRawByRow.get(rowNum) ?? new Set();
 					for (const c of cols) prev.add(c);
