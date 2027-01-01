@@ -34,7 +34,8 @@ var EMAILS_TABS = {
 	shifts: 'Shifts',
 	places: 'Places',
 	sheetLog: 'Sheet log',
-	templates: 'Email templates'
+	templates: 'Email templates',
+	testEmails: 'Test emails'
 };
 var EMAILS_FAILURE_KEY = 'emailsFailureMailedOn';
 var EMAILS_SORT_FAILURE_KEY = 'emailsSortHoldMailedOn';
@@ -75,6 +76,13 @@ function emailsRunLocked_(fromEdit, edit) {
 		return;
 	}
 	if (ranBaseline) return;
+	if (!fromEdit) {
+		try {
+			emailsTestRequests_();
+		} catch (err) {
+			console.log('Volunteer emails: test requests stopped: ' + emailsErrorKind_(err) + '.');
+		}
+	}
 	var ok = true;
 	try {
 		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
@@ -201,18 +209,17 @@ function emailsTestDraftEdit_(e) {
 		var kindKey = rowKey.slice(0, -' subject'.length).trim();
 		if (!kindKey) return false;
 		var et = emailsReadTemplates(values);
-		var mail = null;
+		var subj = '';
+		var body = '';
 		if (kindKey === 'welcome') {
 			var wt = typeof readTemplateRows === 'function' ? readTemplateRows(values) : null;
-			if (!wt || (!wt.subject.trim() && !wt.body.trim())) return false;
-			mail = fillWelcome(wt.subject, wt.body, {
-				name: EMAILS_EXAMPLE_VALUES['first name'],
-				link: EMAILS_EXAMPLE_VALUES['your link']
-			});
+			if (!wt) return false;
+			subj = wt.subject;
+			body = wt.body;
 		} else {
 			var tpl = Object.prototype.hasOwnProperty.call(et.emails, kindKey) ? et.emails[kindKey] : null;
-			var subj = tpl ? tpl.subject : '';
-			var body = tpl ? tpl.body : '';
+			subj = tpl ? tpl.subject : '';
+			body = tpl ? tpl.body : '';
 			if (!tpl || !tpl.found) {
 				for (var r = 0; r < values.length; r++) {
 					var rk = emailsNorm_((values[r] || [])[0]);
@@ -220,9 +227,8 @@ function emailsTestDraftEdit_(e) {
 					if (!body && rk === kindKey + ' email') body = emailsText_(values[r][2]);
 				}
 			}
-			if (!subj.trim() && !body.trim()) return false;
-			mail = emailsRender(subj, body, EMAILS_EXAMPLE_VALUES);
 		}
+		var mail = emailsRenderTestMail(kindKey, subj, body);
 		if (!mail) return false;
 		var to = String(Session.getEffectiveUser().getEmail() || '').trim();
 		var gate = emailsMailGate_();
@@ -234,7 +240,7 @@ function emailsTestDraftEdit_(e) {
 		var options = { htmlBody: mail.html };
 		if (et.fromAddress && fromOk) options.from = et.fromAddress;
 		if (et.fromName) options.name = et.fromName;
-		GmailApp.createDraft(to, 'Test: ' + mail.subject, mail.body, options);
+		GmailApp.createDraft(to, mail.subject, mail.body, options);
 		cell.setValue(false);
 		if (!fromOk) {
 			if (typeof cell.setNote === 'function') {
@@ -253,6 +259,112 @@ function emailsTestDraftEdit_(e) {
 		return true;
 	} finally {
 		lock.releaseLock();
+	}
+}
+
+/**
+ * Processes pending rows on the hidden "Test emails" tab on timed runs only.
+ * Runs in its own try/catch before emailsRun_, so a sort hold or an Off email
+ * mode never stops a test, and a failing test never stops real emails.
+ * Logs carry counts and row numbers only, never an address or wording.
+ */
+function emailsTestRequests_() {
+	var ss = SpreadsheetApp.getActiveSpreadsheet();
+	var sheet = ss.getSheetByName(EMAILS_TABS.testEmails);
+	if (!sheet) return;
+	var grid = sheet.getDataRange().getValues();
+	if (!grid || grid.length < 2) return;
+	var cols = emailsTestColumns(grid[0]);
+	if (cols.missing.length) {
+		console.log('Volunteer emails: Test emails tab is missing required headings; skipped.');
+		return;
+	}
+	var allowedList = emailsReadTestList(grid, cols);
+	var gate = emailsMailGate_();
+	var props = PropertiesService.getScriptProperties();
+	var todayEastern = emailsNow_().date;
+	var usedToday = emailsParseDailyCount(props.getProperty(EMAILS_TEST_DAILY_PROP), todayEastern);
+
+	var templatesSheet = ss.getSheetByName(EMAILS_TABS.templates);
+	var et = templatesSheet ? emailsReadTemplates(templatesSheet.getDataRange().getValues()) : { fromAddress: '', fromName: '' };
+	var fromOk = et.fromAddress ? emailsFromAddressOk_(et) : true;
+	var fromAddress = et.fromAddress && fromOk ? et.fromAddress : '';
+	var fromName = et.fromName || '';
+
+	var resultCol = cols.result + 1;
+	var doneAtCol = cols.doneAt + 1;
+	var counts = { sent: 0, drafted: 0, rejected: 0, recovered: 0, failed: 0 };
+
+	for (var r = 1; r < grid.length; r++) {
+		var row = grid[r] || [];
+		var rowNum = r + 1;
+		var req = {
+			id: row[cols.id],
+			askedAt: row[cols.askedAt],
+			askedBy: cols.askedBy >= 0 ? row[cols.askedBy] : '',
+			email: row[cols.email],
+			how: row[cols.how],
+			to: row[cols.to],
+			subject: row[cols.subject],
+			content: row[cols.content],
+			result: row[cols.result]
+		};
+		var nowMs = Date.now();
+		var decision = emailsCheckTestRequest(req, {
+			nowMs: nowMs,
+			allowedList: allowedList,
+			gate: gate,
+			usedToday: usedToday
+		});
+		if (decision.act === 'skip') continue;
+		if (decision.act === 'recover' || decision.act === 'reject') {
+			sheet.getRange(rowNum, resultCol).setValue(decision.result);
+			sheet.getRange(rowNum, doneAtCol).setValue(new Date(nowMs).toISOString());
+			SpreadsheetApp.flush();
+			if (decision.act === 'recover') counts.recovered++;
+			else counts.rejected++;
+			continue;
+		}
+		// Write Result = "Sending" and flush BEFORE sending so a cut-off run never resends.
+		sheet.getRange(rowNum, resultCol).setValue('Sending');
+		SpreadsheetApp.flush();
+		var delivered = 0;
+		try {
+			for (var i = 0; i < decision.recipients.length; i++) {
+				var mail = {
+					to: decision.recipients[i],
+					subject: decision.mail.subject,
+					body: decision.mail.body,
+					html: decision.mail.html
+				};
+				emailsDeliver_(decision.mode, mail, gate, fromAddress, fromName);
+				delivered++;
+				usedToday++;
+				props.setProperty(EMAILS_TEST_DAILY_PROP, emailsFormatDailyCount(todayEastern, usedToday));
+			}
+			var okResult = decision.mode === 'send' ? 'Sent' : 'Saved as a draft';
+			sheet.getRange(rowNum, resultCol).setValue(okResult);
+			sheet.getRange(rowNum, doneAtCol).setValue(new Date().toISOString());
+			SpreadsheetApp.flush();
+			if (decision.mode === 'send') counts.sent += delivered;
+			else counts.drafted += delivered;
+		} catch (err) {
+			sheet.getRange(rowNum, resultCol).setValue('Not sure: check the inbox');
+			sheet.getRange(rowNum, doneAtCol).setValue(new Date().toISOString());
+			SpreadsheetApp.flush();
+			counts.failed++;
+			console.log('Volunteer emails: test request on row ' + rowNum + ' failed: ' + emailsErrorKind_(err) + '.');
+		}
+	}
+	if (counts.sent || counts.drafted || counts.rejected || counts.recovered || counts.failed) {
+		console.log(
+			'Volunteer emails: test requests: ' +
+				counts.sent + ' sent, ' +
+				counts.drafted + ' drafted, ' +
+				counts.rejected + ' rejected, ' +
+				counts.recovered + ' recovered, ' +
+				counts.failed + ' failed.'
+		);
 	}
 }
 
