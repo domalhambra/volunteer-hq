@@ -103,8 +103,10 @@
 <svelte:window onkeydown={onKeyDown} />
 
 <div class="new-look" class:has-js={jsReady} data-colors={colorsAttr} data-movement={movementAttr} bind:this={rootEl}>
-	{#if !isSeeAs}
-		<p class="trial"><span class="wrap">{data.local ? 'Trial of the new look. Made-up people. Nothing leaves this Mac.' : 'Trial of the new look. Changes are saved to the connected spreadsheet.'}</span></p>
+	{#if !isSeeAs && data.local}
+		<p class="trial"><span class="wrap">Trial of the new look. Made-up people. Nothing leaves this Mac.</span></p>
+	{:else if !isSeeAs && !data.mayEmail}
+		<p class="trial"><span class="wrap">Book and cancel shifts, edit shift times and email addresses, and plan blank sheets in the earlier version for now. <a href="/schedule">Open the Earlier Version</a></span></p>
 	{/if}
 
 	{#if data.notReading && !isSeeAs}
@@ -181,6 +183,8 @@
 		<footer class="wrap foot-links">
 			<a class="key next-key foot-btn" href="/next/as" aria-current={on('/next/as') ? 'true' : undefined}>See As a Volunteer</a>
 			<a class="key next-key foot-btn" href="/next/settings" aria-current={on('/next/settings') ? 'true' : undefined}>Settings</a>
+			<a class="key next-key foot-btn" href="/schedule">Open the Earlier Version</a>
+			<form method="POST" action="/sign-out"><button class="key next-key foot-btn">Sign Out</button></form>
 		</footer>
 	{/if}
 </div>

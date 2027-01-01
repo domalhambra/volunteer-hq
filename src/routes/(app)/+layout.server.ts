@@ -3,6 +3,7 @@ import type { LayoutServerLoad } from './$types';
 import { member, takeFlash, workbookLink } from '../../lib/server/app/guard';
 import { keepsReading } from '../../lib/server/app/mode';
 import { getDb } from '../../lib/server/db/client';
+import { nextOpen } from '../../lib/server/next/gate';
 import { readGroup, rowsToFix } from '../../lib/server/mirror/screens';
 import { waitingFor } from '../../lib/server/app/waiting';
 import { lastMatchedWords, parseReadError, readErrorWords } from '../../lib/words';
@@ -24,6 +25,7 @@ export const load: LayoutServerLoad = async (event) => {
 			mode: group.mode,
 			petitionOn: group.petition_on,
 			hidden,
+			newPages: organizer && nextOpen(),
 			// After the move the workbook is not read, so the line says so.
 			lastMatched:
 				!keepsReading(group.mode)
