@@ -21,4 +21,4 @@ export const landing = (role: string) => (nextOpen() && role === 'organizer' ? '
 
 /** Why a save is refused, or null when it can go ahead. */
 export const refusal = (risk: EmailRisk): string | null =>
-	risk === 'never' || mayEmail() ? null : 'Not saved. This change can email a volunteer, and emails are switched off for the new look.';
+	risk === 'never' || mayEmail() ? null : 'Not saved. This change can email a volunteer, and emails are switched off on the new pages. Use the earlier version for now.';

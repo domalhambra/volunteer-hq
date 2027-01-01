@@ -105,8 +105,6 @@
 <div class="new-look" class:has-js={jsReady} data-colors={colorsAttr} data-movement={movementAttr} bind:this={rootEl}>
 	{#if !isSeeAs && data.local}
 		<p class="trial"><span class="wrap">Trial of the new look. Made-up people. Nothing leaves this Mac.</span></p>
-	{:else if !isSeeAs && !data.mayEmail}
-		<p class="trial"><span class="wrap">Book and cancel shifts, edit shift times and email addresses, and plan blank sheets in the earlier version for now. <a href="/schedule">Open the Earlier Version</a></span></p>
 	{/if}
 
 	{#if data.notReading && !isSeeAs}

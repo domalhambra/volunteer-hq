@@ -4,7 +4,7 @@ import { member, takeFlash } from '../../lib/server/app/guard';
 import { getDb } from '../../lib/server/db/client';
 import { choices } from '../../lib/server/next/choices';
 import { neverTaken } from '../../lib/server/next/notTaken';
-import { mayEmail, nextOpen } from '../../lib/server/next/gate';
+import { nextOpen } from '../../lib/server/next/gate';
 import { loadNextState } from '../../lib/server/next/state';
 import { SIGNUPS_COOKIE, newSignupsFrom } from '../../lib/next/motion/signups';
 import { DISPLAY_COOKIE, parseDisplayCookie } from '../../lib/next/settings/display';
@@ -53,7 +53,6 @@ export const load: LayoutServerLoad = async (event) => {
 		choices: choiceList,
 		flash: takeFlash(event.cookies),
 		local: import.meta.env.DEV,
-		mayEmail: mayEmail(),
 		today: state.today,
 		signups,
 		display
