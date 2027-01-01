@@ -430,6 +430,7 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 		container: tasks / inline-size;
 	}
@@ -457,10 +458,12 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 	}
 	.pipe-more-wrap {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		margin-top: var(--space-2);
 	}
@@ -470,6 +473,7 @@
 		border: 1px solid var(--next-row);
 		border-radius: var(--radius-key);
 		padding: var(--space-1) var(--space-3);
+		min-width: 0;
 	}
 	.pipe-person-item.is-quiet {
 		padding: var(--space-2) var(--space-3);

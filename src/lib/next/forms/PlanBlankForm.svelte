@@ -396,6 +396,8 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: var(--space-1);
+		min-width: 0;
+		max-width: 100%;
 	}
 	.field-col label {
 		font-size: var(--fs-label);
@@ -413,6 +415,14 @@
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: var(--space-2) var(--space-3);
+		width: 100%;
+	}
+	details.way-disclosure {
+		min-width: 0;
+		max-width: 100%;
+	}
+	details.way-disclosure[open] {
+		flex: 1 1 100%;
 		width: 100%;
 	}
 	details.way-disclosure > summary.key {

@@ -428,6 +428,11 @@
 	}
 
 	@media (max-width: 720px) {
+		.behind-table,
+		.behind-table tbody {
+			display: block;
+			width: 100%;
+		}
 		.behind-table thead {
 			position: absolute;
 			width: 1px;
@@ -445,6 +450,8 @@
 		.behind-table tbody th,
 		.behind-table td {
 			flex: 1 1 100%;
+			min-width: 0;
+			max-width: 100%;
 			padding: 0;
 			border: 0;
 			text-align: start;
