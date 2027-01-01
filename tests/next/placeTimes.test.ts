@@ -779,3 +779,19 @@ describe('times after the campaign’s last day', () => {
 		expect(some.ok && some.words).toContain('within about five minutes');
 	});
 });
+
+describe('a read while weekly times still wait (the Sandbox fault of 2027-01-01)', () => {
+	test.each<[SaveName, Record<string, string | string[]>]>([
+		['placeTimes', { place: 'place:test plaza', days: ['Mon, Wed'], start: ['09:00'], end: ['11:00'], spots: ['2'] }],
+		['addPlace', { name: 'Waiting Plaza', address: '12 Birch St NW', ward: '3', quadrant: 'NW', days: ['Mon'], start: ['09:00'], end: ['11:00'], spots: ['2'] }]
+	])('%s: the read still stores, and the save lands after', async (name, entries) => {
+		const later = (s: number) => new Date(NOW.getTime() + s * 1000);
+		const { db, orgId, run, drain, reread } = await setup();
+		expect(await run(name, entries)).toMatchObject({ ok: true });
+		const waiting = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => w.written_at === null);
+		expect(waiting.length).toBeGreaterThan(0);
+		expect(await reread(later(10))).toEqual({ ok: true });
+		expect(await drain(later(20))).toEqual({ written: waiting.length, failed: 0 });
+		expect(await reread(later(30))).toEqual({ ok: true });
+	});
+});

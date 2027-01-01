@@ -766,12 +766,15 @@ async function drainLeased(
 	return counts;
 }
 
-/** Timestamp columns come back from jsonb as text. */
+/**
+ * Timestamp columns come back from jsonb as text. `org_id` is left out: a scoped write sets its own, and
+ * refuses a copy that carries one, which would stop the whole read while such a write waits.
+ */
 function revive(table: TabTable, record: Record<string, unknown>): Record<string, unknown> {
 	const columns = getTableColumns(table) as Record<string, PgColumn>;
 	return Object.fromEntries(
 		Object.entries(record)
-			.filter(([k]) => k in columns)
+			.filter(([k]) => k in columns && k !== 'org_id')
 			.map(([k, v]) => [k, columns[k].columnType === 'PgTimestamp' && typeof v === 'string' ? new Date(v) : v])
 	);
 }

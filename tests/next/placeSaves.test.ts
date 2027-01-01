@@ -503,6 +503,30 @@ describe('placePriority', () => {
 	});
 });
 
+// Found on the Sandbox, 2027-01-01: after a bad sort on People, writes wait for a good read. A waiting Places
+// write made that read fail, so the app would have stopped following the spreadsheet for good.
+describe('a read while a Places save still waits', () => {
+	const later = (s: number) => new Date(NOW.getTime() + s * 1000);
+	test.each<[SaveName, Record<string, string | string[]>]>([
+		['placePriority', { place: 'place:example market', on: '1' }],
+		['showPlace', { place: 'place:example market', on: '0' }],
+		['editPlace', { place: 'place:example market', address: '99 Made Up St NE', ward: 'Ward 5', quadrant: 'NE', notes: 'By the door' }]
+	])('%s keeps waiting, the read still stores, and the save lands after', async (name, entries) => {
+		const { db, orgId, run, drain, reread } = await setup({ includeIdCol: false });
+		const saved = await run(name, entries);
+		expect(saved).toMatchObject({ ok: true });
+		const waiting = await forOrg(db, orgId).select(schema.sheet_write);
+		expect(waiting.length).toBeGreaterThan(0);
+		expect(waiting.every((w) => w.written_at === null)).toBe(true);
+
+		expect(await reread(later(10))).toEqual({ ok: true });
+		const sent = await drain(later(20));
+		expect(sent.failed).toBe(0);
+		expect(sent.written).toBe(waiting.length);
+		expect(await reread(later(30))).toEqual({ ok: true });
+	});
+});
+
 describe('showPlace', () => {
 	test('toggles Info is in Order (with old Sandbox Ready for Shifts and Create Shifts aliases), ticks Display Shifts on turn-on and Undo of hide, and uses new wording', async () => {
 		const { db, orgId, ctx, run, drain, placeCol, placeRows } = await setup({
