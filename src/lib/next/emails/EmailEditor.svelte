@@ -8,6 +8,8 @@
 	import { checkEmail } from './check';
 	import { onMount, tick, untrack } from 'svelte';
 	import SaveForm from '../SaveForm.svelte';
+	import TestEmailPanel from './TestEmailPanel.svelte';
+	import type { TestEmailClientState } from '../../server/next/testEmails';
 	import { usable } from '../../schedule/templates';
 	import {
 		docToMarks,
@@ -30,7 +32,8 @@
 		exampleVolunteer,
 		fromLine,
 		saveRefusal = null,
-		heldNotice = null
+		heldNotice = null,
+		testEmails = null
 	}: {
 		email: EmailSummary;
 		fillIns: readonly FillInChoice[];
@@ -39,6 +42,7 @@
 		fromLine: string;
 		saveRefusal?: string | null;
 		heldNotice?: string | null;
+		testEmails?: TestEmailClientState | null;
 	} = $props();
 
 	let jsReady = $state(false);
@@ -921,21 +925,32 @@
 			<p class="email-meaning">Every “{email.sentenceName}” email sent from now on uses these words.</p>
 
 			<div class="editor-save-slot">
-				<SaveForm
-					save="emailWords"
-					fields={{ email: email.key, subject: subjectMarks, body: bodyMarks }}
-					label="Save the Email"
-					primary
-					disabled={!canSave}
-					onsaved={(res) => {
-						if (res.ok) {
-							savedSubject = subjectMarks;
-							savedBody = bodyMarks;
-							undoStack = [];
-							redoStack = [];
-						}
-					}}
-				/>
+				<div class="editor-primary-row">
+					<SaveForm
+						save="emailWords"
+						fields={{ email: email.key, subject: subjectMarks, body: bodyMarks }}
+						label="Save the Email"
+						primary
+						disabled={!canSave}
+						onsaved={(res) => {
+							if (res.ok) {
+								savedSubject = subjectMarks;
+								savedBody = bodyMarks;
+								undoStack = [];
+								redoStack = [];
+							}
+						}}
+					/>
+					{#if testEmails}
+						<TestEmailPanel
+							emailKey={email.key}
+							{subjectMarks}
+							{bodyMarks}
+							initialState={testEmails}
+							wordingOk={usable(liveCheck)}
+						/>
+					{/if}
+				</div>
 				{#if isDirty}
 					<div class="editor-secondary">
 						<button type="button" class="key next-key" onclick={discardChanges}>Discard Unsaved Changes</button>
@@ -972,6 +987,18 @@
 				{/if}
 
 				<p class="email-meaning">Every “{email.sentenceName}” email sent from now on uses these words.</p>
+
+				{#if testEmails}
+					<div class="nojs-test-slot">
+						<TestEmailPanel
+							emailKey={email.key}
+							{subjectMarks}
+							{bodyMarks}
+							initialState={testEmails}
+							insideForm
+						/>
+					</div>
+				{/if}
 			</SaveForm>
 		{/if}
 	</div>
@@ -1244,6 +1271,19 @@
 		font-size: var(--fs-body);
 		font-weight: 600;
 		color: var(--text);
+	}
+	.editor-save-slot {
+		display: grid;
+		gap: var(--space-3);
+	}
+	.editor-primary-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+	}
+	.nojs-test-slot {
+		width: 100%;
 	}
 	.editor-secondary {
 		display: flex;

@@ -54,6 +54,7 @@
 		fromLine={detail.fromLine}
 		saveRefusal={detail.saveRefusal}
 		heldNotice={detail.heldNotice}
+		testEmails={data.testEmails ?? null}
 	/>
 </main>
 
