@@ -111,6 +111,10 @@
 		<p class="not-reading" role="alert"><span class="wrap"><strong>The app cannot read the spreadsheet right now.</strong> {data.notReading.why} {data.notReading.since} <a href="/home/connect">Check the Spreadsheet</a></span></p>
 	{/if}
 
+	{#if data.missed > 0 && !isSeeAs && data.path !== '/next/overview'}
+		<p class="not-reading" role="status"><span class="wrap"><strong>{data.missed === 1 ? '1 change' : `${data.missed} changes`} did not go into the spreadsheet.</strong> <a href="/home/problems">{data.missed === 1 ? 'See the Change' : 'See the Changes'}</a></span></p>
+	{/if}
+
 	{#if showSignups && data.signups && data.signups.length > 0}
 		<SignupStrip items={data.signups} today={data.today} path={data.path} />
 	{/if}

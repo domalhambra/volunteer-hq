@@ -3,6 +3,7 @@ import type { LayoutServerLoad } from './$types';
 import { member, takeFlash } from '../../lib/server/app/guard';
 import { getDb } from '../../lib/server/db/client';
 import { choices } from '../../lib/server/next/choices';
+import { neverTaken } from '../../lib/server/next/notTaken';
 import { nextOpen } from '../../lib/server/next/gate';
 import { loadNextState } from '../../lib/server/next/state';
 import { SIGNUPS_COOKIE, newSignupsFrom } from '../../lib/next/motion/signups';
@@ -14,7 +15,7 @@ export const load: LayoutServerLoad = async (event) => {
 	if (!nextOpen()) error(404, 'Not found');
 	const { org } = member(event);
 	const db = getDb();
-	const [choiceList, state] = await Promise.all([choices(db, org), loadNextState(db, org)]);
+	const [choiceList, state, missed] = await Promise.all([choices(db, org), loadNextState(db, org), neverTaken(db, org.id)]);
 
 	if (event.url.searchParams.get('closeSignups') === '1') {
 		event.cookies.set(SIGNUPS_COOKIE, state.today, {
@@ -47,6 +48,7 @@ export const load: LayoutServerLoad = async (event) => {
 
 	return {
 		notReading,
+		missed,
 		path: event.url.pathname,
 		choices: choiceList,
 		flash: takeFlash(event.cookies),
