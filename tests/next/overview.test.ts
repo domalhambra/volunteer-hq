@@ -387,7 +387,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(beforeHtml).toMatch(/<details class="goal-details\b/);
 		expect(beforeHtml).toContain('action="/next/save?/goal"');
 		// Without JavaScript, the submit button must stay enabled so the form works natively.
-		expect(beforeHtml).toMatch(/<button class="key next-primary" aria-busy="false">[\s\S]*?Save the Goal<\/button>/);
+		expect(beforeHtml).toMatch(/<button class="key next-primary[^"]*" aria-busy="false">[\s\S]*?Save the Goal<\/button>/);
 		expect(beforeHtml).not.toContain('Saved in the app only');
 
 		const saveGoal = RUNS.goal!;
