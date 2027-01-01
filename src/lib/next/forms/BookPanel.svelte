@@ -423,7 +423,9 @@
 		width: fit-content;
 	}
 	.shift-act {
-		flex: none;
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 100%;
 	}
 	.err {
 		font-weight: 600;

@@ -338,7 +338,8 @@
 {#if why}<p class="why" role="alert">{why}</p>{/if}
 
 <style>
-	.save { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+	.save { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); max-width: 100%; min-width: 0; }
+	.save > button.key { overflow-wrap: anywhere; }
 	.saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); background: var(--next-sand); color: var(--next-on-sand); border-radius: var(--radius); }
 	.saved:focus { outline: none; }
 	.saved:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
