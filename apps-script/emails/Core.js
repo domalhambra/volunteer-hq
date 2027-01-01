@@ -2262,6 +2262,8 @@ var EMAILS_TEST_MAX_ADDRESSES = 5;
 var EMAILS_TEST_MAX_LIST = 20;
 var EMAILS_TEST_DAILY_LIMIT = 30;
 var EMAILS_TEST_MAX_AGE_MS = 60 * 60 * 1000;
+/** The app's clock and the script's can differ a little, so a request just ahead of now still counts. */
+var EMAILS_TEST_CLOCK_SLACK_MS = 2 * 60 * 1000;
 var EMAILS_TEST_DAILY_PROP = 'emailsTestDailyCount';
 var EMAILS_PLAIN_ADDR_RE = /^[^\s@,;<>"'()\\]+@(?:[^\s@,;<>"'()\\.]+\.)+[^\s@,;<>"'()\\.]{2,}$/;
 
@@ -2377,7 +2379,7 @@ function emailsCheckTestRequest(req, opts) {
 	if (!emailsBlank_(req.result)) return { act: 'skip' };
 
 	var askedMs = emailsParseTestAskedAt(req.askedAt);
-	if (askedMs === null || askedMs > opts.nowMs) {
+	if (askedMs === null || askedMs - opts.nowMs > EMAILS_TEST_CLOCK_SLACK_MS) {
 		return { act: 'reject', result: 'Not sent: bad time' };
 	}
 	if (opts.nowMs - askedMs >= EMAILS_TEST_MAX_AGE_MS) {

@@ -123,6 +123,18 @@
 		stopPolling();
 	});
 
+	/** Opening the panel tries again when the page could not read the list. */
+	async function onOpen(e: Event) {
+		if (!(e.currentTarget as HTMLDetailsElement).open || listState.ok || listState.missingTab) return;
+		try {
+			const res = await fetch('/next/emails/test', { headers: { accept: 'application/json' } });
+			const data = res.ok ? await res.json() : null;
+			if (data?.ok) listState = { ok: true, list: data.list };
+		} catch {
+			// The words already on the panel say the list could not be read.
+		}
+	}
+
 	function toggleAddress(addr: string, checked: boolean) {
 		errorText = '';
 		if (checked) {
@@ -186,7 +198,7 @@
 	const buttonLabel = $derived(how === 'Draft' ? 'Save Test Draft' : 'Send Test Email');
 </script>
 
-<details class="test-card" use:settle>
+<details class="test-card" use:settle ontoggle={onOpen}>
 	<summary class="key next-key test-trigger">Send a Test</summary>
 	<div class="test-panel">
 		{#if !listState.ok}
@@ -281,6 +293,11 @@
 						<span>Save as a Draft</span>
 					</label>
 				</fieldset>
+
+				<p class="test-help">
+					Uses the wording on the page, saved or not, with a made-up volunteer’s details.
+					{#if how === 'Draft'}The draft waits in the campaign’s own Gmail, under Drafts. Nobody gets an email.{/if}
+				</p>
 
 				{#if errorText}
 					<p class="test-error" role="alert">{errorText}</p>
@@ -388,6 +405,12 @@
 		width: 1.15em;
 		height: 1.15em;
 		margin: 0;
+	}
+	.test-help {
+		margin: 0;
+		max-width: 60ch;
+		font-size: var(--fs-label);
+		color: var(--text-muted);
 	}
 	.test-error {
 		margin: 0;

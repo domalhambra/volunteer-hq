@@ -22,6 +22,7 @@ import {
 } from '../sync/testEmails';
 import { isTemplateKey, templateCheckWords } from './saves/emails';
 
+const PAGE_WAIT_MS = 3000;
 export const MISSING_TAB_WORDS = 'Test emails are not set up in this spreadsheet yet.';
 
 type OrgRef = Pick<typeof schema.org.$inferSelect, 'workbook_id' | 'time_zone'>;
@@ -152,7 +153,16 @@ export async function loadTestEmailState(
 	org: OrgRef,
 	sheetOpts?: SheetOptions
 ): Promise<TestEmailClientState> {
-	const status = await loadTestEmailStatus(org, { sheetOpts });
+	// The page never waits long for Google: the panel asks again when it is opened.
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const slow = new Promise<TestEmailStatusResult>((done) => {
+		timer = setTimeout(
+			() => done({ ok: false, missingTab: false, why: 'Could not read the Test emails tab from the spreadsheet.' }),
+			PAGE_WAIT_MS
+		);
+	});
+	const status = await Promise.race([loadTestEmailStatus(org, { sheetOpts }), slow]);
+	clearTimeout(timer);
 	if (!status.ok) return status;
 	return { ok: true, list: status.list };
 }
