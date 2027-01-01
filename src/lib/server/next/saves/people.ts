@@ -28,7 +28,7 @@ import {
 	isSendingStatus,
 	loadEditablePerson,
 	peopleColumnStatus,
-	PRIORITY_HIGH,
+	highWord,
 	QUADRANTS,
 	queuePeopleUpdate,
 	STATUS_CALL_DONE_NO_WELCOME,
@@ -155,20 +155,21 @@ const star: SaveRun = (at, form) =>
 				return { ok: true, words: `${name} is already a priority volunteer.` };
 			}
 			const words = `${name} is now a priority volunteer.`;
+			const high = await highWord(t, at.org.id);
 			const done = await updateTracked(t, at.org.id, { by: at.by, batch, words }, 'person', person.source_key, {
-				priority: PRIORITY_HIGH
+				priority: high
 			});
-			if (await queuePeopleUpdate(t, at.org, person, person, { [PRIORITY_HEADER]: PRIORITY_HIGH }, `${name}: Priority`)) {
+			if (await queuePeopleUpdate(t, at.org, person, person, { [PRIORITY_HEADER]: high }, `${name}: Priority`)) {
 				markQueued();
 			}
 			return { ok: true, words: `Saved. ${words}`, change: done?.change };
 		}
 
-		// Star off never removes the lower Priority level (2 Medium).
+		// Star off never removes the lower Priority level (2, or 2 Medium).
 		if (isMediumPriority(person.priority) || isMediumPriority(effectivePriority)) {
 			return {
 				ok: false,
-				why: `Not saved. ${name} has 2 Medium priority in the spreadsheet, so removing the star leaves 2 Medium in place.`
+				why: `Not saved. ${name} has priority 2 in the spreadsheet, so removing the star leaves the 2 in place.`
 			};
 		}
 		if (!(person.priority ?? '').trim()) {

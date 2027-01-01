@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { forOrg } from '../../db/scope';
@@ -20,9 +20,14 @@ import { formatPhone } from '../words';
 export type Org = typeof schema.org.$inferSelect;
 export type Person = typeof schema.person.$inferSelect;
 
-/** People Priority dropdown values (docs/handbook.md, docs/decisions.md 2026-12-17). */
-export const PRIORITY_HIGH = '1 High';
-export const PRIORITY_MEDIUM = '2 Medium';
+/**
+ * People Priority dropdown values. Live's dropdown reads 1 and 2; the Sandbox's still reads 1 High and 2 Medium.
+ * Both are understood, and a save uses the spelling the workbook uses (`highWord`): a strict dropdown marks any other.
+ */
+export const PRIORITY_HIGH = '1';
+export const PRIORITY_HIGH_LONG = '1 High';
+export const PRIORITY_MEDIUM = '2';
+export const PRIORITY_MEDIUM_LONG = '2 Medium';
 
 /** People Can deliver Yes/No help column dropdown values (docs/handbook.md, docs/decisions.md 2026-12-11). */
 export const CAN_DELIVER_YES = 'Yes';
@@ -57,10 +62,17 @@ export function canMarkCallDone(status: string | null | undefined): boolean {
 }
 
 export const isHighPriority = (priority: string | null | undefined): boolean =>
-	norm(priority ?? '') === norm(PRIORITY_HIGH);
+	[PRIORITY_HIGH, PRIORITY_HIGH_LONG].some((w) => norm(w) === norm(priority ?? ''));
+
+/** How this workbook spells the top priority: 1 High only when every mark on People is spelled the long way. */
+export async function highWord(t: Db, orgId: string): Promise<string> {
+	const marks = (await forOrg(t, orgId).select(schema.person, isNotNull(schema.person.priority))).map((p) => norm(p.priority ?? '')).filter(Boolean);
+	const long = [PRIORITY_HIGH_LONG, PRIORITY_MEDIUM_LONG].map(norm);
+	return marks.length > 0 && marks.every((m) => long.includes(m)) ? PRIORITY_HIGH_LONG : PRIORITY_HIGH;
+}
 
 export const isMediumPriority = (priority: string | null | undefined): boolean =>
-	norm(priority ?? '') === norm(PRIORITY_MEDIUM);
+	[PRIORITY_MEDIUM, PRIORITY_MEDIUM_LONG].some((w) => norm(w) === norm(priority ?? ''));
 
 /** Hard guard: no People save or Undo may ever queue a sending Status value. */
 export function assertSafePeopleCells(cells: Cells): void {
