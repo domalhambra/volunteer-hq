@@ -15,7 +15,7 @@ import { droppedSince, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { wardsIn } from '../../schedule/wards';
 import { norm } from '../../workbook/keys';
 import { keepsReading } from '../app/mode';
-import { collectedOnHome, type Collected } from '../app/homeNumbers';
+import { collectedOnHome, SHEET_LOG_FROM, type Collected } from '../app/homeNumbers';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import type { Fact, HandOff, SectionId, StepId, Task, Who } from '../../next/types';
 import { now as clockNow } from './clock';
@@ -66,6 +66,11 @@ export type BookingStateView = {
 	blankHandOff: HandOff;
 	reportedCount: number | null;
 	hasReport: boolean;
+	/**
+	 * Reported before the Sheet log took over, with no row there: its signatures
+	 * are in the tally typed on Home, so nothing is left to pick up or count.
+	 */
+	beforeSheetLog: boolean;
 	collected: boolean;
 	countedCount: number | null;
 	whoCollects: string | null;
@@ -506,8 +511,20 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 
 			const stackSheetId =
 				b.stack_sheet_id?.trim() || (plan?.stack_id ? stackById.get(plan.stack_id)?.sheet_log_id : null) || null;
+			// Anything entered about its sheets in the app keeps the shift in the usual steps.
+			const beforeSheetLog =
+				keepsReading(group.mode) &&
+				collected.fromTyped > 0 &&
+				sh.date < SHEET_LOG_FROM &&
+				!stackSheetId &&
+				b.with_circulator !== null &&
+				!filled(report?.return_how) &&
+				!filled(plan?.collector) &&
+				!filled(plan?.collect_on);
 			const req = stackSheetId
 				? (requestBySheetId.get(stackSheetId) ?? null)
+				: beforeSheetLog
+					? null // Another shift's Sheet log row says nothing about this one.
 				: plan?.has === 'have' && isUpcoming
 					? null
 					: (theirRequests
@@ -557,9 +574,9 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 					receipt: backHandoff !== null
 				}) || reportedCount !== null;
 
-			const collected = backHandoff !== null;
+			const isCollected = backHandoff !== null;
 			const countedCount = backHandoff?.signatures ?? null;
-			const whoCollects = resolveCollectorName(plan, report, req, p.source_key);
+			const whoCollects = beforeSheetLog ? null : resolveCollectorName(plan, report, req, p.source_key);
 			const collectDay = req?.next_pickup ?? plan?.collect_on ?? (report?.return_when && /^\d{4}-\d{2}-\d{2}$/.test(report.return_when) ? report.return_when : null);
 			const collectWhere = report?.return_where ?? backHandoff?.where_text ?? null;
 			const donePickup =
@@ -598,7 +615,8 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 				blankHandOff,
 				reportedCount,
 				hasReport,
-				collected,
+				beforeSheetLog,
+				collected: isCollected,
 				countedCount,
 				whoCollects,
 				collectDay,
@@ -614,8 +632,12 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 
 		const upcoming = activeBookings.filter((b) => b.isUpcoming).sort(byShiftAsc);
 		const past = activeBookings.filter((b) => b.isPast).sort(byShiftAsc);
-		const unfinishedPast = past.filter((b) => b.countedCount === null);
-		const finishedPast = past.filter((b) => b.countedCount !== null);
+		const unfinishedPast = past.filter((b) => b.countedCount === null && !b.beforeSheetLog);
+		// Shifts counted on the Sheet log come first, so a person's facts name a count where there is one.
+		const finishedPast = [
+			...past.filter((b) => b.countedCount !== null),
+			...past.filter((b) => b.countedCount === null && b.beforeSheetLog)
+		];
 
 		const uninterested = isUninterestedStatus(p.status);
 		const awayUntil = filled(p.away_until) ? p.away_until : null;
@@ -917,7 +939,9 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 					id: `call_again_${done.booking.source_key}`,
 					who,
 					title: words.rebookTitle(who.name),
-					sub: words.rebookSub(who.name, done.countedCount ?? 0),
+					sub: done.beforeSheetLog
+						? words.rebookSubEarlier(who.name, done.reportedCount ?? 0, done.shift.date)
+						: words.rebookSub(who.name, done.countedCount ?? 0),
 					step: 'done_ask_again',
 					action: words.rebookAction,
 					finishes: false,
@@ -1364,7 +1388,12 @@ function buildPersonFacts(input: {
 		case 'done_ask_again': {
 			const b = finishedPast[0];
 			const nextFact: Fact = followUp ? followUpFact(followUp) : { label: 'Next shift', value: 'None yet' };
-			return [{ label: 'Counted', value: signaturesCountWords(b.countedCount ?? 0) }, nextFact];
+			return [
+				b.beforeSheetLog
+					? { label: 'Reported', value: signaturesCountWords(b.reportedCount ?? 0) }
+					: { label: 'Counted', value: signaturesCountWords(b.countedCount ?? 0) },
+				nextFact
+			];
 		}
 		case 'resting':
 			return awayUntil && today < awayUntil

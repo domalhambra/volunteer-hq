@@ -12,6 +12,7 @@ import { applyRead } from '../../src/lib/server/mirror/store';
 import { overviewPage } from '../../src/lib/server/next/overview';
 import { settingsPage } from '../../src/lib/server/next/settings';
 import { signaturesPage } from '../../src/lib/server/next/signatures';
+import { loadNextState } from '../../src/lib/server/next/state';
 import { todayPage } from '../../src/lib/server/next/today';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import OverviewPage from '../../src/routes/(next)/next/overview/+page.svelte';
@@ -123,6 +124,73 @@ describe('the collected total under /next equals the headline on Home', () => {
 		expect((await collectedOnHome(db, await group())).total).toBe(homeHeadline(wb) + 5);
 		await scoped.delete(schema.handoff, eq(schema.handoff.source_key, back.source_key));
 		expect((await everyPage()).totals).toEqual(all(homeHeadline(wb)));
+	});
+
+	describe('a shift reported before the Sheet log, with no row there', () => {
+		const pages = async () => {
+			const org = await group();
+			const [state, signatures] = await Promise.all([loadNextState(db, org), signaturesPage(db, org)]);
+			return { state, signatures, pickUp: signatures.pieces.find((p) => p.key === 'toPickUp')!.n };
+		};
+		/** Every shift loses its row; the first one on or after `day` reports 40. */
+		async function oneReport(day: string) {
+			await read(workbook());
+			const scoped = forOrg(db, orgId);
+			await db.update(schema.booking).set({ with_circulator: null, stack_sheet_id: null }).where(eq(schema.booking.org_id, orgId));
+			const booking = (await scoped.select(schema.booking)).find((b) => b.state === 'confirmed' || b.state === 'booked')!;
+			await scoped.update(schema.booking, { with_circulator: 40, attendance: 'showed' }, eq(schema.booking.source_key, booking.source_key));
+			await scoped.update(schema.shift, { date: day }, eq(schema.shift.source_key, booking.shift_key));
+			await scoped.delete(schema.sheet_request);
+			await scoped.delete(schema.handoff);
+			return booking;
+		}
+
+		it('has nothing to pick up, asks for nothing, and says where to check', async () => {
+			const booking = await oneReport('2025-11-20');
+			const { state, signatures, pickUp } = await pages();
+			expect(pickUp).toBe(0);
+			expect(signatures.pickUp.some((r) => r.bookingKey === booking.source_key)).toBe(false);
+			expect(state.tasks.some((t) => t.task.id === `wayback_${booking.source_key}`)).toBe(false);
+			// It stays on the page: in Reported, and in Shift Records with the place to check.
+			expect(signatures.totals.reported).toBe(40);
+			expect(signatures.records.rows.find((r) => r.bookingKey === booking.source_key)!.earlierNote).toBe(
+				'Before the Sheet log: check “Organizer tally” on Home'
+			);
+			expect(signatures.reportedToCountedWhy).toContain('1 shift with 40 signatures reported has nothing to pick up.');
+			expect(signatures.pieces.reduce((n, p) => n + p.n, 0)).toBe(signatures.totals.reported + signatures.extra);
+		});
+
+		it('is to pick up again once someone plans its way back', async () => {
+			const booking = await oneReport('2025-11-20');
+			await forOrg(db, orgId).insert(schema.sheet_plan, {
+				booking_key: booking.source_key,
+				person_key: booking.person_key,
+				shift_key: booking.shift_key,
+				collector: 'Sam Member',
+				answered_at: new Date('2025-12-01T12:00:00Z'),
+				answered_by: 'sam@example.org'
+			});
+			expect((await pages()).pickUp).toBe(40);
+		});
+
+		it('is to pick up when no tally is typed on Home, since its signatures are nowhere else', async () => {
+			await oneReport('2025-11-20');
+			await db.update(schema.count_source).set({ with_circulator: 0, in_field_hands: 0, validated: 0 }).where(eq(schema.count_source.org_id, orgId));
+			expect((await pages()).pickUp).toBe(40);
+		});
+
+		it.each([
+			['the day before', '2026-12-14', 0],
+			['the first day', '2026-12-15', 40]
+		])('the Sheet log takes over on its first day: %s', async (_, day, left) => {
+			vi.useFakeTimers({ now: new Date('2026-12-20T17:00:00Z'), toFake: ['Date'] });
+			try {
+				await oneReport(day);
+				expect((await pages()).pickUp).toBe(left);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
 	});
 
 	it('a typed tally is shown as collected and not verified', async () => {

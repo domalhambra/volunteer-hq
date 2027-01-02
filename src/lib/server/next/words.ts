@@ -98,6 +98,11 @@ export function formatPhone(phone: string | null | undefined): string | null {
 	return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : raw;
 }
 
+/** Where the signatures of a shift from before the Sheet log are: `tally` is the count's name on Home. */
+export function beforeSheetLogWords(tally: string | null): string {
+	return tally ? `Before the Sheet log: check “${tally}” on Home` : 'Before the Sheet log: check the counts on Home';
+}
+
 /** "Bram Sato’s", "Tariq Rhodes’". */
 export function possessive(name: string): string {
 	return /s$/i.test(name) ? `${name}’` : `${name}’s`;
@@ -307,6 +312,8 @@ export function taskWords() {
 			counted === 1
 				? `${possessive(name)} 1 signature is counted.`
 				: `${possessive(name)} ${counted} signatures are counted.`,
+		rebookSubEarlier: (name: string, reported: number, day: string) =>
+			`${name} reported ${signaturesCountWords(reported)} on ${shortDayWords(day)}.`,
 		rebookAction: 'Email or Book',
 
 		openShiftTitle: (date: string, start: string, end: string) =>
