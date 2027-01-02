@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Server-rendered plain SVG graph of verified signatures against an even
+	 * Server-rendered plain SVG graph of collected signatures against an even
 	 * pace, with a single readout line above the graph that updates as the
 	 * pointer or keyboard moves (no tooltip), a subtle band marking the last
 	 * seven days, and an accessible table of the same numbers below.
@@ -50,7 +50,7 @@
 	const spanDays = $derived(startIso && endIso ? Math.max(1, daysBetween(startIso, endIso)) : 1);
 
 	const maxY = $derived(
-		Math.max(goal.signatures ?? 0, totals.verified ?? 0, ...(points.map((p) => p.verified)), 10)
+		Math.max(goal.signatures ?? 0, totals.collected ?? 0, ...(points.map((p) => p.collected)), 10)
 	);
 	const tickStep = $derived.by(() => {
 		if (maxY <= 50) return 10;
@@ -77,11 +77,11 @@
 	}
 
 	const pathD = $derived(
-		points.map((pt, i) => `${i === 0 ? 'M' : 'L'}${xAt(pt.date).toFixed(2)} ${yAt(pt.verified).toFixed(2)}`).join(' ')
+		points.map((pt, i) => `${i === 0 ? 'M' : 'L'}${xAt(pt.date).toFixed(2)} ${yAt(pt.collected).toFixed(2)}`).join(' ')
 	);
 
 	const todayX = $derived(lastPoint ? xAt(lastPoint.date) : L);
-	const dotY = $derived(lastPoint ? yAt(lastPoint.verified) : B);
+	const dotY = $derived(lastPoint ? yAt(lastPoint.collected) : B);
 	const goalY = $derived(goal.signatures !== null ? yAt(goal.signatures) : null);
 	const paceY = $derived(pace.evenPace !== null ? yAt(pace.evenPace) : null);
 
@@ -92,7 +92,7 @@
 		const width = Math.max(0, x2 - x1);
 		if (width < 2) return null;
 		const recentPoints = points.filter((p) => p.recent);
-		const minBandY = recentPoints.length ? Math.min(...recentPoints.map((p) => yAt(p.verified))) : B;
+		const minBandY = recentPoints.length ? Math.min(...recentPoints.map((p) => yAt(p.collected))) : B;
 		const labelY = minBandY < T + 34 ? B - 8 : T + 14;
 		return { x: x1, width, showLabel: width >= 64, labelY };
 	});
@@ -134,8 +134,8 @@
 	const gapLabelY = $derived(Math.min(B - 24, dotY + 2) - 6);
 
 	const toGoLabelY = $derived.by(() => {
-		if (goal.signatures === null || totals.verified === null || pace.toGo === null) return B / 2;
-		return yAt(totals.verified + pace.toGo * (narrow ? 0.3 : 0.38));
+		if (goal.signatures === null || totals.collected === null || pace.toGo === null) return B / 2;
+		return yAt(totals.collected + pace.toGo * (narrow ? 0.3 : 0.38));
 	});
 
 	const showToGoBracket = $derived(
@@ -154,13 +154,13 @@
 		if (goal.signatures === null) return null;
 		return goal.deadlineWords
 			? `Goal: ${num(goal.signatures)} by ${goal.deadlineWords}`
-			: `Goal: ${num(goal.signatures)} verified signatures`;
+			: `Goal: ${num(goal.signatures)} signatures`;
 	});
 
 	const svgLabel = $derived.by(() => {
-		if (!lastPoint || points.length === 0) return 'Verified signatures by day.';
+		if (!lastPoint || points.length === 0) return 'Collected signatures by day.';
 		const first = points[0];
-		let text = `Verified signatures moved from ${num(first.verified)} on ${history.startWords ?? first.label} to ${num(lastPoint.verified)} on ${lastPoint.label}.`;
+		let text = `Collected signatures moved from ${num(first.collected)} on ${history.startWords ?? first.label} to ${num(lastPoint.collected)} on ${lastPoint.label}.`;
 		if (goal.signatures !== null && goal.deadlineWords && pace.evenPace !== null) {
 			text += ` An even pace to ${num(goal.signatures)} by ${goal.deadlineWords} would be at ${num(pace.evenPace)}.`;
 		}
@@ -182,7 +182,7 @@
 			const pt = points[clamped];
 			const pacePart = pt.evenPace !== null ? `, even pace ${num(pt.evenPace)}` : '';
 			const recentPart = pt.recent ? ', in the last seven days' : '';
-			srAnnouncement = `${pt.label}: ${num(pt.verified)} verified${pacePart}${recentPart}`;
+			srAnnouncement = `${pt.label}: ${num(pt.collected)} collected${pacePart}${recentPart}`;
 		}
 	}
 
@@ -251,11 +251,11 @@
 	const hasAnyEvenPace = $derived(points.some((p) => p.evenPace !== null));
 </script>
 
-<section class="camp-chart" aria-label="Verified Signatures by Day">
+<section class="camp-chart" aria-label="Collected Signatures by Day">
 	{#if points.length > 0 && activePoint && lastPoint}
 		<p class="camp-readout" aria-hidden="true">
 			<b>{activePoint.label}</b>
-			<span>{num(activePoint.verified)} verified</span>
+			<span>{num(activePoint.collected)} collected</span>
 			{#if activePoint.evenPace !== null}
 				<span>Even pace {num(activePoint.evenPace)}</span>
 			{/if}
@@ -324,7 +324,7 @@
 				{/if}
 
 				{#if points.length > 1}
-					<path class="verified-path" d={pathD} />
+					<path class="collected-path" d={pathD} />
 				{/if}
 
 				<circle class="today-dot" cx={todayX} cy={dotY} r="6" />
@@ -379,7 +379,7 @@
 					<circle
 						class="cursor-dot"
 						cx={xAt(activePoint.date)}
-						cy={yAt(activePoint.verified)}
+						cy={yAt(activePoint.collected)}
 						r="5"
 					/>
 				{/if}
@@ -399,7 +399,7 @@
 					<thead>
 						<tr>
 							<th scope="col">Day</th>
-							<th scope="col" class="r">Verified So Far</th>
+							<th scope="col" class="r">Collected So Far</th>
 							{#if hasAnyEvenPace}
 								<th scope="col" class="r">Even Pace</th>
 							{/if}
@@ -412,7 +412,7 @@
 									{pt.label}
 									{#if pt.recent}<span class="row-recent quiet">Last 7 days</span>{/if}
 								</th>
-								<td class="r">{num(pt.verified)}</td>
+								<td class="r">{num(pt.collected)}</td>
 								{#if hasAnyEvenPace}
 									<td class="r">{pt.evenPace !== null ? num(pt.evenPace) : 'Not set'}</td>
 								{/if}
@@ -425,10 +425,10 @@
 	{:else}
 		<div class="chart-empty">
 			<p class="chart-empty-lead">
-				{#if totals.verified === null}
-					Nobody has entered a signature checker’s result yet.
+				{#if totals.collected === null}
+					No signatures have been counted yet.
 				{:else}
-					Verified signatures have no dates yet, so no daily graph can be drawn.
+					Not every collected signature has a date, so no daily graph can be drawn.
 				{/if}
 			</p>
 			{#if history.undatedNote}
@@ -500,7 +500,7 @@
 		stroke-width: 1.5;
 		stroke-dasharray: 5 5;
 	}
-	.verified-path {
+	.collected-path {
 		fill: none;
 		stroke: var(--next-action-deep);
 		stroke-width: 3;

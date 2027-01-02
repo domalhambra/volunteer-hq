@@ -13,7 +13,7 @@ import { forOrg } from '../db/scope';
 import type { Saved } from '../../next/saves';
 import { daysBetween, todayIn } from '../../schedule/dates';
 import { inGroup, logChange } from '../app/history';
-import { groupSettings, homeNumbers } from '../app/homeNumbers';
+import { collectedOnHome, groupSettings } from '../app/homeNumbers';
 import { canChange, keepsReading } from '../app/mode';
 import { isTimeZone, memberName, members, spotKeeper } from '../app/settings';
 import { readGroup } from '../mirror/screens';
@@ -76,7 +76,8 @@ export type SettingsPageData = {
 		deadlineWords: string | null;
 		daysLeft: number | null;
 		source: 'app' | 'workbook' | 'none';
-		verified: number | null;
+		/** Home's headline, unverified, or null with nothing counted yet. */
+		collected: number | null;
 	};
 	timeZone: {
 		value: string;
@@ -107,11 +108,10 @@ export async function settingsPage(
 	const today = todayIn(group.time_zone, currentNow);
 	const scoped = forOrg(db, group.id);
 
-	const [teamRows, homeRows, batches, numbers, settings] = await Promise.all([
+	const [teamRows, homeRows, collected, settings] = await Promise.all([
 		members(db, group.id),
 		scoped.select(schema.home_setting),
-		scoped.select(schema.signature_batch),
-		homeNumbers(db, group, currentNow),
+		collectedOnHome(db, group),
 		groupSettings(db, group)
 	]);
 
@@ -130,10 +130,6 @@ export async function settingsPage(
 				? 'workbook'
 				: 'app'
 			: 'none';
-
-	const batchVerified = batches.reduce((sum, b) => sum + b.good, 0);
-	const verifiedTotal = numbers.stages.validated + batchVerified;
-	const verified = batches.length > 0 || numbers.stages.validated > 0 ? Math.round(verifiedTotal) : null;
 
 	const daysLeft = goalDeadline ? Math.max(0, daysBetween(today, goalDeadline)) : null;
 
@@ -187,7 +183,7 @@ export async function settingsPage(
 			deadlineWords: goalDeadline ? fullDayHeading(goalDeadline) : null,
 			daysLeft,
 			source: goalSource,
-			verified
+			collected: collected.any ? collected.total : null
 		},
 		timeZone: {
 			value: group.time_zone,
