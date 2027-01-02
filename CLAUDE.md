@@ -28,11 +28,11 @@ A new lesson sharpens, merges or replaces one of these. It becomes an exact rule
 
 1. **The organizer is busy, mid-campaign, and easily overwhelmed.** Every extra tab, control, step or word costs them something. Ask for what's needed first, one thing at a time, and show a button only when it can be used. Work inside the place they already use. If an idea needs them to remember something new, make it one click or drop it.
 
-2. **Real people are on the other end.** A wrong email or a broken booking can't be taken back. Try it in the Sandbox with made-up people first. Before touching Live, know everything the change could send, and to whom.
+2. **Real people are on the other end.** A wrong email or a broken booking can't be taken back. Try it first in the Sandbox, with made-up people and rows in the same shapes Live has. A test can't catch a case the Sandbox doesn't hold. Before touching Live, know everything the change could send, and to whom.
 
 3. **It works when it works the way the organizer would do it.** Notes, scripts and API reads can all say "fine" while the screen is broken. Look at the live thing before offering it, or calling it open, broken or done. Test by hand, including on an empty row. Do the same with any fix you tell someone to make: follow your own steps on the Sandbox, then compare the formulas, not only the look.
 
-4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Before you rename, move or reword, find what depends on it and change it all together.
+4. **Everything reads everything.** Formulas, colors, scripts, the app and the guides all find things by name and position. Some rules are kept in two places, such as Needs Attention and the app's Rows to fix. Change both, then compare them. Before you rename, move or reword, find what depends on it and change it all together.
 
 5. **The sheet shows what needs a person.** Color means something: pink is "someone must act", and it stays until they do. Don't add color or signals that compete with it. Anything a person sets off should show that it started and that it finished. When the app or a script decides something by itself, it says why, next to the result, and the reason stays there after any pop-up is gone. When it can't decide, it says why and who can fix it. It never answers "not found" or does nothing.
 
