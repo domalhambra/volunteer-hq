@@ -15,6 +15,7 @@ import { droppedSince, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { wardsIn } from '../../schedule/wards';
 import { norm } from '../../workbook/keys';
 import { keepsReading } from '../app/mode';
+import { collectedOnHome, type Collected } from '../app/homeNumbers';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import type { Fact, HandOff, SectionId, StepId, Task, Who } from '../../next/types';
 import { now as clockNow } from './clock';
@@ -133,6 +134,12 @@ export type NextState = {
 	personByKey: Map<string, PersonView>;
 	tasks: TaskEntry[];
 	totals: { label: string; n: number | null; note: string }[];
+	/** Home's own headline: the one total every page under `/next` shows as collected or Counted. */
+	collected: Collected;
+	/** Counted on the sheets of the bookings shown, each stack once. */
+	countedOnStacks: number;
+	/** Good signatures in the signature checker's results, or null with none entered. */
+	verified: number | null;
 	wards: string[];
 };
 
@@ -349,6 +356,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 		contacts,
 		batches,
 		countSources,
+		collected,
 		members,
 		pickupRuns
 	] = await Promise.all([
@@ -368,6 +376,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 		scoped.select(schema.contact),
 		scoped.select(schema.signature_batch),
 		scoped.select(schema.count_source),
+		collectedOnHome(db, group),
 		scoped.select(schema.member),
 		scoped.select(schema.sheet_run, eq(schema.sheet_run.kind, 'pickup'))
 	]);
@@ -731,7 +740,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 
 	// ---- Totals ----
 	let reportedTotal = 0;
-	let countedTotal = 0;
+	let countedOnStacks = 0;
 	let verifiedFromRecords = 0;
 	let hasVerifiedRecord = false;
 	const countedStacks = new Set<string>();
@@ -741,7 +750,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 		if (b.reportedCount !== null) reportedTotal += b.reportedCount;
 		if (b.backHandoff && b.countedCount !== null && !countedStacks.has(b.backHandoff.source_key)) {
 			countedStacks.add(b.backHandoff.source_key);
-			countedTotal += b.countedCount;
+			countedOnStacks += b.countedCount;
 		}
 		if (
 			b.keeperHandoff &&
@@ -756,11 +765,6 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 	}
 	for (const cs of countSources) {
 		reportedTotal += cs.with_circulator;
-		countedTotal += cs.in_field_hands;
-		if (cs.validated > 0) {
-			verifiedFromRecords += cs.validated;
-			hasVerifiedRecord = true;
-		}
 	}
 	let checkedTotal = 0;
 	if (batches.length > 0) {
@@ -770,8 +774,10 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 			verifiedFromRecords += batch.good;
 		}
 	}
-	const unchecked = Math.max(0, countedTotal - checkedTotal);
-	const totals = totalsItems(reportedTotal, countedTotal, hasVerifiedRecord ? verifiedFromRecords : null);
+	const unchecked = Math.max(0, countedOnStacks - checkedTotal);
+	const verified = hasVerifiedRecord ? Math.round(verifiedFromRecords) : null;
+	// Counted is Home's headline, so no page can disagree with the workbook. A count typed on Home is never Verified.
+	const totals = totalsItems(reportedTotal, collected.total, verified);
 
 	// ---- Today tasks ----
 	const tasks: TaskEntry[] = [];
@@ -1238,7 +1244,7 @@ async function readNextState(db: Db, group: Group): Promise<NextState> {
 	tasks.push(...openShiftEntries);
 
 	const wards = [...wardSet].sort((a, b) => Number(a) - Number(b));
-	return { today, now: currentNow, people, personByKey, tasks, totals, wards };
+	return { today, now: currentNow, people, personByKey, tasks, totals, collected, countedOnStacks, verified, wards };
 }
 
 /** Fact lines for a booking's blank sheets state. */

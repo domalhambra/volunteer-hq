@@ -108,7 +108,7 @@ describe('Settings (/next/settings) and Display preferences', () => {
 
 		const html = draw(data, { colors: 'dark', movement: 'less' });
 		expect(html).toContain('Made-up Campaign');
-		expect(html).toContain('2,500 verified signatures');
+		expect(html).toContain('2,500 signatures');
 		expect(html).toContain('Friday, February 12');
 		expect(html).toContain('The goal and deadline come from the Home tab of the spreadsheet.');
 		expect(html).not.toContain('Saved in the app only');

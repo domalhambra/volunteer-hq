@@ -159,6 +159,52 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 	};
 }
 
+/** What the campaign has collected, as the headline on the workbook's Home tab adds it up. Not verified. */
+export type Collected = {
+	total: number;
+	/** Every Sheet log row's Signatures counted. */
+	fromSheets: number;
+	/** Every count typed on Home, which holds the organizer's own tally. */
+	fromTyped: number;
+	/** False when nothing has been counted or typed yet, so a page says so instead of 0. */
+	any: boolean;
+};
+
+/**
+ * Home's headline, "Signatures collected (unverified)", since 2026-12-14: the
+ * counts typed on Home plus Signatures counted on the Sheet log. Reports are
+ * left out, because the typed tally already holds the early ones, and so are
+ * signature checker results, which are part of the same signatures and not more
+ * of them. `homeNumbers` is the older total: it also adds reports nobody has
+ * counted. A stack's handoff speaks first, so a count saved in the app shows
+ * before the next read; a Sheet log row with no handoff still counts.
+ */
+export async function collectedOnHome(db: Db, group: Group): Promise<Collected> {
+	const scoped = forOrg(db, group.id);
+	const [log, sources, handoffs] = await Promise.all([
+		keepsReading(group.mode) ? sheetLogCounts(db, group.id) : null,
+		scoped.select(schema.count_source),
+		scoped.select(schema.handoff)
+	]);
+	const left = new Map(log ?? []);
+	const counts: (number | null)[] = [];
+	for (const h of handoffs) {
+		if (!h.source_key.endsWith(':back')) continue;
+		const row = h.sheet_id ?? /^sheetlog:(.+):back$/.exec(h.source_key)?.[1] ?? '';
+		counts.push(h.signatures ?? left.get(row)?.counted ?? null);
+		left.delete(row);
+	}
+	for (const r of left.values()) counts.push(r.counted);
+	const fromSheets = counts.reduce<number>((n, c) => n + (c ?? 0), 0);
+	const fromTyped = sources.reduce((n, s) => n + s.with_circulator + s.in_field_hands + s.validated, 0);
+	return {
+		total: Math.round(fromSheets + fromTyped),
+		fromSheets,
+		fromTyped,
+		any: fromTyped > 0 || counts.some((c) => c !== null)
+	};
+}
+
 /** One Sheet log row's counts as the latest good read found them. */
 export type ReadCounts = { counted: number | null; verified: number | null; reported: number | null };
 

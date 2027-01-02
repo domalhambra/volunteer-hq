@@ -16,12 +16,14 @@ export type GoalInfo = {
 };
 
 export type SignatureTotals = {
+	/** The headline on the workbook's Home tab, not verified; null with nothing counted yet. */
+	collected: number | null;
+	/** Good signatures in the signature checker's results: part of `collected`, never added to it. */
 	verified: number | null;
-	counted: number | null;
 	reported: number | null;
 	checked: number | null;
+	collectedMissing: string | null;
 	verifiedMissing: string | null;
-	countedMissing: string | null;
 	reportedMissing: string | null;
 };
 
@@ -35,9 +37,9 @@ export type PaceInfo = {
 	aheadBy: number;
 	toGo: number | null;
 	neededPerDay: number | null;
-	/** Average verified signatures per day over the last seven days, or null with no verified history. */
+	/** Average collected signatures per day over the last seven days, or null with no daily history. */
 	perDayLately: number | null;
-	/** Estimated verified signatures per volunteer shift. */
+	/** Estimated signatures counted per volunteer shift. */
 	perShift: number;
 	/** Estimated volunteer shifts needed to reach the goal. */
 	shiftsNeeded: number;
@@ -50,16 +52,16 @@ export type HistoryPoint = {
 	label: string;
 	/** "Jan 14" (for compact axis ticks). */
 	shortLabel: string;
-	verified: number;
+	collected: number;
 	evenPace: number | null;
 	/** True for the last seven days ending on today. */
 	recent: boolean;
 };
 
 export type HistorySeries = {
-	/** First day with a dated verified record (ISO), or null when none exist. */
+	/** First day with a dated count (ISO), or null when none exist. */
 	startDate: string | null;
-	/** "Thursday, January 7", or null when no dated verified record exists. */
+	/** "Thursday, January 7", or null when no dated count exists. */
 	startWords: string | null;
 	/** Start of the even-pace line (campaign_start if set and earlier, else startDate). */
 	paceStartDate: string | null;
@@ -71,7 +73,7 @@ export type HistorySeries = {
 	/** First day of the last-seven-days band (ISO), or null. */
 	recentStartDate: string | null;
 	points: HistoryPoint[];
-	/** Shown when some verified signatures lack a date and are excluded from daily points. */
+	/** Shown when some collected signatures have no date, so no daily graph is drawn. */
 	undatedNote: string | null;
 };
 
@@ -92,11 +94,12 @@ export type VolunteersBreakdown = {
 	pieces: BarPiece[];
 };
 
-export type NotVerifiedBreakdown = {
+/** What is known about the collected signatures. Reports nobody has counted are left out, as on Home. */
+export type CollectedBreakdown = {
 	total: number;
+	verified: number;
+	notValid: number;
 	toCheck: number;
-	toCount: number;
-	toPickUp: number;
 	pieces: BarPiece[];
 };
 
@@ -131,6 +134,6 @@ export type Overview = {
 	pace: PaceInfo;
 	history: HistorySeries;
 	volunteers: VolunteersBreakdown;
-	notVerified: NotVerifiedBreakdown;
+	collected: CollectedBreakdown;
 	week: WeekCoverage;
 };

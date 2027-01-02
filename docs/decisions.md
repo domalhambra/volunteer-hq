@@ -2259,6 +2259,15 @@ Structure lock: a fix. No column or heading changes.
 | Email templates rows are found by their fixed column A key through `writeKeyedCells` in `src/lib/server/sync/sheets.ts`, an exception to the hidden ID rule, writing only known subject and body cells in column C. | Each row already has a unique fixed key in column A, so no hidden ID column is needed, and restricting writes to known subject and body keys keeps modes, Test draft and Send Email Blast untouchable. | Renaming a key in column A stops writes to that row until the app knows the new key. |
 | "A runner has the completed sheets" stays in the app's `sheet_run` table (a finished signed pickup run while Collected on is blank), replacing the proposed hidden Sheet log column. | Existing pages already record and read runner custody in `sheet_run`, workbook reads never touch that table, and the Sheet log needs no new column. | Someone looking only at Google Sheets sees Collection scheduled until Collected on is filled. |
 
+## 2027-01-01, one signature total on the new pages
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Every page under `/next` shows the headline on the workbook's Home tab, **collected (unverified)**, from one function (`collectedOnHome` in `src/lib/server/app/homeNumbers.ts`). The goal, the pace and the graph measure it. Replaces the Overview's own total, which measured verified signatures. | The Overview added signature checker results to the typed tally and called the sum verified, so it disagreed with Home. The tally is not verified. | If verified counts are ever filled in, the goal still measures collected signatures until this changes. |
+| A count typed on Home is never Verified. Verified is the signature checker's results, and **Signatures verified** on the Sheet log where it is filled. | The workbook keeps the organizer's tally in a column headed Validated, but nobody has checked it. | None known. |
+| The Overview's second bar splits the collected signatures into verified, not verified yet and not valid. To count and to pick up stay on Signatures. | The typed tally already holds the early shifts' reports, so adding them counts those signatures twice. | One more press from the Overview to see what is still to count. |
+| The daily graph is drawn only when the dated counts add up to the total. Otherwise a line says how many have no date. | A line that ends below the headline is a second, wrong total. | No graph while the tally is a single number with no days. |
+
 ## 2027-01-01, Rows to fix matches Needs Attention
 
 | Decision | Why | Cost if wrong |
