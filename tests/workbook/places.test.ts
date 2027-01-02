@@ -127,7 +127,7 @@ describe('the Places tab', () => {
 		expect(result.problems).toEqual([]);
 	});
 
-	test('Locations still allows two rows with the same name (#2), while Places flags same-name-twice and keeps only the first (PL-7)', () => {
+	test('Locations still allows two rows with the same name (#2), while Places reads them as one place', () => {
 		const twice = (wb: Workbook, tab: string, row: Cell[]) => ({ ...wb, [tab]: [...wb[tab], row] });
 		const oldBook = makeWorkbook();
 		const locHeaders = oldBook['Locations'][0];
@@ -136,26 +136,85 @@ describe('the Places tab', () => {
 		);
 		expect(old.places.at(-1)!.key).toBe(`${MARKET}#2`);
 
-		const now = read(withPlacesAdded([{ Name: 'Example Market', Type: 'Location', Area: 'Second' }]));
+		const now = read(withPlacesAdded([{ Name: 'Example Market', Type: 'Location', Area: 'Second', 'Days (locations)': 'Mon' }]));
 		expect(now.places.map((p) => p.key)).toEqual([MARKET, 'place:sample library', 'place:test plaza']);
-		expect(now.problems).toEqual([{ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' }]);
-		expect(now.counts['Places']).toEqual({ rowsIn: 7, placed: 6, problems: 1 });
+		expect(now.problems).toEqual([]);
+		expect(now.counts['Places']).toEqual({ rowsIn: 7, placed: 7, problems: 0 });
+		expect(now.originals.find((o) => o.tab === 'Places' && o.row === 8)).toMatchObject({ targetTable: 'places', targetKey: MARKET });
 	});
 
-	test('PL-7: copied Places row with trailing spaces or different case flags same-name-twice; copied Event also keeps only the first', () => {
-		const result = read(
-			withPlacesAdded([
-				{ Name: '  example  market ', Type: 'Location', Area: 'Duplicate' },
-				{ Name: 'Example Street Fair', Type: 'Event', 'Date (events)': 45997, Hours: '10am–4pm', 'Send volunteers': true }
-			])
-		);
-		expect(result.places).toHaveLength(3);
-		expect(result.events).toHaveLength(3);
-		expect(result.problems).toEqual([
-			{ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' },
-			{ tab: 'Places', row: 9, kind: 'same-name-twice', column: 'Name' }
-		]);
-		expect(result.counts['Places']).toEqual({ rowsIn: 8, placed: 6, problems: 2 });
+	describe('the same warnings as Needs Attention', () => {
+		const HEADERS = [...PLACES_HEADERS, 'Start time', 'End time'];
+		const FRI = 45996; // Friday 2025-12-05
+		const SAT = 45997; // Saturday 2025-12-06
+		const SUN = 45998; // Sunday 2025-12-07
+		const withRows = (records: Record<string, Cell>[], shifts: Record<string, Cell>[] = []) => {
+			const base = withPlaces(undefined, HEADERS);
+			const shiftHeaders = base['Shifts'][0];
+			return {
+				...base,
+				Places: [...base['Places'], ...records.map((r) => HEADERS.map((h) => r[h] ?? null))],
+				Shifts: [...base['Shifts'], ...shifts.map((r) => shiftHeaders.map((h) => r[String(h)] ?? null))]
+			};
+		};
+		const slot = (days: string, start: string, end: string, more: Record<string, Cell> = {}) => ({
+			Name: 'Mock Metro', Type: 'Location', 'Days (locations)': days, 'Start time': start, 'End time': end, 'Send volunteers': true, ...more
+		});
+		const event = (date: Cell, more: Record<string, Cell> = {}) => ({
+			Name: 'Mock Parade', Type: 'Event', 'Date (events)': date, 'Start time': '10am', 'End time': '12pm', 'Send volunteers': true, ...more
+		});
+		const shift = (name: string, date: number) => ({ Date: date, Time: '10am–12pm', Location: name });
+		const onPlaces = (r: ReturnType<typeof read>) => r.problems.filter((p) => p.tab === 'Places');
+		const atShift = (r: ReturnType<typeof read>) => r.problems.filter((p) => p.tab === 'Shifts' && p.column === 'Location');
+
+		test('a place with a row for each set of times is one place, with nothing listed', () => {
+			const r = read(withRows([slot('Mon, Tue', '7am', '9am'), slot('Mon, Tue', '5pm', '6:30pm'), slot('Sat', '7am', '9am')]));
+			expect(r.problems).toEqual([]);
+			expect(r.places.filter((p) => p.name === 'Mock Metro')).toHaveLength(1);
+		});
+
+		test('an exact copy is listed on both rows, whatever the case or spacing, and is still one place', () => {
+			const r = read(withRows([slot('Mon, Tue', '7am', '9am'), slot('Tue, Mon', '7am', '9am', { Name: ' mock  METRO ' })]));
+			expect(onPlaces(r)).toEqual([
+				{ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' },
+				{ tab: 'Places', row: 9, kind: 'same-name-twice', column: 'Name' }
+			]);
+			expect(r.places.filter((p) => p.key === 'place:mock metro')).toHaveLength(1);
+		});
+
+		test('an event with several times on one day is one event, and on two days is two', () => {
+			const r = read(withRows([event(SAT), event(SAT, { 'Start time': '1pm', 'End time': '3pm' }), event(SUN)], [shift('Mock Parade', SUN)]));
+			expect(r.problems).toEqual([]);
+			expect(r.events.map((e) => e.key).filter((k) => k.endsWith('mock parade'))).toEqual(['event:2025-12-06:mock parade', 'event:2025-12-07:mock parade']);
+			expect(r.shifts.at(-1)!.eventKey).toBe('event:2025-12-07:mock parade');
+		});
+
+		test.each(['before', 'after'])('a one-off dated row %s a place\'s weekly rows belongs to the place', (where) => {
+			const weekly = slot('Mon, Tue', '7am', '9am');
+			const oneOff = event(FRI, { Name: 'Mock Metro' });
+			const r = read(withRows(where === 'before' ? [oneOff, weekly] : [weekly, oneOff], [shift('Mock Metro', FRI)]));
+			expect(r.problems).toEqual([]);
+			expect(r.events.some((e) => e.event === 'Mock Metro')).toBe(false);
+			expect(r.shifts.at(-1)!.placeKey).toBe('place:mock metro');
+		});
+
+		test('an event idea with no date is listed only once its send box is ticked, and is never an event', () => {
+			const idea = read(withRows([event(null, { 'Send volunteers': false })]));
+			expect(idea.problems).toEqual([]);
+			expect(idea.events).toHaveLength(3);
+			const ticked = read(withRows([event(null)]));
+			expect(ticked.problems).toEqual([{ tab: 'Places', row: 8, kind: 'no-date', column: 'Date (events)' }]);
+			expect(ticked.events).toHaveLength(3);
+		});
+
+		test('an event takes a shift on one of its Days, and lists one on any other day', () => {
+			const weekly = event(SAT, { 'Days (locations)': 'Fri, Sat' });
+			const r = read(withRows([weekly], [shift('Mock Parade', FRI)]));
+			expect(r.problems).toEqual([]);
+			expect(r.shifts.at(-1)).toMatchObject({ date: '2025-12-05', eventKey: 'event:2025-12-06:mock parade' });
+			expect(atShift(read(withRows([weekly], [shift('Mock Parade', SUN)]))).map((p) => p.kind)).toEqual(['event-other-day']);
+			expect(atShift(read(withRows([event(SAT)], [shift('Mock Parade', FRI)]))).map((p) => p.kind)).toEqual(['event-other-day']);
+		});
 	});
 
 	test('PL-6: Places Hours broken to #REF! keeps reading, preserves Start/End events, and flags row 1 Hours as formula-spill', () => {

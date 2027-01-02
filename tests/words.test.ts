@@ -61,7 +61,7 @@ describe('problemWords', () => {
 
 	test('same-name-twice on Places names Places, not People', () => {
 		expect(problemWords({ tab: 'Places', row: 8, kind: 'same-name-twice', column: 'Name' })).toBe(
-			'Two places on the Places tab have this name.'
+			'Another row on the Places tab has the same name, days and times. Delete the extra row, or fix its days or times.'
 		);
 	});
 

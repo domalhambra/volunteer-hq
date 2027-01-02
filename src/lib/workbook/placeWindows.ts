@@ -6,8 +6,8 @@ import { norm } from './keys';
 /**
  * One Places row's days and times, and its two ticks. A place can have several
  * rows, one per set of days and times, each with its own Info is in Order and
- * Priority boxes. Kept for every row, also the ones `parsePlaces` lists as
- * `same-name-twice`.
+ * Priority boxes. Kept for every row, also the ones `parsePlaces` gives as
+ * `repeats`.
  */
 export type PlaceWindow = {
 	name: string;
