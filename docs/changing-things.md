@@ -128,6 +128,13 @@ Each section names the file to edit, the test that judges it, and the check that
 - The Home data tab is optional. A workbook without it reads as before; a block whose headers are missing reads empty.
 - The tests are `tests/app/homeNumbers.test.ts` and `tests/workbook/homeData.test.ts`.
 
+## Change what counts as a row to fix
+
+- The app's Rows to fix page and the workbook's **Needs Attention** tab are two sets of rules over the same rows. Change one and check the other. The app's are in `src/lib/workbook/tabs/places.ts`, `src/lib/workbook/match.ts` and `src/lib/workbook/read.ts`, with the words in `src/lib/words.ts`; the workbook's is one formula on Needs Attention.
+- Run `scripts/rowsToFixCompare.mjs` on the Sandbox and on Live, before the change goes live and after. It only reads, and prints no cell's words. On Dom's Mac, `~/Backups/volunteer-hq/tools/rows_to_fix.sh live` (or `sandbox`) sets its keys; a second argument is the folder of the code to check. Exit 0 means the two agree.
+- A row on one list only is a bug, or a difference to write down in `docs/decisions.md` and mark `appWider` in the script. New Needs Attention words for a shared rule need the same change in `SHARED_RULES` there.
+- If Live has a shape of row the Sandbox lacks, add a made-up one to the Sandbox first.
+
 ## Change what needs the organizer
 
 - Edit `src/lib/schedule/needs.ts`, and `src/lib/server/app/petition.ts` for the petition's items.
