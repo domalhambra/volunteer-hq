@@ -464,6 +464,9 @@
 	.seg-toPickUp {
 		background: var(--next-s1);
 	}
+	.seg-beforeSheetLog {
+		background: var(--next-s4);
+	}
 	.seg-missing {
 		background: var(--next-gone);
 	}

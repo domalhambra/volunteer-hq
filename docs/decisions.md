@@ -2268,6 +2268,14 @@ Structure lock: a fix. No column or heading changes.
 | The Overview's second bar splits the collected signatures into verified, not verified yet and not valid. To count and to pick up stay on Signatures. | The typed tally already holds the early shifts' reports, so adding them counts those signatures twice. | One more press from the Overview to see what is still to count. |
 | The daily graph is drawn only when the dated counts add up to the total. Otherwise a line says how many have no date. | A line that ends below the headline is a second, wrong total. | No graph while the tally is a single number with no days. |
 
+## 2027-01-02, shifts from before the Sheet log have nothing to pick up
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On the pages under `/next`, a reported shift dated before 2026-12-15 (`SHEET_LOG_FROM` in `src/lib/server/app/homeNumbers.ts`) with no Sheet log row is not to pick up and makes no task, while a count is typed on Home. Signatures, its Shift Records and the person's page say "Before the Sheet log: check" and the largest typed count's name. | That tally holds the signatures from before the Sheet log took over. The tasks asked for sheets the campaign already has, and a count entered from one would be added to the tally again. | A shift the tally missed gets no task, so someone has to compare the two once. |
+| A way back entered in the app, or a Sheet log row for the shift, puts it back in the usual steps. Such a shift no longer borrows the volunteer's newest Sheet log row. | What someone enters wins. A borrowed row belongs to another shift, and counting it marked the old shift counted too. | None known. |
+| Once such a shift is a volunteer's last open one, they move to the last step and get a Rebook task. | They went, and nothing else is waiting on them. | More names under Rebook. |
+
 ## 2027-01-01, Rows to fix matches Needs Attention
 
 | Decision | Why | Cost if wrong |

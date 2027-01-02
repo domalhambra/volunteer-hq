@@ -35,6 +35,7 @@ import type {
 } from '../../next/signatures/types';
 import { loadNextState, type BookingStateView, type Group, type PersonView } from './state';
 import {
+	beforeSheetLogWords,
 	dropoffPlanPhrase,
 	joinNames,
 	possessive,
@@ -273,6 +274,9 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 
 	let toCountTotal = 0;
 	let toPickUpTotal = 0;
+	// Reported before the Sheet log took over: already in a count typed on Home.
+	let earlierTotal = 0;
+	let earlierShifts = 0;
 	const toCountRows: BehindVolunteerRow[] = [];
 	const toPickUpRows: BehindVolunteerRow[] = [];
 
@@ -291,6 +295,9 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 					handoff: b.backHandoff
 				});
 			}
+		} else if (b.beforeSheetLog) {
+			earlierTotal += b.reportedCount ?? 0;
+			earlierShifts += 1;
 		} else if (b.reportedCount !== null) {
 			const rep = b.reportedCount;
 			const row: BehindVolunteerRow = {
@@ -368,8 +375,9 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 		sourceReported += cs.with_circulator;
 	}
 	const sourceCounted = Math.max(0, countedTotal - state.countedOnStacks);
-	const missingFromSources = Math.max(0, sourceReported - sourceCounted);
-	const extraFromSources = Math.max(0, sourceCounted - sourceReported);
+	const inSources = sourceReported + earlierTotal;
+	const missingFromSources = Math.max(0, inSources - sourceCounted);
+	const extraFromSources = Math.max(0, sourceCounted - inSources);
 
 	const missingTotal = missingFromBookings + missingFromSources;
 	const extraTotal = extraFromBookings + extraFromSources;
@@ -547,6 +555,10 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 	}
 	const extraWords = extraParts.length > 0 ? extraParts.join(' ') : null;
 
+	const earlierWords =
+		earlierShifts > 0
+			? ` ${earlierShifts === 1 ? '1 shift' : `${numText(earlierShifts)} shifts`} with ${numText(earlierTotal)} ${earlierTotal === 1 ? 'signature' : 'signatures'} reported ${earlierShifts === 1 ? 'has' : 'have'} nothing to pick up. ${beforeSheetLogWords(state.collected.tally)}.`
+			: '';
 	const reportedToCountedWhy = buildReportedToCountedWhy({
 		reported: reportedTotal,
 		counted: countedTotal,
@@ -555,7 +567,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 		missing: missingTotal,
 		extra: extraFromBookings,
 		other: extraFromSources
-	});
+	}) + earlierWords;
 	const countedToVerifiedWhy = buildCountedToVerifiedWhy({
 		counted: countedTotal,
 		verified: verifiedTotal,
@@ -605,7 +617,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 	const pickUpNoReport: PickUpRow[] = [];
 
 	for (const { pv, b } of allBookings) {
-		if (b.countedCount !== null || b.collected) continue;
+		if (b.countedCount !== null || b.collected || b.beforeSheetLog) continue;
 		if (b.hasReport) {
 			const wayBack: PickUpRow['wayBack'] = isVolunteerDropoff(b.whoCollects)
 				? 'dropoff'
@@ -742,6 +754,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 			counted: shownCounted,
 			isCounted: stackKey !== null,
 			sharedStackNote,
+			earlierNote: b.beforeSheetLog ? beforeSheetLogWords(state.collected.tally) : null,
 			countedStackKey: stackKey,
 			countedStackTotal: stackInfo?.counted ?? null,
 			countedBy,
@@ -888,7 +901,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 		}
 
 		// Completed sheets held by a runner or assigned for runner pickup.
-		if (b.hasReport && !b.collected && b.countedCount === null) {
+		if (b.hasReport && !b.collected && b.countedCount === null && !b.beforeSheetLog) {
 			if (b.completedHandOff.held) {
 				const holder = ensureRunnerForName(b.completedHandOff.held.by);
 				holder.holding.push({

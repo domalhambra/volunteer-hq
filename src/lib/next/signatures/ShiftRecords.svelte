@@ -45,7 +45,7 @@
 
 	function matchesFilter(row: ShiftRecordRow, active: RecordFilterId): boolean {
 		if (active === 'counted') return row.isCounted;
-		if (active === 'uncounted') return !row.isCounted;
+		if (active === 'uncounted') return !row.isCounted && !row.earlierNote;
 		if (active === 'lower') {
 			return row.counted !== null && row.reported !== null && row.counted < row.reported;
 		}
@@ -209,6 +209,8 @@
 								{/if}
 							{:else if r.sharedStackNote}
 								<span class="rec-meta">{r.sharedStackNote}</span>
+							{:else if r.earlierNote}
+								<span class="rec-meta">{r.earlierNote}</span>
 							{:else}
 								Not yet
 							{/if}
@@ -279,6 +281,8 @@
 										{/if}
 									{:else if r.sharedStackNote}
 										<span class="rec-meta">{r.sharedStackNote}</span>
+									{:else if r.earlierNote}
+										<span class="rec-meta">{r.earlierNote}</span>
 									{:else}
 										Not yet
 									{/if}
@@ -421,6 +425,9 @@
 			padding-top: var(--space-2);
 			padding-inline: 0;
 			text-align: start;
+			white-space: normal;
+		}
+		.rec-meta {
 			white-space: normal;
 		}
 		.records-table .r::before {

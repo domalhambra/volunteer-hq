@@ -630,6 +630,7 @@ type LocationStatsSummary = {
 	perShift: number | null;
 	toCount: number;
 	toPickUp: number;
+	beforeSheetLog: number;
 	missing: number;
 	extra: number;
 };
@@ -640,6 +641,7 @@ function computeLocationStats(bookings: readonly BookingStateView[]): LocationSt
 	let reportsCount = 0;
 	let toCount = 0;
 	let toPickUp = 0;
+	let beforeSheetLog = 0;
 	let missing = 0;
 	let extra = 0;
 
@@ -661,13 +663,14 @@ function computeLocationStats(bookings: readonly BookingStateView[]): LocationSt
 				}
 			}
 		} else if (b.reportedCount !== null && b.reportedCount > 0) {
-			if (b.collected) toCount += b.reportedCount;
+			if (b.beforeSheetLog) beforeSheetLog += b.reportedCount;
+			else if (b.collected) toCount += b.reportedCount;
 			else toPickUp += b.reportedCount;
 		}
 	}
 
 	const perShift = reportsCount > 0 ? Math.round(reported / reportsCount) : null;
-	return { reported, counted, reportsCount, perShift, toCount, toPickUp, missing, extra };
+	return { reported, counted, reportsCount, perShift, toCount, toPickUp, beforeSheetLog, missing, extra };
 }
 
 function computeRanks(entries: readonly { key: string; name: string; reported: number }[]): Map<string, number | null> {
@@ -1337,12 +1340,13 @@ export async function locationDetailPage(db: Db, group: Group, key: string): Pro
 			: `Volunteers can see ${name}.`;
 
 	// Signature breakdown bar pieces
-	const barTotal = Math.max(1, stats.counted + stats.missing + stats.toCount + stats.toPickUp);
+	const barTotal = Math.max(1, stats.counted + stats.missing + stats.toCount + stats.toPickUp + stats.beforeSheetLog);
 	const rawPieces: { key: LocationSignaturePiece['key']; label: string; count: number }[] = [
 		{ key: 'counted', label: 'Counted', count: stats.counted },
 		{ key: 'missing', label: 'Lower than reported', count: stats.missing },
 		{ key: 'toCount', label: 'Waiting to be counted', count: stats.toCount },
-		{ key: 'toPickUp', label: 'Still out with volunteers', count: stats.toPickUp }
+		{ key: 'toPickUp', label: 'Still out with volunteers', count: stats.toPickUp },
+		{ key: 'beforeSheetLog', label: 'Reported before the Sheet log', count: stats.beforeSheetLog }
 	];
 	const signaturePieces: LocationSignaturePiece[] = rawPieces
 		.filter((p) => p.count > 0)

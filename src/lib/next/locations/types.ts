@@ -115,7 +115,7 @@ export type LocationCalendarWeek = {
 };
 
 export type LocationSignaturePiece = {
-	key: 'counted' | 'toCount' | 'toPickUp' | 'missing';
+	key: 'counted' | 'toCount' | 'toPickUp' | 'missing' | 'beforeSheetLog';
 	label: string;
 	count: number;
 	pct: number;

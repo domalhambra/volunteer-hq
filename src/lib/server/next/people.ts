@@ -4,7 +4,7 @@ import { RESTING, STEPS, type Fact, type Part, type People, type PeopleFilters, 
 import type { TaskForm } from '../../next/saves';
 import { stepOf, stepWords } from '../../next/steps';
 import { blankSheetsFact, completedSheetsFact, emailChips, loadNextState, profileWaitingLine, type PersonView } from './state';
-import { followUpNoteLabel, followUpVerb, plural, possessive, shiftWhenWords, shortDayWords, signaturesCountWords } from './words';
+import { beforeSheetLogWords, followUpNoteLabel, followUpVerb, plural, possessive, shiftWhenWords, shortDayWords, signaturesCountWords } from './words';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -138,7 +138,7 @@ function buildStepsLines(pv: PersonView, today: string): Fact[] {
 	return lines;
 }
 
-function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[] {
+function buildParts(pv: PersonView, next: Profile['next'], today: string, tally: string | null): Part[] {
 	const { who, step, upcoming, past, unfinishedPast, followUp, awayUntil } = pv;
 	const when = (b: PersonView['upcoming'][number]) =>
 		shiftWhenWords(b.shift.date, b.shift.start_time, b.shift.end_time);
@@ -231,7 +231,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 	} else if (upcoming.length > 0) {
 		reportSummary = `Opens when the shift on ${when(upcoming[0])} ends`;
 	} else if (lastPast) {
-		reportSummary = `The after-shift report for ${when(lastPast)} is in, and the signatures are counted`;
+		reportSummary = `The after-shift report for ${when(lastPast)} is in${lastPast.beforeSheetLog ? '' : ', and the signatures are counted'}`;
 	} else {
 		reportSummary = `Opens after ${possessive(who.name)} first shift`;
 	}
@@ -245,9 +245,9 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 
 	// 5. Completed Sheets
 	const sheetTask = findTask('receive_', 'wayback_', 'count_');
-	const onWay = past.find((b) => b.hasReport && b.countedCount === null && !b.collected);
+	const onWay = past.find((b) => b.hasReport && b.countedCount === null && !b.collected && !b.beforeSheetLog);
 	const toCount = past.find((b) => b.hasReport && b.countedCount === null && b.collected);
-	const allCounted = past.length > 0 && past.every((b) => b.countedCount !== null);
+	const allCounted = past.length > 0 && past.every((b) => b.countedCount !== null || b.beforeSheetLog);
 	let completedSummary: string;
 	let completedLines: Fact[] = [];
 	let completedForm: TaskForm | null = null;
@@ -276,7 +276,7 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		];
 		completedForm = { kind: 'count', booking: toCount.booking.source_key, reported: toCount.reportedCount };
 	} else if (allCounted) {
-		completedSummary = 'Every sheet is counted';
+		completedSummary = past.some((b) => b.beforeSheetLog) ? beforeSheetLogWords(tally) : 'Every sheet is counted';
 	} else {
 		completedSummary = 'Opens when an after-shift report is in';
 	}
@@ -297,7 +297,9 @@ function buildParts(pv: PersonView, next: Profile['next'], today: string): Part[
 		sigSummary = `${signaturesCountWords(sumRep)} reported from ${plural(reported.length, 'shift', 'shifts')}`;
 		sigLines = reported.map((b) => ({
 			label: `${when(b)}, ${b.placeName}`,
-			value: `Reported: ${signaturesCountWords(b.reportedCount ?? 0)}. Counted: ${b.countedCount !== null ? signaturesCountWords(b.countedCount) : 'not yet'}.`
+			value: b.beforeSheetLog
+				? `Reported: ${signaturesCountWords(b.reportedCount ?? 0)}. ${beforeSheetLogWords(tally)}.`
+				: `Reported: ${signaturesCountWords(b.reportedCount ?? 0)}. Counted: ${b.countedCount !== null ? signaturesCountWords(b.countedCount) : 'not yet'}.`
 		}));
 		if (reported.length > 1) {
 			const sumCnt = reported.reduce((n, b) => n + (b.countedCount ?? 0), 0);
@@ -430,7 +432,7 @@ export async function profilePage(db: Db, org: Group, key: string): Promise<Prof
 		canWork: pv.canWork,
 		next,
 		waiting,
-		parts: buildParts(pv, next, state.today),
+		parts: buildParts(pv, next, state.today, state.collected.tally),
 		notes
 	};
 }

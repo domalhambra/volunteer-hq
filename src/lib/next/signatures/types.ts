@@ -135,6 +135,8 @@ export type ShiftRecordRow = {
 	isCounted: boolean;
 	/** Non-null when this shift shares one counted stack with other shifts. */
 	sharedStackNote: string | null;
+	/** Set when the shift is from before the Sheet log: where to check its signatures. */
+	earlierNote: string | null;
 	/** Unique stack key used to deduplicate counted totals across multi-shift stacks. */
 	countedStackKey: string | null;
 	/** Stack's full counted value (deduplicated by countedStackKey). */

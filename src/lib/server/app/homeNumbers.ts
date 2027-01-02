@@ -166,9 +166,18 @@ export type Collected = {
 	fromSheets: number;
 	/** Every count typed on Home, which holds the organizer's own tally. */
 	fromTyped: number;
+	/** The largest count typed on Home, by its name there; null when none is typed. */
+	tally: string | null;
 	/** False when nothing has been counted or typed yet, so a page says so instead of 0. */
 	any: boolean;
 };
+
+/**
+ * The first day whose signatures go on the Sheet log. The tally typed on Home
+ * holds the days before it (the signatures remap, 2026-12-14), so an earlier
+ * shift's report is already in the headline and has no sheets to pick up.
+ */
+export const SHEET_LOG_FROM = '2026-12-15';
 
 /**
  * Home's headline, "Signatures collected (unverified)", since 2026-12-14: the
@@ -197,10 +206,13 @@ export async function collectedOnHome(db: Db, group: Group): Promise<Collected> 
 	for (const r of left.values()) counts.push(r.counted);
 	const fromSheets = counts.reduce<number>((n, c) => n + (c ?? 0), 0);
 	const fromTyped = sources.reduce((n, s) => n + s.with_circulator + s.in_field_hands + s.validated, 0);
+	const typed = (s: (typeof sources)[number]) => s.with_circulator + s.in_field_hands + s.validated;
+	const largest = [...sources].sort((a, b) => typed(b) - typed(a))[0];
 	return {
 		total: Math.round(fromSheets + fromTyped),
 		fromSheets,
 		fromTyped,
+		tally: largest && typed(largest) > 0 ? largest.source : null,
 		any: fromTyped > 0 || counts.some((c) => c !== null)
 	};
 }
