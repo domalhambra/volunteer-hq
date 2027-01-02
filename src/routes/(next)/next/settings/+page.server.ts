@@ -14,6 +14,10 @@ import { flash, member, organizer } from '../../../../lib/server/app/guard';
 import { getDb } from '../../../../lib/server/db/client';
 import { nextOpen } from '../../../../lib/server/next/gate';
 import {
+	loadTestEmailState,
+	saveTestAddressList
+} from '../../../../lib/server/next/testEmails';
+import {
 	saveCampaignName,
 	saveContactEmail,
 	saveContactName,
@@ -33,8 +37,11 @@ const backTo = (raw: FormDataEntryValue | null) => {
 export const load: PageServerLoad = async (event) => {
 	if (!nextOpen()) error(404, 'Not found');
 	const { member: current, org } = member(event);
-	const settings = await settingsPage(getDb(), org, current);
-	return { settings };
+	const [settings, testAddresses] = await Promise.all([
+		settingsPage(getDb(), org, current),
+		current.role === 'organizer' ? loadTestEmailState(org) : Promise.resolve(null)
+	]);
+	return { settings, testAddresses };
 };
 
 async function finishSave(
@@ -87,6 +94,23 @@ export const actions: Actions = {
 		finishSave(event, (form, orgId, by) =>
 			savePrintOwn(getDb(), orgId, by, form.get('print_own') === '1')
 		),
+	testAddresses: async (event) => {
+		if (!nextOpen()) error(404, 'Not found');
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const back = backTo(form.get('back'));
+		const names = form.getAll('test_name').map(String);
+		const addresses = form.getAll('test_address').map(String);
+		const count = Math.max(names.length, addresses.length);
+		const rows = Array.from({ length: count }, (_, i) => ({
+			name: names[i] ?? '',
+			address: addresses[i] ?? ''
+		}));
+		const done = await saveTestAddressList(org, rows);
+		if (event.request.headers.get('x-sveltekit-action') === 'true') return done;
+		flash(event.cookies, done.ok ? done.words : done.why);
+		redirect(303, back);
+	},
 	display: async (event) => {
 		if (!nextOpen()) error(404, 'Not found');
 		member(event);

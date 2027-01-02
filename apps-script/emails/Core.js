@@ -2254,3 +2254,173 @@ function emailsShiftCompareCols(headerRow) {
 	var id = (headerRow || []).map(emailsNorm_).indexOf('id');
 	return [id, c.date, c.start, c.end, c.time, c.location, c.volunteer, c.status, c.sent].filter(function (i) { return i >= 0; });
 }
+
+/* ---------- Test email requests (hidden "Test emails" tab) ---------- */
+
+var EMAILS_TEST_TAB = 'Test emails';
+var EMAILS_TEST_MAX_ADDRESSES = 5;
+var EMAILS_TEST_MAX_LIST = 20;
+var EMAILS_TEST_DAILY_LIMIT = 30;
+var EMAILS_TEST_MAX_AGE_MS = 60 * 60 * 1000;
+/** The app's clock and the script's can differ a little, so a request just ahead of now still counts. */
+var EMAILS_TEST_CLOCK_SLACK_MS = 2 * 60 * 1000;
+var EMAILS_TEST_DAILY_PROP = 'emailsTestDailyCount';
+var EMAILS_PLAIN_ADDR_RE = /^[^\s@,;<>"'()\\]+@(?:[^\s@,;<>"'()\\.]+\.)+[^\s@,;<>"'()\\.]{2,}$/;
+
+var EMAILS_TEST_HEADERS = {
+	id: 'ID',
+	askedAt: 'Asked at',
+	askedBy: 'Asked by',
+	email: 'Email',
+	how: 'How',
+	to: 'To',
+	subject: 'Subject',
+	content: 'Content',
+	result: 'Result',
+	doneAt: 'Done at',
+	testName: 'Test name',
+	testAddress: 'Test address'
+};
+
+/**
+ * Renders one test email using EMAILS_EXAMPLE_VALUES (welcome through fillWelcome,
+ * all others through emailsRender). Shared by Test draft and Test emails requests.
+ * Returns { subject, body, html } with subject prefixed by "Test: ", or null when
+ * the wording is blank or cannot be filled in.
+ */
+function emailsRenderTestMail(kindKey, subject, body) {
+	var k = emailsNorm_(kindKey);
+	var subj = emailsText_(subject);
+	var text = emailsText_(body);
+	if (!subj.trim() || !text.trim()) return null;
+	var mail = null;
+	if (k === 'welcome') {
+		if (typeof fillWelcome !== 'function') return null;
+		mail = fillWelcome(subj, text, {
+			name: EMAILS_EXAMPLE_VALUES['first name'],
+			link: EMAILS_EXAMPLE_VALUES['your link']
+		});
+	} else {
+		mail = emailsRender(subj, text, EMAILS_EXAMPLE_VALUES);
+	}
+	if (!mail || !emailsTrim_(mail.subject) || !emailsTrim_(mail.body)) return null;
+	return {
+		subject: 'Test: ' + mail.subject,
+		body: mail.body,
+		html: mail.html
+	};
+}
+
+/** 0-based columns of the Test emails tab, found by heading. */
+function emailsTestColumns(headerRow) {
+	var c = emailsColumns_(headerRow, EMAILS_TEST_HEADERS);
+	c.missing = ['id', 'askedAt', 'email', 'how', 'to', 'subject', 'content', 'result', 'doneAt', 'testAddress']
+		.filter(function (k) { return c[k] < 0; })
+		.map(function (k) { return EMAILS_TEST_HEADERS[k]; });
+	return c;
+}
+
+/** True when `addr` is a single plain email address with no display name or separators. */
+function emailsIsPlainAddress(addr) {
+	return EMAILS_PLAIN_ADDR_RE.test(emailsTrim_(addr));
+}
+
+/**
+ * Reads the allowed test address set from the Test address column (row 2 down,
+ * at most 20 non-blank entries). Returns a map of normalized address -> true.
+ */
+function emailsReadTestList(grid, cols) {
+	var out = {};
+	if (!grid || !cols || cols.testAddress < 0) return out;
+	var count = 0;
+	for (var r = 1; r < grid.length && count < EMAILS_TEST_MAX_LIST; r++) {
+		var raw = emailsTrim_((grid[r] || [])[cols.testAddress]);
+		if (!raw) continue;
+		count++;
+		if (emailsIsPlainAddress(raw)) out[emailsNorm_(raw)] = true;
+	}
+	return out;
+}
+
+/** Parses an ISO UTC timestamp (or Date object) into epoch ms, or null if unreadable. */
+function emailsParseTestAskedAt(raw) {
+	if (Object.prototype.toString.call(raw) === '[object Date]') {
+		var ms = raw.getTime();
+		return isNaN(ms) ? null : ms;
+	}
+	var s = emailsTrim_(raw);
+	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)) return null;
+	var parsed = Date.parse(s);
+	return isNaN(parsed) ? null : parsed;
+}
+
+/** Reads today's test email count from a stored Script Property value ("yyyy-MM-dd|count"). */
+function emailsParseDailyCount(raw, todayEastern) {
+	var s = emailsTrim_(raw);
+	var m = /^(\d{4}-\d{2}-\d{2})\|(\d+)$/.exec(s);
+	if (!m || m[1] !== todayEastern) return 0;
+	return Number(m[2]);
+}
+
+function emailsFormatDailyCount(todayEastern, count) {
+	return todayEastern + '|' + String(count);
+}
+
+/**
+ * Evaluates one row on the Test emails tab. Pure.
+ * Returns { act: 'skip' } | { act: 'recover', result } | { act: 'reject', result } |
+ * { act: 'send', mode, recipients, mail }.
+ */
+function emailsCheckTestRequest(req, opts) {
+	if (!req || emailsBlank_(req.id)) return { act: 'skip' };
+	if (emailsNorm_(req.result) === 'sending') {
+		return { act: 'recover', result: 'Not sure: check the inbox' };
+	}
+	if (!emailsBlank_(req.result)) return { act: 'skip' };
+
+	var askedMs = emailsParseTestAskedAt(req.askedAt);
+	if (askedMs === null || askedMs - opts.nowMs > EMAILS_TEST_CLOCK_SLACK_MS) {
+		return { act: 'reject', result: 'Not sent: bad time' };
+	}
+	if (opts.nowMs - askedMs >= EMAILS_TEST_MAX_AGE_MS) {
+		return { act: 'reject', result: 'Not sent: too old' };
+	}
+
+	var howNorm = emailsNorm_(req.how);
+	var mode = howNorm === 'send' ? 'send' : howNorm === 'draft' ? 'draft' : '';
+	if (!mode) {
+		return { act: 'reject', result: 'Not sent: choose Send or Draft' };
+	}
+
+	var rawTo = emailsTrim_(req.to);
+	if (!rawTo) {
+		return { act: 'reject', result: 'Not sent: address not on the test list' };
+	}
+	var parts = rawTo.split(',').map(emailsTrim_);
+	var allowedList = opts.allowedList || {};
+	var seen = {};
+	var recipients = [];
+	for (var i = 0; i < parts.length; i++) {
+		var addr = parts[i];
+		var normAddr = emailsNorm_(addr);
+		if (!addr || !emailsIsPlainAddress(addr) || !allowedList[normAddr] || !mailAllowed(opts.gate, addr)) {
+			return { act: 'reject', result: 'Not sent: address not on the test list' };
+		}
+		if (!seen[normAddr]) {
+			seen[normAddr] = true;
+			recipients.push(addr);
+		}
+	}
+	if (parts.length > EMAILS_TEST_MAX_ADDRESSES || recipients.length > EMAILS_TEST_MAX_ADDRESSES) {
+		return { act: 'reject', result: 'Not sent: too many addresses' };
+	}
+	if ((opts.usedToday || 0) + recipients.length > EMAILS_TEST_DAILY_LIMIT) {
+		return { act: 'reject', result: 'Not sent: daily limit' };
+	}
+
+	var mail = emailsRenderTestMail(req.email, req.subject, req.content);
+	if (!mail) {
+		return { act: 'reject', result: 'Not sent: the wording could not be filled in' };
+	}
+	return { act: 'send', mode: mode, recipients: recipients, mail: mail };
+}

@@ -3,6 +3,7 @@
 	import AddPerson from '../../../../lib/next/AddPerson.svelte';
 	import DisplayRow from '../../../../lib/next/settings/DisplayRow.svelte';
 	import SettingRow from '../../../../lib/next/settings/SettingRow.svelte';
+	import TestAddressesSection from '../../../../lib/next/settings/TestAddressesSection.svelte';
 	import {
 		COLOR_OPTIONS,
 		DEFAULT_DISPLAY,
@@ -446,6 +447,10 @@
 			</SettingRow>
 		</div>
 	</section>
+
+	{#if s.canEdit && data.testAddresses}
+		<TestAddressesSection state={data.testAddresses} />
+	{/if}
 
 	<section class="set-group" aria-labelledby="group-display">
 		<div class="set-group-head">
