@@ -124,12 +124,14 @@ function buildReportedToCountedWhy(input: {
 	toCount: number;
 	missing: number;
 	extra: number;
+	/** Counted with no Signature Report: typed on Home, or on a Sheet log row no shift uses. */
+	other: number;
 }): string {
-	const { reported, counted, toPickUp, toCount, missing, extra } = input;
+	const { reported, counted, toPickUp, toCount, missing, extra, other } = input;
 	if (reported === 0 && counted === 0) {
 		return 'No Signature Reports or hand counts yet.';
 	}
-	if (reported === counted && extra === 0 && missing === 0 && toPickUp === 0 && toCount === 0) {
+	if (reported === counted && extra === 0 && other === 0 && missing === 0 && toPickUp === 0 && toCount === 0) {
 		return 'Reported and Counted match.';
 	}
 	const parts: string[] = [];
@@ -137,6 +139,7 @@ function buildReportedToCountedWhy(input: {
 	if (toCount > 0) parts.push(`${numText(toCount)} to count`);
 	if (missing > 0) parts.push(`${numText(missing)} missing from counted sheets`);
 	if (extra > 0) parts.push(`${numText(extra)} more counted than reported`);
+	if (other > 0) parts.push(`${numText(other)} from other campaign counts`);
 
 	if (reported > counted) {
 		const diff = reported - counted;
@@ -359,22 +362,14 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 		}
 	}
 
-	// Home data count_source rows (historical/other sources without individual bookings).
+	// Counts with no booking on these pages: typed on Home, or counted on a Sheet log row no shown shift uses.
 	let sourceReported = 0;
-	let sourceCounted = 0;
-	let sourceVerified = 0;
-	let missingFromSources = 0;
-	let extraFromSources = 0;
 	for (const cs of countSources) {
 		sourceReported += cs.with_circulator;
-		sourceCounted += cs.in_field_hands;
-		if (cs.with_circulator > cs.in_field_hands) {
-			missingFromSources += cs.with_circulator - cs.in_field_hands;
-		} else if (cs.in_field_hands > cs.with_circulator) {
-			extraFromSources += cs.in_field_hands - cs.with_circulator;
-		}
-		if (cs.validated > 0) sourceVerified += cs.validated;
 	}
+	const sourceCounted = Math.max(0, countedTotal - state.countedOnStacks);
+	const missingFromSources = Math.max(0, sourceReported - sourceCounted);
+	const extraFromSources = Math.max(0, sourceCounted - sourceReported);
 
 	const missingTotal = missingFromBookings + missingFromSources;
 	const extraTotal = extraFromBookings + extraFromSources;
@@ -398,7 +393,7 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 			};
 		});
 
-	const otherVerified = verifiedFromKeepers + sourceVerified;
+	const otherVerified = verifiedFromKeepers;
 	const effectiveChecked = batchChecked + otherVerified;
 	const notValidTotal = Math.max(0, batchChecked - batchVerified);
 	const toCheckTotal = Math.max(0, countedTotal - effectiveChecked);
@@ -535,12 +530,22 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 		}
 	};
 
-	const extraWords =
-		extraTotal > 0
-			? extraTotal === 1
+	const extraParts: string[] = [];
+	if (extraFromBookings > 0) {
+		extraParts.push(
+			extraFromBookings === 1
 				? '1 more signature was counted than reported.'
-				: `${numText(extraTotal)} more signatures were counted than reported.`
-			: null;
+				: `${numText(extraFromBookings)} more signatures were counted than reported.`
+		);
+	}
+	if (extraFromSources > 0) {
+		extraParts.push(
+			extraFromSources === 1
+				? '1 counted signature came from other campaign counts, with no Signature Report.'
+				: `${numText(extraFromSources)} counted signatures came from other campaign counts, with no Signature Report.`
+		);
+	}
+	const extraWords = extraParts.length > 0 ? extraParts.join(' ') : null;
 
 	const reportedToCountedWhy = buildReportedToCountedWhy({
 		reported: reportedTotal,
@@ -548,7 +553,8 @@ export async function signaturesPage(db: Db, group: Group, query: SignaturesQuer
 		toPickUp: toPickUpTotal,
 		toCount: toCountTotal,
 		missing: missingTotal,
-		extra: extraTotal
+		extra: extraFromBookings,
+		other: extraFromSources
 	});
 	const countedToVerifiedWhy = buildCountedToVerifiedWhy({
 		counted: countedTotal,
