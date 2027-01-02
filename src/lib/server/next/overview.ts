@@ -1,6 +1,6 @@
 /**
  * Server loader for `/next/overview`: campaign-level progress, pace, daily
- * verified history, volunteer engagement, unverified signatures, and next
+ * history, volunteer engagement, what is known of the collected signatures, and next
  * seven days of shift coverage.
  *
  * Designed for the campaign manager and the candidate: no volunteer name,
@@ -16,10 +16,10 @@ import { groupSettings } from '../app/homeNumbers';
 import { canChange, keepsReading } from '../app/mode';
 import type {
 	BarPiece,
+	CollectedBreakdown,
 	GoalInfo,
 	HistoryPoint,
 	HistorySeries,
-	NotVerifiedBreakdown,
 	Overview,
 	PaceInfo,
 	SignatureTotals,
@@ -112,63 +112,45 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		source: goalSource
 	};
 
-	// ---- Totals & unverified signatures ----
-	let reportedFromBookings = 0;
+	// ---- Totals: collected is Home's headline; the checker's results are part of it, never more ----
+	const collected = state.collected.any ? state.collected.total : null;
+	const verified = state.verified;
+	let reportedTotal = 0;
 	let hasReported = false;
-	let countedFromBookings = 0;
-	let hasCounted = false;
-	let verifiedFromKeepers = 0;
-	let hasVerified = false;
 	let countedShifts = 0;
-	let toCount = 0;
-	let toPickUp = 0;
-
+	let verifiedFromKeepers = 0;
 	const countedStacks = new Set<string>();
 	const verifiedStacks = new Set<string>();
-	const datedVerifiedByDay = new Map<string, number>();
-
-	const addDatedVerified = (day: string, amount: number) => {
+	const datedByDay = new Map<string, number>();
+	const addDated = (day: string, amount: number) => {
 		if (!day || amount === 0 || day > today) return;
-		datedVerifiedByDay.set(day, (datedVerifiedByDay.get(day) ?? 0) + amount);
+		datedByDay.set(day, (datedByDay.get(day) ?? 0) + amount);
 	};
 
 	for (const pv of state.people) {
 		for (const b of [...pv.upcoming, ...pv.past]) {
 			if (b.reportedCount !== null) {
-				reportedFromBookings += b.reportedCount;
+				reportedTotal += b.reportedCount;
 				hasReported = true;
 			}
 			if (b.backHandoff && b.countedCount !== null) {
 				countedShifts += 1;
 				if (!countedStacks.has(b.backHandoff.source_key)) {
 					countedStacks.add(b.backHandoff.source_key);
-					countedFromBookings += b.countedCount;
-					hasCounted = true;
+					addDated(b.backHandoff.date, b.countedCount);
 				}
-			} else if (b.isPast && b.hasReport && b.countedCount === null) {
-				const rep = b.reportedCount ?? 0;
-				if (b.collected) toCount += rep;
-				else toPickUp += rep;
 			}
-			if (
-				b.keeperHandoff &&
-				b.keeperHandoff.signatures !== null &&
-				b.keeperHandoff.signatures !== undefined &&
-				!verifiedStacks.has(b.keeperHandoff.source_key)
-			) {
-				verifiedStacks.add(b.keeperHandoff.source_key);
-				verifiedFromKeepers += b.keeperHandoff.signatures;
-				hasVerified = true;
-				addDatedVerified(b.keeperHandoff.date, b.keeperHandoff.signatures);
+			const keeper = b.keeperHandoff;
+			if (keeper && typeof keeper.signatures === 'number' && !verifiedStacks.has(keeper.source_key)) {
+				verifiedStacks.add(keeper.source_key);
+				verifiedFromKeepers += keeper.signatures;
 			}
 		}
 	}
 
-	let csReported = 0;
-	let csCounted = 0;
-	let csVerified = 0;
-	let undatedVerified = 0;
-
+	// Counts typed on Home: each logged change on its day, or the whole count on its As of day.
+	const typedTotal = (c: { with_circulator: number; in_field_hands: number; validated: number }) =>
+		c.with_circulator + c.in_field_hands + c.validated;
 	const changesBySource = new Map<string, (typeof countChanges)[number][]>();
 	for (const ch of countChanges) {
 		const list = changesBySource.get(ch.source) ?? [];
@@ -179,94 +161,68 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		list.sort((a, b) => a.on.localeCompare(b.on) || a.source_row - b.source_row);
 		let prev = 0;
 		for (const ch of list) {
-			const delta = ch.validated - prev;
-			if (delta !== 0) addDatedVerified(ch.on, delta);
-			prev = ch.validated;
+			addDated(ch.on, typedTotal(ch) - prev);
+			prev = typedTotal(ch);
 		}
 	}
-
 	for (const cs of countSources) {
 		if (cs.with_circulator > 0) {
-			csReported += cs.with_circulator;
+			reportedTotal += cs.with_circulator;
 			hasReported = true;
 		}
-		if (cs.in_field_hands > 0) {
-			csCounted += cs.in_field_hands;
-			hasCounted = true;
-		}
-		if (cs.validated > 0) {
-			csVerified += cs.validated;
-			hasVerified = true;
-			if (!changesBySource.has(cs.source)) {
-				if (cs.as_of && cs.as_of <= today) addDatedVerified(cs.as_of, cs.validated);
-				else undatedVerified += cs.validated;
-			}
-		}
+		if (!changesBySource.has(cs.source) && cs.as_of) addDated(cs.as_of, typedTotal(cs));
 	}
 
-	let batchChecked = 0;
-	let batchVerified = 0;
-	const hasBatches = batches.length > 0;
-	if (hasBatches) {
-		hasVerified = true;
-		for (const batch of batches) {
-			batchChecked += batch.checked;
-			batchVerified += batch.good;
-			addDatedVerified(batch.date, batch.good);
-		}
-	}
-
-	const reported = hasReported ? Math.round(reportedFromBookings + csReported) : null;
-	const counted = hasCounted ? Math.round(countedFromBookings + csCounted) : null;
-	const verified = hasVerified ? Math.round(verifiedFromKeepers + csVerified + batchVerified) : null;
-	const checked = hasBatches ? Math.round(batchChecked) : null;
+	const batchChecked = batches.reduce((n, b) => n + b.checked, 0);
+	const notValid = batches.reduce((n, b) => n + Math.max(0, b.checked - b.good), 0);
 
 	const totals: SignatureTotals = {
+		collected,
 		verified,
-		counted,
-		reported,
-		checked,
+		reported: hasReported ? Math.round(reportedTotal) : null,
+		checked: batches.length > 0 ? Math.round(batchChecked) : null,
+		collectedMissing: collected === null ? 'No signatures have been counted yet.' : null,
 		verifiedMissing: verified === null ? 'Nobody has entered a signature checker’s result yet.' : null,
-		countedMissing: counted === null ? 'No completed sheets have been counted yet.' : null,
-		reportedMissing: reported === null ? 'No Signature Report has been entered yet.' : null
+		reportedMissing: hasReported ? null : 'No Signature Report has been entered yet.'
 	};
 
-	const toCheck =
-		counted !== null ? Math.max(0, Math.round(counted - (batchChecked + verifiedFromKeepers + csVerified))) : 0;
-
-	const notVerifiedPieces: BarPiece[] = [
+	const toCheck = Math.max(0, Math.round((collected ?? 0) - batchChecked - verifiedFromKeepers));
+	const collectedPieces: BarPiece[] = [
+		{
+			id: 'verified',
+			n: verified ?? 0,
+			label: 'verified',
+			tone: 's4',
+			note: 'Collected, and verified by the signature checker.'
+		},
 		{
 			id: 'toCheck',
 			n: toCheck,
-			label: 'counted',
-			tone: 's3',
-			note: 'Counted, with no result from the signature checker yet.'
-		},
-		{
-			id: 'toCount',
-			n: Math.round(toCount),
-			label: 'to count',
+			label: 'not verified yet',
 			tone: 's2',
-			note: 'On completed sheets the campaign has, still to count.'
+			note: 'Collected, with no result from the signature checker yet.'
 		},
 		{
-			id: 'toPickUp',
-			n: Math.round(toPickUp),
-			label: 'to pick up',
-			tone: 's1',
-			note: 'On completed sheets still to pick up.'
+			id: 'notValid',
+			n: Math.round(notValid),
+			label: 'not valid',
+			tone: 'muted',
+			note: 'Collected, but the signature checker did not verify these signatures.'
 		}
 	];
-	const notVerified: NotVerifiedBreakdown = {
-		total: toCheck + Math.round(toCount) + Math.round(toPickUp),
+	const collectedBreakdown: CollectedBreakdown = {
+		total: collected ?? 0,
+		verified: verified ?? 0,
+		notValid: Math.round(notValid),
 		toCheck,
-		toCount: Math.round(toCount),
-		toPickUp: Math.round(toPickUp),
-		pieces: notVerifiedPieces
+		pieces: collectedPieces
 	};
 
-	// ---- Daily verified history & pace ----
-	const datedDays = [...datedVerifiedByDay.keys()].sort();
+	// ---- Daily history & pace ----
+	// The graph ends on the headline or is not drawn: a line that stops short would be a second, wrong total.
+	const datedSum = [...datedByDay.values()].reduce((n, x) => n + x, 0);
+	const undated = collected !== null ? collected - Math.round(datedSum) : 0;
+	const datedDays = undated === 0 ? [...datedByDay.keys()].sort() : [];
 	const historyStartDate = datedDays[0] ?? null;
 	const campaignStart = readsWorkbook && home?.campaign_start && home.campaign_start <= today ? home.campaign_start : null;
 	const paceStartDate =
@@ -280,7 +236,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 	if (historyStartDate) {
 		let running = 0;
 		for (let d = historyStartDate; d <= today; d = addDays(d, 1)) {
-			running += datedVerifiedByDay.get(d) ?? 0;
+			running += datedByDay.get(d) ?? 0;
 			const ep =
 				goalSignatures !== null && goalDeadline !== null && paceStartDate !== null
 					? paceAt(goalSignatures, paceStartDate, goalDeadline, d)
@@ -289,7 +245,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 				date: d,
 				label: shortDayWords(d),
 				shortLabel: shortDateWords(d),
-				verified: Math.round(running),
+				collected: Math.round(running),
 				evenPace: ep,
 				recent: d >= recentCutoff
 			});
@@ -310,13 +266,15 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		recentStartDate,
 		points,
 		undatedNote:
-			undatedVerified > 0
-				? `${numText(undatedVerified)} verified ${undatedVerified === 1 ? 'signature has' : 'signatures have'} no date yet, so only dated results appear on the daily graph.`
-				: null
+			undated > 0
+				? `${numText(undated)} collected ${undated === 1 ? 'signature has' : 'signatures have'} no date in the spreadsheet.`
+				: undated < 0
+					? 'The dated counts add up to more than the total.'
+					: null
 	};
 
 	// Pace metrics
-	const toGo = goalSignatures !== null && verified !== null ? Math.max(0, goalSignatures - verified) : null;
+	const toGo = goalSignatures !== null && collected !== null ? Math.max(0, goalSignatures - collected) : null;
 	const neededPerDay =
 		toGo !== null && daysLeft !== null ? (daysLeft > 0 ? Math.ceil(toGo / daysLeft) : toGo) : null;
 
@@ -324,12 +282,12 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		goalSignatures !== null && goalDeadline !== null && paceStartDate !== null
 			? paceAt(goalSignatures, paceStartDate, goalDeadline, today)
 			: null;
-	const behindBy = verified !== null && evenPaceToday !== null ? Math.max(0, evenPaceToday - verified) : 0;
-	const aheadBy = verified !== null && evenPaceToday !== null ? Math.max(0, verified - evenPaceToday) : 0;
+	const behindBy = collected !== null && evenPaceToday !== null ? Math.max(0, evenPaceToday - collected) : 0;
+	const aheadBy = collected !== null && evenPaceToday !== null ? Math.max(0, collected - evenPaceToday) : 0;
 
 	let statusWords: string | null = null;
 	let statusShort: string | null = null;
-	if (verified !== null && goalSignatures !== null) {
+	if (collected !== null && goalSignatures !== null) {
 		if (toGo === 0) {
 			statusWords = 'Goal reached';
 			statusShort = 'Goal reached';
@@ -348,24 +306,20 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 	}
 
 	let perDayLately: number | null = null;
-	if (points.length > 0 && verified !== null) {
-		const latestDated = points[points.length - 1].verified;
+	if (points.length > 0 && collected !== null) {
+		const latestDated = points[points.length - 1].collected;
 		const sevenDaysBefore = addDays(today, -7);
 		const priorPoint = points.find((p) => p.date === sevenDaysBefore);
-		const verifiedBeforeWindow = priorPoint
-			? priorPoint.verified
+		const beforeWindow = priorPoint
+			? priorPoint.collected
 			: points[0].date > sevenDaysBefore
 				? 0
 				: latestDated;
-		perDayLately = Math.max(0, Math.round((latestDated - verifiedBeforeWindow) / 7));
+		perDayLately = Math.max(0, Math.round((latestDated - beforeWindow) / 7));
 	}
 
-	let perShift = 0;
-	if (countedShifts > 0 && counted !== null && verified !== null && checked !== null && checked > 0) {
-		perShift = Math.round((counted / countedShifts) * (verified / checked));
-	} else if (countedShifts > 0 && counted !== null && verified !== null) {
-		perShift = Math.round(counted / countedShifts);
-	}
+	// Only sheets from shifts: a count typed on Home has no shifts to divide by.
+	const perShift = countedShifts > 0 ? Math.round(state.countedOnStacks / countedShifts) : 0;
 	const shiftsNeeded = perShift > 0 && toGo !== null && toGo > 0 ? Math.ceil(toGo / perShift) : 0;
 
 	const pace: PaceInfo = {
@@ -532,7 +486,7 @@ export async function overviewPage(db: Db, group: Group): Promise<Overview> {
 		pace,
 		history,
 		volunteers,
-		notVerified,
+		collected: collectedBreakdown,
 		week
 	};
 }

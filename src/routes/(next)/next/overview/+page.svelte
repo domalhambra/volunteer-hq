@@ -11,11 +11,10 @@
 	const ov = $derived(data.overview);
 	const num = (n: number) => Math.round(n).toLocaleString('en-US');
 
-	const countedSummary = $derived(
-		ov.totals.counted !== null ? `${num(ov.totals.counted)} counted` : ov.totals.countedMissing
-	);
-	const reportedSummary = $derived(
-		ov.totals.reported !== null ? `${num(ov.totals.reported)} reported` : ov.totals.reportedMissing
+	const verifiedSummary = $derived(
+		ov.totals.verified !== null
+			? `${num(ov.totals.verified)} verified by the signature checker.`
+			: ov.totals.verifiedMissing
 	);
 </script>
 
@@ -30,22 +29,22 @@
 
 	<div class="camp-hero">
 		<section class="camp-progress" aria-label="Progress to the Goal">
-			{#if ov.totals.verified !== null}
+			{#if ov.totals.collected !== null}
 				<p class="camp-big">
-					<span class="camp-big-num"><Figure value={ov.totals.verified} /></span>
+					<span class="camp-big-num"><Figure value={ov.totals.collected} /></span>
 					<small>
 						{#if ov.goal.signatures !== null}
-							of {num(ov.goal.signatures)} verified
+							of {num(ov.goal.signatures)} collected (unverified)
 						{:else}
-							verified
+							collected (unverified)
 						{/if}
 					</small>
 				</p>
 			{:else}
-				<p class="camp-missing">{ov.totals.verifiedMissing}</p>
+				<p class="camp-missing">{ov.totals.collectedMissing}</p>
 				{#if ov.goal.signatures !== null}
 					<p class="camp-goal-line">
-						Goal: {num(ov.goal.signatures)} verified signatures{#if ov.goal.deadlineWords} by {ov.goal.deadlineWords}{/if}.
+						Goal: {num(ov.goal.signatures)} signatures{#if ov.goal.deadlineWords} by {ov.goal.deadlineWords}{/if}.
 					</p>
 				{/if}
 			{/if}
@@ -59,16 +58,12 @@
 			{/if}
 
 			<p class="camp-counts quiet">
-				{#if ov.totals.counted !== null && ov.totals.reported !== null}
-					{countedSummary}, {reportedSummary}.
-				{:else}
-					{countedSummary} {reportedSummary}
-				{/if}
+				{verifiedSummary}
 			</p>
 
 			<GoalEditor
 				goal={ov.goal}
-				verified={ov.totals.verified}
+				collected={ov.totals.collected}
 				today={ov.today}
 				canEdit={ov.canEditGoal}
 				goalFromSpreadsheet={ov.goalFromSpreadsheet}
@@ -84,7 +79,7 @@
 				{:else if ov.goal.signatures !== null && ov.goal.deadline !== null}
 					<p>
 						<b class="pace-missing">Not set</b>
-						<span>waiting for a signature checker’s result</span>
+						<span>waiting for a first count</span>
 					</p>
 				{/if}
 				<p>
@@ -92,7 +87,7 @@
 						<b><Figure value={ov.pace.perDayLately} /></b>
 						<span>per day over the last seven days</span>
 					{:else}
-						<b class="pace-missing">No results yet</b>
+						<b class="pace-missing">No dates yet</b>
 						<span>per day over the last seven days</span>
 					{/if}
 				</p>
@@ -111,11 +106,11 @@
 			pieces={ov.volunteers.pieces}
 		/>
 		<BreakdownBar
-			id="camp-not-verified"
-			headingTotal={ov.notVerified.total}
-			headingSuffix={ov.notVerified.total === 1 ? 'Signature Not Verified Yet' : 'Signatures Not Verified Yet'}
-			emptyText="Every reported signature has been verified."
-			pieces={ov.notVerified.pieces}
+			id="camp-collected"
+			headingTotal={ov.collected.total}
+			headingSuffix={ov.collected.total === 1 ? 'Signature Collected' : 'Signatures Collected'}
+			emptyText="No signatures have been counted yet."
+			pieces={ov.collected.pieces}
 		/>
 	</div>
 

@@ -11,14 +11,14 @@
 
 	let {
 		goal,
-		verified,
+		collected,
 		today,
 		canEdit,
 		goalFromSpreadsheet,
 		readsWorkbook
 	}: {
 		goal: GoalInfo;
-		verified: number | null;
+		collected: number | null;
 		today: string;
 		canEdit: boolean;
 		goalFromSpreadsheet: boolean;
@@ -82,20 +82,20 @@
 		if (unchanged) {
 			return `The goal is ${sigWords}${byWords}.`;
 		}
-		if (verified !== null && validDeadline.value) {
+		if (collected !== null && validDeadline.value) {
 			const daysLeft = Math.max(0, daysBetween(today, validDeadline.value));
-			const toGo = Math.max(0, parsedGoal - verified);
-			if (toGo === 0) return 'The campaign already has enough verified signatures.';
+			const toGo = Math.max(0, parsedGoal - collected);
+			if (toGo === 0) return 'The campaign has already collected enough signatures (unverified).';
 			const nextNeeded = daysLeft > 0 ? Math.ceil(toGo / daysLeft) : toGo;
 			let prevNeeded: number | null = null;
 			if (goal.signatures !== null && goal.deadline !== null) {
 				const prevDays = Math.max(0, daysBetween(today, goal.deadline));
-				const prevToGo = Math.max(0, goal.signatures - verified);
+				const prevToGo = Math.max(0, goal.signatures - collected);
 				prevNeeded = prevDays > 0 ? Math.ceil(prevToGo / prevDays) : prevToGo;
 			}
 			const instead =
 				prevNeeded !== null && prevNeeded !== nextNeeded ? `, instead of ${num(prevNeeded)}` : '';
-			return `That takes ${num(nextNeeded)} verified per day from now on${instead}.`;
+			return `That takes ${num(nextNeeded)} per day from now on${instead}.`;
 		}
 		return `The goal would be ${sigWords}${byWords}.`;
 	});

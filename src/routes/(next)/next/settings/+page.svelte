@@ -52,14 +52,14 @@
 
 	function paceNote(nextGoal: number | null, nextDeadline: string | null): string | null {
 		if (nextGoal === null || !nextDeadline) return null;
-		if (s.goal.verified === null) {
+		if (s.goal.collected === null) {
 			return `The goal would be ${num(nextGoal)} ${nextGoal === 1 ? 'signature' : 'signatures'} by ${dateWords(nextDeadline)}.`;
 		}
 		const daysLeft = Math.max(0, daysBetween(s.today, nextDeadline));
-		const toGo = Math.max(0, nextGoal - s.goal.verified);
-		if (toGo === 0) return 'The campaign already has enough verified signatures.';
+		const toGo = Math.max(0, nextGoal - s.goal.collected);
+		if (toGo === 0) return 'The campaign has already collected enough signatures (unverified).';
 		const perDay = daysLeft > 0 ? Math.ceil(toGo / daysLeft) : toGo;
-		return `That takes ${num(perDay)} verified signatures per day over ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} to reach ${num(nextGoal)} by ${dateWords(nextDeadline)}.`;
+		return `That takes ${num(perDay)} signatures per day over ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} to reach ${num(nextGoal)} by ${dateWords(nextDeadline)}.`;
 	}
 
 	const goalPreview = $derived.by(() => {
@@ -68,7 +68,7 @@
 		if (parsedGoal === s.goal.signatures) return null;
 		return (
 			paceNote(parsedGoal, s.goal.deadline) ??
-			`The signature goal would be ${num(parsedGoal)} verified signatures. The Overview page changes for everyone.`
+			`The signature goal would be ${num(parsedGoal)} ${parsedGoal === 1 ? 'signature' : 'signatures'}. The Overview page changes for everyone.`
 		);
 	});
 
@@ -85,7 +85,7 @@
 
 	const goalDisplay = $derived(
 		s.goal.signatures !== null
-			? `${num(s.goal.signatures)} verified ${s.goal.signatures === 1 ? 'signature' : 'signatures'}`
+			? `${num(s.goal.signatures)} ${s.goal.signatures === 1 ? 'signature' : 'signatures'}`
 			: 'Not set'
 	);
 
@@ -170,7 +170,7 @@
 				label="Signature Goal"
 				value={goalDisplay}
 				empty={s.goal.signatures === null}
-				help="The Overview page measures verified signatures against the signature goal."
+				help="The Overview page measures collected signatures (unverified) against the signature goal."
 				action="/next/save?/goal"
 				hiddenFields={{ deadline: s.goal.deadline ?? '' }}
 				saveLabel="Save Signature Goal"
@@ -195,7 +195,7 @@
 							value={goalText}
 							oninput={(e) => (goalDraft = e.currentTarget.value)}
 						/>
-						<span class="set-unit quiet">verified signatures</span>
+						<span class="set-unit quiet">signatures</span>
 					</div>
 					{#if goalPreview}
 						<p class="field-preview quiet">{goalPreview}</p>

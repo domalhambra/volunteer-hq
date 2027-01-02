@@ -149,25 +149,26 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(ov.canEditGoal).toBe(false);
 
 		// Real totals (no fabricated BASE_TOTALS)
+		expect(ov.totals.collected).toBe(684);
 		expect(ov.totals.verified).toBe(374);
-		expect(ov.totals.counted).toBe(684);
 		expect(ov.totals.reported).toBe(1277);
 		expect(ov.totals.checked).toBe(396);
 		expect(ov.totals.verifiedMissing).toBeNull();
 
-		// History starts from the earliest dated signature_batch record
-		expect(ov.history.startDate).toBe('2027-01-07');
-		expect(ov.history.startWords).toBe('Thursday, January 7');
+		// History starts on the first day sheets came back with a count, and ends on the headline
+		expect(ov.history.startDate).toBe('2027-01-06');
+		expect(ov.history.startWords).toBe('Wednesday, January 6');
 		expect(ov.history.paceStartDate).toBe('2026-12-28');
-		expect(ov.history.points.map((p) => [p.date, p.verified])).toEqual([
-			['2027-01-07', 121],
-			['2027-01-08', 121],
-			['2027-01-09', 309],
-			['2027-01-10', 309],
-			['2027-01-11', 374],
-			['2027-01-12', 374],
-			['2027-01-13', 374],
-			['2027-01-14', 374]
+		expect(ov.history.points.map((p) => [p.date, p.collected])).toEqual([
+			['2027-01-06', 128],
+			['2027-01-07', 128],
+			['2027-01-08', 353],
+			['2027-01-09', 398],
+			['2027-01-10', 546],
+			['2027-01-11', 571],
+			['2027-01-12', 649],
+			['2027-01-13', 684],
+			['2027-01-14', 684]
 		]);
 		expect(ov.history.points.filter((p) => p.recent).map((p) => p.date)).toEqual([
 			'2027-01-08',
@@ -181,12 +182,12 @@ describe('Overview (/next/overview) and goal save', () => {
 
 		// Pace calculations
 		expect(ov.pace.evenPace).toBe(924);
-		expect(ov.pace.behindBy).toBe(550);
+		expect(ov.pace.behindBy).toBe(240);
 		expect(ov.pace.aheadBy).toBe(0);
-		expect(ov.pace.statusWords).toBe('550 behind an even pace');
-		expect(ov.pace.toGo).toBe(2126);
-		expect(ov.pace.neededPerDay).toBe(74);
-		expect(ov.pace.perDayLately).toBe(36);
+		expect(ov.pace.statusWords).toBe('240 behind an even pace');
+		expect(ov.pace.toGo).toBe(1816);
+		expect(ov.pace.neededPerDay).toBe(63);
+		expect(ov.pace.perDayLately).toBe(79);
 		expect(ov.pace.perShift).toBeGreaterThan(0);
 		expect(ov.pace.shiftsNeeded).toBeGreaterThan(0);
 
@@ -197,11 +198,9 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(ov.volunteers.askAgain).toBe(6);
 		expect(ov.volunteers.resting).toBe(3);
 
-		// Signatures not verified yet matches mockup counts
-		expect(ov.notVerified.toCheck).toBe(288);
-		expect(ov.notVerified.toCount).toBe(311);
-		expect(ov.notVerified.toPickUp).toBe(238);
-		expect(ov.notVerified.total).toBe(837);
+		// What is known of the collected signatures adds up to the headline
+		expect(ov.collected).toMatchObject({ total: 684, verified: 374, notValid: 22, toCheck: 288 });
+		expect(ov.collected.pieces.reduce((n, p) => n + p.n, 0)).toBe(ov.totals.collected);
 
 		// Next seven days coverage
 		expect(ov.week.days).toHaveLength(7);
@@ -215,7 +214,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		const text = stripTags(html);
 
 		expect(html).toContain('<svg');
-		expect(html).toMatch(/class="verified-path\b/);
+		expect(html).toMatch(/class="collected-path\b/);
 		expect(html).toMatch(/class="pace-line\b/);
 		expect(html).toMatch(/class="recent-band\b/);
 		expect(html).toMatch(/<table class="camp-table\b/);
@@ -223,14 +222,14 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(html).not.toMatch(/<details class="goal-details\b/);
 		expect(html).not.toContain('action="/next/save?/goal"');
 
-		expect(text).toContain('374 of 2,500 verified');
-		expect(text).toContain('550 behind an even pace.');
-		expect(text).toContain('684 counted, 1,277 reported.');
-		expect(text).not.toContain('History starts on Thursday, January 7.');
+		expect(text).toContain('684 of 2,500 collected (unverified)');
+		expect(text).toContain('240 behind an even pace.');
+		expect(text).toContain('374 verified by the signature checker.');
+		expect(text).not.toContain('History starts on Wednesday, January 6.');
 		expect(text).toContain('Show the Numbers');
 		expect(text).toContain('Last 7 days');
 		expect(text).toContain('96 Volunteers');
-		expect(text).toContain('837 Signatures Not Verified Yet');
+		expect(text).toContain('684 Signatures Collected');
 		expect(text).toContain('Next Seven Days:');
 		expect(text).toContain('Thursday, Jan 14');
 		expect(text).not.toContain('Edit the Goal');
@@ -255,7 +254,7 @@ describe('Overview (/next/overview) and goal save', () => {
 		const ov = await overviewPage(db, org);
 
 		expect(ov.totals.verified).toBeNull();
-		expect(ov.totals.counted).toBeNull();
+		expect(ov.totals.collected).toBeNull();
 		expect(ov.totals.reported).toBeNull();
 		expect(ov.totals.verifiedMissing).toBe('Nobody has entered a signature checker’s result yet.');
 		expect(ov.history.points).toEqual([]);
@@ -270,12 +269,12 @@ describe('Overview (/next/overview) and goal save', () => {
 		expect(text).toContain('Nobody has entered a signature checker’s result yet.');
 		expect(text).toContain('No signature goal is set yet.');
 		expect(text).toContain('No volunteers yet.');
-		expect(text).toContain('Every reported signature has been verified.');
+		expect(text).toContain('No signatures have been counted yet.');
 		expect(text).toContain('No shifts are scheduled in the next seven days.');
-		expect(html).not.toContain('<path class="verified-path"');
+		expect(html).not.toContain('<path class="collected-path"');
 	});
 
-	it('keeps undated verified totals out of the daily graph and explains why', async () => {
+	it('draws no daily graph when a count has no date, and explains why', async () => {
 		const db = await testDb();
 		const [org] = await db
 			.insert(schema.org)
@@ -300,9 +299,10 @@ describe('Overview (/next/overview) and goal save', () => {
 		});
 
 		const ov = await overviewPage(db, org);
-		expect(ov.totals.verified).toBe(150);
+		expect(ov.totals.collected).toBe(150);
+		expect(ov.totals.verified).toBeNull();
 		expect(ov.history.points).toEqual([]);
-		expect(ov.history.undatedNote).toContain('150 verified signatures have no date yet');
+		expect(ov.history.undatedNote).toContain('150 collected signatures have no date in the spreadsheet.');
 	});
 
 	it('lets Home settings win over an existing app goal and refuses goal edits while reading Home', async () => {
