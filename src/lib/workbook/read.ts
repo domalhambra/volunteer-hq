@@ -1,3 +1,5 @@
+import { weekday } from '../schedule/dates';
+import { USUAL_DAY_TOKENS, type UsualDay } from '../schedule/usualDays';
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { tickByRow, type PlaceWindow } from './placeWindows';
@@ -8,7 +10,7 @@ import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
-import { parsePlaces } from './tabs/places';
+import { parsePlaces, type PlaceRow } from './tabs/places';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
 import { EMAIL_TEMPLATES, readEmailTemplates, type EmailTemplateRow } from './tabs/emailTemplates';
@@ -241,10 +243,14 @@ export function readWorkbook(given: Workbook): ReadResult {
 	let locationRows: { tab: string; row: LocationRow }[];
 	let eventRows: { tab: string; row: EventRow }[];
 	let placeWindows: PlaceWindow[] = [];
+	let repeats: PlaceRow[] = [];
+	let eventDays = new Map<string, Set<UsualDay>>();
 	if (columns.places) {
 		const tab = TABS.places.name;
 		const read = parsePlaces(wb[tab], columns.places!);
 		placeWindows = read.windows;
+		repeats = read.repeats;
+		eventDays = read.eventDays;
 		const rows = parse('places', () => read);
 		locationRows = rows.flatMap((r) => (r.type === 'location' ? [{ tab, row: r.row }] : []));
 		eventRows = rows.flatMap((r) => (r.type === 'event' ? [{ tab, row: r.row }] : []));
@@ -288,6 +294,14 @@ export function readWorkbook(given: Workbook): ReadResult {
 		events.push(record);
 		place(tab, row.sourceRow, 'events', record.key);
 	}
+	// A place's or an event's later rows belong to its one record.
+	const eventOn = (name: string, date: string) => events.find((e) => e.date === date && norm(e.event ?? '') === norm(name));
+	for (const { type, row } of repeats) {
+		const name = type === 'location' ? row.name : row.event!;
+		const found = placeByName.get(norm(name));
+		if (found) place(TABS.places.name, row.sourceRow, 'places', found.key);
+		else if (type === 'event') place(TABS.places.name, row.sourceRow, 'events', eventOn(name, row.date)!.key);
+	}
 
 	// Shifts and bookings.
 	const shiftRows = parse('shifts', () => parseShifts(wb[TABS.shifts.name], columns.shifts));
@@ -295,7 +309,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 		placeFor: (name, date) => {
 			const found = placeByName.get(norm(name));
 			if (found) return { key: found.key, isPlace: true, peopleWanted: found.peopleWanted };
-			const event = events.find((e) => e.date === date && norm(e.event ?? '') === norm(name));
+			// On its date, else on one of its Days, as Needs Attention has it.
+			const onDays = eventDays.get(norm(name))?.has(USUAL_DAY_TOKENS[weekday(date) - 1]);
+			const event = eventOn(name, date) ?? (onDays ? events.find((e) => norm(e.event ?? '') === norm(name)) : undefined);
 			return event ? { key: event.key, isPlace: false, peopleWanted: null } : null;
 		},
 		missKind: (name) => (events.some((e) => norm(e.event ?? '') === norm(name)) ? 'event-other-day' : 'unknown-place'),

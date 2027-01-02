@@ -44,7 +44,7 @@ export function problemWords(p: Problem): string {
 	if (p.kind === 'no-id-column' && p.tab === 'Shifts') {
 		return 'This tab has no ID column, so the Shifts sort guard is off. Add the ID column back.';
 	}
-	if (p.kind === 'same-name-twice' && p.tab === 'Places') return 'Two places on the Places tab have this name.';
+	if (p.kind === 'same-name-twice' && p.tab === 'Places') return 'Another row on the Places tab has the same name, days and times. Delete the extra row, or fix its days or times.';
 	return PROBLEM_WORDS[p.kind] ?? FALLBACK_PROBLEM;
 }
 
